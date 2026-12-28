@@ -225,6 +225,25 @@ test('the bullets section says an entry with no result or number can still be pr
   assert.match(empty, /^No finished work in this period\./);
 });
 
+test('grouping statements, moving an award along and marking closed statuses are each told where the control is', () => {
+  // Group is on the card of the sentence selected; Group them is only on a group Vantage offers.
+  const themes = screenFile('components/narrativeStudio/ThemesPanel.tsx');
+  assert.match(themes, /summary="Group with another statement" verb="Group"/);
+  const grouping = workflowOf('draft-narrative').steps.find((s) => s.text.includes('**Group with another statement**'))!.text;
+  assert.match(grouping, /select one in the text, open \*\*Group with another statement\*\*, and select \*\*Group\*\*/);
+
+  // An award's card has Edit. The award opened with View has none.
+  const career = screenFile('pages/Career.tsx');
+  assert.match(career.slice(career.indexOf('{awardRows.map('), career.indexOf('<PagedFooter list={awardList}')), />Edit<\/Button>/);
+  assert.match(workflowOf('track-award').steps.at(-1)!.text, /select \*\*Edit\*\* on its card/);
+
+  // Which statuses mean closed is asked on the preview, not beside the columns.
+  assert.ok(screenFile('pages/errorReports/PreviewStep.tsx').includes('<legend className="mb-1 text-base font-medium text-ink">Which statuses mean closed</legend>'));
+  const filing = workflowOf('file-error-report').steps.map((s) => s.text);
+  const preview = filing.findIndex((t) => t.includes('select **Preview**'));
+  assert.equal(filing.findIndex((t) => /statuses mean closed/.test(t)), preview + 1);
+});
+
 test('every picture the manual shows is taken, the size of the screen it was taken on, and every picture taken is shown', () => {
   const shown = MANUAL.flatMap(screensOf);
   for (const id of shown) assert.ok(SCREEN_INDEX.has(id), `${id} is in shared/manual/screens.ts`);

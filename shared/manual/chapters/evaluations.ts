@@ -43,7 +43,7 @@ export const EVALUATIONS: ManualChapter = {
             { text: 'Open **Evaluations & Reports → Analysis** and choose **Narrative**. Choose the period the evaluation covers.' },
             { text: 'Choose the **Format**, **Bullets** or **Paragraph**, the **Length**, and the **Density**: **Best fit**, **Full** or **Compact**. Tick **Spell out acronyms** if your senior wants them spelled out.' },
             { text: 'Under **Sources**, select **Leave out** beside an entry that should not be in the text, **Put back** to return one, or **Always keep** to keep one that did not fit.' },
-            { text: 'To join two statements about one result, select **Group with another statement**, choose the other, and select **Group them**.' },
+            { text: 'To join two statements about one result, select one in the text, open **Group with another statement**, and select **Group** beside the other. Where Vantage offers a group under **Groups**, select **Group them**.' },
             { text: 'Read **Reviewer** and its grade, and what it says would add to it. Select **Another wording** for a different draft from the same entries.' },
             { text: 'Select a sentence to see where it came from, why it made the cut, and the other ways it can be written.' },
             { text: 'To change the words yourself, select **Edit text** and write in the box. Select **Copy** to copy the text.' },
@@ -56,6 +56,7 @@ export const EVALUATIONS: ManualChapter = {
           troubleshooting: [
             { problem: 'The narrative says nothing was logged in this period.', fix: 'Widen the period, or log the work you did.' },
             { problem: 'Format, Length and Density do nothing.', fix: 'They wait while your edited text stands. Select **Back to the written version** to use them again, or **Start over** to clear every choice.' },
+            { problem: 'Group with another statement is not shown.', fix: 'No other statement of the same area can be joined to that one, or you are looking at your edited text.' },
             { problem: 'The page warns that the record changed after the narrative was edited.', fix: 'An entry changed since you edited the text. Select **Check the narrative** and read it against the record.' },
           ],
           permissions: 'Everyone, for their own record.',

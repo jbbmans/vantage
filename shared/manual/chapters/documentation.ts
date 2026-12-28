@@ -76,7 +76,7 @@ export const DOCUMENTATION: ManualChapter = {
             { text: 'Fill in the **Award**, its **Type** and **Status**, and the **Period end / award date**.' },
             { text: 'Fill in the **Recommending official**, the **Approving authority**, and the **Submitted**, **Approved** and **Presented** dates you know. Write or paste the **Citation**.' },
             { text: 'Use **Notes** for tracking numbers, routing and who has it now.' },
-            { text: 'Select **Add award**. As it moves along, open it, select **Edit**, change the **Status** and dates, and select **Save changes**.' },
+            { text: 'Select **Add award**. As it moves along, select **Edit** on its card, change the **Status** and dates, and select **Save changes**.' },
           ],
           result: 'The award is in the record with its status, citation and dates, and **Records → Awards** counts it as in progress or presented.',
           mistakes: ['Leaving an award at Submitted after it was approved. Update the status as it moves, so the record and your leaders see where it stands.'],
