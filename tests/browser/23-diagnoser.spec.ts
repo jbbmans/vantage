@@ -146,3 +146,28 @@ test('a document that was made but not finished is opened, saying what was not r
   await expect(page.getByRole('button', { name: 'Claim', exact: true })).toBeVisible();
   expect(await made(`M67854-26-RC-4${stamp}`)).toBe(1);
 });
+
+test('each Not shown box says which figure it is for, in the diagnoser and on the document', async ({ page, request }) => {
+  await ensureSetup(request);
+  await loginAs(page, OPERATOR.username);
+  const each = async () => {
+    for (const figure of ['Commitment', 'Obligation', 'Delivered', 'Paid']) {
+      await expect(page.getByRole('checkbox', { name: `Not shown (${figure})`, exact: true })).toHaveCount(1);
+    }
+  };
+  await page.goto('/reference?tab=diagnose');
+  await expect(page.locator('section[aria-label="The figures"]')).toBeVisible();
+  await each();
+
+  const post = async (path: string, data: object) => {
+    const res = await page.request.post(`/api/work/items${path}`, { headers: { 'x-vantage-client': '1' }, data });
+    expect(res.ok(), await res.text()).toBeTruthy();
+    return res.json();
+  };
+  const item = await post('', { visibility: 'private', title: 'Four figures to read', reference: `M67854-26-RC-5${Date.now().toString().slice(-5)}` });
+  await post(`/${item.id}/procedure`, { key: 'udou_research' });
+  await post(`/${item.id}/claim`, {});
+  await page.goto(`/work/items/${item.id}`);
+  await expect(page.getByLabel('Commitment', { exact: true })).toBeVisible();
+  await each();
+});

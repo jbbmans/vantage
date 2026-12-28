@@ -36,7 +36,7 @@ export function ResearchField({ f, have, value, reference, notShown, onValue, on
           {more && <Field label={f.referenceLabel || 'Reference'}><Input value={reference} onChange={(e) => onReference(e.target.value)} placeholder="Invoice number" /></Field>}
           {f.allowNotShown && (
             <label className="flex cursor-pointer items-center gap-1.5 self-end pb-2.5 text-xs text-ink-3" title="The report shows a dash. That is recorded as its own fact, not as zero.">
-              <input type="checkbox" checked={notShown} onChange={(e) => onNotShown(e.target.checked)} />Not shown
+              <input type="checkbox" checked={notShown} onChange={(e) => onNotShown(e.target.checked)} /><span>Not shown<span className="sr-only"> ({label})</span></span>
             </label>
           )}
         </div>

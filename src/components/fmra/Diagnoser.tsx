@@ -126,7 +126,7 @@ export default function Diagnoser() {
                 </Field>
                 <label className="mb-2 flex cursor-pointer items-center gap-1.5 text-xs text-ink-3" title="The report shows a dash: no amount, which is not the same as zero.">
                   <input type="checkbox" checked={!s.shown[p.key]} onChange={(e) => { const hide = e.target.checked; setS((prev) => ({ ...prev, shown: { ...prev.shown, [p.key]: !hide } })); setExample(null); }} />
-                  Not shown
+                  <span>Not shown<span className="sr-only"> ({p.label})</span></span>
                 </label>
               </div>
             ))}
