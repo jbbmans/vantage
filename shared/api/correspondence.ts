@@ -25,9 +25,14 @@ export interface ThreadSummary extends ThreadRow {
   message_count: number; linked_items: number;
 }
 
-/** The longest each field of a contact may be, and a thread's subject: what the server takes and where the forms stop. */
+/**
+ * The longest each field of a contact may be, a thread's subject, the text of a recorded message, and the address a
+ * mailbox is added under: what the server takes and where the forms stop.
+ */
 export const CONTACT_LIMITS = { name: 200, email: 255, organization: 200, role: 120, phone: 60, notes: 4000 } as const;
 export const THREAD_SUBJECT_MAX = 500;
+export const MESSAGE_TEXT_MAX = 100_000;
+export const MAILBOX_LABEL_MAX = 200;
 
 /** Threads counted for a list's size or its follow-ups due, at most; past this a list says "more than". */
 export const THREADS_COUNTED = 1000;

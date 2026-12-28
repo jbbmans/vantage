@@ -163,6 +163,13 @@ test('a contact field or a subject that is too long is refused by name, in a pla
   assert.equal(subject.status, 400);
   assert.deepEqual(subject.body.fieldErrors, { subject: 'Too long (limit 500 characters).' });
   assert.equal((await thread(op.token, { subject: 'x'.repeat(500) })).subject.length, 500);
+
+  // The record of what was sent, and the address a mailbox is added under, are refused in the same words.
+  const { id } = await thread(op.token);
+  const message = await app.call('POST', `/api/correspondence/threads/${id}/messages`, { token: op.token, body: { body_text: 'x'.repeat(100_001) } });
+  assert.deepEqual([message.status, message.body.fieldErrors], [400, { body_text: 'Too long (limit 100000 characters).' }]);
+  const mailbox = await app.call('POST', '/api/correspondence/connectors', { token: op.token, body: { cloud: 'usgovdod', account_label: 'x'.repeat(201) } });
+  assert.deepEqual([mailbox.status, mailbox.body.fieldErrors], [400, { account_label: 'Too long (limit 200 characters).' }]);
 });
 
 test('a saved email imports into a thread and is sanitized before it is stored', async () => {

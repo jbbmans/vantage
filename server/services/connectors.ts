@@ -8,6 +8,7 @@ import { newId, now } from '../lib/ids.ts';
 import type { ParsedEmail } from '../lib/eml.ts';
 import { htmlToText } from '../lib/sanitizeHtml.ts';
 import { storeParsedMessage } from './correspondence.ts';
+import { MAILBOX_LABEL_MAX } from '../../shared/api/correspondence.ts';
 import type { AuthorizationPlan, AuthorizationStart, Cloud, ConnectorDisconnected, ConnectorView, MailboxAvailability, SyncResult } from '../../shared/api/correspondence.ts';
 
 export interface CloudEndpoints { label: string; authority: string; graph: string; scopeHost: string }
@@ -56,7 +57,7 @@ export function createConnector(ctx: AppContext, user: SessionUser, input: { pro
   if (!MICROSOFT_CLOUDS[cloud]) {
     throw badRequest(`Choose which Microsoft cloud this mailbox is in: ${Object.entries(MICROSOFT_CLOUDS).map(([k, v]) => `${k} (${v.label})`).join(', ')}. Vantage will not guess this from an email address, because the address does not tell you.`);
   }
-  const label = String(input.account_label || '').trim().slice(0, 200);
+  const label = String(input.account_label || '').trim().slice(0, MAILBOX_LABEL_MAX);
   if (!label) throw badRequest('Name the mailbox this connector is for.');
 
   const id = newId();
@@ -360,9 +361,7 @@ export async function syncMailbox(
         // And the mailbox itself must still be theirs, signed in and read-only: a disconnect or a removal made while
         // Microsoft answered ends the sync, rather than storing the page and marking the mailbox connected again.
         const current = ctx.db.prepare('SELECT user_id, status, access FROM connectors WHERE id = ?').get(connector.id) as Pick<ConnectorRow, 'user_id' | 'status' | 'access'> | undefined;
-        if (!current || current.user_id !== user.id || !holdsSignIn(current.status) || current.access !== 'read_only') {
-          throw conflict('This mailbox was disconnected while it synced. Nothing more was read into Vantage.', 'connector_not_authorized');
-        }
+        if (!current || current.user_id !== user.id || !holdsSignIn(current.status) || current.access !== 'read_only') throw disconnectedMeanwhile();
       } catch (e) { refused = true; throw e; }
       result.pages += 1;
       for (const message of body.value || []) {
@@ -386,9 +385,11 @@ export async function syncMailbox(
       throw e;
     }
     const restart = Boolean((e as { restart?: boolean }).restart);
-    ctx.db.prepare(`UPDATE connectors SET status = 'error', last_error = ?,${restart ? ' delta_token = NULL,' : ''} updated_at = ? WHERE id = ? AND status IN ('connected', 'error')`)
+    const kept = ctx.db.prepare(`UPDATE connectors SET status = 'error', last_error = ?,${restart ? ' delta_token = NULL,' : ''} updated_at = ? WHERE id = ? AND status IN ('connected', 'error')`)
       .run(String((e as Error).message).slice(0, 500), now(), connector.id);
     record(ctx, 'correspondence.sync', { cloud: connector.cloud, stored: result.stored, skipped: result.skipped, pages: result.pages, failed: true }, { id: user.id });
+    // Disconnected or removed while Microsoft was failing, it holds no sign-in to sync with again.
+    if (!kept.changes && (e as { told?: string }).told) throw disconnectedMeanwhile();
     throw e;
   }
 
@@ -447,6 +448,8 @@ function storeGraphMessage(
   })();
 }
 
+const disconnectedMeanwhile = () => conflict('This mailbox was disconnected while it synced. Nothing more was read into Vantage.', 'connector_not_authorized');
+
 /**
  * A sync that failed at Microsoft rather than here. `message` is the reason kept on the mailbox; `told` is what the
  * person who pressed Sync reads, in our own words: nothing the other service wrote is repeated in it.
@@ -458,7 +461,7 @@ export function graphFetcher(connector: ConnectorRow, accessToken: string, timeo
   return async (url: string) => {
     if (!url.startsWith(`${graphHost}/`)) {
       throw failedAtMicrosoft(`Refusing to call ${new URL(url).host}: this connector reads only from ${new URL(graphHost).host}.`,
-        'Microsoft sent the sync on to an address this mailbox is not read from, so it stopped there.');
+        'Microsoft sent the sync on to an address this mailbox is not read from, so it stopped there. Sync again to read the mailbox from the start.', { restart: true });
     }
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), timeoutMs);
@@ -476,7 +479,9 @@ export function graphFetcher(connector: ConnectorRow, accessToken: string, timeo
           'Microsoft no longer recognises where the last sync stopped. Sync again to read the mailbox from the start.', { restart: true });
       }
       if (!res.ok) throw failedAtMicrosoft(`Microsoft Graph answered ${res.status}.`, syncAgain(`Microsoft answered with an error (${res.status})`));
-      return (await res.json().catch(unanswered('Microsoft’s answer could not be read'))) as DeltaPage;
+      const page: unknown = await res.json().catch(unanswered('Microsoft’s answer could not be read'));
+      if (!page || typeof page !== 'object') throw failedAtMicrosoft('Microsoft Graph answered with something that is not a page of messages.', syncAgain('Microsoft’s answer could not be read'));
+      return page as DeltaPage;
     } finally { clearTimeout(timer); }
   };
 }

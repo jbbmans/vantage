@@ -9,6 +9,7 @@ import { AiAction, AiResult } from '@/components/AiPanel';
 import { useThread, invalidateCorrespondence } from '@/lib/queries';
 import * as api from '@/lib/api';
 import { cn } from '@/lib/utils';
+import { MESSAGE_TEXT_MAX } from '../../../shared/api/correspondence';
 import { CONTACT_HIDDEN, STATES, STATE_LABEL, STATE_MEANING, STATE_TONE, type State } from './states';
 
 export function ThreadDetail({ id, onClose }: { id: string | null; onClose: () => void }) {
@@ -110,7 +111,7 @@ export function ThreadDetail({ id, onClose }: { id: string | null; onClose: () =
 
           <Panel title="Record what you sent" subtitle="Vantage keeps the record; it does not send mail on your behalf">
             <div className="space-y-3">
-              <Textarea rows={4} value={reply} onChange={(e) => setReply(e.target.value)} placeholder="What you wrote, or the facts you want drafted into a request." />
+              <Textarea rows={4} value={reply} maxLength={MESSAGE_TEXT_MAX} onChange={(e) => setReply(e.target.value)} placeholder="What you wrote, or the facts you want drafted into a request." />
               <div className="flex flex-wrap items-center gap-2">
                 <Button variant="primary" size="sm" loading={busy} disabled={!reply.trim()} onClick={send}><Send className="h-3.5 w-3.5" />Record message</Button>
                 <AiAction

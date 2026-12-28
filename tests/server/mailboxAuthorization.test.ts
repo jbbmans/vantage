@@ -17,7 +17,7 @@ let holdToken: { reached: () => void; release: Promise<void> } | null = null;
 /** When set, the next answer from that endpoint is this status, once: an outage at Microsoft, or a place that expired. */
 let deltaFailsOnce: number | null = null;
 /** When set, the next delta page fails in this way instead, once: no answer at all, a cut line, or an answer that is not a page. */
-let deltaBreaksOnce: 'silent' | 'cut' | 'not a page' | null = null;
+let deltaBreaksOnce: 'silent' | 'cut' | 'not a page' | 'nothing' | null = null;
 let tokenFailsOnce: { status: number; body: unknown } | null = null;
 let app: TestApp;
 let op: { token: string; id: string };
@@ -68,15 +68,15 @@ function microsoft(): Promise<typeof ms> {
         if (!['Bearer at-1', 'Bearer at-2'].includes(String(req.headers.authorization))) return json(401, {});
         const failure = deltaFailsOnce;
         deltaFailsOnce = null;
-        if (failure) return json(failure, { error: { message: 'Words from the other service.' } });
         const broken = deltaBreaksOnce;
         deltaBreaksOnce = null;
         if (broken === 'silent') return;
+        if (broken === 'nothing') return json(200, null);
         if (broken === 'cut') return void req.socket.destroy();
         if (broken === 'not a page') { res.writeHead(200, { 'content-type': 'text/html' }); return void res.end('<p>Words from the other service.</p>'); }
         const hold = holdDelta;
         holdDelta = null;
-        const answer = () => json(200, {
+        const answer = () => failure ? json(failure, { error: { message: 'Words from the other service.' } }) : json(200, {
           value: [{ id: `m-${seen.length}`, conversationId: 'conv-1', subject: 'MIPR acceptance', receivedDateTime: '2026-09-20T12:00:00Z', from: { emailAddress: { address: 'rco@example.mil' } }, body: { contentType: 'text', content: 'Signed 448-2 attached.' } }],
           '@odata.deltaLink': `${ms.url}/v1.0/me/messages/delta?token=next`,
         });
@@ -264,11 +264,13 @@ test('a sync stores nothing from a page Microsoft answers after the session ende
 
   // The person disconnects the mailbox, or removes it, while Microsoft answers: the page is not stored, and the
   // mailbox stays disconnected (or gone) rather than being marked connected again by the sync that was running.
-  for (const end of ['disconnect', 'remove'] as const) {
+  // Microsoft failing at that moment changes nothing: it is not said that Vantage kept a sign-in it no longer has.
+  for (const [end, failure] of [['disconnect', null], ['remove', null], ['disconnect', 503], ['remove', 503]] as const) {
     const other = await begin('analyst@example.mil');
     await callback(op.token, { code: 'good', state: other.state });
     const storedFor = () => (app.ctx.db.prepare('SELECT COUNT(*) AS n FROM threads WHERE connector_id = ?').get(other.connector.id) as { n: number }).n;
     const audits = (app.ctx.db.prepare("SELECT COUNT(*) AS n FROM audit_log WHERE action = 'sync_mailbox' AND entity_id = ?").get(other.connector.id) as { n: number }).n;
+    deltaFailsOnce = failure;
     const ended = await heldSync(op.token, { visibility: 'private' }, () => (end === 'disconnect'
       ? post(op.token, `/api/correspondence/connectors/${other.connector.id}/disconnect`)
       : app.call('DELETE', `/api/correspondence/connectors/${other.connector.id}`, { token: op.token })), other.connector.id);
@@ -345,6 +347,7 @@ test('a sync that fails at Microsoft says so to the person who pressed Sync, and
       [() => { deltaBreaksOnce = 'silent'; }, 'Microsoft did not answer in time, so the sync did not finish. Vantage kept the sign-in, so you can sync again.', null],
       [() => { deltaBreaksOnce = 'cut'; }, 'Microsoft could not be reached, so the sync did not finish. Vantage kept the sign-in, so you can sync again.', null],
       [() => { deltaBreaksOnce = 'not a page'; }, 'Microsoft’s answer could not be read, so the sync did not finish. Vantage kept the sign-in, so you can sync again.', null],
+      [() => { deltaBreaksOnce = 'nothing'; }, 'Microsoft’s answer could not be read, so the sync did not finish. Vantage kept the sign-in, so you can sync again.', null],
     ] as Array<[() => void, string, string | null]>) {
       arrange();
       const failed = await sync();
@@ -353,12 +356,14 @@ test('a sync that fails at Microsoft says so to the person who pressed Sync, and
       else assert.ok(recorded(), 'the mailbox says why');
       assert.equal((await sync()).status, 200, 'and the next sync works');
     }
-    // A page that sends the sync on to another host is refused: the sign-in goes to Microsoft and nowhere else.
+    // A page that sends the sync on to another host is refused: the sign-in goes to Microsoft and nowhere else. The
+    // place that led there is let go, or every sync after it would stop at the same address.
     app.ctx.db.prepare('UPDATE connectors SET delta_token = ? WHERE id = ?').run('https://elsewhere.example/v1.0/me/messages/delta', connector.id);
     const elsewhere = await sync();
     assert.deepEqual({ status: elsewhere.status, body: elsewhere.body },
-      { status: 409, body: { error: 'Microsoft sent the sync on to an address this mailbox is not read from, so it stopped there.', code: 'connector_unreachable' } });
-    app.ctx.db.prepare('UPDATE connectors SET delta_token = NULL WHERE id = ?').run(connector.id);
+      { status: 409, body: { error: 'Microsoft sent the sync on to an address this mailbox is not read from, so it stopped there. Sync again to read the mailbox from the start.', code: 'connector_unreachable' } });
+    assert.equal(ms.seen.some((r) => r.path.includes('elsewhere')), false);
+    assert.equal((await sync()).status, 200, 'and the next sync reads the mailbox from the start');
     assert.equal(failedRequests(), counted, 'none of them is a failed request of the service');
   } finally { timers.mock.restore(); }
 

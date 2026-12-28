@@ -20,7 +20,7 @@ import {
   mailboxAvailability, startAuthorization, completeAuthorization, accessTokenFor, disconnectConnector, graphFetcher, graphHostFor, holdsSignIn,
 } from '../services/connectors.ts';
 import { limitOf } from '../services/limits.ts';
-import { CONTACT_LIMITS, THREAD_SUBJECT_MAX } from '../../shared/api/correspondence.ts';
+import { CONTACT_LIMITS, MAILBOX_LABEL_MAX, MESSAGE_TEXT_MAX, THREAD_SUBJECT_MAX } from '../../shared/api/correspondence.ts';
 import type {
   AuthorizationStart, ConnectorAuthorization, ConnectorDisconnected, ConnectorsResponse, ConnectorView, ContactRow, ImportResult,
   SyncResult, ThreadDetail, ThreadLinkResult, ThreadMessageRow, ThreadPage, ThreadRow, ThreadSummary,
@@ -128,8 +128,8 @@ correspondenceRouter.post('/threads/:id/state', wrap((req, res) => {
 
 const messageSchema = z.object({
   direction: z.enum(['outbound', 'inbound']).default('outbound'),
-  subject: z.string().max(500).nullable().optional(),
-  body_text: z.string().max(100_000).nullable().optional(),
+  subject: text(THREAD_SUBJECT_MAX).nullable().optional(),
+  body_text: text(MESSAGE_TEXT_MAX).nullable().optional(),
   from_name: z.string().max(200).nullable().optional(),
   from_email: z.string().max(255).nullable().optional(),
   to_emails: z.array(z.string().max(255)).max(100).optional(),
@@ -220,7 +220,7 @@ correspondenceRouter.get('/connectors', wrap((req, res) => {
 const connectorSchema = z.object({
   provider: z.string().max(40).optional(),
   cloud: z.string().max(20),
-  account_label: z.string().max(200),
+  account_label: text(MAILBOX_LABEL_MAX),
 });
 
 correspondenceRouter.post('/connectors', wrap((req, res) => {

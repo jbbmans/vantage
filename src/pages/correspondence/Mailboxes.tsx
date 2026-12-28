@@ -7,6 +7,7 @@ import { useToast } from '@/components/ui/toast';
 import { DateText } from '@/components/common';
 import { useConnectors, correspondenceKeys } from '@/lib/queries';
 import * as api from '@/lib/api';
+import { MAILBOX_LABEL_MAX } from '../../../shared/api/correspondence';
 
 const MAILBOX_RETURN: Record<string, string> = {
   signed_out: 'Your Vantage session ended during the Microsoft sign-in. Sign in again and authorize the mailbox again.',
@@ -76,7 +77,7 @@ export function Mailboxes() {
               options={(connectors.data?.clouds || []).map((c) => ({ value: c.value, label: c.label }))}
             />
           </Field>
-          <Field label="Mailbox address" required hint="the sign-in must match it"><Input type="email" value={label} onChange={(e) => setLabel(e.target.value)} placeholder="g8.budget@usmc.mil" /></Field>
+          <Field label="Mailbox address" required hint="the sign-in must match it"><Input type="email" value={label} maxLength={MAILBOX_LABEL_MAX} onChange={(e) => setLabel(e.target.value)} placeholder="g8.budget@usmc.mil" /></Field>
           <Button variant="primary" size="sm" loading={busy === 'add'} onClick={add}><Plug className="h-3.5 w-3.5" />Add mailbox</Button>
           <p className="text-xs leading-relaxed text-ink-3">
             Vantage asks for {(connectors.data?.scopes || []).join(', ') || 'read-only'} and nothing else, and refuses a grant that is broader. It never

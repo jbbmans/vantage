@@ -10,7 +10,7 @@ import { zoneOf } from '../lib/zone.ts';
 import { parseEml, looksLikeOutlookMsg, EmlError, type ParsedEmail } from '../lib/eml.ts';
 import { sanitizeEmailHtml, htmlToText } from '../lib/sanitizeHtml.ts';
 import { readable as readableWork, readableItem, type WorkItemRow } from './work.ts';
-import { ITEM_THREADS_SHOWN, THREADS_COUNTED } from '../../shared/api/correspondence.ts';
+import { CONTACT_LIMITS, ITEM_THREADS_SHOWN, MESSAGE_TEXT_MAX, THREAD_SUBJECT_MAX, THREADS_COUNTED } from '../../shared/api/correspondence.ts';
 import type {
   ContactRow, ImportResult, ThreadDetail, ThreadMessage, ThreadMessageRow, ThreadPage, ThreadRow, ThreadState, ThreadSummary,
 } from '../../shared/api/correspondence.ts';
@@ -77,15 +77,16 @@ export interface ContactChange { action: 'create_contact' | 'edit_contact'; cont
  * kind of change it was, never the contact's words, for the audit trail.
  */
 export function saveContact(ctx: AppContext, user: SessionUser, scope: Scope, input: Record<string, unknown>, id?: string): ContactChange {
-  const name = String(input.name || '').trim().slice(0, 200);
+  const cut = (field: keyof typeof CONTACT_LIMITS) => String(input[field] || '').slice(0, CONTACT_LIMITS[field]) || null;
+  const name = String(input.name || '').trim().slice(0, CONTACT_LIMITS.name);
   if (!name) throw badRequest('Give the contact a name.');
   const visibility = input.visibility === 'private' ? 'private' : 'unit';
   const unitId = (input.unit_id as string | null) || null;
   assertPlacement(scope, unitId, visibility);
-  const email = String(input.email || '').trim().toLowerCase().slice(0, 255) || null;
+  const email = String(input.email || '').trim().toLowerCase().slice(0, CONTACT_LIMITS.email) || null;
   if (email && !email.includes('@')) throw badRequest('That does not look like an email address.');
   const at = now();
-  const fields = [name, email, String(input.organization || '').slice(0, 200) || null, String(input.role || '').slice(0, 120) || null, String(input.phone || '').slice(0, 60) || null, String(input.notes || '').slice(0, 4000) || null];
+  const fields = [name, email, cut('organization'), cut('role'), cut('phone'), cut('notes')];
 
   if (id) {
     const expected = input.version == null ? null : Number(input.version);
@@ -269,7 +270,7 @@ export function listThreads(ctx: AppContext, user: SessionUser, scope: Scope, fi
 }
 
 export function createThread(ctx: AppContext, user: SessionUser, scope: Scope, input: Record<string, unknown>) {
-  const subject = String(input.subject || '').trim().slice(0, 500);
+  const subject = String(input.subject || '').trim().slice(0, THREAD_SUBJECT_MAX);
   if (!subject) throw badRequest('Give the thread a subject.');
   const visibility = input.visibility === 'private' ? 'private' : 'unit';
   const unitId = (input.unit_id as string | null) || null;
@@ -393,7 +394,7 @@ export function addMessage(ctx: AppContext, user: SessionUser, scope: Scope, thr
     String(input.from_email || '').toLowerCase().slice(0, 255) || null,
     JSON.stringify((input.to_emails || []).slice(0, 100).map((e) => String(e).toLowerCase().slice(0, 255))),
     JSON.stringify((input.cc_emails || []).slice(0, 100).map((e) => String(e).toLowerCase().slice(0, 255))),
-    sentAt, String(input.subject || thread.subject).slice(0, 500), String(input.body_text || '').slice(0, 100_000) || null,
+    sentAt, String(input.subject || thread.subject).slice(0, THREAD_SUBJECT_MAX), String(input.body_text || '').slice(0, MESSAGE_TEXT_MAX) || null,
     user.id, at,
   );
   ctx.db.prepare(`UPDATE threads SET ${LATEST_MESSAGE}, version = version + 1, updated_at = ? WHERE id = ?`).run(sentAt, sentAt, at, threadId);
