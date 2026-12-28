@@ -371,7 +371,7 @@ rm /tmp/roster.csv
 
 The new account is `vantage.admin` (`--admin` to change it), named Vantage Admin (`--first`, `--last`): a Lead Vantage Administrator, and Lead Unit Manager and leader of the first Unit Instance. Name the unit what the roster calls its command, so the import files people under it. Nothing is erased if the password is too weak, the arguments are wrong, or the roster cannot be read. Once the new setup is confirmed, delete the backup: `rm /data/vantage-before-start-over-*.db`.
 
-Without a shell, the same result takes three steps: `VANTAGE_FACTORY_RESET=1 node scripts/factory-reset.ts ERASE-EVERYTHING` and **Manual Deploy → Restart service**; first-run setup on the site, which asks for the **Deployment setup token** (Render → Environment → `VANTAGE_SETUP_TOKEN`); then **Import accounts** as above.
+To start again from first-run setup instead, in the same **Shell**: run `VANTAGE_FACTORY_RESET=1 node scripts/factory-reset.ts ERASE-EVERYTHING`, then **Manual Deploy → Restart service**. First-run setup on the site asks for the **Deployment setup token** (Render → Environment → `VANTAGE_SETUP_TOKEN`); then **Import accounts** as above. This one deletes the database file and keeps no copy, so take a backup first if anything in it may be wanted. Both ways need a shell: `VANTAGE_FACTORY_RESET` set in Environment does nothing by itself.
 
 ## Recovering access
 

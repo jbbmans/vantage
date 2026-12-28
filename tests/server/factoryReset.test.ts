@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdtempSync, renameSync, rmSync, unlinkSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, renameSync, rmSync, unlinkSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { startApp, type TestApp } from './helpers.ts';
@@ -11,8 +11,8 @@ import { audit } from '../../server/services/audit.ts';
 import { writeLineage } from '../../server/services/recovery.ts';
 import { readLineage, restoreHistory } from '../../server/services/restoreLog.ts';
 
-// The reset for a host with no shell to stop the service from (docs/operations.md): it runs beside the server, and the
-// restart comes after it.
+// The reset that ends in first-run setup (docs/operations.md): it runs in the service's own shell, beside the server,
+// and the restart comes after it.
 
 const SECRET = 'test-secret-test-secret-test-secret-1234';
 const replacements = (app: TestApp) => (app.ctx.db.prepare("SELECT COUNT(*) AS n FROM audit_log WHERE action = 'database_replaced'").get() as { n: number }).n;
@@ -149,4 +149,16 @@ test('the lineage job says when the service keeps no lineage', async () => {
     assert.equal(app.ctx.config.operations.lineageFile, null, 'a database held in memory has none');
     assert.equal(scheduledJobs(app.ctx).find((j) => j.name === 'lineage')!.run(), 'Not written: this service keeps no lineage.');
   } finally { await app.close(); }
+});
+
+test('the run book does not promise a reset without a shell, and says this one keeps no copy', () => {
+  const guide = readFileSync(new URL('../../docs/operations.md', import.meta.url), 'utf8');
+  const starting = guide.split('\n## Starting over\n')[1].split('\n## ')[0];
+  const paragraphs = starting.split(/\n\s*\n/);
+  assert.deepEqual(paragraphs.filter((p) => /without a shell/i.test(p) && p.includes('node scripts/')), []);
+  const reset = paragraphs.find((p) => p.includes('scripts/factory-reset.ts'));
+  assert.ok(reset);
+  assert.match(reset, /\*\*Shell\*\*/);
+  assert.match(reset, /keeps no copy/);
+  assert.match(paragraphs[0], /first saves a copy of the database/, 'the other way does');
 });
