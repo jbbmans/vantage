@@ -1,21 +1,20 @@
 import { readFileSync } from 'node:fs';
 import { createServer as createHttpsServer, type Server as HttpsServer } from 'node:https';
 import { loadConfig } from './config.ts';
-import { createApp, createContext, startSchedulers } from './app.ts';
+import { createApp, startSchedulers } from './app.ts';
+import { openAsOnlyServer } from './start.ts';
 import { VERSION } from './version.ts';
 import { closeAuditSink, resumeAuditForwarding } from './services/auditSink.ts';
 import { writeLineage } from './services/recovery.ts';
 import { readCrls, crlStamp } from './auth/crl.ts';
 import { sweepSpools } from './lib/spool.ts';
-import { acquireWriterLease } from './db/writerLease.ts';
 import { provisionCommandDirectory } from './services/commandDirectory.ts';
 
 const config = loadConfig();
 // A file a stopped process was drawing for download holds someone's records: what an earlier run left is removed (ADR-0057).
 sweepSpools();
-const ctx = createContext(config);
-// One server per database: a second start waits for the first to stop, and is refused if it does not (VANTAGE-ARC-004).
-const lease = await acquireWriterLease(ctx.db);
+// Waits for another server on this database to stop, and is refused if it does not.
+const { ctx, lease } = await openAsOnlyServer(config);
 // An ambiguous directory or a rolled-back change must not take the site offline.
 try {
   const result = provisionCommandDirectory(ctx);
