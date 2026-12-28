@@ -182,6 +182,8 @@ trail and its `.sha256`) without upgrading it, then put it back with this build'
   The copy just made always stays. Older ones the service made of the same database are removed once it has passed its
   check, or before it when the disk is too short for it (above); nothing else in the directory is touched.
 
+These copies are for undoing an upgrade on this host. They do not replace the weekly backup off the host.
+
 ### Scheduled backups
 
 The service takes its own backups. In production outside MCEN it does so with nothing set, into a `backups` folder
@@ -208,8 +210,6 @@ or by its 30-minute limit, is not counted as a copy: the next look takes another
 
 A copy on the same disk guards against a bad change or a damaged file, not against losing the disk. Move copies off
 the host as the data's classification allows.
-
-These copies are for undoing an upgrade on this host. They do not replace the weekly backup off the host.
 
 ## Each Unit Instance's operations
 
@@ -468,7 +468,7 @@ change, and each setting's **History** lists its own.
 
 ## Vantage access to an organization
 
-Staff never see inside an organization by holding a platform role. **Vantage Administrator console → Organizations → Ask for access** (or Vantage access) names the reason and the length (four hours by default, never more than a day). Its Lead Unit Managers approve or deny it in **Unit Manager console → Vantage access**; a Unit Instance can instead choose to be told rather than asked. Access is read-only, covers its units and the work shared with them (never member detail or private entries), ends on its own or when a Lead Unit Manager ends it, and every step is in both the organization's audit trail and the platform's. A request nobody answers lapses after a day.
+Staff never see inside an organization by holding a platform role. **Vantage Administrator console → Unit Instances → Ask for access** (or Vantage access) names the reason and the length (four hours by default, never more than a day). Its Lead Unit Managers approve or deny it in **Unit Manager console → Vantage access**; a Unit Instance can instead choose to be told rather than asked. Access is read-only, covers its units and the work shared with them (never member detail or private entries), ends on its own or when a Lead Unit Manager ends it, and every step is in both the organization's audit trail and the platform's. A request nobody answers lapses after a day.
 
 ## Upgrading from Vantage 4
 
@@ -494,7 +494,7 @@ Staff never see inside an organization by holding a platform role. **Vantage Adm
 | Maintenance | on, or past its expected end | |
 | Unit Instances | an active one with no Lead Unit Manager | |
 
-The same page shows the build and when each build first served this database, every migration this build carries with when it ran and under which version, the last 20 backups and the scheduled jobs (runs, failures, the last error). The counts of runs and failures live in the process and start empty on each start; the saved runs stay (**Jobs**).
+The same page shows the build and when each build first served this database, and the scheduled jobs (runs, failures, the last error). The counts of runs and failures live in the process and start empty on each start; the saved runs stay (**Jobs**). **Database → Schema and migrations** lists every migration this build carries with when it ran and under which version, and **Database → Backups and drills** the last ten backups.
 
 **Sign-in health** lists each revocation list with its issuer and next update, each trusted CA with its expiry, organization sign-in (with **Check the provider**, which reads the discovery document and keys fresh and is audited), the lockout policy, second-factor coverage and the last day's sign-ins and refusals. All of it is counts and dates; nobody is named.
 

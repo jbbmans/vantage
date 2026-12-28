@@ -103,7 +103,7 @@ export function runMigrations(db: Db, pending: readonly Migration[], from: numbe
     console.error(`Migration ${failed!.name} failed and was rolled back; the database stays at schema ${record.schema.to}. The upgrade history records it. ${back}${previous}`);
     throw failure;
   }
-  if (record.status === 'changed') console.warn(`The upgrade to schema ${record.schema.to} left fewer rows in ${record.service.map((c) => c.table).join(', ') || 'some Unit Instances'}. Review it under Operations in the Vantage Administrator console before relying on the data.`);
+  if (record.status === 'changed') console.warn(`The upgrade to schema ${record.schema.to} left fewer rows in ${record.service.map((c) => c.table).join(', ') || 'some Unit Instances'}. Review it under Database, Schema upgrades, in the Vantage Administrator console before relying on the data.`);
   return record;
 }
 

@@ -191,7 +191,7 @@ Adding a unit never needs a source change.
   trail that does not verify is reported and recorded and the copy kept, since it holds what the live database holds;
   a restore refuses it, so look at **Audit integrity** first. `node scripts/backup.ts --verify <file>` checks one again
   at any time, and with `VANTAGE_SECRET` set checks its trail too. Each run is recorded and audited,
-  and the Vantage Administrator console (**Operations → Backups**) says when the last one was taken. Set
+  and the Vantage Administrator console (**Database → Backups and drills**) says when the last one was taken. Set
   `VANTAGE_BACKUP_MAX_AGE_HOURS` to the enterprise's backup interval (default 168). A snapshot the host
   takes on its own is not seen by Vantage (I-28).
 - **Drill a restore with the service running.** `node scripts/restore.ts DRILL --from <file>` restores the backup into

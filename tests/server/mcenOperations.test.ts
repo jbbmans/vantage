@@ -140,12 +140,15 @@ test('backup freshness is each Unit Instance’s: whether the newest backup hold
   assert.equal(g2.upgrade.last, null, 'and it has been through no upgrade');
 });
 
-test('a schema upgrade counts every Unit Instance’s rows before and after; one that loses rows is audited, shown to both consoles and reviewed', async () => {
+test('a schema upgrade counts every Unit Instance’s rows before and after; one that loses rows is audited, shown to both consoles and reviewed', async (t) => {
   for (const title of ['Budget Analyst', 'Budget Officer']) assert.equal((await post(org.admin!.token, '/api/orgs/G8/billets', { title })).status, 201);
   const before = upgradeHistory(app.ctx.db).length;
+  const warned = t.mock.method(console, 'warn', () => {});
   // A migration that should not have, and does: it deletes one Unit Instance's billets.
   const record = runMigrations(app.ctx.db, [{ id: SCHEMA_VERSION, name: `${SCHEMA_VERSION}_test_drops_billets`, run: (db) => { db.prepare("DELETE FROM unit_billets WHERE org_id = 'G8'").run(); } }], SCHEMA_VERSION)!;
   assert.equal(record.status, 'changed');
+  assert.match(String(warned.mock.calls.at(-1)?.arguments[0]), /left fewer rows in unit_billets\. Review it under Database, Schema upgrades, in the Vantage Administrator console/, 'the start names the page that reviews it');
+  warned.mock.restore();
   assert.ok(record.checked > 50, 'every table is counted');
   assert.deepEqual(record.service.map((c) => c.table), ['unit_billets']);
   assert.deepEqual(record.instances.map((i) => i.org_id), ['G8'], 'only the Unit Instance that lost rows');
