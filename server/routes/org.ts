@@ -5,7 +5,7 @@ import { wrap, parse, clientIp } from '../lib/http.ts';
 import { HttpError, badRequest, conflict, forbidden, notFound, tooMany } from '../lib/errors.ts';
 import { requireAuth, stepUpOnInstanceAuthority, assertSudo } from '../auth/middleware.ts';
 import { scopeFor, scopesFor, can, has, PERMISSIONS, isUnitOwner, positionIn, visibleUserIds, detailUnitsFor, unitsWith, sameInstance, orgOfUnit, orgCan } from '../authz/scope.ts';
-import { createUnit, updateUnit, parentIdIn, archiveUnit, transferOwnership, addMember, removeMember, lastUnitInInstance, getUnit, validateRoleDefinition, validateRoleGrant, canManageRoleDefinition, mayEnrollDirectly, leadsForEnrollment, assertMayGrantRole, moveMember, ancestorIds, guardSelfReach, guardSelfNamed, guardUnprovenOwnAccount, chainBits, type RoleRow } from '../services/org.ts';
+import { createUnit, updateUnit, parentIdIn, archiveUnit, transferOwnership, addMember, removeMember, lastUnitInInstance, getUnit, validateRoleDefinition, validateRoleGrant, canManageRoleDefinition, mayEnrollDirectly, leadsForEnrollment, assertMayGrantRole, moveMember, ancestorIds, guardSelfReach, guardSelfNamed, guardUnprovenOwnAccount, chainBits, orgStaffing, type RoleRow } from '../services/org.ts';
 import { explainAccess } from '../services/explain.ts';
 import { audit } from '../services/audit.ts';
 import { SUBJECT_NAME, auditActions, auditQuery, auditRows, carriesActionList, type AuditTrail } from '../services/auditQuery.ts';
@@ -684,7 +684,9 @@ orgRouter.delete('/team/:userId/roles/:roleId', wrap((req, res) => {
   if (!role) throw notFound('No such role.');
   if (role.is_default || role.key === 'unit-leader') throw badRequest('That role is tied to membership or ownership.');
   stepUpOnInstanceAuthority(req, scope, [role.unit_id]);
-  if (!isUnitOwner(ctx, req.user.id, role.unit_id)) {
+  // Whoever may give the role may take it back. A Unit Manager gives one whatever the holder's own position is
+  // (validateRoleGrant), so one given by mistake to another Unit Manager or to the unit's leader is theirs to end too.
+  if (!isUnitOwner(ctx, req.user.id, role.unit_id) && !orgStaffing(ctx, scope, role.unit_id)) {
     if (!can(scope, PERMISSIONS.MANAGE_ROLES, role.unit_id)) throw forbidden('You cannot manage roles there.');
     if (role.position >= positionIn(scope, role.unit_id)) throw forbidden('That role is at or above your own.', 'hierarchy');
     if (positionIn(scopeFor(ctx, { id: userId }), role.unit_id) >= positionIn(scope, role.unit_id)) throw forbidden('You cannot change roles for a Marine at or above your own position.', 'hierarchy');

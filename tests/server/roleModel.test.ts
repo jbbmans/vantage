@@ -594,6 +594,30 @@ test('giving up one’s own role needs nobody else, and is never silent; ending 
   assert.equal(notices(staff.support!.id, 'You are no longer %').length, 1, 'a staff role someone else ended is told to its holder');
 });
 
+test('a Unit Manager takes back a unit role they may give, from another Unit Manager or the unit’s leader', async () => {
+  const mgr = await login('unitmgr');
+  const take = (token: string, userId: string, roleId: string) => app.call('DELETE', `/api/org/team/${userId}/roles/${roleId}`, { token });
+  for (const [who, userId] of [['another Unit Manager', org.owner!.id], ['the unit’s leader', op.id]] as const) {
+    assert.equal((await post(mgr, `/api/org/team/${userId}/roles`, { role_id: 'G8:nco', unit_id: 'G8' })).status, 200, who);
+    const taken = await take(mgr, userId, 'G8:nco');
+    assert.equal(taken.status, 200, `${who}: ${JSON.stringify(taken.body)}`);
+    assert.ok(taken.body.sessionsRevoked >= 1, `${who} is signed out, as anyone whose role is taken away is`);
+    const entry = app.ctx.db.prepare("SELECT actor_id, subject_id FROM audit_log WHERE action = 'revoke_role' ORDER BY seq DESC LIMIT 1").get();
+    assert.deepEqual(entry, { actor_id: org.admin!.id, subject_id: userId });
+  }
+  op.token = await login('bolger');
+  assert.equal((await take(mgr, op.id, 'G8:unit-leader')).status, 400, 'leading the unit is still ended by naming another leader');
+  assert.equal((await take(mgr, marine.id, 'G8:marine')).status, 400, 'and the default role goes with membership');
+
+  // Authority from the chain of command alone still reaches only those beneath it.
+  const [sn, peer] = [await app.register('snone'), await app.register('sntwo')];
+  for (const p of [sn, peer]) await enroll(app, op.token, 'G8', p.id, 'sncoic');
+  assert.equal((await post(op.token, `/api/org/team/${peer.id}/roles`, { role_id: 'G8:nco', unit_id: 'G8' })).status, 200);
+  const refused = await take(await login('snone'), peer.id, 'G8:nco');
+  assert.deepEqual([refused.status, refused.body.code], [403, 'hierarchy']);
+  assert.equal((await take(await login('gonelead'), peer.id, 'G8:nco')).status, 403, 'nor does a Lead Unit Manager reach another Unit Instance');
+});
+
 test('whether a Marine is in a unit is told only to someone who may manage it: removal and role grants refuse on authority first', async () => {
   // register: member-removal-membership-oracle. Removing a member checked that the Marine was in the unit before it
   // checked that the caller could remove anyone there: 404 for a stranger, 403 for a member. So anyone signed in, in
