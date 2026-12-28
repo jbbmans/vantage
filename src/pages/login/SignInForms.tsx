@@ -1,16 +1,15 @@
 import { useEffect, useRef, useState } from 'react';
 import { ArrowRight, Building2, CreditCard, Fingerprint, LockKeyhole, ShieldCheck, UserRound } from 'lucide-react';
 import { Button, Field, Input } from '@/components/ui/primitives';
-import * as api from '@/lib/api';
 import type { LoginState } from './useLoginState';
 import type { LoginActions } from './useLoginActions';
 
-export function ConsentForm({ status, setConsented }: Pick<LoginState, 'status' | 'setConsented'>) {
+export function ConsentForm({ status, agree }: Pick<LoginState, 'status' | 'agree'>) {
   return (
     <div className="auth-form" role="region" aria-labelledby="consent-heading">
       <h2 id="consent-heading" className="text-sm font-semibold text-ink">Notice and consent</h2>
       <div className="max-h-72 overflow-y-auto whitespace-pre-line rounded-md border border-line bg-surface-2 p-3 text-xs leading-relaxed text-ink-2" tabIndex={0}>{status?.consent}</div>
-      <Button type="button" variant="primary" size="lg" className="auth-submit" autoFocus onClick={() => { api.acceptConsent(); setConsented(true); }}>I agree</Button>
+      <Button type="button" variant="primary" size="lg" className="auth-submit" autoFocus onClick={agree}>I agree</Button>
     </div>
   );
 }
@@ -35,10 +34,10 @@ export function PasswordSignIn({ submitLogin, fieldErrors, form, set, passwordIn
   return (
     <form className="auth-form" onSubmit={(e) => { e.preventDefault(); submitLogin(); }}>
       <Field label="Username" error={fieldErrors.username}>
-        <div className="auth-input-wrap" role="group" aria-label="Username controls"><UserRound /><Input aria-label="Username" autoFocus required autoComplete="username webauthn" spellCheck={false} autoCapitalize="none" value={form.username} onChange={set('username')} /></div>
+        <div className="auth-input-wrap" role="group" aria-label="Username controls"><UserRound aria-hidden /><Input aria-label="Username" autoFocus required autoComplete="username webauthn" spellCheck={false} autoCapitalize="none" value={form.username} onChange={set('username')} /></div>
       </Field>
       <Field label="Password" error={fieldErrors.password}>
-        <div className="auth-input-wrap" role="group" aria-label="Password field"><LockKeyhole />{passwordInput}</div>
+        <div className="auth-input-wrap" role="group" aria-label="Password field"><LockKeyhole aria-hidden />{passwordInput}</div>
       </Field>
       <div className="auth-form-links">
         <button type="button" className="link" onClick={() => goTo('forgot')}>Forgot your password?</button>

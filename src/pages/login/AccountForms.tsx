@@ -40,10 +40,10 @@ export function AccountForm({
   );
 }
 
-export function ForgotForm({ submitForgot, form, set, status, busy, goTo }: Pick<LoginState, 'form' | 'set' | 'status' | 'busy' | 'goTo'> & Pick<LoginActions, 'submitForgot'>) {
+export function ForgotForm({ submitForgot, form, set, fieldErrors, status, busy, goTo }: Pick<LoginState, 'form' | 'set' | 'fieldErrors' | 'status' | 'busy' | 'goTo'> & Pick<LoginActions, 'submitForgot'>) {
   return (
     <form className="auth-form" onSubmit={(e) => { e.preventDefault(); submitForgot(); }}>
-      <Field label="Username or email"><Input autoFocus value={form.identifier} onChange={set('identifier')} autoCapitalize="none" /></Field>
+      <Field label="Username or email" error={fieldErrors.identifier}><Input autoFocus value={form.identifier} onChange={set('identifier')} autoCapitalize="none" /></Field>
       {status && !status.emailEnabled && <p className="text-xs text-ink-3">Email is off on Vantage right now. Ask Vantage support through Need help? and they can set you a temporary password.</p>}
       <Button type="submit" variant="primary" size="lg" className="auth-submit" loading={busy} disabled={!form.identifier}><Mail className="h-4 w-4" /> Send reset link</Button>
       <p className="text-sm text-ink-3">Still stuck? <button type="button" className="link" onClick={() => goTo('help')}>Ask for help</button></p>

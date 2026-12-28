@@ -62,8 +62,9 @@ export function useLoginState(owners: boolean) {
   const [tokenInfo, setTokenInfo] = useState<LinkStatus | null>(null);
   const [theme, setTheme] = useState(() => resolveTheme(storedTheme()));
   const [consented, setConsented] = useState(() => api.consentWasAccepted());
-  // Until the notice is accepted, the forms behind it are not shown.
+  // Until the notice is accepted, the forms behind it are not shown. The button pressed goes with it, as in goTo.
   const gated = Boolean(status?.consent) && !consented;
+  const agree = () => { api.acceptConsent(); setConsented(true); setMoved({ to: mode }); };
 
   const set = (key: string) => (e: React.ChangeEvent<HTMLInputElement>) => {
     setForm((current) => ({ ...current, [key]: e.target.value }));
@@ -122,7 +123,7 @@ export function useLoginState(owners: boolean) {
 
   return {
     qc, toast, ranks, status, keepStatus, statusError, setStatusError, params, path, mode, goTo, heading, securityReport, busy, setBusy, error, setError,
-    fieldErrors, setFieldErrors, card, refuse, showPassword, setShowPassword, form, setForm, challenge, setChallenge, tokenInfo, theme, setTheme, consented, setConsented,
+    fieldErrors, setFieldErrors, card, refuse, showPassword, setShowPassword, form, setForm, challenge, setChallenge, tokenInfo, theme, setTheme, consented, agree,
     gated, set, notices, noticesAt,
   };
 }

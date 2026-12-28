@@ -22,7 +22,7 @@ export default function Login({ serverError, onRetry, variant = 'app' }: { serve
   const loginState = useLoginState(owners);
   const {
     ranks, status, keepStatus, statusError, setStatusError, mode, goTo, heading: headingRef, securityReport, busy, error, setError, fieldErrors, card, showPassword, setShowPassword,
-    form, setForm, tokenInfo, theme, setConsented, gated, set, notices, noticesAt,
+    form, setForm, tokenInfo, theme, agree, gated, set, notices, noticesAt,
   } = loginState;
   const {
     noPassword, submitLogin, submitMfa, submitSetup, submitRegister, submitForgot, submitHelp, submitReset, submitInvite, cac, organization, passkey, toggleTheme,
@@ -110,7 +110,7 @@ export default function Login({ serverError, onRetry, variant = 'app' }: { serve
             {api.signOutPending() && <div role="status" className="auth-notice warn compact">You are signed out on this device. Vantage could not reach the server to end your session there. It ends it as soon as the connection returns, and the session ends on its own once idle.</div>}
             {error && <div role="alert" className="auth-notice error compact">{error}</div>}
 
-            {gated && <ConsentForm status={status} setConsented={setConsented} />}
+            {gated && <ConsentForm status={status} agree={agree} />}
 
             {!gated && (mode === 'login' || mode === 'invite') && noPassword && (
               <OrganizationSignIn status={status} busy={busy} offline={offline} organization={organization} cac={cac} owners={owners} goTo={goTo} />
@@ -135,7 +135,7 @@ export default function Login({ serverError, onRetry, variant = 'app' }: { serve
             )}
 
             {!gated && mode === 'forgot' && (
-              <ForgotForm submitForgot={submitForgot} form={form} set={set} status={status} busy={busy} goTo={goTo} />
+              <ForgotForm submitForgot={submitForgot} form={form} set={set} fieldErrors={fieldErrors} status={status} busy={busy} goTo={goTo} />
             )}
 
             {!gated && mode === 'help' && (

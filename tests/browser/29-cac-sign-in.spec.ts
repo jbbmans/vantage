@@ -60,3 +60,40 @@ test('a password link that still works offers no password form where the server 
   await page.getByRole('button', { name: 'Back to sign in' }).click();
   await expect(page.getByRole('button', { name: 'Sign in with your CAC' })).toBeVisible();
 });
+
+test('what the service cannot take as a username is said at its field, which takes the focus', async ({ page }) => {
+  await asInstance(page, { enabled: false, exclusive: false });
+  await page.goto('/login');
+  const username = page.getByRole('textbox', { name: 'Username' });
+  await username.fill('avery.stone.fiscal.section@instance.example');
+  await page.getByLabel('Password', { exact: true }).fill('not-the-password-1');
+  await page.getByRole('button', { name: 'Sign in', exact: true }).click();
+  await expect(username).toHaveAccessibleDescription('A username is 40 characters or fewer. Sign in with your username, not your email address.');
+  await expect(username).toHaveAttribute('aria-invalid', 'true');
+  await expect(username).toBeFocused();
+  await username.fill('avery.stone');
+  await expect(username).not.toHaveAttribute('aria-invalid');
+
+  await page.getByRole('button', { name: 'Forgot your password?' }).click();
+  const asked = page.getByRole('textbox', { name: 'Username or email' });
+  await asked.fill('a'.repeat(255));
+  await page.getByRole('button', { name: 'Send reset link' }).click();
+  await expect(asked).toHaveAccessibleDescription('A username or email is 254 characters or fewer.');
+  await expect(asked).toBeFocused();
+});
+
+test('agreeing to the notice moves the focus to the form behind it', async ({ page }) => {
+  await page.route('**/api/auth/setup', async (route) => {
+    const real = await (await route.fetch()).json();
+    await route.fulfill({ json: { ...real, selfRegistration: true, consent: 'A sample notice for a test. You agree to it by going on.' } });
+  });
+  await page.goto('/register');
+  await page.getByRole('button', { name: 'I agree' }).press('Enter');
+  await expect(page.getByRole('heading', { name: 'Create your account' })).toBeFocused();
+  await page.keyboard.press('Tab');
+  await expect(page.getByRole('textbox', { name: 'First name' })).toBeFocused();
+  // Where a field of the form takes the focus by itself, it keeps it.
+  await page.goto('/login');
+  await page.getByRole('button', { name: 'I agree' }).press('Enter');
+  await expect(page.getByRole('textbox', { name: 'Username' })).toBeFocused();
+});

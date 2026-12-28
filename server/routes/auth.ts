@@ -263,7 +263,7 @@ authRouter.post('/register', wrap(async (req, res) => {
   return finishSignIn(req, res, user, 'password', 'register');
 }));
 
-const loginSchema = z.object({ username: z.string().max(40), password: z.string().max(512) });
+const loginSchema = z.object({ username: z.string().max(40, 'A username is 40 characters or fewer. Sign in with your username, not your email address.'), password: z.string().max(512, 'Too long (limit 512 characters).') });
 
 authRouter.post('/login', wrap(async (req, res) => {
   const ctx = req.ctx;
@@ -436,7 +436,7 @@ authRouter.post('/forgot', wrap(async (req, res) => {
   const limited = limiters.resetIp.limited(ip);
   if (limited) throw tooMany('Too many reset requests. Try again later.', limited.retryAfter);
   limiters.resetIp.bump(ip);
-  const { identifier } = parse(z.object({ identifier: z.string().trim().max(254) }), req.body);
+  const { identifier } = parse(z.object({ identifier: z.string().trim().max(254, 'A username or email is 254 characters or fewer.') }), req.body);
   const lookup = identifier.toLowerCase();
   const row = ctx.db.prepare('SELECT id, username, email, first_name FROM users WHERE active = 1 AND (username = ? COLLATE NOCASE OR email = ? COLLATE NOCASE)').get(lookup, lookup) as { id: string; username: string; email: string | null; first_name: string } | undefined;
   // Always respond the same way; never confirm whether an account exists.

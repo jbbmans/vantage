@@ -51,13 +51,15 @@ export const Textarea = forwardRef<HTMLTextAreaElement, React.TextareaHTMLAttrib
 });
 
 const CONTROL_TYPES = new Set(['input', 'select', 'textarea']);
+/** An icon beside the control, hidden from assistive technology, is not the control. */
+const isDecoration = (el: React.ReactElement) => Boolean((el.props as { 'aria-hidden'?: boolean })['aria-hidden']);
 
 function applyToControl(node: React.ReactElement<any>, extra: Record<string, unknown>): React.ReactNode {
   if (typeof node.type === 'string' && !CONTROL_TYPES.has(node.type)) {
     const kids = React.Children.toArray(node.props.children);
     let done = false;
     const next = kids.map((child) => {
-      if (done || !React.isValidElement(child)) return child;
+      if (done || !React.isValidElement(child) || isDecoration(child)) return child;
       const applied = applyToControl(child as React.ReactElement<any>, extra);
       if (applied !== child) done = true;
       return applied;
@@ -68,7 +70,7 @@ function applyToControl(node: React.ReactElement<any>, extra: Record<string, unk
     const kids = React.Children.toArray(node.props.children);
     let done = false;
     const next = kids.map((child) => {
-      if (done || !React.isValidElement(child)) return child;
+      if (done || !React.isValidElement(child) || isDecoration(child)) return child;
       const applied = applyToControl(child as React.ReactElement<any>, extra);
       if (applied !== child) done = true;
       return applied;
