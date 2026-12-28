@@ -1,5 +1,6 @@
 import type { AppContext } from '../../context.ts';
 import type { Scope } from '../../authz/scope.ts';
+import { zonedDateOf } from '../../lib/clock.ts';
 import { comparisonWithChanges, overviewOf } from '../errorReports.ts';
 import { formatDTG } from '../../../shared/metrics.ts';
 import { AGE_BASIS_LABELS, FLAG_LABELS, NO_OWNER, STANDING_LABELS, type ErrorFigure, type GroupLine } from '../../../shared/errorReports.ts';
@@ -111,7 +112,7 @@ export function buildComparisonReport(ctx: AppContext, scope: Scope, t: ReportTa
             { key: 'as_of', label: 'As of', kind: 'date', width: 9 }, { key: 'file', label: 'File', width: 20 }, { key: 'rows', label: 'Rows', kind: 'number', width: 6 },
             { key: 'open', label: 'Open', kind: 'number', width: 6 }, { key: 'refused', label: 'Rows refused', kind: 'number', width: 7 }, { key: 'filed_by', label: 'Filed by', width: 13 },
             { key: 'withdrawn', label: 'Withdrawn', width: 18 },
-          ], c.reports.map((r) => ({ as_of: r.as_of, file: r.filename, rows: r.row_count, open: r.open_count, refused: r.rejected_rows, filed_by: r.filed_by, withdrawn: r.withdrawn ? `${r.withdrawn.at.slice(0, 10)}: ${r.withdrawn.reason}` : null })), 'No report is filed.'),
+          ], c.reports.map((r) => ({ as_of: r.as_of, file: r.filename, rows: r.row_count, open: r.open_count, refused: r.rejected_rows, filed_by: r.filed_by, withdrawn: r.withdrawn ? `${zonedDateOf(t.zone, r.withdrawn.at)}: ${r.withdrawn.reason}` : null })), 'No report is filed.'),
         ],
       },
     ],

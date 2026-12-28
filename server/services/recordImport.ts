@@ -5,6 +5,8 @@ import type { AppContext, SessionUser } from '../context.ts';
 import { HttpError, badRequest, conflict, notFound, unauthorized } from '../lib/errors.ts';
 import { sessionStands } from '../auth/sessions.ts';
 import { newId, now } from '../lib/ids.ts';
+import { zonedDateOf } from '../lib/clock.ts';
+import { zoneOf } from '../lib/zone.ts';
 import { sha256 } from '../lib/crypto.ts';
 import { readZip, ZipError } from '../lib/zip.ts';
 import { readWorkbook, WorkbookError } from '../lib/workbook.ts';
@@ -581,7 +583,7 @@ function runImport(ctx: AppContext, user: SessionUser, importId: string, source:
     const same = before ?? twins(as, key);
     if (twin || same) {
       if (as === 'projects' && same && c.sourceId) projectIds.set(c.sourceId, same.id);
-      const reason = twin ? `The same as ${twin} in this file.` : before ? `Imported before, on ${before.at.slice(0, 10)}.` : 'The same is already in Vantage.';
+      const reason = twin ? `The same as ${twin} in this file.` : before ? `Imported before, on ${zonedDateOf(zoneOf(ctx, user), before.at)}.` : 'The same is already in Vantage.';
       // An activity the account already holds can never go in twice; another record type may, when its owner says so.
       if (as === 'activities' || twin || choice.include !== true) {
         push('duplicate', { reason, include: false, toggle: as !== 'activities' && !twin, duplicateOf: same ? { table: as, id: same.id, title: same.title } : null });

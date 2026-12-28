@@ -267,6 +267,20 @@ test('a Profile sheet’s cell that cannot be read is listed as not changed, wit
   assert.deepEqual({ ...(app.ctx.db.prepare('SELECT pft_score, cft_score FROM readiness WHERE user_id = ?').get(other.id) as object) }, { pft_score: null, cft_score: 290 });
 });
 
+test('a record imported before says so under the day it was imported where its owner is', async () => {
+  const file = JSON.stringify({ format: 'vantage-personal/1', records: { awards: [{ id: 'award-from-elsewhere', name: 'Letter of Appreciation', type: 'other', status: 'approved', date: '2026-02-03' }] } });
+  const first = await upload(other.token, file, 'mine.json', 'application/json');
+  assert.equal(first.status, 201, JSON.stringify(first.body).slice(0, 300));
+  assert.equal((await commit(other.token, first.body.id, expected(first.body))).status, 200);
+  // Imported at half past eight in the evening of 27 December, Eastern time.
+  assert.equal(app.ctx.db.prepare("UPDATE record_import_origins SET created_at = '2026-12-28T01:30:00.000Z' WHERE source_id = 'award-from-elsewhere'").run().changes, 1);
+  assert.equal((await put(other.token, '/api/me/profile', { timezone: 'America/New_York' })).status, 200);
+  const again = await upload(other.token, file, 'mine.json', 'application/json');
+  assert.deepEqual(again.body.rows.map((r: { outcome: string; reason: string }) => [r.outcome, r.reason]), [['duplicate', 'Imported before, on 2026-12-27.']]);
+  await app.call('DELETE', `/api/me/imports/${again.body.id}`, { token: other.token });
+  assert.equal((await put(other.token, '/api/me/profile', { timezone: null })).status, 200);
+});
+
 test('exports: selective, workbook and one category, and a record download keeps the record’s read rule', async () => {
   const sel = await get(marine.token, '/api/me/export?format=json&sections=awards,trainings');
   assert.equal(sel.status, 200, JSON.stringify(sel.body).slice(0, 300));
