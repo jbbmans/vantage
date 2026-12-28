@@ -273,6 +273,103 @@ test('a finding changed after a try that never heard back shows what was saved, 
   expect(await wordsOf(page, id, 'finding')).toEqual(['The award is on hold.', 'The award is on hold until the vendor answers.']);
 });
 
+test.describe('Correct sends the value and then the reason', () => {
+  /** The Correct dialog open on a $4,300.00 entry, and what each request it sends is. */
+  async function correcting(page: Page, prefix: string) {
+    const id = await procedureCase(page, unique(prefix));
+    const history = await openHistory(page, id);
+    const row = history.filter({ hasText: '$4,300.00' }).filter({ has: page.getByRole('button', { name: 'Correct', exact: true }) });
+    await row.hover();
+    await row.getByRole('button', { name: 'Correct', exact: true }).click();
+    const dialog = page.getByRole('dialog', { name: /^Correct: / });
+    const sent: string[] = [];
+    /** Loses the next request of one kind: before it reaches the server, or, `saved`, its answer on the way back. */
+    const lose = async (kind: string, saved = false) => {
+      let lost = false;
+      await page.route(`**/api/work/items/${id}/entries`, async (route) => {
+        const body = route.request().postDataJSON() as { kind: string };
+        sent.push(body.kind);
+        if (lost || body.kind !== kind) return route.continue();
+        lost = true;
+        if (saved) await route.fetch();
+        await route.abort('connectionreset');
+      });
+    };
+    return { id, dialog, sent, lose, value: dialog.getByLabel('Correct value'), why: dialog.getByLabel('Why'), record: dialog.getByRole('button', { name: 'Record the correction' }) };
+  }
+  const unreachable = (page: Page) => expect(page.getByRole('alert').filter({ hasText: 'Cannot reach the Vantage server.' }).first()).toBeVisible();
+  /** Each value recorded for the field, corrected ones included. */
+  const values = async (page: Page, id: string) => {
+    const detail = await (await page.request.get(`/api/work/items/${id}`)).json();
+    return (detail.case.events as Array<{ kind: string; body: { field?: string; display?: string } }>).filter((e) => e.kind === 'observation' && e.body.field === 'umt_amount').map((e) => e.body.display);
+  };
+
+  test('a reason that was not saved goes on the next press, and the correction is not sent again', async ({ page }) => {
+    const { id, dialog, sent, lose, value, why, record } = await correcting(page, 'WHY-');
+    await lose('note');
+    await value.fill('4,350.00');
+    await why.fill('Read the wrong line.');
+    await record.click();
+    await unreachable(page);
+    // The correction is in, and the dialog shows it as what is recorded now.
+    await expect(dialog).toContainText('Recorded: $4,350.00');
+    await record.click();
+    await expect(dialog).toHaveCount(0);
+    expect(sent).toEqual(['observation', 'note', 'note']);
+    expect(await values(page, id)).toEqual(['$4,300.00', '$4,350.00']);
+    expect(await wordsOf(page, id, 'note')).toEqual([expect.stringContaining('Read the wrong line.')]);
+  });
+
+  test('a value changed after its reason was not saved corrects the correction, and the reason goes with it', async ({ page }) => {
+    const { id, dialog, lose, value, why, record } = await correcting(page, 'WHYV-');
+    await lose('note');
+    await value.fill('4,350.00');
+    await why.fill('Read the wrong line.');
+    await record.click();
+    await unreachable(page);
+    await value.fill('4,355.00');
+    await record.click();
+    await expect(dialog).toHaveCount(0);
+    expect(await values(page, id)).toEqual(['$4,300.00', '$4,350.00', '$4,355.00']);
+    expect(await standing(page, id, 'umt_amount')).toEqual(['$4,355.00 (DAI)']);
+    expect(await wordsOf(page, id, 'note')).toEqual([expect.stringContaining('Read the wrong line.')]);
+  });
+
+  test('a value changed after a try that never heard back shows the correction that was saved, and the next press goes through', async ({ page }) => {
+    const { id, dialog, lose, value, why, record } = await correcting(page, 'WHYL-');
+    await lose('observation', true);
+    await value.fill('4,350.00');
+    await why.fill('Read the wrong line.');
+    await record.click();
+    await unreachable(page);
+    await value.fill('4,355.00');
+    expect((await pressed(page, id, record)).status()).toBe(409);
+    await expect(dialog).toContainText('Recorded: $4,350.00');
+    await expect(value).toHaveValue('4,355.00');
+    await record.click();
+    await expect(dialog).toHaveCount(0);
+    expect(await standing(page, id, 'umt_amount')).toEqual(['$4,355.00 (DAI)']);
+    expect(await wordsOf(page, id, 'note')).toEqual([expect.stringContaining('Read the wrong line.')]);
+  });
+
+  test('a reason changed after a try that never heard back is recorded on the press after the refusal', async ({ page }) => {
+    const { id, dialog, sent, lose, value, why, record } = await correcting(page, 'WHYR-');
+    await lose('note', true);
+    await value.fill('4,350.00');
+    await why.fill('Read the wrong line.');
+    await record.click();
+    await unreachable(page);
+    await why.fill('Read the line above it.');
+    await record.click();
+    await expect(page.getByRole('alert').filter({ hasText: 'already used for a different entry' })).toBeVisible();
+    await record.click();
+    await expect(dialog).toHaveCount(0);
+    expect(sent.filter((kind) => kind === 'observation')).toHaveLength(1);
+    expect(await values(page, id)).toEqual(['$4,300.00', '$4,350.00']);
+    expect(await wordsOf(page, id, 'note')).toEqual([expect.stringContaining('Read the wrong line.'), expect.stringContaining('Read the line above it.')]);
+  });
+});
+
 test('the short view shows what a notice brings a person to: the request to whoever is asked to verify, and why the work came back to its holder', async ({ page, browser }) => {
   const context = await browser.newContext({ reducedMotion: 'reduce' });
   const holder = await context.newPage();
