@@ -1,10 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { useToast } from '@/components/ui/toast';
-import { invalidateDomains, useIdentity, useReportDraft } from '@/lib/queries';
+import { invalidateDomains, useIdentity, useMetrics, useReportDraft } from '@/lib/queries';
 import { editorClock, track } from '@/lib/telemetry';
 import * as api from '@/lib/api';
-import { formatDollars, formatNumber } from '../../../shared/metrics';
+import { formatDollarsExact, formatNumber } from '../../../shared/metrics';
+import { valueTypeLabel } from '../../../shared/constants';
 import type { SavedSection as Section, SourceSnapshot, StaleSource } from '../../../shared/api/misc';
 import { BLANK_SECTIONS, sectionTooLong } from './sections';
 
@@ -14,6 +15,7 @@ const written = (title: string, sections: Section[], cited: Iterable<string>, ve
 
 export function useEditor(id: string) {
   const { data: identity } = useIdentity();
+  const cfg = useMetrics();
   const clock = useRef(editorClock());
   const toast = useToast();
   const qc = useQueryClient();
@@ -65,9 +67,9 @@ export function useEditor(id: string) {
     s.title,
     s.date,
     s.quantity != null ? `${formatNumber(s.quantity)} ${s.unit_label || ''}`.trim() : '',
-    s.dollar_amount != null ? `${formatDollars(s.dollar_amount)} ${s.dollar_type || ''}`.trim() : '',
+    s.dollar_amount != null ? `${formatDollarsExact(s.dollar_amount)} ${valueTypeLabel(s.dollar_type, cfg)}`.trim() : '',
     s.result || '',
-  ].filter(Boolean).join(' · ')).join('\n'), [chosen]);
+  ].filter(Boolean).join(' · ')).join('\n'), [chosen, cfg]);
 
   const toggle = (sourceId: string) => setSelected((prev) => {
     const next = new Set(prev);

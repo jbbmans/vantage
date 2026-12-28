@@ -1,10 +1,13 @@
 import { Button, EmptyState } from '@/components/ui/primitives';
 import { Dialog } from '@/components/ui/Dialog';
 import { DateText } from '@/components/common';
-import { formatDollars, formatNumber } from '../../../shared/metrics';
+import { formatDollarsExact, formatNumber } from '../../../shared/metrics';
+import { valueTypeLabel } from '../../../shared/constants';
+import { useMetrics } from '@/lib/queries';
 import type { EditorState } from './useEditor';
 
 export function SourcePicker({ picker, setPicker, selected, sources, toggle }: Pick<EditorState, 'picker' | 'setPicker' | 'selected' | 'sources' | 'toggle'>) {
+  const cfg = useMetrics();
   return (
     <Dialog
       open={picker} onOpenChange={setPicker} title="Choose the records this report cites" size="lg"
@@ -24,7 +27,7 @@ export function SourcePicker({ picker, setPicker, selected, sources, toggle }: P
                   <span className="block text-xs text-ink-3">
                     {s.table} · <DateText value={s.date} />
                     {s.quantity != null ? ` · ${formatNumber(s.quantity)} ${s.unit_label || ''}` : ''}
-                    {s.dollar_amount != null ? ` · ${formatDollars(s.dollar_amount)} ${s.dollar_type || ''}` : ''}
+                    {s.dollar_amount != null ? ` · ${formatDollarsExact(s.dollar_amount)} ${valueTypeLabel(s.dollar_type, cfg)}` : ''}
                   </span>
                 </span>
               </label>

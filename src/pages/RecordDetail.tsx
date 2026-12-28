@@ -23,7 +23,7 @@ import { useForgetVisit, useRememberVisit } from '@/lib/recent';
 import { composeBullet, STRENGTH_MAX, STRENGTH_TOOLTIP, type BulletStyle } from '../../shared/bullets';
 import { coachEntry } from '../../shared/writer/coach';
 import { spellOut } from '../../shared/writer/realize';
-import { formatDollars, formatNumber } from '../../shared/metrics';
+import { formatDollarsExact, formatNumber } from '../../shared/metrics';
 import { valueType } from '../../shared/constants';
 import { mapAreaToTrack, trackMeta } from '../../shared/evaluationTracks';
 import { isDrawnFromWork } from '../../shared/recordKinds';
@@ -131,7 +131,7 @@ export default function RecordDetail() {
           <Panel title="Details">
             <DescriptionList items={[
               ['Result', a.result], ['Quantity', a.quantity != null ? `${formatNumber(a.quantity)} ${a.unit_label || ''}` : null],
-              ['Transaction value', a.dollar_amount != null ? `${formatDollars(a.dollar_amount)}${dollarType ? ` · ${dollarType.label}` : ''}` : null],
+              ['Transaction value', a.dollar_amount != null ? `${formatDollarsExact(a.dollar_amount)}${dollarType ? ` · ${dollarType.label}` : ''}` : null],
               [trackMeta(track).areaLabel, mapAreaToTrack(a.eval_area, track) === 'Unassigned' ? <span className="text-warn">Untagged</span> : mapAreaToTrack(a.eval_area, track)], ['Organization', a.organization], ['System', a.system], ['Status', <StatusBadge value={a.status} />],
               ['Notes', a.notes ? <span className="whitespace-pre-wrap">{a.notes}</span> : null],
             ]} />

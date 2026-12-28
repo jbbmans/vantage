@@ -69,6 +69,8 @@ export const CATEGORY_PALETTE = ['#1f9d6a', '#d98b1f', '#7c5cf0', '#6b7a8f', '#1
 export const summableKeys = (cfg: MetricsConfig = DEFAULT_METRICS) => cfg.value_types.filter((d) => d.summable).map((d) => d.key);
 export const isSummable = (type: string | null | undefined, cfg: MetricsConfig = DEFAULT_METRICS) => !type || summableKeys(cfg).includes(type);
 export const valueType = (key: string | null | undefined, cfg: MetricsConfig = DEFAULT_METRICS) => cfg.value_types.find((d) => d.key === key) || null;
+/** A value type by its name, or by its key where the type was removed since; nothing where the entry has none. */
+export const valueTypeLabel = (key: string | null | undefined, cfg: MetricsConfig = DEFAULT_METRICS) => valueType(key, cfg)?.label || key || '';
 export const categoryNames = (cfg: MetricsConfig = DEFAULT_METRICS) => cfg.categories.map((c) => c.name);
 export function categoryColor(name: string | null | undefined, cfg: MetricsConfig = DEFAULT_METRICS): string {
   const hit = cfg.categories.find((c) => c.name === (name || 'Other'));

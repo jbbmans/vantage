@@ -42,6 +42,29 @@ test('a report is written against chosen records and saved as a revision', async
   await expect(page.getByText('Saved through revision 1.')).toBeVisible();
 });
 
+test('a cited record and its own page show its amount to the cent, with the value type by name', async ({ page }) => {
+  const title = unique('Exact amount ');
+  const record = await seedRecord(page, title, { dollar_amount: 12549.37, dollar_type: 'reconciled' });
+  const draft = await (await page.request.post('/api/studio/reports', {
+    headers: H, data: { title: `${title} report`, period_start: daysAgo(30), period_end: today() },
+  })).json();
+  await page.goto(`/reports?open=${draft.id}`);
+  await page.getByRole('button', { name: 'Choose', exact: true }).click();
+  const picker = page.getByRole('dialog', { name: 'Choose the records this report cites' });
+  await expect(picker.locator('label').filter({ hasText: title })).toContainText('$12,549.37 Reconciled');
+  await picker.getByText(title).click();
+  await picker.getByRole('button', { name: /Use 1 selected/ }).click();
+  await expect(page.getByRole('listitem').filter({ hasText: title })).toContainText('$12,549.37 Reconciled');
+  await page.setViewportSize({ width: 320, height: 720 });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth), 'no sideways scroll at 320px').toBeLessThanOrEqual(1);
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await page.getByRole('button', { name: title, exact: true }).click();
+  await expect(page.getByRole('dialog', { name: title })).toContainText('$12,549.37 · Reconciled');
+
+  await page.goto(`/records/${record.id}`);
+  await expect(page.getByText('$12,549.37 · Reconciled')).toBeVisible();
+});
+
 test('a save is refused when a cited record changed, and goes through once the author has read it', async ({ page }) => {
   const record = await seedRecord(page, 'A record that will move');
   const draft = await (await page.request.post('/api/studio/reports', {
