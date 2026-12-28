@@ -219,34 +219,44 @@ function OpenCase({ procedure, input, method, target, setTarget }: { procedure: 
   const [busy, setBusy] = useState(false);
   const def = PROCEDURES[procedure];
   if (!def) return null;
+  const lifecycle = LIFECYCLE_PROCEDURES.has(procedure);
   const open = async () => {
     setBusy(true);
     try {
-      const title = `${def.short}: ${reference.trim()}`;
-      const item = await api.createWorkItem({ title, reference: reference.trim(), visibility: unit === 'private' ? 'private' : 'unit', unit_id: unit === 'private' ? null : unit });
-      await api.claimWorkItem(item.id, item.version);
-      await api.applyProcedure(item.id, procedure);
-      const key = `diag-${item.id}`;
-      if (LIFECYCLE_PROCEDURES.has(procedure)) {
-        if (method) await api.recordEntry(item.id, { kind: 'observation', field: 'purchase_method', value_text: method, step: 'observe_balances', system: 'OAS' }, `${key}-m`);
-        for (const p of PHASES) {
-          const cents = input[p.key];
-          await api.recordEntry(item.id, cents == null
-            ? { kind: 'observation', field: FIELD_OF[p.key], not_shown: true, step: 'observe_balances', system: 'OAS' }
-            : { kind: 'observation', field: FIELD_OF[p.key], amount: centsToInput(cents), step: 'observe_balances', system: 'OAS' }, `${key}-${p.key}`);
+      let item;
+      try {
+        const title = `${def.short}: ${reference.trim()}`;
+        item = await api.createWorkItem({ title, reference: reference.trim(), visibility: unit === 'private' ? 'private' : 'unit', unit_id: unit === 'private' ? null : unit });
+      } catch (e) { toast.error(api.errorText(e)); return; }
+      // The document exists from here on. A later step that fails still opens it, since pressing again would make a second.
+      const rest = lifecycle ? 'its procedure and figures were' : 'its procedure was';
+      let failed = `The document is open, but you have not claimed it, and ${rest} not recorded.`;
+      try {
+        await api.claimWorkItem(item.id, item.version);
+        failed = `The document is open and in your hands, but ${rest} not recorded.`;
+        await api.applyProcedure(item.id, procedure);
+        if (lifecycle) {
+          const toRecord: Array<{ key: string; name: string; entry: Record<string, unknown> }> = PHASES.map((p) => {
+            const cents = input[p.key];
+            return { key: p.key, name: p.label, entry: { field: FIELD_OF[p.key], ...(cents == null ? { not_shown: true } : { amount: centsToInput(cents) }) } };
+          });
+          if (method) toRecord.unshift({ key: 'm', name: 'Purchase method', entry: { field: 'purchase_method', value_text: method } });
+          for (const [i, o] of toRecord.entries()) {
+            failed = `The document is open and in your hands, but these were not recorded: ${listOf(toRecord.slice(i).map((x) => x.name))}.`;
+            await api.recordEntry(item.id, { kind: 'observation', ...o.entry, step: 'observe_balances', system: 'OAS' }, `diag-${item.id}-${o.key}`);
+          }
         }
-      }
-      toast.success(LIFECYCLE_PROCEDURES.has(procedure) ? 'The document is open and in your hands, with the figures recorded as you read them.' : 'The document is open and in your hands, with its steps ready.');
+        toast.success(lifecycle ? 'The document is open and in your hands, with the figures recorded as you read them.' : 'The document is open and in your hands, with its steps ready.');
+      } catch (e) { toast.error(`${failed} ${api.errorText(e)}`); }
       navigate(`/work/items/${item.id}`);
-    } catch (e) { toast.error(api.errorText(e)); }
-    finally { setBusy(false); }
+    } finally { setBusy(false); }
   };
   // A unit's queue only where the person may post work to it (the server's rule); Private to me always.
   const units = (identity?.memberships || []).filter((m) => can(identity, PERMISSIONS.CREATE_SHARED_WORK, m.unit_id));
   return (
     <div className="mt-6 rounded-2xl bg-surface-2/70 p-4 ring-1 ring-inset ring-line">
       <p className="text-sm font-semibold text-ink">Work it as a document</p>
-      <p className="mt-0.5 text-xs text-ink-3">Opens a document under <span className="font-medium text-ink-2">{def.title}</span>, with {LIFECYCLE_PROCEDURES.has(procedure) ? 'these figures recorded as read from OAS' : 'its steps ready'}, in your hands. The procedure keeps the order; you decide.</p>
+      <p className="mt-0.5 text-xs text-ink-3">Opens a document under <span className="font-medium text-ink-2">{def.title}</span>, with {lifecycle ? 'these figures recorded as read from OAS' : 'its steps ready'}, in your hands. The procedure keeps the order; you decide.</p>
       <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-[1fr_12rem_auto] sm:items-end">
         <Field label="Document number"><Input maxLength={200} value={reference} onChange={(e) => setTarget({ ...target, reference: e.target.value })} placeholder="e.g. M67854-26-RC-00112" /></Field>
         <Field label="Where it goes">

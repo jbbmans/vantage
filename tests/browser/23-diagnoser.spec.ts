@@ -93,3 +93,56 @@ test('a figure that cannot be read is refused at its own field, and gives no rea
   const recorded = detail.case.events.filter((e: { body: { field?: string } }) => e.body.field === 'obligation_amount');
   expect(recorded.map((e: { body: { display: string } }) => e.body.display)).toEqual(['$50,000.00']);
 });
+
+test('a document that was made but not finished is opened, saying what was not recorded, and is never made twice', async ({ page, request }) => {
+  await ensureSetup(request);
+  await loginAs(page, OPERATOR.username);
+  const begin = async (reference: string) => {
+    await page.goto('/reference?tab=diagnose');
+    const figures = page.locator('section[aria-label="The figures"]');
+    await figures.getByLabel('Commitment', { exact: true }).fill('50,000.00');
+    await figures.getByLabel('Obligation', { exact: true }).fill('50,000.00');
+    await figures.getByLabel('Delivered', { exact: true }).fill('30,000.00');
+    await figures.getByLabel('Paid', { exact: true }).fill('30,000.00');
+    await page.getByLabel('Document number').fill(reference);
+    await page.getByRole('button', { name: /Open the document/ }).click();
+  };
+  const made = async (reference: string) => (await (await page.request.get(`/api/work/items?q=${reference}`)).json()).items.length;
+  const notice = page.locator('[data-toasts]').getByRole('alert');
+  const refusal = { status: 502, json: { error: 'The server is busy.' } };
+  const stamp = Date.now().toString().slice(-5);
+
+  // The document itself is refused: nothing was made, and the form stays as it was typed.
+  await page.route('**/api/work/items', (route) => (route.request().method() === 'POST' ? route.fulfill(refusal) : route.continue()));
+  await begin(`M67854-26-RC-1${stamp}`);
+  await expect(notice).toContainText('The server is busy.');
+  await expect(page).toHaveURL(/\/reference/);
+  await expect(page.getByLabel('Document number')).toHaveValue(`M67854-26-RC-1${stamp}`);
+  await expect(page.getByRole('button', { name: /Open the document/ })).toBeEnabled();
+  await page.unroute('**/api/work/items');
+
+  // The third figure is refused: two were recorded, two were not.
+  let entries = 0;
+  await page.route('**/api/work/items/*/entries', (route) => (++entries === 3 ? route.fulfill(refusal) : route.continue()));
+  await begin(`M67854-26-RC-2${stamp}`);
+  await expect(page).toHaveURL(/\/work\/items\//);
+  await expect(notice).toHaveText(/The document is open and in your hands, but these were not recorded: Delivered and Paid\. The server is busy\./);
+  expect(await made(`M67854-26-RC-2${stamp}`)).toBe(1);
+  await page.unroute('**/api/work/items/*/entries');
+
+  // Its procedure is refused: it is held, with no steps and no figures.
+  await page.route('**/api/work/items/*/procedure', (route) => route.fulfill(refusal));
+  await begin(`M67854-26-RC-3${stamp}`);
+  await expect(page).toHaveURL(/\/work\/items\//);
+  await expect(notice).toContainText('The document is open and in your hands, but its procedure and figures were not recorded. The server is busy.');
+  expect(await made(`M67854-26-RC-3${stamp}`)).toBe(1);
+  await page.unroute('**/api/work/items/*/procedure');
+
+  // The claim is refused: nobody holds it either.
+  await page.route('**/api/work/items/*/claim', (route) => route.fulfill(refusal));
+  await begin(`M67854-26-RC-4${stamp}`);
+  await expect(page).toHaveURL(/\/work\/items\//);
+  await expect(notice).toContainText('The document is open, but you have not claimed it, and its procedure and figures were not recorded. The server is busy.');
+  await expect(page.getByRole('button', { name: 'Claim', exact: true })).toBeVisible();
+  expect(await made(`M67854-26-RC-4${stamp}`)).toBe(1);
+});
