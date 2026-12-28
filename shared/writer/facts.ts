@@ -1,7 +1,7 @@
 import {
   requiredAnnualTraining, AREA_FOR_KIND, CLICHE, FILLER, FIRST_I, FIRST_MINE, FIRST_PERSON, IN_PROGRESS, KEEP_CASE, MEASURE_UNIT, NOMINAL_OPENERS, NOUN_FOLLOWERS, PASSIVE,
-  PEOPLE_UNIT, PERSONAL_NOUNS, PRAISE_ADVERBS, PRIOR_AWARD, ACRONYMS, NOT_VERBS, NUMBER_WORDS, RESULT_LEADS, RS_JUDGMENT, SPECULATIVE, SUPERLATIVE, VAGUE, VERB_FORMS,
-  WEAK_OPENERS, BILLET_OPENERS, DUTY_LEMMAS, NOT_A_MEASURE, isMeasured, type VerbEntry,
+  PEOPLE_UNIT, PERSONAL_NOUNS, PRAISE_ADVERBS, PRIOR_AWARD, ACRONYMS, NOT_VERBS, NUMBER_WORDS, RESULT_LEADS, RS_JUDGMENT, SUPERLATIVE, VAGUE, VERB_FORMS,
+  WEAK_OPENERS, BILLET_OPENERS, DUTY_LEMMAS, NOT_A_MEASURE, isMeasured, isPrediction, type VerbEntry,
 } from './lexicon.ts';
 import { ATTRIBUTE_AREA, attributesOf, type Attribute } from './attributes.ts';
 import { isTimeUnit, unitKeyOf } from '../metricEngine.ts';
@@ -400,7 +400,7 @@ export function readEntry(entry: EntryInput, opts: { names: AreaNames; areas: re
   if (superlative) issues.push({ code: 'superlative', message: `“${superlative[1]}” rates the work instead of stating it`, advice: 'State the result and let the number carry it. FITREP Section C is to be void of superlatives.' });
   const cliche = CLICHE.exec(raw);
   if (cliche) issues.push({ code: 'cliche', message: `“${cliche[1]}” is a phrase readers skip`, advice: 'Replace it with the specific thing you did.' });
-  if (result && SPECULATIVE.test(result)) issues.push({ code: 'speculative', message: 'The outcome is a prediction', advice: 'State what happened, not what may: Section C lists results, not potential impact.' });
+  if (result && isPrediction(result)) issues.push({ code: 'speculative', message: 'The outcome is a prediction', advice: 'State what happened, not what may: Section C lists results, not potential impact.' });
   const judgment = RS_JUDGMENT.exec(raw);
   if (judgment) issues.push({ code: 'rs_judgment', message: `“${judgment[0]}” is your reporting senior’s call`, advice: 'Input states what you did; rankings and recommendations are written by your reporting chain.' });
 

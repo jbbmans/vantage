@@ -283,6 +283,12 @@ test('only completing required training is held: the reserve’s Annual Training
   assert.deepEqual(n.held.map((h) => h.key), ['cyber']);
 });
 
+test('an outcome dated in May is not a prediction, and one that may come is', () => {
+  const predicted = (result: string) => read('Reconciled 14 ULOs', { result }).issues.some((i) => i.code === 'speculative');
+  for (const r of ['all cleared by 31 May', 'May 31 deadline met', 'cleared in May 2026', 'every voucher paid in May', 'closed on 4 may', 'ALL CLEARED BY 31 MAY', 'EVERY VOUCHER PAID IN MAY']) assert.equal(predicted(r), false, r);
+  for (const r of ['may save hours next year', 'May save hours next year', 'the other 12 may clear next month', 'the tracker we put in may save a day', 'all cleared by 31 May; the rest may clear in June', 'Will cut the review in May', 'the report COULD close by 31 May']) assert.equal(predicted(r), true, r);
+});
+
 test('ratings, clichés, predictions and the reporting senior’s judgments are flagged, with what each rests on', () => {
   const entries = [
     { id: 's', title: 'Outstanding work reconciling 12 ULOs', quantity: 12, unit_label: 'ULOs', result: 'which will save hours next year', eval_area: M },

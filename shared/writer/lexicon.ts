@@ -330,8 +330,15 @@ export const SUPERLATIVE = /\b(outstanding|exceptional|superb|superior|phenomena
 /** Phrases board readers discount (Marine Corps Gazette, 2019 and 2020). */
 export const CLICHE = /\b(valued asset|asset to (?:the|this|his|her) (?:unit|section|command|team)|team player|self-starter|self starter|minimal supervision|hard[- ]charger|go-to (?:marine|person)|consummate professional|above and beyond|promote with (?:his |her )?peers|true professional)\b/i;
 
+/**
+ * "May" the verb, not the month: in lower case (a month is "May"), and never before a number ("may 31 deadline met"),
+ * after "by" or "on" and a day ("by 31 may"), or closing a phrase after "in" ("paid in may"), as a title typed in
+ * capitals reads once it is set in sentence case. "The other 12 may clear next month" is the verb.
+ */
+const MAY_VERB = new RegExp(String.raw`(?<!\b${ON_DAY}\s+${DAY}\s+)\bmay\b(?!\s+\d)(?!(?<=\b${ON}\s+may)\s*(?:$|[^\w\s]))`);
+const SPECULATIVE = /\b(?:will|would|could|should|might|expected to|projected to|anticipated|potential(?:ly)?|is set to|poised to)\b/i;
 /** Impact that has not happened. Section C lists results, not "potential impact". */
-export const SPECULATIVE = /\b(will|would|could|should|may|might|expected to|projected to|anticipated|potential(?:ly)?|is set to|poised to)\b/i;
+export const isPrediction = (text: string) => SPECULATIVE.test(text) || MAY_VERB.test(text);
 
 /** The reporting senior's judgments: rankings, promotion and assignment recommendations. Input states what was done. */
 export const RS_JUDGMENT = /(#\s?\d+\s+of\s+\d+|\b(?:top|number one|no\. 1)\s+(?:marine|nco|lcpl|cpl)\b|\bpromote (?:now|ahead|immediately|with)\b|\brecommend(?:ed)? for (?:promotion|meritorious|command|selection)\b|\bmust promote\b|\bmy (?:best|top)\b)/i;
