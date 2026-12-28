@@ -191,8 +191,12 @@ function readLink(piece: string): { label?: string; url?: string } {
   return at < 0 ? { label: undefined, url: piece } : { label: piece.slice(0, at) || undefined, url: piece.slice(at + 2) || undefined };
 }
 
-/** `undated`: an empty Date cell is an undated entry, as the record allows (the import, ADR-0019); one that says something unreadable is still refused. */
-export function applyMapping(rows: Array<Record<string, string>>, mapping: Record<string, string>, opts: { undated?: boolean } = {}) {
+/**
+ * `undated`: an empty Date cell is an undated entry, as the record allows (the import, ADR-0019); one that says something unreadable is still refused.
+ * `checkUndated`: refuse here a time or an end date whose row has no date. Without it such a row is read in full and the save
+ * refuses it, so a caller that lets the row be corrected has what it says to correct.
+ */
+export function applyMapping(rows: Array<Record<string, string>>, mapping: Record<string, string>, opts: { undated?: boolean; checkUndated?: boolean } = {}) {
   const records: ImportedActivity[] = [];
   /** `field`: the one the row is refused for, where the issue is about a figure. */
   const problems: Array<{ row: number; issue: string; field?: 'quantity' | 'dollar_amount' }> = [];
@@ -239,8 +243,7 @@ export function applyMapping(rows: Array<Record<string, string>>, mapping: Recor
     if (mapped('ongoing')) out.ongoing = Boolean(out.ongoing) || YES.test(said('ongoing'));
     // An end date given, in a file that does not say otherwise, is the day it ended.
     else if (out.end_date) out.ongoing = false;
-    // Without a date too: an end date or a time with nothing to go with is said beside its row.
-    const timeframe = timeframeProblems('activities', out);
+    const timeframe = out.date || opts.checkUndated ? timeframeProblems('activities', out) : null;
     // A figure the file gives and this cannot read is said beside its row: the entry is not brought in without it.
     const figure = said('dollar_amount') && out.dollar_amount == null ? { issue: 'unreadable transaction value', field: 'dollar_amount' as const }
       : said('quantity') && out.quantity == null ? { issue: 'unreadable action amount', field: 'quantity' as const } : null;

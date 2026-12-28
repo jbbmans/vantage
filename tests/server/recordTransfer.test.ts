@@ -6,6 +6,7 @@ import { listZip, readZip } from '../../server/lib/zip.ts';
 import { pruneStagedImports } from '../../server/services/recordImport.ts';
 import { forgetImportSnapshots } from '../../server/services/records.ts';
 import { removeMember } from '../../server/services/org.ts';
+import { ACTIVITY_CSV_COLUMNS } from '../../shared/csv.ts';
 
 /**
  * ADR-0019: a person's records go out and come back by what they are. An award stays an award, a course a
@@ -563,6 +564,24 @@ test('an undo never takes back across an instance what others added since, two r
   }
   assert.equal(rows(other.id, 'activities').find((a) => a.title === 'Undated reference note')?.date, null);
   assert.equal(rows(other.id, 'goals').find((g) => g.title === 'Read the FMR chapter 3')?.filters, '{}');
+});
+
+test('an entry whose end date came without its date is corrected on the review by adding the date, whatever other columns its file has', async () => {
+  // Every column an export has, and one row with a title and an end date written as a spreadsheet writes it.
+  const said: Record<string, string> = { Title: 'Reconciled the travel vouchers', 'End Date': '5/4/2026' };
+  const csv = `${ACTIVITY_CSV_COLUMNS.map((c) => c.header).join(',')}\n${ACTIVITY_CSV_COLUMNS.map((c) => said[c.header] ?? '').join(',')}\n`;
+  const staged = await upload(other.token, csv, 'log.csv', 'text/csv');
+  assert.equal(staged.status, 201, JSON.stringify(staged.body).slice(0, 300));
+  const [row] = staged.body.rows;
+  assert.equal(row.outcome, 'problem', JSON.stringify(row));
+  assert.ok(row.fieldErrors.date, JSON.stringify(row));
+  const plan = { rows: { [row.ref]: { fix: { date: '2026-05-01' } } } };
+  const fixed = await put(other.token, `/api/me/imports/${staged.body.id}`, plan);
+  assert.equal(fixed.status, 200, JSON.stringify(fixed.body).slice(0, 300));
+  assert.equal(fixed.body.rows[0].outcome, 'new', JSON.stringify(fixed.body.rows[0]));
+  assert.equal((await commit(other.token, staged.body.id, { ...plan, ...expected(fixed.body) })).status, 200);
+  const saved = rows(other.id, 'activities').find((a) => a.title === 'Reconciled the travel vouchers');
+  assert.deepEqual([saved?.date, saved?.end_date], ['2026-05-01', '2026-05-04']);
 });
 
 test('a refused row never hides a valid twin, an export’s own name says its category, a read-in type never overwrites, an edit after the review stops the import, and a frozen record keeps its files', async () => {

@@ -55,7 +55,8 @@ export default function CsvImportDialog({ open, onOpenChange }: { open: boolean;
   };
 
   // An entry may be saved with no date, and an export holds it with its Date empty: it comes back so, and the preview says it.
-  const mapped = useMemo(() => (parsed ? applyMapping(parsed.rows, mapping, { undated: true }) : null), [parsed, mapping]);
+  // Rows are not corrected here, so a time or an end date with no date is said beside its row, before anything is sent.
+  const mapped = useMemo(() => (parsed ? applyMapping(parsed.rows, mapping, { undated: true, checkUndated: true }) : null), [parsed, mapping]);
   const undated = mapped ? mapped.records.filter((r) => !r.date).length : 0;
   // The rows are screened on the server against the reader's own entries, as the import itself judges them: which
   // update an entry by its Vantage ID, and which repeat one. Only what a duplicate is judged by is sent.
