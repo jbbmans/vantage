@@ -107,6 +107,13 @@ test('wrong passwords from changing addresses are answered the same whether or n
       await Promise.all(Array.from({ length: 18 }, (_, i) => send(`203.0.113.${i + 1}`)));
       assert.equal((await send('203.0.113.100')).body.code, 'account_locked', username);
     }
+    // Nor does one from the same address lift that address's own lock.
+    await proxied.register('silva');
+    for (const [username, ip] of [['silva', '198.51.100.201'], ['nor-this-one', '198.51.100.202']]) {
+      const send = () => proxied.call('POST', '/api/auth/login', { headers: { 'x-forwarded-for': ip }, body: { username, password: 'wrong-password-value' } });
+      await Promise.all(Array.from({ length: 4 }, send));
+      assert.equal((await send()).body.code, 'account_locked', `${username}, from the address that guessed`);
+    }
   } finally { await proxied.close(); }
 });
 

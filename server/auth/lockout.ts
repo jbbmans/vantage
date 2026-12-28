@@ -60,10 +60,10 @@ export function assertNameNotLocked(ctx: AppContext, name: string, ip?: string |
 }
 
 /**
- * Counts one failure against a made-up name. Returns when its lock ends if this failure reached the limit. With
- * `lockStands`, a failure still being checked when the lock fell leaves it in force, as recordFailure does.
+ * Counts one failure against a made-up name. Returns when its lock ends if this failure reached the limit. A failure
+ * still being checked when the lock fell leaves it in force, as recordFailure does.
  */
-function countPhantom(ctx: AppContext, counts: typeof phantoms, key: string, limit: number, lockStands: boolean): number | null {
+function countPhantom(ctx: AppContext, counts: typeof phantoms, key: string, limit: number): number | null {
   const nowMs = Date.now();
   const p = counts.get(key);
   const count = (p && (!p.until || p.until > nowMs) ? p.count : 0) + 1;
@@ -73,15 +73,15 @@ function countPhantom(ctx: AppContext, counts: typeof phantoms, key: string, lim
     counts.set(key, { count: 0, until });
     return until;
   }
-  counts.set(key, { count, until: lockStands && p && p.until > nowMs ? p.until : 0 });
+  counts.set(key, { count, until: p && p.until > nowMs ? p.until : 0 });
   return null;
 }
 
 export function recordNameFailure(ctx: AppContext, name: string, ip?: string | null) {
   const lockoutAttempts = limitOf(ctx, 'lockoutAttempts');
   // Both are counted before either answers, as recordSignInFailure counts a real account's.
-  const here = countPhantom(ctx, phantoms, nameKey(ctx, name, ip), lockoutAttempts, false);
-  const everywhere = byAddress(ctx) ? countPhantom(ctx, phantomAccounts, name, lockoutAttempts * ACCOUNT_FACTOR, true) : null;
+  const here = countPhantom(ctx, phantoms, nameKey(ctx, name, ip), lockoutAttempts);
+  const everywhere = byAddress(ctx) ? countPhantom(ctx, phantomAccounts, name, lockoutAttempts * ACCOUNT_FACTOR) : null;
   const until = everywhere ?? here;
   if (until) throw lockedError(ctx, new Date(until).toISOString());
 }
@@ -118,7 +118,8 @@ export function recordSignInFailure(ctx: AppContext, userId: string, ip?: string
     audit(ctx, { actor_id: userId, action: 'login_lockout', ip, detail: `${count} consecutive failures (password) from one address; locked there until ${new Date(until).toISOString()}` });
     return true;
   }
-  addressLocks.set(key, { count, until: 0 });
+  // One still being checked when the lock fell leaves it in force, as recordFailure does.
+  addressLocks.set(key, { count, until: a && a.until > nowMs ? a.until : 0 });
   return accountLocked;
 }
 
