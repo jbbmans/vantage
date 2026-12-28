@@ -197,7 +197,7 @@ function buildPayload(ctx: AppContext, user: SessionUser, workflow: string, inpu
       const item = readableItem(ctx, user, scope, str(safe.item_id, 64));
       const events = standing(caseEventsOf(eventsFor(ctx, item.id)));
       const procedure = procedureOf(item).procedure;
-      const observed = events.filter((e) => e.kind === 'observation').map((e) => ({ field: e.body.field, label: e.body.label || e.body.field, value: e.body.display ?? null, not_shown: Boolean(e.body.not_shown), source: e.body.source || 'manual_observation', reference: e.body.reference || null }));
+      const observed = events.filter((e) => e.kind === 'observation').map((e) => ({ field: e.body.field, label: e.body.label || e.body.field, value: e.body.display ?? null, not_shown: Boolean(e.body.not_shown), source: e.body.source || 'manual_observation', reference: e.body.reference || null, ...(e.body.field === 'other' && e.body.text ? { words: e.body.text } : {}) }));
       const latest = (field: string) => [...events].reverse().find((e) => e.kind === 'observation' && e.body.field === field);
       const cents = (field: string) => { const e = latest(field); return e && !e.body.not_shown && Number.isSafeInteger(e.body.amount_cents) ? (e.body.amount_cents as number) : null; };
       const method = (latest('purchase_method')?.body.value_text || null) as MethodKey | null;

@@ -155,6 +155,10 @@ test('the words typed beside a figure stay with it in the history, and in a draf
     'Recorded current award amount: $1,200.00 (DAI)',
     'Recorded observation: $75.00 (DAI), Restocking charge on the vendor letter.',
   ]);
+  // The person's own list of what they did names it by the same words, and a value that has a name by its name.
+  const mine = JSON.stringify((await app.call('GET', '/api/record/contributions', { token: avery.token })).body);
+  assert.ok(mine.includes('"Observation: $75.00 (DAI), Restocking charge on the vendor letter."'), mine);
+  assert.ok(mine.includes('"Current award amount: $1,200.00 (DAI)"'), mine);
 });
 
 test('the history is append-only at the database', async () => {

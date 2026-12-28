@@ -162,6 +162,7 @@ test('a case brief reads only what stands on a case the person can open, under t
   const wrong = await post({ kind: 'observation', field: 'commitment_amount', amount: '99,999.00', system: 'OAS' });
   await post({ kind: 'observation', field: 'commitment_amount', amount: '32,000.00', system: 'OAS', supersedes: wrong.body.event.id });
   for (const field of ['obligation_amount', 'delivered_amount', 'paid_amount']) await post({ kind: 'observation', field, not_shown: true, system: 'OAS' });
+  await post({ kind: 'observation', field: 'other', label: 'Observation', amount: '75.00', text: 'Restocking charge on the vendor letter.', system: 'OAS' });
 
   const res = await app.call('POST', '/api/ai/assist', { token: op.token, body: { workflow: 'case_brief', input: { item_id: id } } });
   assert.equal(res.status, 200, JSON.stringify(res.body));
@@ -171,6 +172,7 @@ test('a case brief reads only what stands on a case the person can open, under t
   assert.ok(!JSON.stringify(evidence).includes('99,999.00'), 'a corrected figure is not sent as if it stood');
   assert.equal(evidence.reference_reading.findings[0].condition, 'OCMT', 'the reference’s own reading goes with the facts');
   assert.ok(evidence.observed.some((o: any) => o.field === 'obligation_amount' && o.not_shown), 'not shown is sent as its own fact');
+  assert.equal(evidence.observed.find((o: any) => o.field === 'other').words, 'Restocking charge on the vendor letter.', 'a value under no field goes with the words that say what it is');
   assert.match(sent.messages[0].content, /Never present a classroom example as a confirmed live balance/);
   assert.match(sent.messages[0].content, /possible_causes/);
   assert.equal(evidence.rule_diagnosis.sections.length, SECTIONS.length, 'the rule diagnosis goes with the facts, every section of it');

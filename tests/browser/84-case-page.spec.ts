@@ -413,6 +413,14 @@ test('a value recorded with an amount keeps what was typed under “What you saw
   await other.saw.fill(long);
   await other.add.click();
   await expect(history.filter({ hasText: '$75.00' })).toContainText(`recorded observation: $75.00 (DAI)“${long}”`);
+  // Corrected, the figure changes and the words still say what it is.
+  await history.filter({ hasText: '$75.00' }).getByRole('button', { name: 'Correct' }).click();
+  const correct = page.getByRole('dialog', { name: 'Correct: Observation' });
+  await correct.getByLabel('Correct value').fill('80.00');
+  await correct.getByLabel('Why').fill('Read the wrong line of the letter.');
+  await correct.getByRole('button', { name: 'Record the correction' }).click();
+  await expect(correct).toHaveCount(0);
+  await expect(history.filter({ hasText: '$80.00' })).toContainText(`recorded observation: $80.00 (DAI)“${long}”`);
   const words = await recordValue(page, 'Something else');
   await words.saw.fill('The mod is not signed.');
   await words.add.click();
@@ -430,6 +438,9 @@ test('a value recorded outside a step says where it was read', async ({ page }) 
   await add.click();
   await expect(form).toHaveCount(0);
   expect(await standing(page, id, 'invoice_amount')).toEqual(['$640.00 (Paper invoice)']);
+  // The next value starts from the usual place again, not from where the last one was read.
+  const next = await recordValue(page, 'Current award amount');
+  await expect(next.form.getByLabel('Where you read it')).toHaveValue('DAI');
 });
 
 test('a correction read by hand does not say it came from the sheet', async ({ page }) => {

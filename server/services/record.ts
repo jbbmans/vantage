@@ -219,6 +219,9 @@ export function proceduresPracticed(ctx: AppContext, userId: string): ProcedureP
   return rows.filter((r) => PROCEDURES[r.key]).map((r) => ({ ...r, title: PROCEDURES[r.key].title, short: PROCEDURES[r.key].short }));
 }
 
+/** A value under no field of a procedure is named only by the words typed beside it. */
+const ownWords = (body: Record<string, unknown>) => (body.field === 'other' && body.text ? `, ${String(body.text)}` : '');
+
 /** How many documents a page of Contributions holds. */
 const CONTRIBUTIONS_PAGE = 60;
 
@@ -260,7 +263,10 @@ export function contributionHistory(ctx: AppContext, user: SessionUser, scope: S
       verified: verified.get(id) ?? 0,
       resolved: list.some((e) => e.kind === 'resolved'),
       last_at: list[0].occurred_at,
-      events: list.slice(0, 12).map((e) => ({ id: e.id, kind: e.kind, step: e.step, occurred_at: e.occurred_at, summary: describeEvent(e.kind, { ...JSON.parse(e.body), step: e.step }) })),
+      events: list.slice(0, 12).map((e) => {
+        const body = JSON.parse(e.body) as Record<string, unknown>;
+        return { id: e.id, kind: e.kind, step: e.step, occurred_at: e.occurred_at, summary: `${describeEvent(e.kind, { ...body, step: e.step })}${e.kind === 'observation' ? ownWords(body) : ''}` };
+      }),
       events_total: list.length,
     };
   });
@@ -494,8 +500,7 @@ function factsFor(item: ItemRow, events: ReturnType<typeof eventsFor>, userId: s
     const date = zonedDateOf(timezone, e.occurred_at);
     const source = { kind: e.kind, event_id: e.id };
     const push = (text: string) => facts.push({ text, date, source });
-    // A value under no field of the procedure is named only by the words typed beside it.
-    if (e.kind === 'observation') push(`Recorded ${String(body.label || humanKey(body.field)).toLowerCase()}: ${body.display}${body.system ? ` (${body.system})` : ''}${body.field === 'other' && body.text ? `, ${body.text}` : ''}`);
+    if (e.kind === 'observation') push(`Recorded ${String(body.label || humanKey(body.field)).toLowerCase()}: ${body.display}${body.system ? ` (${body.system})` : ''}${ownWords(body)}`);
     else if (e.kind === 'calculation') push(`Calculated ${midSentence(String(body.title || 'the candidate figure'))}: ${body.display}`);
     else if (e.kind === 'decision') {
       const choice = procedure?.steps.find((s) => s.decision?.key === body.decision)?.decision?.choices.find((c) => c.key === body.choice)?.label;

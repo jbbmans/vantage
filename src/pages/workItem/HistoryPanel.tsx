@@ -148,6 +148,9 @@ function CorrectDialog({ itemId, entry, events, procedure, onRefresh, onClose, o
         const { event } = await api.recordEntry(itemId, {
           kind: 'observation', field: entry.body.field, label: entry.body.label, step: entry.step ?? null, supersedes: current.id,
           ...(notShown ? { not_shown: true } : money ? { amount: value } : { value_text: value }),
+          // The words beside a value under no field are what names it, so they go with the correction. A named value's words
+          // describe the reading being replaced, and stay with that.
+          ...(entry.body.field === 'other' && entry.body.text ? { text: entry.body.text } : {}),
           system, reference: entry.body.reference || null, observed_on: null,
         }, key);
         setTarget({ ...current, id: event.id, supersedes_id: event.supersedes_id, body: JSON.parse(event.body) as EventBody });

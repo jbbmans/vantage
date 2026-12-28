@@ -40,7 +40,7 @@ export function EntryComposer({ itemId, procedure, onDone }: { itemId: string; p
         : { kind, text };
       await api.recordEntry(itemId, body, key);
       toast.success('Added to the history.');
-      setText(''); setAmount(''); setKey(newKey()); setOpen(false);
+      setText(''); setAmount(''); setSystem('DAI'); setKey(newKey()); setOpen(false);
       onDone();
     } catch (e) {
       // The earlier try was saved and this one differs: show the case as it is, and let the change go as a new entry.
