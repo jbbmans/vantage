@@ -214,6 +214,35 @@ test('a counselor drafts, shares, finalizes and amends a counseling; its Marine 
   await lead.context.close();
 });
 
+test('an amendment asks before its words are lost, and an untouched one closes at once', async ({ page, browser }) => {
+  test.setTimeout(90_000);
+  const lead = await leader(browser);
+  const id = await marine(page, lead.page);
+  const summary = `Quarterly on the open travel cards ${unique('s')}`;
+  const made = await lead.page.request.post('/api/records/counselings', { headers: H, data: { user_id: id, unit_id: 'G8', visibility: 'unit', summary, date: '2026-11-01', type: 'monthly', stage: 'final' } });
+  expect(made.ok(), await made.text()).toBeTruthy();
+  await lead.page.setViewportSize({ width: 390, height: 844 });
+  await lead.page.goto(`/team/${id}?tab=counseling`);
+  const card = lead.page.locator('article').filter({ hasText: summary });
+  const amend = lead.page.getByRole('dialog', { name: 'Amend counseling' });
+  const leave = lead.page.getByRole('dialog', { name: 'Keep what you wrote?' });
+  await card.getByRole('button', { name: 'Amend…' }).click();
+  await expect(amend).toBeVisible();
+  await lead.page.keyboard.press('Escape');
+  await expect(lead.page.getByRole('dialog')).toHaveCount(0);
+
+  await card.getByRole('button', { name: 'Amend…' }).click();
+  await amend.getByLabel('Goals set').fill('Close both by the 20th.');
+  await lead.page.keyboard.press('Escape');
+  await expect(leave).toContainText('Your changes to this counseling are not saved.');
+  await leave.getByRole('button', { name: 'Keep editing' }).click();
+  await expect(amend.getByLabel('Goals set')).toHaveValue('Close both by the 20th.');
+  await amend.getByRole('button', { name: 'Cancel' }).click();
+  await leave.getByRole('button', { name: 'Discard changes' }).click();
+  await expect(lead.page.getByRole('dialog')).toHaveCount(0);
+  await lead.context.close();
+});
+
 test('a counseling still in draft is no such record to its Marine, and their own notes keep no workflow', async ({ page, browser }) => {
   test.setTimeout(120_000);
   const lead = await leader(browser);

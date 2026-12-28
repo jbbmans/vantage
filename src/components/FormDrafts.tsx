@@ -211,3 +211,19 @@ export function LeaveDialog({ open, resumed, noun, saving, existing = false, can
     </Dialog>
   );
 }
+
+/**
+ * The same question for a dialog that holds its own form and saves no drafts (a duty, a decision on one, an amendment):
+ * `ask` takes every way of closing it. A form nobody `changed` closes at once, and while it is `saving` nothing closes
+ * it, so a refusal is read where the words were typed. `leave` is for its LeaveDialog.
+ */
+export function useAskToClose({ changed, saving, onClose }: { changed: boolean; saving: boolean; onClose: () => void }) {
+  const [leaving, setLeaving] = useState(false);
+  const ask = () => {
+    if (saving) return;
+    if (changed) setLeaving(true);
+    else onClose();
+  };
+  const leave = { open: leaving, resumed: false, saving: false, canSave: false, onStay: () => setLeaving(false), onSave: () => undefined, onLeave: () => { setLeaving(false); onClose(); } };
+  return { ask, leave };
+}

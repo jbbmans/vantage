@@ -184,6 +184,58 @@ test('a leader records duty for a Marine from their page; the Marine sees it, to
   await lead.context.close();
 });
 
+test('a duty form with words in it asks before it closes, holds while it saves, and an untouched one closes at once', async ({ page, browser }) => {
+  test.setTimeout(90_000);
+  const lead = await leader(browser);
+  await registerAs(page, unique('dutykeep'));
+  await joinUnit(lead.page.request, page.request);
+  await page.goto('/record/duty');
+  const leave = page.getByRole('dialog', { name: 'Keep what you wrote?' });
+  const form = page.getByRole('dialog', { name: 'Record duty' });
+
+  // The form fills in its unit by itself. That is not something the person wrote.
+  await page.getByRole('button', { name: 'Record duty' }).first().click();
+  await expect(form.getByRole('combobox', { name: 'Unit' })).toContainText('G8');
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+
+  await page.getByRole('button', { name: 'Record duty' }).first().click();
+  await expect(form.getByRole('combobox', { name: 'Unit' })).toContainText('G8');
+  await form.getByLabel('Notes').fill('Relieved late; the log has the times.');
+  await page.keyboard.press('Escape');
+  await expect(leave).toContainText('This duty is not saved anywhere yet.');
+  await expect(leave.getByRole('button', { name: 'Save draft' })).toHaveCount(0);
+  expect(await axe(page), 'the question before a duty form closes').toEqual([]);
+  await leave.getByRole('button', { name: 'Keep editing' }).click();
+  await expect(form.getByLabel('Notes')).toHaveValue('Relieved late; the log has the times.');
+
+  // While it saves, nothing closes it, so a refusal is read where it was typed.
+  await choose(page, form, 'Duty type', 'SAF (SAF)');
+  await form.getByLabel('Start date').fill(day(3));
+  await form.getByLabel('Start time').fill('0800');
+  await form.getByLabel('End time').fill('1600');
+  let release: () => void = () => undefined;
+  const held = new Promise<void>((resolve) => { release = resolve; });
+  await page.route('**/api/records/duties', async (route) => {
+    if (route.request().method() !== 'POST') return route.fallback();
+    await held;
+    return route.fulfill({ status: 400, contentType: 'application/json', body: JSON.stringify({ error: 'That duty could not be recorded.' }) });
+  });
+  const sent = page.waitForRequest((r) => r.method() === 'POST' && r.url().endsWith('/api/records/duties'));
+  await form.getByRole('button', { name: 'Record duty' }).click();
+  await sent;
+  await page.keyboard.press('Escape');
+  await expect(leave).toHaveCount(0);
+  await expect(form).toBeVisible();
+  release();
+  await expect(form.getByRole('alert')).toContainText('That duty could not be recorded.');
+  await page.unroute('**/api/records/duties');
+  await form.getByRole('button', { name: 'Cancel' }).click();
+  await leave.getByRole('button', { name: 'Discard changes' }).click();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await lead.context.close();
+});
+
 test('a long duty record reads a page at a time and can be narrowed; a link opens duty from long ago, or says why not; a list that fails says so', async ({ page, browser }) => {
   test.setTimeout(150_000);
   const lead = await leader(browser);

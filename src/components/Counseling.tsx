@@ -8,6 +8,7 @@ import RecordDialog, { missing, type SaveAction } from '@/components/RecordDialo
 import VisibilityPicker from '@/components/VisibilityPicker';
 import { recordDownloads, type DownloadChoice } from '@/components/DownloadMenu';
 import { onText } from '@/components/common';
+import { LeaveDialog, useAskToClose } from '@/components/FormDrafts';
 import { useCounselingRevisions, useCounselingStep } from '@/lib/queries';
 import * as api from '@/lib/api';
 import { readFailed } from '@/lib/loadState';
@@ -179,10 +180,11 @@ export function AmendDialog({ row, open, onOpenChange, onAmended }: { row: Couns
   const [problem, setProblem] = useState<string | null>(null);
   const sending = useRef(false);
   useEffect(() => { if (open && row) { setDraft(counselingDraft(row)); setReason(''); setErrors({}); setProblem(null); } }, [open, row]);
+  const was = row ? counselingDraft(row) : null;
+  const changed = was && draft ? COUNSELING_CONTENT.filter((f) => f !== 'counselor_name' && (draft[f] || '') !== (was[f] || '')) : [];
+  const closing = useAskToClose({ changed: changed.length > 0 || reason.trim() !== '', saving: step.isPending, onClose: () => onOpenChange(false) });
   if (!row || !draft) return null;
   const set = (k: keyof CounselingDraft, v: unknown) => { setDraft((d) => (d ? { ...d, [k]: v } : d)); setErrors((e) => { if (!e[k]) return e; const n = { ...e }; delete n[k]; return n; }); };
-  const was = counselingDraft(row);
-  const changed = COUNSELING_CONTENT.filter((f) => f !== 'counselor_name' && (draft[f] || '') !== (was[f] || ''));
   const submit = async () => {
     if (sending.current) return;
     // A field's own error says what is wrong with it; the line below the form says what is wrong with the whole.
@@ -205,8 +207,9 @@ export function AmendDialog({ row, open, onOpenChange, onAmended }: { row: Couns
   };
   const left = COUNSELING_LIMITS.reason - reason.length;
   return (
-    <Dialog open={open} onOpenChange={onOpenChange} title="Amend counseling" description={`${counselingTypeLabel(row.type)}${row.date ? ` of ${formatDate(row.date, 'd MMMM yyyy')}` : ''}, revision ${row.revision}`} size="lg"
-      footer={<><Button variant="ghost" onClick={() => onOpenChange(false)} disabled={step.isPending}>Cancel</Button><Button variant="primary" onClick={submit} loading={step.isPending}>Amend</Button></>}>
+    <>
+    <Dialog open={open} onOpenChange={(o) => { if (!o) closing.ask(); }} title="Amend counseling" description={`${counselingTypeLabel(row.type)}${row.date ? ` of ${formatDate(row.date, 'd MMMM yyyy')}` : ''}, revision ${row.revision}`} size="lg"
+      footer={<><Button variant="ghost" onClick={closing.ask} disabled={step.isPending}>Cancel</Button><Button variant="primary" onClick={submit} loading={step.isPending}>Amend</Button></>}>
       <form className="space-y-3" onSubmit={(e) => { e.preventDefault(); void submit(); }}>
         <p className="text-xs leading-relaxed text-ink-3">What it says now is kept as revision {row.revision}, and stays readable in its history. The Marine is told, and acknowledges the amended text again.</p>
         <CounselingFields d={draft} set={set} errors={errors} leader />
@@ -218,6 +221,8 @@ export function AmendDialog({ row, open, onOpenChange, onAmended }: { row: Couns
         <button type="submit" className="hidden" aria-hidden />
       </form>
     </Dialog>
+    <LeaveDialog {...closing.leave} noun="counseling" existing />
+    </>
   );
 }
 

@@ -1,5 +1,6 @@
 import { useId, useRef, useState } from 'react';
 import { Check, CornerUpLeft, History, MessageSquareText, RotateCcw, Send, SlidersHorizontal, X } from 'lucide-react';
+import { LeaveDialog, useAskToClose } from '@/components/FormDrafts';
 import { ConfirmDialog, Dialog } from '@/components/ui/Dialog';
 import { Button, Field, Input, Textarea } from '@/components/ui/primitives';
 import { useToast } from '@/components/ui/toast';
@@ -126,6 +127,7 @@ function AskDialog({ ask, row, me, onClose, onDone }: { ask: Ask; row: Duty; me?
   const spec = ASKS[ask];
   const [reason, setReason] = useState('');
   const [value, setValue] = useState(() => (ask === 'change_points' && row.approved_points != null ? String(row.approved_points) : ''));
+  const [given] = useState(value);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [problem, setProblem] = useState<string | null>(null);
 
@@ -156,9 +158,12 @@ function AskDialog({ ask, row, me, onClose, onDone }: { ask: Ask; row: Duty; me?
     }
   };
 
+  const closing = useAskToClose({ changed: reason.trim() !== '' || value !== given, saving: decide.isPending, onClose });
+
   return (
-    <Dialog open onOpenChange={(open) => { if (!open && !decide.isPending) onClose(); }} title={spec.title} description={spec.lede(row, me)} size="md"
-      footer={<><Button variant="ghost" onClick={onClose} disabled={decide.isPending}>Cancel</Button><Button variant={spec.danger ? 'danger' : 'primary'} onClick={submit} loading={decide.isPending}>{spec.confirm}</Button></>}>
+    <>
+    <Dialog open onOpenChange={(open) => { if (!open) closing.ask(); }} title={spec.title} description={spec.lede(row, me)} size="md"
+      footer={<><Button variant="ghost" onClick={closing.ask} disabled={decide.isPending}>Cancel</Button><Button variant={spec.danger ? 'danger' : 'primary'} onClick={submit} loading={decide.isPending}>{spec.confirm}</Button></>}>
       <form className="space-y-3" onSubmit={(e) => { e.preventDefault(); submit(); }} aria-describedby={problem ? `${uid}-problem` : undefined}>
         {spec.withPoints && (
           <Field label="Approved points" required error={errors.points} hint={`calculated: ${row.calculated_points == null ? 'none' : formatNumber(row.calculated_points)}`}>
@@ -172,6 +177,8 @@ function AskDialog({ ask, row, me, onClose, onDone }: { ask: Ask; row: Duty; me?
         <button type="submit" className="hidden" aria-hidden tabIndex={-1} />
       </form>
     </Dialog>
+    <LeaveDialog {...closing.leave} noun="decision" />
+    </>
   );
 }
 

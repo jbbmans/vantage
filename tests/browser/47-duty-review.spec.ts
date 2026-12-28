@@ -327,6 +327,38 @@ test('a duty decided from a Marine’s page shows its files, its discussion and 
   await lead.context.close();
 });
 
+test('a decision with a reason typed asks before it closes, and an untouched one closes at once', async ({ page, browser }) => {
+  test.setTimeout(90_000);
+  const lead = await leader(browser);
+  await registerAs(page, unique('dutyask'));
+  await joinUnit(lead.page.request, page.request);
+  const title = `Asked ${unique('rv')}`;
+  await stand(page, 'DNCO', title, 3);
+  await lead.page.goto('/record/duty?who=review');
+  const giveBack = lead.page.getByRole('button', { name: `Return ${title} for correction` });
+  const asking = lead.page.getByRole('dialog', { name: 'Return for correction' });
+  const leave = lead.page.getByRole('dialog', { name: 'Keep what you wrote?' });
+  await giveBack.click();
+  await expect(asking).toBeVisible();
+  await closeDialogs(lead.page);
+
+  await giveBack.click();
+  await asking.getByLabel('What needs correcting').fill('The log says 1500, not 1600.');
+  await lead.page.keyboard.press('Escape');
+  await expect(leave).toContainText('This decision is not saved anywhere yet.');
+  await leave.getByRole('button', { name: 'Keep editing' }).click();
+  await expect(asking.getByLabel('What needs correcting')).toHaveValue('The log says 1500, not 1600.');
+  await asking.getByRole('button', { name: 'Cancel' }).click();
+  await leave.getByRole('button', { name: 'Discard changes' }).click();
+  await expect(lead.page.getByRole('dialog')).toHaveCount(0);
+  await giveBack.click();
+  await asking.getByLabel('What needs correcting').fill('The log says 1500, not 1600.');
+  await asking.getByRole('button', { name: 'Return it' }).click();
+  await toast(lead.page, 'Returned for correction.');
+  await expect(lead.page.getByRole('dialog')).toHaveCount(0);
+  await lead.context.close();
+});
+
 test('nobody decides their own duty by reviewing; a role that names Approve own duty, granted by someone else, lets its holder approve theirs', async ({ page, browser }) => {
   test.setTimeout(150_000);
   const lead = await leader(browser);

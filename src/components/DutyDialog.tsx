@@ -4,6 +4,7 @@ import { Dialog } from '@/components/ui/Dialog';
 import { Button, Field, Input, Select, Textarea, Badge, useRefusal } from '@/components/ui/primitives';
 import { useToast } from '@/components/ui/toast';
 import { DateText, DescriptionList, onText } from '@/components/common';
+import { LeaveDialog, useAskToClose } from '@/components/FormDrafts';
 import { invalidateDomains, useDutyOptions, useIdentity } from '@/lib/queries';
 import * as api from '@/lib/api';
 import { TIME_HINT, militaryTime, parseTime } from '../../shared/timeframe';
@@ -69,6 +70,17 @@ export default function DutyDialog({ mode, open, onOpenChange, onSaved }: { mode
   return <DutyForm key={key} mode={mode} open={open} onOpenChange={onOpenChange} onSaved={onSaved} />;
 }
 
+/** The reviewer's reason, above the form that corrects what they returned. */
+function WhyReturned({ row }: { row: Duty }) {
+  const uid = useId();
+  return (
+    <section aria-labelledby={`${uid}-returned`} className="rounded-md border border-warn/30 bg-warn/5 px-3 py-2 text-sm">
+      <h3 id={`${uid}-returned`} className="eyebrow mb-1">Returned for correction{row.reviewer_name ? ` by ${row.reviewer_name}` : ''}</h3>
+      <p className="whitespace-pre-wrap text-ink">{row.review_reason}</p>
+    </section>
+  );
+}
+
 function DutyForm({ mode, open, onOpenChange, onSaved }: { mode: DutyMode; open: boolean; onOpenChange: (o: boolean) => void; onSaved?: (saved: { id: string }) => void }) {
   const uid = useId();
   const toast = useToast();
@@ -81,6 +93,8 @@ function DutyForm({ mode, open, onOpenChange, onSaved }: { mode: DutyMode; open:
   const opts = options.data;
   const today = opts?.today || todayIso();
   const [d, setDraft] = useState<Draft>(() => draftOf(mode, today));
+  // What the form opened with. Closing it asks first only when it holds something else.
+  const [start, setStart] = useState(d);
   const [errors, setErrors] = useState<Record<string, string>>({});
   // A refusal moves focus to the first field it marks, whose message is the alert; the summary below is then read as
   // part of the form, not announced a second time. With no field marked, the summary is the alert and takes focus.
@@ -96,10 +110,11 @@ function DutyForm({ mode, open, onOpenChange, onSaved }: { mode: DutyMode; open:
   const [saving, setSaving] = useState(false);
   const [reason, setReason] = useState('');
 
-  // A new duty starts in the first unit the reader may record it in: their home unit, when it is one.
+  // A new duty starts in the first unit the reader may record it in: their home unit, when it is one. The form chose it,
+  // not the person, so it is part of what the form opened with.
   useEffect(() => {
     if (!opts || d.unit_id || !opts.units[0]) return;
-    setDraft((x) => ({ ...x, unit_id: opts.units[0].id }));
+    for (const put of [setDraft, setStart]) put((x) => ({ ...x, unit_id: opts.units[0].id }));
   }, [opts, d.unit_id]);
 
   const set = <K extends keyof Draft>(k: K, v: Draft[K]) => {
@@ -173,23 +188,21 @@ function DutyForm({ mode, open, onOpenChange, onSaved }: { mode: DutyMode; open:
     }
   };
 
+  const closing = useAskToClose({ changed: reason.trim() !== '' || JSON.stringify(d) !== JSON.stringify(start), saving, onClose: () => onOpenChange(false) });
+
   const ran = facts ? [formatHours(facts.hours), `${facts.days} duty ${facts.days === 1 ? 'day' : 'days'}`, facts.overnight ? 'overnight' : '', facts.multi_day ? 'more than a day' : '', facts.weekend ? 'on a weekend' : ''].filter(Boolean).join(' · ') : null;
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange} title={returned ? 'Correct this duty' : TITLES[mode.kind]} size="lg"
+    <>
+    <Dialog open={open} onOpenChange={(o) => { if (!o) closing.ask(); }} title={returned ? 'Correct this duty' : TITLES[mode.kind]} size="lg"
       description={mode.kind === 'new' && mode.forUser ? <>For {mode.forUser.name}. They are told, and they cannot change it: you or a records manager can.</>
         : mode.kind === 'move' ? <>“{mode.activity.title}” moves from Activities to Duty with its files and comments. Give what an activity does not hold: the duty type and its times.</>
           : returned ? 'A reviewer returned it. Saving your correction sends it back for review.'
             : wordsOnly ? 'This duty is waiting for review. You can correct its title, place and notes here. To correct its day, times, type or conditions, return it with a reason first: the correction is then in its history and its Marine is told.'
               : 'Duty is recorded once it has been stood, and waits for a reviewer before it counts.'}
-      footer={<><Button variant="ghost" onClick={() => onOpenChange(false)} disabled={saving}>Cancel</Button><Button variant="primary" onClick={save} loading={saving} disabled={options.isLoading}>{returned ? 'Save and send back' : mode.kind === 'edit' ? 'Save changes' : mode.kind === 'move' ? 'Move to Duty' : 'Record duty'}</Button></>}>
+      footer={<><Button variant="ghost" onClick={closing.ask} disabled={saving}>Cancel</Button><Button variant="primary" onClick={save} loading={saving} disabled={options.isLoading}>{returned ? 'Save and send back' : mode.kind === 'edit' ? 'Save changes' : mode.kind === 'move' ? 'Move to Duty' : 'Record duty'}</Button></>}>
       <form ref={form} className="space-y-4" onSubmit={(e) => { e.preventDefault(); save(); }}>
-        {mode.kind === 'edit' && returned && mode.row.review_reason && (
-          <section aria-labelledby={`${uid}-returned`} className="rounded-md border border-warn/30 bg-warn/5 px-3 py-2 text-sm">
-            <h3 id={`${uid}-returned`} className="eyebrow mb-1">Returned for correction{mode.row.reviewer_name ? ` by ${mode.row.reviewer_name}` : ''}</h3>
-            <p className="whitespace-pre-wrap text-ink">{mode.row.review_reason}</p>
-          </section>
-        )}
+        {mode.kind === 'edit' && returned && mode.row.review_reason && <WhyReturned row={mode.row} />}
         {options.isError && !fixedPlace && <p role="alert" className="rounded-md border border-warn/30 bg-warn/5 px-3 py-2 text-sm text-ink-2">{api.errorText(options.error)}</p>}
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           {fixedUnit ? <Field label="Unit" hint={notTheirs && unit ? 'only its Marine moves it' : undefined}><Input value={unit?.name ?? 'As recorded'} disabled /></Field> : (
@@ -236,6 +249,8 @@ function DutyForm({ mode, open, onOpenChange, onSaved }: { mode: DutyMode; open:
         <button type="submit" className="hidden" aria-hidden />
       </form>
     </Dialog>
+    <LeaveDialog {...closing.leave} noun="duty" existing={mode.kind === 'edit'} />
+    </>
   );
 }
 
