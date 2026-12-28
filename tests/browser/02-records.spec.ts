@@ -330,6 +330,81 @@ test('Log activity refuses a figure it cannot read at its field, before anything
   expect(await activitiesOf(page)).toEqual([]);
 });
 
+/** A new account of its own. The page is left first, so no page still open for the last person moves itself as this one arrives. */
+async function asNewMarine(page: Page, name: string) {
+  await page.goto('about:blank');
+  await logout(page);
+  await registerAs(page, unique(name));
+}
+
+test('Log activity closed before saving comes back with the corrected fields, and starts empty once saved or cleared', async ({ page }) => {
+  await asNewMarine(page, 'keeps');
+  await expect(page.getByRole('heading', { level: 1 }).first()).toBeVisible();
+  const log = await quickLog(page, 'Processed 12 MIPRs, zero returns');
+  const words = log.getByLabel('What did you do?');
+  const value = log.getByLabel('Transaction value');
+  const notes = log.getByLabel('Notes');
+  const more = log.getByRole('button', { name: 'Organization, system, notes, visibility' });
+  await value.fill('4,310.22');
+  await more.click();
+  await notes.fill('Two went back for a signature.');
+  await page.keyboard.press('Escape');
+  await expect(log).toHaveCount(0);
+
+  await page.keyboard.press('n');
+  await expect(words).toHaveValue('Processed 12 MIPRs, zero returns');
+  await expect(value).toHaveValue('4,310.22');
+  // The fields kept under the fold open with it when one of them was filled in.
+  await expect(notes).toHaveValue('Two went back for a signature.');
+  // What was corrected belongs to that sentence, and goes when the sentence is cleared.
+  await words.fill('');
+  await words.fill('Reconciled 30 ULOs');
+  await expect(value).toHaveValue('');
+  await expect(notes).toHaveValue('');
+  await value.fill('4,310.22');
+  await notes.fill('Two went back for a signature.');
+  await log.getByRole('button', { name: 'Save activity' }).click();
+  await expect(page.getByRole('status').filter({ hasText: 'Activity logged.' })).toBeVisible();
+  expect((await activitiesOf(page)).map((a) => [a.quantity, a.dollar_amount, a.notes])).toEqual([[30, 4310.22, 'Two went back for a signature.']]);
+
+  await page.keyboard.press('n');
+  await expect(words).toHaveValue('');
+  await words.fill('Validated open obligations');
+  await expect(value).toHaveValue('');
+  await more.click();
+  await expect(notes).toHaveValue('');
+});
+
+test('Log activity remembers Keep as activity with the sentence, drops corrections for a sentence from Search, and reads text kept the earlier way', async ({ page }) => {
+  await asNewMarine(page, 'seeded');
+  await expect(page.getByRole('heading', { level: 1 }).first()).toBeVisible();
+  const log = await quickLog(page, 'Received a Navy and Marine Corps Achievement Medal');
+  const keep = log.getByRole('button', { name: 'Keep as activity' });
+  await keep.click();
+  await log.getByLabel('Transaction value').fill('75');
+  await page.keyboard.press('Escape');
+  await expect(log).toHaveCount(0);
+  await page.keyboard.press('n');
+  await expect(log.getByLabel('Transaction value')).toHaveValue('75');
+  await expect(keep, 'the choice was made for this sentence').toHaveCount(0);
+  await page.keyboard.press('Escape');
+  await expect(log).toHaveCount(0);
+
+  await page.keyboard.press('Control+k');
+  await page.keyboard.type('Validated open obligations');
+  await page.getByRole('option', { name: /Log activity: “Validated open obligations”/ }).click();
+  await expect(log.getByLabel('What did you do?')).toHaveValue('Validated open obligations');
+  await expect(log.getByLabel('Transaction value')).toHaveValue('');
+  await page.keyboard.press('Escape');
+  await expect(log).toHaveCount(0);
+
+  // A tab open since before corrections were kept holds the words alone.
+  await page.evaluate(() => { for (const key of Object.keys(sessionStorage)) if (key.endsWith('.quicklog')) sessionStorage.setItem(key, JSON.stringify('Reconciled 30 ULOs')); });
+  await page.keyboard.press('n');
+  await expect(log.getByLabel('What did you do?')).toHaveValue('Reconciled 30 ULOs');
+  await expect(log.getByLabel('Action amount')).toHaveValue('30');
+});
+
 test('F10: a page draws its first frame in the accent Settings shows as the default', async ({ browser }) => {
   const context = await browser.newContext();
   const fresh = await context.newPage();

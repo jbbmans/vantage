@@ -81,7 +81,8 @@ change to those columns.
 Rejected:
 - **A draft stage on each record table**, for the reasons above.
 - **Browser-only drafts** (`src/lib/drafts.ts`, session storage): lost when the tab closes and at sign-out, and not listed
-  anywhere else. That storage still holds unsaved text for the Quick Log and is cleared at sign-out.
+  anywhere else. That storage still holds unsaved text for the Quick Log, with the fields corrected in it, and is
+  cleared at sign-out.
 
 ### 3. A saved form is its author's alone
 

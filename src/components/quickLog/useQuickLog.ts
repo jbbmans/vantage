@@ -20,6 +20,17 @@ import { placeName } from '@/config/nav';
 export const offlineNote = (to: 'awards' | 'trainings') => `You are offline, and only activities wait to sync. Keep it as an activity, or save it as ${to === 'awards' ? 'an award' : 'training'} once you are back online.`;
 export const UNTITLED = 'Give the entry a title before saving.';
 
+/** What an entry closed before it was saved leaves for the next opening: the sentence, and what was corrected in it. */
+interface Unsaved { text: string; overrides: Record<string, unknown>; kept: boolean; aiUsed: boolean }
+/** The fields under the fold, which opens with the dialog when one of them was filled in. */
+const FOLDED = ['organization', 'system', 'notes', 'visibility'];
+
+/** A tab open since before corrections were kept holds the sentence alone. */
+function readUnsaved(key: string): Partial<Unsaved> {
+  const draft = readDraft<string | Partial<Unsaved>>(key);
+  return typeof draft === 'string' ? { text: draft } : draft ?? {};
+}
+
 /**
  * Opened by N or from the command palette, Log activity has no button of its own to give focus back to, and the Dialog's
  * own return leaves it on the page body. Focus then goes to the Log activity button on screen (the header's, or the tab
@@ -53,7 +64,7 @@ export function useQuickLog(open: boolean, onOpenChange: (o: boolean) => void, i
   const createAward = useCreateRecord('awards');
   const createTraining = useCreateRecord('trainings');
   const { pending } = useContext(OutboxContext);
-  const [text, setText] = useState(initialText);
+  const [text, setWords] = useState(initialText);
   const [expanded, setExpanded] = useState(false);
   const [saving, setSaving] = useState(false);
   const [overrides, setOverrides] = useState<Record<string, unknown>>({});
@@ -67,19 +78,28 @@ export function useQuickLog(open: boolean, onOpenChange: (o: boolean) => void, i
   const refuse = useRefusal(body, toast.error);
   useFocusLogButtonAfter(open);
   useEffect(() => {
-    if (open) { capture.current = captureTimer('quick_log'); setAiUsed(false); setUntitled(false); }
+    if (open) { capture.current = captureTimer('quick_log'); setUntitled(false); }
     return () => { capture.current?.abandoned('closed_immediately'); capture.current = null; };
   }, [open]);
   const key = draftKey(identity?.user.id, 'quicklog');
 
   useEffect(() => {
     if (!open) return;
-    setText(initialText || readDraft<string>(key) || '');
-    setOverrides({});
-    setKept(false);
-    setExpanded(Boolean(prefs.quickLogExpanded));
+    // A sentence from Search is a new one: nothing corrected in the last belongs to it.
+    const unsaved: Partial<Unsaved> = initialText ? { text: initialText } : readUnsaved(key);
+    const corrected = unsaved.overrides ?? {};
+    setWords(unsaved.text ?? '');
+    setOverrides(corrected);
+    setKept(Boolean(unsaved.kept));
+    setAiUsed(Boolean(unsaved.aiUsed));
+    setExpanded(Boolean(prefs.quickLogExpanded) || FOLDED.some((field) => field in corrected));
   }, [open, initialText, key, prefs.quickLogExpanded]);
-  useEffect(() => { if (open) writeDraft(key, text.trim() ? text : null); }, [text, open, key]);
+  useEffect(() => { if (open) writeDraft(key, text.trim() ? { text, overrides, kept, aiUsed } satisfies Unsaved : null); }, [text, overrides, kept, aiUsed, open, key]);
+  // Corrections belong to the sentence they were made to. With it cleared they go too, and never reach the next one.
+  const setText = (words: string) => {
+    setWords(words);
+    if (!words.trim()) { setOverrides({}); setKept(false); setAiUsed(false); }
+  };
 
   const cfg = useMetrics();
   // Today, yesterday and an entry with no day written are read on the calendar the person chose, not the device's.
