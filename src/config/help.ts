@@ -242,7 +242,7 @@ export const HELP: HelpSection[] = [
           'On Analysis, a narrative written to the character limit, a bullet package, a period-over-period comparison and a full analysis, all built from the same entries, with an analysis PDF. There too, under By month, your record month by month, with duty, training and counseling beside it. On Write a JEPES or FITREP report, a report written against the records it cites, saved as revisions. In the Report library, reports about you, a Marine or a unit, to print or take as a file.',
           'The CSV export round-trips back into import, so a report is never a dead end.',
         ],
-        also: ['jepes', 'fitrep', 'pdf', 'narrative', 'bullets'],
+        also: ['jepes', 'fitrep', 'pdf', 'narrative', 'bullets', 'package', 'packages', 'report studio'],
       },
       {
         id: 'statistics',

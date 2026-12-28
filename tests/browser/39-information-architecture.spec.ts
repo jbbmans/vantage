@@ -88,6 +88,16 @@ test('a unit leader finds the Marines they lead and the unit’s figures, each w
   await expect(page.getByRole('main').locator('.eyebrow').first()).toHaveText(/^Personnel · /);
 });
 
+test('the guide’s first topic links the pages that write from the record by the names the menu gives them', async ({ page }) => {
+  await signUp(page, 'writer');
+  await page.goto('/help?topic=start');
+  const idea = page.locator('section, .card').filter({ has: page.getByRole('heading', { name: 'The idea' }) }).last();
+  await expect(idea.getByRole('link')).toHaveText(['Evaluations & Reports → Analysis', 'Evaluations & Reports → Write a JEPES or FITREP report']);
+  await idea.getByRole('link').first().click();
+  await expect(page).toHaveURL(/\/reports\/analysis$/);
+  await expect(page.getByRole('main').locator('.eyebrow').first()).toHaveText('Evaluations & Reports');
+});
+
 test('a page the unit view does not include keeps the name it was asked for, and says so', async ({ page }) => {
   // A plain member of G8 sees its overview, not its roster or roles; a link to either still names that page.
   await signUp(page, 'member');

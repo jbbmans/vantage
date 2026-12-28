@@ -11,12 +11,19 @@ const SETTINGS = '../../src/config/settingsSections.ts';
 const ANSWERS = '../../src/config/help.ts';
 const { GROUPS } = await import(NAV) as { GROUPS: NavGroup[] };
 const { SETTINGS_SECTIONS } = await import(SETTINGS) as { SETTINGS_SECTIONS: Array<{ label: string }> };
-const { ALL_ANSWERS } = await import(ANSWERS) as { ALL_ANSWERS: Array<{ id: string; q: string; a: string[] }> };
+interface Answer { id: string; q: string; a: string[] }
+const { ALL_ANSWERS, searchHelp } = await import(ANSWERS) as { ALL_ANSWERS: Answer[]; searchHelp(query: string): Answer[] };
 
 test('Help sends nobody to a page by a name the menu no longer has', () => {
   // The words people still type to find an answer (its `also` list) may keep an old name; what they read may not.
   const retired = /\bOn (?:Statistics|Packages|Team)\b|\bReport Studio\b/;
   for (const { id, q, a } of ALL_ANSWERS) for (const text of [q, ...a]) assert.doesNotMatch(text, retired, id);
+});
+
+test('a search by a name the report page used to have finds the answer on writing a report', () => {
+  for (const query of ['report studio', 'Report Studio', 'packages', 'package']) {
+    assert.ok(searchHelp(query).some((a) => a.id === 'report-kinds'), query);
+  }
 });
 
 test('a page Help names under a group of the menu, or under Settings, is there', () => {
