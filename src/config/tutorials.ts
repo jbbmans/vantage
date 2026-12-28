@@ -15,6 +15,8 @@ export interface TutorialGate extends Requirement {
    * Instance (ADR-0014), which the page then says, so a step's words allow for it.
    */
   attachments?: boolean;
+  /** Passwords, passkeys and authenticator apps are used here, and not only the CAC or the organization's sign-in. */
+  ownCredentials?: boolean;
 }
 
 export interface TutorialStep {
@@ -83,7 +85,7 @@ export const TUTORIALS: Tutorial[] = [
         body: 'Notifications, the bell at the top, collects the questions and reviews asked of you, decisions on your records and mentions. See all opens the full list, with the questions you asked others.',
       },
       {
-        title: 'Protect your sign-in', at: '/settings?tab=security', place: 'Settings → Security', when: { notDemo: true }, anchor: 'add-passkey', control: 'Add passkey',
+        title: 'Protect your sign-in', at: '/settings?tab=security', place: 'Settings → Security', when: { notDemo: true, ownCredentials: true }, anchor: 'add-passkey', control: 'Add passkey',
         body: 'Add passkey lets you sign in with Face ID, Windows Hello or a security key, and Set up under Authenticator app adds a six-digit code. Vantage may ask you to confirm it is you first.',
       },
     ],

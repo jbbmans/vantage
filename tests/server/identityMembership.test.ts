@@ -367,6 +367,7 @@ test('a linked card confirms a sensitive change in place of a password; somebody
   const off = await startApp();
   try {
     const owner = await off.setupOperator();
+    assert.equal((await off.call('GET', '/api/me', { token: owner.token })).body.instance.onlySignIn, null, 'any way in is accepted');
     assert.equal((await off.call('POST', '/api/auth/cac/step-up', { token: owner.token, headers: asProxy(CARD) })).status, 404, 'absent unless the instance turns cards on');
   } finally { await off.close(); }
 });
@@ -376,6 +377,7 @@ test('where only a card signs in, every password path is closed: reset, invitati
   try {
     const owner = await cac.setupOperator();
     cac.ctx.db.prepare("UPDATE users SET edipi = '1234567890' WHERE id = ?").run(owner.id);
+    assert.equal((await cac.call('GET', '/api/me', { token: owner.token })).body.instance.onlySignIn, 'cac', 'Settings offers no other way in');
     const refused = async (path: string, body: unknown, token?: string) => {
       const res = await cac.call('POST', path, { body, token });
       assert.deepEqual([res.status, res.body?.code], [403, 'cac_required'], path);

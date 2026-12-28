@@ -24,17 +24,19 @@ export default function GettingStarted() {
   const tutorials = useTutorials();
   const tour = tutorials?.offered.find((t) => t.id === 'getting-started');
   const shortcuts = shortcutsOn(identity?.prefs);
+  // Where only the CAC or the organization's sign-in is accepted, there is no password to protect.
+  const ownCredentials = !identity?.instance.onlySignIn;
 
   const steps: Step[] = useMemo(() => {
     if (!user) return [];
     return [
-      { key: 'password', title: 'Your own password', hint: 'Set when you first signed in.', done: true, icon: KeyRound, action: 'Done' },
-      { key: 'secure', title: 'Protect your sign-in', hint: 'Add a passkey or an authenticator app, so a password alone is never enough.', done: Boolean(user.passkeys || user.totp_enabled), icon: ShieldCheck, to: '/settings?tab=security', action: 'Secure' },
+      ...(ownCredentials ? [{ key: 'password', title: 'Your own password', hint: 'Set when you first signed in.', done: true, icon: KeyRound, action: 'Done' },
+      { key: 'secure', title: 'Protect your sign-in', hint: 'Add a passkey or an authenticator app, so a password alone is never enough.', done: Boolean(user.passkeys || user.totp_enabled), icon: ShieldCheck, to: '/settings?tab=security', action: 'Secure' }] : []),
       { key: 'profile', title: 'Check your profile', hint: 'Rank, MOS and an email for reset links. Rank decides JEPES or FITREP.', done: Boolean(user.rank_id && user.mos && user.email), icon: UserRound, to: '/settings?tab=profile', action: 'Review' },
       { key: 'first', title: 'Log your first activity', hint: `One sentence is enough. Choose Log activity, the + at the top of the page, or the + at the foot of a narrow screen.${shortcuts ? ' Or press N anywhere.' : ''}`, done: Boolean(summary.data?.personal?.any_activity), icon: PenLine },
       { key: 'team', title: view ? `Meet ${viewLabel(view)}` : 'Meet your team', hint: 'Who is on your team, and the goals it and its command are working toward.', done: teamSeen(user.id), icon: Users, to: '/team', action: 'Open' },
     ];
-  }, [user, summary.data, view, shortcuts]);
+  }, [user, summary.data, view, shortcuts, ownCredentials]);
 
   if (!identity || identity.demo || identity.prefs?.onboardingDone || summary.isPending) return null;
   const done = steps.filter((s) => s.done).length;

@@ -1,5 +1,5 @@
 import { test, expect, type Page } from '@playwright/test';
-import { ensureSetup } from './fixtures';
+import { ensureSetup, registerAs, unique } from './fixtures';
 
 test.beforeEach(async ({ request }) => { await ensureSetup(request); });
 
@@ -96,4 +96,60 @@ test('agreeing to the notice moves the focus to the form behind it', async ({ pa
   await page.goto('/login');
   await page.getByRole('button', { name: 'I agree' }).press('Enter');
   await expect(page.getByRole('textbox', { name: 'Username' })).toBeFocused();
+});
+
+/** The signed-in person's instance and account, as a deployment with one way in would answer. */
+async function onlyWayIn(page: Page, onlySignIn: 'cac' | 'organization' | null, user: Record<string, unknown> = {}) {
+  await page.unroute('**/api/me');
+  await page.route('**/api/me', async (route) => {
+    const res = await route.fetch();
+    const me = await res.json();
+    await route.fulfill({ response: res, json: { ...me, user: { ...me.user, ...user }, instance: { ...me.instance, onlySignIn } } });
+  });
+}
+
+test('Settings offers no password, passkey or authenticator app where only one sign-in is accepted, and says which', async ({ page }) => {
+  await registerAs(page, unique('card'));
+  const offers = [
+    page.getByRole('button', { name: 'Change password' }), page.getByRole('button', { name: 'Add passkey' }), page.getByRole('button', { name: 'Set up', exact: true }),
+  ];
+  const firstWeek = page.getByRole('region', { name: 'Your first week' });
+  const tutorial = page.getByRole('complementary', { name: 'Getting started' });
+  const protect = tutorial.getByRole('button', { name: /Protect your sign-in/ });
+  for (const [only, says] of [['cac', 'This deployment accepts only the CAC'], ['organization', 'This deployment accepts only your organization’s sign-in']] as const) {
+    await onlyWayIn(page, only);
+    await page.goto('/settings?tab=security');
+    await expect(page.getByText(says)).toBeVisible();
+    await expect(page.getByText('This device')).toBeVisible();
+    for (const offer of offers) await expect(offer).toHaveCount(0);
+    await expect(page.getByRole('heading', { name: 'Passkeys' })).toHaveCount(0);
+    // Nor is anyone sent there for one from Today or the tutorial.
+    await page.goto('/');
+    await expect(firstWeek).toBeVisible();
+    await expect(firstWeek.getByText('Protect your sign-in')).toHaveCount(0);
+    await firstWeek.getByRole('button', { name: /^Take the .* tutorial$/ }).click();
+    await expect(tutorial).toContainText('Tutorial · step 1 of');
+    await expect(protect).toHaveCount(0);
+    await tutorial.getByRole('button', { name: 'Close the tutorial' }).click();
+  }
+  await onlyWayIn(page, null);
+  await page.goto('/settings?tab=security');
+  for (const offer of offers) await expect(offer).toBeVisible();
+  await expect(page.getByText(/This deployment accepts only/)).toHaveCount(0);
+  await page.goto('/');
+  await expect(firstWeek.getByText('Protect your sign-in')).toBeVisible();
+  await firstWeek.getByRole('button', { name: /^Take the .* tutorial$/ }).click();
+  await expect(protect).toBeVisible();
+});
+
+test('a passkey and an authenticator app from before a deployment took only the CAC can still be removed', async ({ page }) => {
+  await registerAs(page, unique('before'));
+  await onlyWayIn(page, 'cac', { totp_enabled: 1, passkeys: 1 });
+  await page.route('**/api/me/passkeys', (route) => route.fulfill({ json: { rpId: 'localhost', passkeys: [{ id: 'old', name: 'Office computer', created_at: '2026-01-05T12:00:00.000Z', last_used_at: null, backed_up: 0 }] } }));
+  await page.goto('/settings?tab=security');
+  await expect(page.getByRole('listitem').filter({ hasText: 'Office computer' }).getByRole('button', { name: 'Remove' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Add passkey' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'New recovery codes' })).toHaveCount(0);
+  await page.getByRole('button', { name: 'Turn off', exact: true }).click();
+  await expect(page.getByRole('alertdialog').or(page.getByRole('dialog'))).not.toContainText('password only');
 });

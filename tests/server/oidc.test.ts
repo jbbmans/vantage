@@ -543,8 +543,9 @@ test('where the provider is the only way in, a passkey and a password confirm no
     const signed = await signIn(app, idp, claimsFor(idp.issuer));
     const cookie = cookieOf(signed.callback!);
     const call = (method: string, path: string, body?: unknown) => fetch(`${app.base}${path}`, { method, redirect: 'manual', headers: { cookie, 'x-vantage-client': 'web', 'content-type': 'application/json', ...canonicalHost(app) }, body: body ? JSON.stringify(body) : undefined });
-    const me = await (await call('GET', '/api/me')).json() as { session: { stepUp: string[]; sudoUntil: string | null } };
+    const me = await (await call('GET', '/api/me')).json() as { session: { stepUp: string[]; sudoUntil: string | null }; instance: { onlySignIn: string | null } };
     assert.deepEqual(me.session.stepUp, ['oidc'], 'the dialog offers the provider alone');
+    assert.equal(me.instance.onlySignIn, 'organization', 'Settings offers no other way in');
     assert.equal(me.session.sudoUntil, null);
     // The password the account was set up with confirms nothing here.
     const sudo = await call('POST', '/api/auth/sudo', { password: PASSWORD });

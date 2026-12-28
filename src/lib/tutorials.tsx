@@ -49,6 +49,7 @@ function useGate() {
     if (!gate) return true;
     if (!allowed(gate)) return false;
     if (gate.attachments && !identity?.instance.attachmentsEnabled) return false;
+    if (gate.ownCredentials && identity?.instance.onlySignIn) return false;
     if (gate.anyOf?.length && !gate.anyOf.some((key) => unitsWith(identity, PERMISSIONS[key]).length > 0)) return false;
     return true;
   }, [allowed, identity]);

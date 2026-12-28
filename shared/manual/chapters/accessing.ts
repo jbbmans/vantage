@@ -178,7 +178,7 @@ export const ACCESSING: ManualChapter = {
           mistakes: ['Trying a passkey on a different web address. A passkey works only on the address it was added for, which the Passkeys panel in Settings → Security names.'],
           troubleshooting: [
             { problem: 'The browser says it has no passkey for this site.', fix: 'Sign in another way, then add a passkey for this device under Settings → Security.' },
-            { problem: 'Sign in with a passkey is not shown.', fix: 'Your deployment accepts only the CAC. Sign in with your card.' },
+            { problem: 'Sign in with a passkey is not shown.', fix: 'Your deployment accepts only the CAC or only your organization’s sign-in. Sign in with the one the page shows.' },
           ],
           permissions: 'Anyone with an active account who has added a passkey.',
         },
@@ -252,6 +252,7 @@ export const ACCESSING: ManualChapter = {
           ],
           troubleshooting: [
             { problem: 'The code is refused.', fix: 'Check that the phone sets its clock automatically; codes depend on the time. Enter the code shown now, not the one before.' },
+            { problem: 'The Authenticator app panel is not shown.', fix: 'Your deployment accepts only the CAC or only your organization’s sign-in, and the page says which.' },
           ],
           permissions: 'The holder of the account.',
         },
@@ -259,7 +260,7 @@ export const ACCESSING: ManualChapter = {
           id: 'add-passkey',
           title: 'Add a passkey',
           purpose: 'Sign in from a device without a password. A passkey cannot be phished, because it works only on the Vantage address it was made for.',
-          when: 'On each computer or phone you sign in from, if your deployment shows the Passkeys panel.',
+          when: 'On each computer or phone you sign in from, if the Passkeys panel shows **Add passkey**.',
           needs: ['A device with a fingerprint reader, face recognition or a PIN, or a security key.'],
           steps: [
             { text: 'Open **Settings → Security**. In the **Passkeys** panel, type a name you will recognize, such as `Office computer`, in the passkey name box.' },
@@ -270,7 +271,7 @@ export const ACCESSING: ManualChapter = {
           mistakes: ['Adding a passkey on a shared computer. Add passkeys only on devices that are yours.'],
           troubleshooting: [
             { problem: 'The device offers no way to create a passkey.', fix: 'Your browser or device does not support passkeys, or your organization has turned them off. Use a password with the authenticator app.' },
-            { problem: 'The Passkeys panel is not shown.', fix: 'Your deployment accepts only the CAC, which already proves who you are.' },
+            { problem: 'The Passkeys panel is not shown, or has no **Add passkey**.', fix: 'Your deployment accepts only the CAC or only your organization’s sign-in, and the page says which. A passkey added before that can still be removed there.' },
           ],
           permissions: 'The holder of the account.',
         },
@@ -288,6 +289,7 @@ export const ACCESSING: ManualChapter = {
           mistakes: ['Changing the password on a device you share and staying signed in. Sign out when you finish.'],
           troubleshooting: [
             { problem: 'Change password stays greyed out.', fix: 'Enter the current password, and a new one that passes the check shown under the field.' },
+            { problem: 'The Password panel is not shown.', fix: 'Your deployment accepts only the CAC or only your organization’s sign-in, and the page says which.' },
           ],
           permissions: 'The holder of the account.',
         },
