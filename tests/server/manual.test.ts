@@ -516,6 +516,31 @@ test('the manual gives the Vantage Administrator console to everyone who holds a
   }
 });
 
+test('checking the service names the panels of the console’s home, and no other', () => {
+  const tiles = [...partOf(srcOf('admin/home.tsx'), 'const tiles: HomeTile[]', '];').matchAll(/ title: '([^']+)'/g)].map((m) => m[1]);
+  const step = workflowOf('service-overview').steps.find((s) => boldIn(s.text).includes('Health'))!;
+  for (const name of boldIn(step.text)) assert.ok(tiles.includes(name), `"${name}" is a panel of the console’s home, of ${tiles.join(', ')}`);
+});
+
+test('setting a retention schedule names the button for a first schedule and for one that exists', () => {
+  const [, exists, first] = srcOf('components/GovernanceConsole.tsx').match(/\{s \? '([^']+)' : '([^']+)'\}<\/Button>/)!;
+  const step = workflowOf('run-retention').steps.map((s) => boldIn(s.text)).find((names) => names.includes('Keep for'))!;
+  assert.ok(step.includes(first) && step.includes(exists), `${step.join(', ')}: "${first}" and "${exists}"`);
+});
+
+test('denying a Vantage access request offers a note, and asks for no reason', () => {
+  const dialog = partOf(srcOf('console/sections.tsx'), "'Deny this request?'", '</Dialog>');
+  assert.match(dialog, /<Field label="Note" hint="optional;/);
+  const step = workflowOf('approve-support').steps.find((s) => boldIn(s.text).includes('Deny'))!;
+  assert.ok(boldIn(step.text).includes('Note'), step.text);
+  assert.doesNotMatch(step.text, /reason/);
+});
+
+test('the access log is said to show what its table shows, which has no column for the unit', () => {
+  assert.match(srcOf('components/unitAdmin/AccessLog.tsx'), /^ +oneUnit$/m, 'the page leaves the unit column out');
+  assert.doesNotMatch(workflowOf('read-access-log').result, /the unit/);
+});
+
 test('every picture the manual shows is taken, the size of the screen it was taken on, and every picture taken is shown', () => {
   const shown = MANUAL.flatMap(screensOf);
   for (const id of shown) assert.ok(SCREEN_INDEX.has(id), `${id} is in shared/manual/screens.ts`);

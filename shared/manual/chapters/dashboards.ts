@@ -94,7 +94,7 @@ export const DASHBOARDS: ManualChapter = {
             { text: 'Type a name, username or action in **Search**, or choose an **Action** and **Category**, and the **From (UTC)** and **To (UTC)** dates, in Coordinated Universal Time. Select **Apply**.' },
             { text: 'Read the entries. Select **Load older** for earlier ones, and **Clear** to start again.' },
           ],
-          result: 'The entries that match are listed, each with who acted, what they did, the unit and whom it was about.',
+          result: 'The entries that match are listed, each with when it was, who acted, what they did and whom it was about.',
           mistakes: ['Reading the dates as local time. They are in UTC; allow for your time zone.'],
           troubleshooting: [
             { problem: 'Nothing matches.', fix: 'Try a wider date range, another category or another action.' },
@@ -170,7 +170,7 @@ export const DASHBOARDS: ManualChapter = {
           needs: ['A Vantage role.'],
           steps: [
             { text: 'Open **Administration → Vantage Administrator console** and confirm it is you.' },
-            { text: 'Read **Needs attention** first, then **Health**, the audit chain, email and the scheduled jobs.' },
+            { text: 'Read **Health**, which lists every check that needs attention. Then read **Waiting on you**, **Scheduled jobs**, **Audit chain** and **Email**.' },
             { text: 'Open the page each problem names, such as **Operations** or **Email**, and act on it.' },
           ],
           result: 'You know the state of the service, and each problem has been opened where it is fixed.',

@@ -84,7 +84,7 @@ export const SECURITY: ManualChapter = {
           steps: [
             { text: 'In the Unit Manager console, select **Vantage access** under Oversight.' },
             { text: 'Read who asks, why and for how long.' },
-            { text: 'Select **Approve**, or **Deny** with a reason.' },
+            { text: 'Select **Approve** or **Deny**. Add a **Note** for support to read if you like, then select **Approve** or **Deny** again.' },
             { text: 'To end access early, select **End now**.' },
           ],
           result: 'Approved access opens read-only and ends on its own at the time shown. A denied request ends there, and support is told and may ask again.',
@@ -111,7 +111,7 @@ export const SECURITY: ManualChapter = {
           needs: ['The kind of record, how long to keep it, what to do after, and the authority, such as the records schedule and its item.'],
           steps: [
             { text: 'In the Unit Manager console, select **Retention** under Data.' },
-            { text: 'Select **Edit** beside the kind of record. Set **Keep for**, **Then** and the **Authority**, turn on **Enabled**, and select **Save schedule**.' },
+            { text: 'Select **Set** beside the kind of record, or **Edit** where it already has a schedule. Set **Keep for**, **Then** and the **Authority**, turn on **Enabled**, and select **Save schedule**.' },
             { text: 'Select **See what is eligible** and read what disposition would do now: what is eligible, what is held, and what it would act on.' },
             { text: 'Select **Run disposition**.' },
           ],
