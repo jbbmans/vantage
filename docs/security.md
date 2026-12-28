@@ -297,6 +297,8 @@ print page and every file are drawn from.
 - **Audited.** `view_report` for a report about anyone else, `print_report` for every print, `export_report` for
   every file, each with the report, format, period, rows and the Marine or unit. The export route is a bulk route in
   the privileged-route sweep.
+  A written JEPES or FITREP report shared with a unit is logged as `view_report` too, on the report and on each saved
+  revision, when anyone but its author or the Marine it is about opens it.
 - **Never a counseling's words.** Counselings are listed by date, type, counselor and follow-up only.
 - **Files cannot carry formulas.** CSV cells that start like a formula are written as text; the workbook writes
   inline strings.

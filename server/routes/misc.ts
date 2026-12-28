@@ -1,4 +1,5 @@
 import { Router } from 'express';
+import type { Request } from 'express';
 import type { AppContext } from '../context.ts';
 import { z } from 'zod';
 import { ingest, record } from '../services/telemetry.ts';
@@ -166,11 +167,18 @@ miscRouter.post('/studio/reports', wrap((req, res) => {
   res.status(201).json(draft satisfies ReportDraft);
 }));
 
+/** Opening a shared written report is a read of the Marine it is about: logged for anyone but them and its author. */
+function auditReportRead(req: Request, draft: ReportDraft, detail?: string) {
+  if (draft.user_id === req.user.id || draft.subject_id === req.user.id) return;
+  audit(req.ctx, { actor_id: req.user.id, action: 'view_report', entity: 'report_drafts', entity_id: draft.id, subject_id: draft.subject_id, unit_id: draft.unit_id, detail, ip: clientIp(req) });
+}
+
 miscRouter.get('/studio/reports/:id', wrap((req, res) => {
   const scope = scopeFor(req.ctx, req.user, req);
   const draft = readableDraft(req.ctx, req.user, scope, String(req.params.id));
   const revisions = listRevisions(req.ctx, draft.id);
   const latest = draft.latest_revision ? getRevision(req.ctx, draft.id, draft.latest_revision) : null;
+  auditReportRead(req, draft);
   res.json({
     draft, revisions, latest,
     sources: availableSources(req.ctx, req.user, scope, draft),
@@ -207,6 +215,7 @@ miscRouter.get('/studio/reports/:id/revisions/:revision', wrap((req, res) => {
   const draft = readableDraft(req.ctx, req.user, scope, String(req.params.id));
   const revision = getRevision(req.ctx, draft.id, Number(req.params.revision));
   if (!revision) throw notFound('No such revision.');
+  auditReportRead(req, draft, `revision ${revision.revision}`);
   res.json({ draft, revision, drift: revisionDrift(req.ctx, draft.id, revision.revision, revision) } satisfies RevisionRead);
 }));
 

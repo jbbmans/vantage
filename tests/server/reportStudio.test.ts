@@ -228,6 +228,30 @@ test('only the author saves revisions; the subject can read the report but not r
   assert.match(refused.body.error, /person writing this report/i);
 });
 
+test('opening a shared report about another Marine is in the log, for the Marine and the unit; one’s own is not', async () => {
+  const record = await activity(peer.token, 'Work the shared report cites');
+  const report = await draft(op.token, { subject_id: peer.id, unit_id: 'G8', visibility: 'unit' });
+  const saved = await app.call('POST', `/api/studio/reports/${report.id}/revisions`, {
+    token: op.token, body: { sections: section('Written about another Marine.'), sources: [{ table: 'activities', id: record.id, version: record.version }] },
+  });
+  assert.equal(saved.status, 201, JSON.stringify(saved.body));
+  const reader = await app.register('reader');
+  await enroll(app, op.token, 'G8', reader.id, 'nco');
+  const token = (await app.login('reader')).body.token as string;
+
+  const opens = () => app.ctx.db.prepare("SELECT actor_id, entity, entity_id, subject_id, unit_id, detail FROM audit_log WHERE action = 'view_report' ORDER BY seq").all();
+  const read = async (as: string, path: string, status = 200) => assert.equal((await app.call('GET', `/api/studio/reports/${report.id}${path}`, { token: as })).status, status);
+  // The author and the Marine it is about read their own.
+  for (const own of [op.token, peer.token]) { await read(own, ''); await read(own, '/revisions/1'); }
+  assert.deepEqual(opens(), []);
+
+  await read(token, '');
+  await read(token, '/revisions/1');
+  await read(token, '/revisions/9', 404);
+  const entry = { actor_id: reader.id, entity: 'report_drafts', entity_id: report.id, subject_id: peer.id, unit_id: 'G8' };
+  assert.deepEqual(opens(), [{ ...entry, detail: null }, { ...entry, detail: 'revision 1' }]);
+});
+
 test('a leader cannot open a report for a Marine outside their reach', async () => {
   const stranger = await app.register('stranger');
   const refused = await app.call('POST', '/api/studio/reports', {
