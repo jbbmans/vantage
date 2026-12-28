@@ -213,6 +213,18 @@ test('adding a task names what its form has, and assigning one is choosing whom 
   assert.doesNotMatch([...w.steps.map((s) => s.text), ...w.troubleshooting.map((t) => t.problem)].join(' '), /Assign to/);
 });
 
+test('the bullets section says an entry with no result or number can still be printed, as the writer does', () => {
+  // The writer ranks such an entry last and leaves nothing out for it (tests/server/writer.test.ts).
+  const w = workflowOf('copy-bullets');
+  const section = MANUAL.flatMap((c) => c.sections).find((s) => s.id === 'bullets')!;
+  const said = [...section.paragraphs, ...w.needs, ...w.mistakes, ...w.troubleshooting.map((t) => t.fix)].join(' ');
+  assert.doesNotMatch(said, /each entry that has a result and a number|entries are held back|No entry in the period has a result/);
+  assert.match(said, /no result or number can still get one/);
+  // Work only planned is left out of the page, so a period holding nothing else has no finished work, not no entries.
+  const empty = /title="Nothing to package" description="([^"]+)"/.exec(screenFile('pages/reports/BulletPackage.tsx'))![1];
+  assert.match(empty, /^No finished work in this period\./);
+});
+
 test('every picture the manual shows is taken, the size of the screen it was taken on, and every picture taken is shown', () => {
   const shown = MANUAL.flatMap(screensOf);
   for (const id of shown) assert.ok(SCREEN_INDEX.has(id), `${id} is in shared/manual/screens.ts`);

@@ -5,6 +5,7 @@ import { sentenceFor, statesAmount, dollars, finish, connectorFor } from '../../
 import { writeNarrative, type WriterOptions } from '../../shared/writer/compose.ts';
 import { reviewEdit } from '../../shared/writer/review.ts';
 import { narrativeConfig as configFor } from '../../shared/evaluation.ts';
+import { buildPackage } from '../../shared/bullets.ts';
 import { WRITER_CORPUS } from './writerCorpus.ts';
 import { checkNarrative } from './bulletChecks.ts';
 
@@ -475,4 +476,14 @@ test('a FITREP entry is read for the attribute it evidences, and an untagged one
   assert.equal(attr('H', 'Evaluations'), 1);
   assert.equal(cov.find((s) => s.section === 'H')!.entries, 1);
   assert.equal(cov.reduce((n, s) => n + s.entries, 0), 2, 'an award for an earlier period is not evidence');
+});
+
+test('an entry with neither a result nor a number still gets a bullet, below the ones that have them, and is not held back', () => {
+  // The manual tells the reader so (shared/manual/chapters/evaluations.ts).
+  const [mission] = buildPackage([
+    { id: 'plain', title: 'Attended the section meeting', eval_area: M },
+    { id: 'strong', title: 'Reconciled 14 ULOs', quantity: 14, unit_label: 'ULOs', result: 'all 14 cleared on the next report', eval_area: M },
+  ], { areas: [M], names, limitPerArea: 8 });
+  assert.deepEqual(mission.bullets.map((b) => b.id), ['strong', 'plain']);
+  assert.deepEqual(mission.held, []);
 });

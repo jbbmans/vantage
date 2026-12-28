@@ -84,7 +84,7 @@ export const EVALUATIONS: ManualChapter = {
       id: 'bullets',
       title: 'The bullet package',
       paragraphs: [
-        'The **Bullets** view writes one bullet for each entry that has a result and a number, grouped by evaluation area. **Bullet style** writes them in the JEPES or FITREP style, or as for a résumé, and **Bullets per area** sets how many each area holds. Entries Vantage held back are listed under **Held back from the input**, each with the reason.',
+        'The **Bullets** view writes bullets from the finished work in the period, grouped by evaluation area, the strongest first. **Bullet style** writes them in the JEPES or FITREP style, or as for a résumé, and **Bullets per area** sets how many each area holds. An entry with no result or number can still get one, ranked below stronger work, and repeated work of one kind may be written as a single total. Entries Vantage held back are listed under **Held back from the input**, each with the reason.',
       ],
       workflows: [
         {
@@ -92,16 +92,16 @@ export const EVALUATIONS: ManualChapter = {
           title: 'Copy your bullet package',
           purpose: 'Take your strongest accomplishments, written as bullets, into a counseling, an award write-up or your evaluation input.',
           when: 'You need bullets for a write-up, or your senior asks for them.',
-          needs: ['Entries logged with a result and a number.'],
+          needs: ['Entries logged in the period. Those with a result and a number make the strongest bullets.'],
           steps: [
             { text: 'Open **Evaluations & Reports → Analysis** and choose **Bullets**. Choose the period.' },
             { text: 'Choose a **Bullet style** and how many **Bullets per area**.' },
             { text: 'Select **Copy all**, or the copy button beside one bullet.' },
           ],
           result: 'The bullets are copied, ready to paste where you need them.',
-          mistakes: ['Logging work without a result or a number, then expecting it among the bullets. Those entries are held back; add what came of the work to the entry.'],
+          mistakes: ['Copying a bullet that says only what you did. An entry with no result or number is still printed, as a weak bullet; add what came of the work to the entry first.'],
           troubleshooting: [
-            { problem: 'The view says there is nothing to package.', fix: 'No entry in the period has a result and a number. Add them to the entries that should count.' },
+            { problem: 'The view says there is nothing to package.', fix: 'The period holds no finished work. Widen the period, or log the work you did.' },
           ],
           permissions: 'Everyone, for their own record.',
         },
