@@ -519,34 +519,28 @@ test('in Search, a new list of results starts at its top, where the highlight is
   await expect(first).toBeInViewport({ ratio: 1 });
 });
 
-test.describe('with every request the page’s own', () => {
-  // The app's service worker takes the page over a moment after it first loads, and a request made around then is not
-  // seen by page.route: the server's own answer, with nothing in it, would come in place of the three results here.
-  test.use({ serviceWorkers: 'block' });
-
-  test('in Search, another list of the same length starts at its top too, so Enter never opens a result nobody chose', async ({ page, request }) => {
-    await ensureSetup(request);
-    await loginAs(page, OPERATOR.username);
-    // Three results for either search, none of them the same.
-    await page.route('**/api/search?*', (route) => {
-      const q = new URL(route.request().url()).searchParams.get('q');
-      return route.fulfill({ json: { results: [1, 2, 3].map((n) => ({ type: 'activity', id: `${q}-${n}`, title: `Example ${q} ${n}`, subtitle: null, to: `/records/${q}-${n}` })) } });
-    });
-    await page.keyboard.press('Control+k');
-    const search = page.getByRole('combobox', { name: 'Search' });
-    await expect(search).toBeFocused();
-    const options = page.getByRole('listbox').getByRole('option');
-    await page.keyboard.type('zq');
-    await expect(options.first()).toHaveAttribute('id', 'activity-zq-1');
-    const length = await options.count();
-    await page.keyboard.press('ArrowDown');
-    await page.keyboard.press('ArrowDown');
-    await expect(search).toHaveAttribute('aria-activedescendant', 'activity-zq-3');
-    await page.keyboard.type('x');
-    await expect(options.first()).toHaveAttribute('id', 'activity-zqx-1');
-    expect(await options.count(), 'the new list is as long as the one before').toBe(length);
-    await expect(search, 'the highlight is on the first of the new results').toHaveAttribute('aria-activedescendant', 'activity-zqx-1');
-    await page.keyboard.press('Enter');
-    await expect(page, 'and Enter opens that one').toHaveURL(/\/records\/zqx-1$/);
+test('in Search, another list of the same length starts at its top too, so Enter never opens a result nobody chose', async ({ page, request }) => {
+  await ensureSetup(request);
+  await loginAs(page, OPERATOR.username);
+  // Three results for either search, none of them the same.
+  await page.route('**/api/search?*', (route) => {
+    const q = new URL(route.request().url()).searchParams.get('q');
+    return route.fulfill({ json: { results: [1, 2, 3].map((n) => ({ type: 'activity', id: `${q}-${n}`, title: `Example ${q} ${n}`, subtitle: null, to: `/records/${q}-${n}` })) } });
   });
+  await page.keyboard.press('Control+k');
+  const search = page.getByRole('combobox', { name: 'Search' });
+  await expect(search).toBeFocused();
+  const options = page.getByRole('listbox').getByRole('option');
+  await page.keyboard.type('zq');
+  await expect(options.first()).toHaveAttribute('id', 'activity-zq-1');
+  const length = await options.count();
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('ArrowDown');
+  await expect(search).toHaveAttribute('aria-activedescendant', 'activity-zq-3');
+  await page.keyboard.type('x');
+  await expect(options.first()).toHaveAttribute('id', 'activity-zqx-1');
+  expect(await options.count(), 'the new list is as long as the one before').toBe(length);
+  await expect(search, 'the highlight is on the first of the new results').toHaveAttribute('aria-activedescendant', 'activity-zqx-1');
+  await page.keyboard.press('Enter');
+  await expect(page, 'and Enter opens that one').toHaveURL(/\/records\/zqx-1$/);
 });

@@ -1,6 +1,9 @@
 import { test, expect } from '@playwright/test';
 import { ensureSetup, loginAs, quickLog, OPERATOR } from './fixtures';
 
+// What the app does without a connection includes its service worker, which the other specs keep out (playwright.config.ts).
+test.use({ serviceWorkers: 'allow' });
+
 test('an entry saved offline is queued on the device and synced when the network returns', async ({ page, context, request }) => {
   await ensureSetup(request);
   await loginAs(page, OPERATOR.username);
