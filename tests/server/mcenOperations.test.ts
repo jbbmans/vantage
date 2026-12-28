@@ -13,6 +13,7 @@ import { auditUpgrades } from '../../server/services/recovery.ts';
 import { instanceOperations } from '../../server/services/instanceOperations.ts';
 import { recordBackup } from '../../server/services/backupLog.ts';
 import { RESTORE_REVIEW_ACTIONS, restoreHistory } from '../../server/services/restoreLog.ts';
+import { healthReport } from '../../server/services/operations.ts';
 import { audit } from '../../server/services/audit.ts';
 import { sweepScheduledMaintenance } from '../../server/services/maintenanceSchedule.ts';
 import { signInAudience } from '../../server/services/signInMail.ts';
@@ -517,6 +518,8 @@ test('npm run restore is privileged, checked and audited; a database put back by
     assert.equal(detected.finding, 'missing_entry');
     assert.equal(detected.by, null);
     assert.deepEqual(entries(replaced, 'database_replaced').map((e) => e.org_id), [null, 'G8']);
+    // Every staff role reads the check, and only a Lead Vantage Administrator opens the page it names.
+    assert.match(healthReport(replaced.ctx).checks.find((c) => c.id === 'restore')!.summary, /put back to an earlier state\)\. A Lead Vantage Administrator can see what changed under Backup and restore\.$/);
     await shut();
     assert.equal(entries(await reopen(), 'database_replaced').length, 2, 'noticed once');
     await shut();

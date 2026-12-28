@@ -471,7 +471,7 @@ function upgradeCheck(ctx: AppContext): HealthCheck | null {
 function restoreCheck(ctx: AppContext, at: number): HealthCheck | null {
   const last = restoreHistory(ctx.db).at(-1);
   if (!last || at - Date.parse(last.at) > 14 * 86_400_000) return null;
-  if (last.method === 'detected') return { id: 'restore', label: 'Restore', status: 'warn', summary: `On ${last.at.slice(0, 10)} a start found the database replaced outside the restore command (${last.finding === 'other_database' ? 'another database' : 'put back to an earlier state'}). See Backup and restore.` };
+  if (last.method === 'detected') return { id: 'restore', label: 'Restore', status: 'warn', summary: `On ${last.at.slice(0, 10)} a start found the database replaced outside the restore command (${last.finding === 'other_database' ? 'another database' : 'put back to an earlier state'}). A Lead Vantage Administrator can see what changed under Backup and restore.` };
   return { id: 'restore', label: 'Restore', status: 'info', summary: `Restored on ${last.at.slice(0, 10)}${last.method === 'archive' ? ' from a service archive' : ' from a backup'}${last.lost ? `; ${last.lost.entries} audit entries after it were undone` : ''}.` };
 }
 
