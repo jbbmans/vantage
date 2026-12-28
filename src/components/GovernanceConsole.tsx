@@ -1,17 +1,18 @@
 import { useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { IdCard, Upload, ShieldAlert, FileSearch, Download, AlertTriangle, Play } from 'lucide-react';
-import { Button, Field, Input, Select, Textarea, Panel, Badge, Switch, Skeleton, Stat, EmptyState } from '@/components/ui/primitives';
+import { Button, Field, Input, Textarea, Panel, Badge, Skeleton, Stat, EmptyState } from '@/components/ui/primitives';
 import { ConfirmDialog } from '@/components/ui/Dialog';
 import { useToast } from '@/components/ui/toast';
 import { withSudo } from '@/components/SudoDialog';
 import { Table, DateText } from '@/components/common';
 import { LegalHolds } from '@/components/retention/Holds';
+import { ScheduleForm, type ScheduleDraft } from '@/components/retention/ScheduleForm';
 import * as api from '@/lib/api';
 import { readFailed } from '@/lib/loadState';
 import { humanize, timeAgo } from '@/lib/utils';
 import { NO_VALUE } from '../../shared/metrics';
-import type { Disposition, DispositionRunResult, RetentionSchedule, SyncPlanSummary } from '../../shared/api/orgs';
+import type { DispositionRunResult, SyncPlanSummary } from '../../shared/api/orgs';
 import type { Inventory, InventoryTable } from '../../shared/privacyInventory';
 
 /** One organization's governance data, behind a recent password confirmation like the rest of the Unit Manager console. */
@@ -172,8 +173,6 @@ function GapList<R extends { id?: string; edipi?: string }>({ title, rows, rende
   );
 }
 
-type ScheduleDraft = Pick<RetentionSchedule, 'record_type' | 'disposition' | 'authority' | 'notes'> & { retain_days: number | string; enabled: boolean };
-
 /** What a run's history line says about attached files (ADR-0025): "2 attached files removed", or nothing. */
 const filesNote = (detail?: string | null) => detail?.split('; ').find((part) => /^[\d,]+ attached files? (removed|to remove)$/.test(part)) ?? null;
 
@@ -187,10 +186,6 @@ function useRetention(orgId: string) {
   const [busy, setBusy] = useState(false);
   const refresh = () => qc.invalidateQueries({ queryKey: ['org', orgId, 'retention'] });
 
-  const save = async (schedule: ScheduleDraft) => {
-    try { await withSudo(() => api.orgSaveSchedule(orgId, schedule)); toast.success('Schedule saved.'); setDraft(null); setPreview(null); refresh(); }
-    catch (e) { toast.error(api.errorText(e)); }
-  };
   const run = async (apply: boolean) => {
     if (busy) return;
     setBusy(true);
@@ -202,12 +197,12 @@ function useRetention(orgId: string) {
     } catch (e) { toast.error(api.errorText(e)); }
     finally { setBusy(false); setConfirmRun(false); }
   };
-  return { data, draft, setDraft, preview, confirmRun, setConfirmRun, busy, refresh, save, run };
+  return { data, draft, setDraft, preview, setPreview, confirmRun, setConfirmRun, busy, refresh, run };
 }
 
 /** The organization's retention schedules, legal holds and disposition runs, over the work shared with its units. */
 export function RetentionConsole({ orgId }: { orgId: string }) {
-  const { data, draft, setDraft, preview, confirmRun, setConfirmRun, busy, refresh, save, run } = useRetention(orgId);
+  const { data, draft, setDraft, preview, setPreview, confirmRun, setConfirmRun, busy, refresh, run } = useRetention(orgId);
 
   if (data.isPending) return <Skeleton className="h-64" />;
   if (readFailed(data) || !data.data) return <div className="card"><EmptyState icon={ShieldAlert} title="Could not load retention" description={api.errorText(data.error)} /></div>;
@@ -297,25 +292,7 @@ export function RetentionConsole({ orgId }: { orgId: string }) {
         )}
       </Panel>
 
-      {draft && (
-        <ConfirmDialog
-          open onOpenChange={() => setDraft(null)}
-          title={`Retention for ${humanize(draft.record_type)}`}
-          confirmLabel="Save schedule"
-          onConfirm={() => save({ ...draft, retain_days: Number(draft.retain_days) })}
-          body={
-            <div className="space-y-3">
-              <Field label="Keep for" hint="days from the record's own date"><Input value={String(draft.retain_days)} onChange={(e) => setDraft({ ...draft, retain_days: e.target.value.replace(/[^0-9]/g, '') })} /></Field>
-              <Field label="Then">
-                <Select value={draft.disposition} onValueChange={(v) => setDraft({ ...draft, disposition: v as Disposition })}
-                  options={[{ value: 'review', label: 'Report only: never acts on its own' }, { value: 'anonymize', label: 'Anonymize: keep the counts, drop the words' }, { value: 'destroy', label: 'Destroy: remove the row' }]} />
-              </Field>
-              <Field label="Authority" hint="the schedule this comes from"><Input maxLength={300} value={draft.authority || ''} onChange={(e) => setDraft({ ...draft, authority: e.target.value })} placeholder="NARA GRS 2.2, item 010" /></Field>
-              <Switch checked={Boolean(draft.enabled)} onChange={(v) => setDraft({ ...draft, enabled: v })} label="Enabled" description="Off means this schedule is recorded but never runs." />
-            </div>
-          }
-        />
-      )}
+      {draft && <ScheduleForm orgId={orgId} initial={draft} onClose={() => setDraft(null)} onSaved={() => { setDraft(null); setPreview(null); refresh(); }} />}
 
       <ConfirmDialog
         open={confirmRun} onOpenChange={setConfirmRun} danger

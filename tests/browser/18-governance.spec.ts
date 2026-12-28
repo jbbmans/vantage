@@ -167,6 +167,46 @@ test('a Records Officer places a hold over one person found by name, and the ope
   await officer.close();
 });
 
+test('a refused hold or schedule keeps its form open with what was typed, and says why', async ({ page, request }) => {
+  await ensureSetup(request);
+  await loginAs(page, OPERATOR.username);
+  await page.goto('/console/G8/retention');
+  await confirmSudoIfAsked(page);
+
+  await page.getByRole('row').filter({ hasText: 'Awards' }).getByRole('button', { name: 'Set' }).click();
+  const schedule = page.getByRole('dialog', { name: 'Retention for Awards' });
+  await schedule.getByLabel('Keep for').fill('0');
+  await schedule.getByLabel('Authority').fill('Example records schedule, item 12');
+  await schedule.getByRole('button', { name: 'Save schedule' }).click();
+  await expect(schedule.getByRole('alert')).toBeVisible();
+  await expect(schedule.getByLabel('Keep for')).toBeFocused();
+  await expect(schedule.getByLabel('Authority')).toHaveValue('Example records schedule, item 12');
+  await schedule.getByRole('button', { name: 'Cancel' }).click();
+  await expect(schedule).toBeHidden();
+
+  await page.getByRole('button', { name: 'Place a hold' }).click();
+  const form = page.getByRole('dialog', { name: 'Place a legal hold' });
+  const place = form.getByRole('button', { name: 'Place the hold' });
+  await expect(place, 'a hold says why it is placed').toBeDisabled();
+  const reason = `IG inquiry ${unique('')}`;
+  await form.getByLabel('Reason').fill(reason);
+  await form.getByRole('combobox', { name: 'Covers' }).click();
+  await page.getByRole('option', { name: 'One kind of record' }).click();
+  await expect(place, 'and which kind of record it covers').toBeDisabled();
+  await form.getByRole('combobox', { name: 'Record type' }).click();
+  await page.getByRole('option', { name: 'Awards' }).click();
+  await page.route('**/api/orgs/G8/holds', (route) => route.fulfill({ status: 503, contentType: 'application/json', body: JSON.stringify({ error: 'The service is being updated.' }) }), { times: 1 });
+  await place.click();
+  await expect(form.getByRole('alert')).toHaveText('The service is being updated.');
+  await expect(form.getByLabel('Reason')).toHaveValue(reason);
+  await place.click();
+  await expect(page.getByText('Hold placed.')).toBeVisible();
+  await expect(form).toBeHidden();
+
+  const { holds } = await (await page.request.get('/api/orgs/G8/retention')).json() as { holds: Array<{ id: string; reason: string }> };
+  await page.request.delete(`/api/orgs/G8/holds/${holds.find((h) => h.reason === reason)!.id}`, { headers: H });
+});
+
 test('the privacy inventory reads the live schema and names its gaps', async ({ page, request }) => {
   await ensureSetup(request);
   await loginAs(page, OPERATOR.username);
