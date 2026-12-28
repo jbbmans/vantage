@@ -278,6 +278,17 @@ test('Move to… on an entry’s page makes it training, which opens at /career/
   await expect(dialog.getByText('MarineNet', { exact: true })).toBeVisible();
   expect(await axe(page, '[role="dialog"]')).toEqual([]);
 
+  // The arrow keys move between the types, and what was corrected for one is kept while another is looked at.
+  await dialog.getByLabel('Hours').fill('38');
+  await dialog.getByRole('radio', { name: /Training/ }).focus();
+  await page.keyboard.press('ArrowLeft');
+  await expect(dialog.getByRole('radio', { name: /An award/ })).toBeFocused();
+  await expect(dialog.getByRole('radio', { name: /An award/ })).toHaveAttribute('aria-checked', 'true');
+  await page.keyboard.press('ArrowRight');
+  await expect(dialog.getByRole('radio', { name: /Training/ })).toBeFocused();
+  await expect(dialog.getByLabel('Hours')).toHaveValue('38');
+  await dialog.getByLabel('Hours').fill('40');
+
   await dialog.getByRole('textbox', { name: 'Title' }).fill('');
   await dialog.getByRole('button', { name: 'Move to Training' }).click();
   await expect(dialog.getByText('A title is required.')).toBeVisible();

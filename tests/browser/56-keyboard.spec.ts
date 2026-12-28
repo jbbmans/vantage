@@ -1,5 +1,5 @@
 import { test, expect, type Page } from '@playwright/test';
-import { confirmSudoIfAsked, ensureSetup, instanceDay, loginAs, logout, registerAs, unique, OPERATOR, PASSWORD } from './fixtures';
+import { confirmSudoIfAsked, ensureSetup, instanceDay, joinUnit, loginAs, logout, registerAs, unique, OPERATOR, PASSWORD } from './fixtures';
 
 /**
  * The keyboard walk (ADR-0032; WCAG 2.2 AA): where focus is can always be seen (2.4.7) and is never hidden under
@@ -629,6 +629,58 @@ test('a recorded step whose next one has no field puts focus on that step’s he
   await last.getByRole('button', { name: 'Record the verification' }).focus();
   await page.keyboard.press('Enter');
   await expect(page.getByRole('region', { name: 'Step: Resolve' }).getByRole('heading', { name: 'Resolve', exact: true })).toBeFocused();
+});
+
+test('who can see an entry is one Tab stop, moves with the arrow keys, marks the choice, and keeps the unit chosen', async ({ page, request, browser }) => {
+  await ensureSetup(request);
+  const leader = await browser.newContext();
+  try {
+    const lead = await leader.newPage();
+    await loginAs(lead, OPERATOR.username);
+    const short = unique('RC').toUpperCase();
+    const made = await lead.request.post('/api/org/units', { headers: H, data: { name: `Choice Team ${short}`, short_name: short, parent_id: 'G8' } });
+    expect(made.ok(), await made.text()).toBeTruthy();
+    const team = ((await made.json()) as { id: string }).id;
+    await registerAs(page, unique('chooser'));
+    await joinUnit(lead.request, page.request);
+    await joinUnit(lead.request, page.request, team);
+
+    await page.goto('/career/training');
+    await page.getByRole('button', { name: 'New training' }).first().click();
+    const dialog = page.getByRole('dialog', { name: 'New training' });
+    const group = dialog.getByRole('radiogroup', { name: 'Visibility' });
+    const onlyMe = group.getByRole('radio', { name: /^Only me/ });
+    const share = group.getByRole('radio', { name: /^Share with unit/ });
+    await expect(onlyMe).toHaveAttribute('aria-checked', 'true');
+    await onlyMe.focus();
+    await page.keyboard.press('ArrowRight');
+    await expect(share).toBeFocused();
+    await expect(share).toHaveAttribute('aria-checked', 'true');
+    await expect(onlyMe).toHaveAttribute('aria-checked', 'false');
+    // The choice is marked by a check as well as by its colours.
+    await expect(share.locator('svg.lucide-check')).toBeVisible();
+    await expect(onlyMe.locator('svg.lucide-check')).toHaveCount(0);
+
+    // The unit chosen is still the one shared with after a look at the other choice.
+    const unit = dialog.getByRole('combobox', { name: 'Unit' });
+    await unit.click();
+    await page.getByRole('option', { name: short }).click();
+    await share.focus();
+    await page.keyboard.press('ArrowLeft');
+    await expect(onlyMe).toBeFocused();
+    await expect(unit).toHaveCount(0);
+    await page.keyboard.press('ArrowLeft');
+    await expect(share, 'round from the first to the last').toBeFocused();
+    await expect(unit).toHaveText(short);
+
+    // One Tab leaves the group, and one comes back to the choice made.
+    await page.keyboard.press('Tab');
+    await expect(unit).toBeFocused();
+    await page.keyboard.press('Shift+Tab');
+    await expect(share).toBeFocused();
+    await page.keyboard.press('Shift+Tab');
+    await expect(group.locator(':focus')).toHaveCount(0);
+  } finally { await leader.close(); }
 });
 
 test('a refused save puts focus on the first field to fix', async ({ page, request }) => {
