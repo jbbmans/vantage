@@ -120,7 +120,8 @@ test('each entry names the permission and step-up the source applies', () => {
   assert.deepEqual(selfOnly, ['POST /api/org/join-codes/:code/join']);
 });
 
-test('every audit action listed is catalogued, and every action a route writes itself is listed', () => {
+test('every audit action listed is catalogued, and every action a route writes itself or through a step it shares is listed', () => {
+  const unlisted: string[] = [];
   for (const r of PRIVILEGED_ROUTES) {
     assert.ok(r.audit.length || r.note, `${key(r)} writes nothing to the audit trail; say why in its note`);
     for (const a of r.audit) {
@@ -131,7 +132,12 @@ test('every audit action listed is catalogued, and every action a route writes i
     // The literal actions in the route's own handler; those its services write are listed from reading them.
     const written = [...sourceOf(r).text.matchAll(/\baction:\s*([^\n]*?)(?=,\s*[a-z_]+\s*:)/g)].flatMap((m) => [...m[1].matchAll(/'([a-z0-9_]+)'/g)].map((x) => x[1]));
     for (const action of written) assert.ok(r.audit.some((a) => a.action === action), `${key(r)} writes ${action}, which its entry does not list`);
+    // And what a step several routes share writes for each of them.
+    for (const [step, action] of [['scanRoster', 'upload_rejected'], ['addMember', 'unit_role_withheld']]) {
+      if (sourceOf(r).text.includes(`${step}(`) && !r.audit.some((a) => a.action === action)) unlisted.push(`${key(r)}: ${step} writes ${action}`);
+    }
   }
+  assert.deepEqual(unlisted, []);
   // The console's own callers seal what the Unit Instance routes write as unit administration as enterprise administration.
   const platformUnlock = PRIVILEGED_ROUTES.find((r) => key(r) === 'POST /api/platform/accounts/:userId/unlock')!;
   assert.deepEqual(platformUnlock.audit, [{ action: 'account_unlock', category: 'enterprise' }]);
