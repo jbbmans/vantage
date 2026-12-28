@@ -352,6 +352,58 @@ test('the chapter on documents names the three buttons that move one, as its hea
   assert.ok(cases.paragraphs.some((p) => names.every((name) => boldIn(p).includes(name))), `a paragraph names ${names.join(', ')}`);
 });
 
+const srcOf = (file: string) => readFileSync(join(PROJECT_ROOT, 'src', file), 'utf8');
+/** The part of a page from one phrase to the next, so a control of the same name elsewhere on it is not taken for this one. */
+const partOf = (source: string, from: string, to: string) => {
+  const start = source.indexOf(from);
+  const end = source.indexOf(to, start);
+  assert.ok(start >= 0 && end > start, `the page holds "${from}", then "${to}"`);
+  return source.slice(start, end);
+};
+
+test('helping a person sign in names the button each confirmation has, and asks a second staff member before Carry out', () => {
+  const w = workflowOf('admin-sign-in-help');
+  const steps = w.steps.map((s) => s.text);
+  const copy = partOf(srcOf('admin/accounts/useAccounts.ts'), 'ACTION_COPY', 'APPROVAL_STATUS');
+  const confirms = steps.find((t) => t.startsWith('Read the confirmation')) ?? '';
+  for (const kind of ['unlock', 'logout', "'temporary-password'", "'reset-mfa'", "'sign-in'"]) {
+    const [, label] = partOf(copy, `  ${kind}: {`, '},').match(/confirm: '([^']+)'/)!;
+    assert.ok(boldIn(confirms).includes(label), `the step on the confirmation names "${label}"`);
+  }
+  // Only the CAC change, and a change that waits for approval, has a field for the reason.
+  const page = srcOf('admin/people.tsx');
+  const card = partOf(page, 'title={`CAC link for', '</Dialog>');
+  assert.ok(card.includes('label="Why"') && card.includes('>Save</Button>'));
+  assert.ok(steps.some((t) => boldIn(t).includes('CAC link') && boldIn(t).includes('Why') && boldIn(t).includes('Save')));
+  const approval = steps.filter((t) => boldIn(t).includes('Carry out'));
+  assert.equal(approval.length, 1, 'one step names Carry out');
+  assert.ok(boldIn(approval[0]).includes('Ask for approval') && approval[0].indexOf('Ask for approval') < approval[0].indexOf('Carry out'));
+  assert.match(approval[0], /temporary password, a second-factor reset or a CAC change/, 'and says which changes wait');
+  assert.match(w.result, /reason where one was asked/);
+});
+
+test('enrolling a formation makes every choice before Create join code, which makes the code at once', () => {
+  const steps = workflowOf('create-join-code').steps.map((s) => s.text);
+  const makes = steps.findIndex((t) => t.includes('**Create join code**'));
+  const chooses = steps.findIndex((t) => ['Role on arrival', 'Uses', 'Works for'].every((name) => boldIn(t).includes(name)));
+  assert.match(srcOf('components/unitAdmin/JoinCodes.tsx'), /onClick=\{create\}[^>]*>(<[^>]+>)?Create join code</, 'the button makes the code without asking');
+  assert.ok(chooses >= 0 && makes > chooses, steps.join(' '));
+});
+
+test('granting a Unit Instance role names the fields of its dialog, and no other', () => {
+  const dialog = partOf(srcOf('console/sections.tsx'), 'title="Grant a Unit Instance role"', '</Dialog>');
+  const fields = [...dialog.matchAll(/ label="([^"]+)"/g)].map((m) => m[1]);
+  const step = workflowOf('grant-instance-role').steps.map((s) => boldIn(s.text)).find((names) => names.includes('Person'))!;
+  assert.deepEqual(step, fields);
+});
+
+test('changing an assignment says how to find the roster’s button, which shows no word', () => {
+  assert.match(srcOf('pages/team/Roster.tsx'), /aria-label=\{`Change \$\{p\.last_name\}’s billet`\}[^>]*><PenLine /);
+  const step = workflowOf('change-assignment').steps.find((s) => s.text.includes('beside the Marine'))!;
+  assert.match(step.text, /shows a pen/);
+  assert.deepEqual(boldIn(step.text), [], 'no name in bold that the row does not show');
+});
+
 test('every picture the manual shows is taken, the size of the screen it was taken on, and every picture taken is shown', () => {
   const shown = MANUAL.flatMap(screensOf);
   for (const id of shown) assert.ok(SCREEN_INDEX.has(id), `${id} is in shared/manual/screens.ts`);

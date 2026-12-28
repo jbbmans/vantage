@@ -61,9 +61,9 @@ export const USERS: ManualChapter = {
           when: 'A formation, a class or a working party joins the unit together, and you can see who is in the room.',
           needs: ['The role they arrive with, how many may use the code, and how long it works.'],
           steps: [
-            { text: 'Open **Administration → Invitations** and select **Create join code**.' },
+            { text: 'Open **Administration → Invitations**, or **Invitations** in the Unit Manager console with the **Unit** chosen, and find **Join code for** and the unit’s name.' },
             { text: 'Choose the **Role on arrival**, set the **Uses** (blank for no limit) and how long it **Works for**, and add a **Note** saying who it is for.' },
-            { text: 'Create it, then select **Copy code** at once. Vantage does not show it again.' },
+            { text: 'Select **Create join code**, which makes the code at once, then **Copy code**. Vantage does not show it again.' },
             { text: 'Give the code to the group. Each person signs in and enters it under **Settings → Profile**, in **Join with a code**.' },
             { text: 'When everyone has joined, select **Revoke**.' },
           ],
@@ -92,7 +92,7 @@ export const USERS: ManualChapter = {
           needs: ['The new billet, supervisor or dates.'],
           steps: [
             { text: 'Open **Personnel → Roster** and find the Marine.' },
-            { text: 'Select **Change** beside the Marine, and set the billet, dates, supervisor and check-in day.' },
+            { text: 'Select the change button beside the Marine, which shows a pen, and set the billet, dates, supervisor and check-in day.' },
             { text: 'Select **Save**, or **Save draft** to keep the change to yourself without applying it.' },
             { text: 'To change several Marines at once, select the box beside each, choose **Change all**, pick one change, and select **Preview**. It applies only if every one of them can be changed.' },
           ],
@@ -177,7 +177,7 @@ export const USERS: ManualChapter = {
           needs: ['An active member, the role, and an end date if the role is acting or covers leave.'],
           steps: [
             { text: 'In the Unit Manager console, select **People**, then **Grant a role**.' },
-            { text: 'Choose the **Person** and the **Role**. Set **Until** for an acting billet or a leave period, and add a **Note**.' },
+            { text: 'Choose the **Person** and the **Role**. Set **Until** for an acting billet or a leave period.' },
             { text: 'Select **Grant**. To end a role, select **Remove** beside it.' },
           ],
           result: 'The person is told, and holds the role from their next sign-in. A Unit Instance role runs the Unit Instance; it never reads Marines’ records.',
@@ -233,7 +233,7 @@ export const USERS: ManualChapter = {
       id: 'administrator-help',
       title: 'Sign-in help from a Vantage Administrator',
       paragraphs: [
-        'A Vantage Administrator helps anyone on Vantage sign in, from **Accounts** in the Vantage Administrator console: unlocking an account, issuing a temporary password, resetting a second factor, sending a sign-in link, ending sessions, or correcting the EDIPI a card signs in with. Each action asks for the reason, such as the help ticket, and is written to the platform audit trail.',
+        'A Vantage Administrator helps anyone on Vantage sign in, from **Accounts** in the Vantage Administrator console: unlocking an account, issuing a temporary password, resetting a second factor, sending a sign-in link, ending sessions, or correcting the EDIPI a card signs in with. Every action is written to the platform audit trail. Where the person holds authority, a temporary password, a second-factor reset or a CAC change waits for a second member of Vantage staff to approve it.',
       ],
       workflows: [
         {
@@ -241,14 +241,15 @@ export const USERS: ManualChapter = {
           title: 'Help a person sign in again',
           purpose: 'Restore a person’s access after a lockout, a lost device or a wrong EDIPI.',
           when: 'A help request reaches Vantage support, and the person’s identity has been confirmed.',
-          needs: ['The person’s username, name, email or EDIPI, and the reason, such as the ticket number and how identity was confirmed.'],
+          needs: ['The person’s username, name, email or EDIPI.', 'For a CAC change, or a change that waits for approval, the reason: the ticket number and how identity was confirmed.'],
           steps: [
             { text: 'In the Vantage Administrator console, select **Accounts** and search for the person.' },
             { text: 'Choose the action: **Unlock**, **Temp password**, **Reset 2FA** to clear their second factor, **Email sign-in**, **Sign out**, or **CAC link** to correct their EDIPI.' },
-            { text: 'Give the reason and select **Carry out**.' },
+            { text: 'Read the confirmation and select its button: **Unlock**, **Set password**, **Reset**, **Send** or **Sign out**. **CAC link** asks for the **EDIPI** and **Why**; select **Save**.' },
+            { text: 'Where the person holds authority, a temporary password, a second-factor reset or a CAC change needs a second member of Vantage staff. Say **Why**, select **Ask for approval**, and once they approve, select **Carry out** under **Approvals**.' },
             { text: 'For a temporary password, copy it at once and give it to the person by a channel you trust. It is shown once, and they choose their own at sign-in.' },
           ],
-          result: 'The person can sign in again. The action and its reason are in the platform audit trail.',
+          result: 'The person can sign in again. The action is in the platform audit trail, with its reason where one was asked.',
           mistakes: ['Changing an EDIPI that is not wrong. A changed EDIPI signs the person out everywhere and makes them prove the new one with their card.'],
           troubleshooting: [
             { problem: 'The person’s Unit Manager could fix it.', fix: 'Unlocks, sign-outs and EDIPI entries inside a Unit Instance are also done by its Unit Managers in the Unit Manager console.' },
