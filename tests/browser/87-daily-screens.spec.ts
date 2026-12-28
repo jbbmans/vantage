@@ -146,6 +146,59 @@ test('the box in the queue’s heading ticks every row on the page, shows when o
   for (const box of await rows.all()) await expect(box).not.toBeChecked();
 });
 
+test('a page of more than one change can take copies whole, and one button brings it to the first 100 to assign', async ({ page, context }) => {
+  await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+  const tag = unique('FULL').toUpperCase();
+  const csv = ['Document,Description,Due', ...Array.from({ length: 101 }, (_, n) => `${tag}-${String(n + 1).padStart(3, '0')},Synthetic full page check,2027-01-15`)].join('\n');
+  const source = await page.request.post('/api/work/sources', { headers: { ...H, 'content-type': 'text/csv', 'x-filename': 'full.csv', 'x-unit-id': 'G8', 'x-visibility': 'unit' }, data: csv });
+  expect(source.ok(), await source.text()).toBeTruthy();
+  const job = await page.request.post('/api/work/imports', { headers: H, data: {
+    source_file_id: (await source.json()).id, sheet_name: 'full.csv', header_row: 1, key_columns: ['Document'], unit_id: 'G8', visibility: 'unit',
+    mapping: { Document: 'reference', Description: 'title', Due: 'due_date' },
+  } });
+  expect(job.ok(), await job.text()).toBeTruthy();
+  const { items } = await (await page.request.get(`/api/work/items?q=${tag}&limit=200`)).json() as { items: Array<{ id: string }> };
+  expect(items).toHaveLength(101);
+
+  try {
+    await page.goto('/work/queue');
+    // On its own this test's rows are the whole queue, so the count reads the same before the search lands; a new search clears the ticks.
+    const searched = page.waitForResponse((res) => res.url().includes('/api/work/items?') && res.url().includes(`q=${tag}`));
+    await page.getByLabel('Search the queue').fill(tag);
+    await searched;
+    await expect(page.getByText('101 documents in this view.')).toBeVisible();
+    const bar = page.getByRole('region', { name: 'Selected rows' });
+    await page.getByRole('checkbox', { name: 'Every row on this page' }).check();
+    await expect(bar).toContainText('101 selected');
+
+    // Copying has no such limit: all 101 rows go to the clipboard, under their heading.
+    await bar.getByRole('button', { name: 'Copy' }).click();
+    await expect(page.getByRole('status').filter({ hasText: '101 rows copied.' })).toBeVisible();
+    expect((await page.evaluate(() => navigator.clipboard.readText())).split('\n')).toHaveLength(102);
+
+    // The first 100 as the list shows them stay ticked, the keyboard stays on the bar, and Assign to is there.
+    await expect(bar.getByRole('button', { name: 'Assign to' })).toHaveCount(0);
+    const keep = bar.getByRole('button', { name: 'Keep the first 100' });
+    await expect(keep).toBeVisible();
+    await keep.click();
+    await expect(bar).toContainText('100 selected');
+    await expect(bar).toBeFocused();
+    await expect(keep).toHaveCount(0);
+    await expect(bar.getByRole('button', { name: 'Update selected' })).toBeEnabled();
+    await page.getByRole('region', { name: 'Work queue rows' }).evaluate((el) => el.scrollTo({ top: el.scrollHeight }));
+    const row = (n: number) => page.locator(`tr[aria-rowindex="${n + 1}"]`).getByRole('checkbox');
+    await expect(row(101)).not.toBeChecked();
+    await expect(row(100)).toBeChecked();
+
+    await bar.getByRole('button', { name: 'Assign to' }).click();
+    await page.getByRole('menuitem', { name: OPERATOR.last_name }).click();
+    await expect(page.getByRole('status').filter({ hasText: '100 documents are with' })).toBeVisible();
+  } finally {
+    // The rest of this file reads the same unit's lists, so the page of work goes when the test is done with it.
+    await page.request.post('/api/work/items/delete', { headers: H, data: { ids: items.map((item) => item.id) } });
+  }
+});
+
 test('whoever holds a procedure case gets the step’s form first, and recording it leaves the cursor in the next step', async ({ page }) => {
   const reference = unique('STEP-');
   const made = await page.request.post('/api/work/items', { headers: H, data: { unit_id: 'G8', title: 'Synthetic step-first check', reference } });

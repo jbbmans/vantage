@@ -1,3 +1,4 @@
+import { useRef } from 'react';
 import { Bookmark, ChevronDown, ClipboardCopy, Filter, Search, Trash2, UserRoundPlus, X } from 'lucide-react';
 import { Button, Input, Select } from '@/components/ui/primitives';
 import { BULK_WORK_LIMIT } from '../../../shared/bulkWork';
@@ -78,10 +79,11 @@ export function QueueFilters({ query, setQuery, identity, setSearch, setActiveVi
 export function SelectionBar({ selected, rows, setBulkItems, setBulkOpen, copySelection, setSelected, onDelete, canAssign, assign }:
   Pick<Queue, 'selected' | 'rows' | 'setBulkItems' | 'setBulkOpen' | 'copySelection' | 'setSelected' | 'canAssign' | 'assign'> & { onDelete?: () => void }) {
   const chosen = rows.filter((row) => selected.has(row.id));
+  const bar = useRef<HTMLDivElement>(null);
   // Assigning the selection in two clicks: offered when every chosen case is one the reader may assign.
   const assignable = chosen.length > 0 && chosen.length <= BULK_WORK_LIMIT && chosen.every((row) => canAssign(row));
   return (
-    <div className="card mb-3 flex flex-wrap items-center gap-2 p-3" role="region" aria-label="Selected rows">
+    <div ref={bar} tabIndex={-1} className="card mb-3 flex flex-wrap items-center gap-2 p-3" role="region" aria-label="Selected rows">
       <span className="text-sm font-medium text-ink">{selected.size} selected</span>
       {assignable && (
         <AssignMenu ids={chosen.map((row) => row.id)} heading={`Assign ${chosen.length === 1 ? 'this document' : `these ${chosen.length} documents`} to`} onAssign={(person) => assign(chosen, person, true)}>
@@ -92,7 +94,12 @@ export function SelectionBar({ selected, rows, setBulkItems, setBulkOpen, copySe
       <Button onClick={copySelection}><ClipboardCopy className="h-4 w-4" />Copy</Button>
       {onDelete && <Button variant="danger" onClick={onDelete}><Trash2 className="h-4 w-4" />Delete selected</Button>}
       <Button variant="ghost" onClick={() => setSelected(new Set())}><X className="h-4 w-4" />Clear</Button>
-      {selected.size > BULK_WORK_LIMIT && <p className="text-xs text-ink-2">Select up to {BULK_WORK_LIMIT} documents to update together.</p>}
+      {selected.size > BULK_WORK_LIMIT && (<>
+        <p className="text-xs text-ink-2">Select up to {BULK_WORK_LIMIT} documents to update together.</p>
+        {/* The heading's box ticks a page of up to 200, which Copy takes whole. This brings it to what one change takes, in the
+            list's order, and then goes away, so focus moves to the bar rather than falling to the page. */}
+        <Button size="sm" onClick={() => { setSelected(new Set(chosen.slice(0, BULK_WORK_LIMIT).map((row) => row.id))); bar.current?.focus(); }}>Keep the first {BULK_WORK_LIMIT}</Button>
+      </>)}
     </div>
   );
 }
