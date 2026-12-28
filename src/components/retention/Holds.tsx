@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { Button, Field, Panel, Select, Textarea } from '@/components/ui/primitives';
-import { Dialog } from '@/components/ui/Dialog';
+import { ConfirmDialog, Dialog } from '@/components/ui/Dialog';
 import { useToast } from '@/components/ui/toast';
 import { withSudo } from '@/components/SudoDialog';
 import { PersonPicker, type PersonSearch } from '@/components/PersonPicker';
@@ -18,6 +18,7 @@ const covered = (h: OrgHold) => (h.scope === 'user' ? `One person${h.subject_nam
 export function LegalHolds({ orgId, holds, holdableTypes, refresh }: { orgId: string; holds: OrgHold[]; holdableTypes: OrgRetention['holdableTypes']; refresh: () => void }) {
   const toast = useToast();
   const [draft, setDraft] = useState<HoldDraft | null>(null);
+  const [releasing, setReleasing] = useState<OrgHold | null>(null);
   const [saving, setSaving] = useState(false);
   const [refused, setRefused] = useState('');
   // Whom a hold may name. Its own search: whoever places holds need not hold the member list.
@@ -29,6 +30,11 @@ export function LegalHolds({ orgId, holds, holdableTypes, refresh }: { orgId: st
     },
     none: 'No member by that name.',
   }), [orgId]);
+  const release = async () => {
+    if (!releasing) return;
+    try { await withSudo(() => api.orgReleaseHold(orgId, releasing.id)); toast.success('Hold released.'); refresh(); }
+    catch (e) { toast.error(api.errorText(e)); }
+  };
   const complete = Boolean(draft?.reason.trim()) && (draft?.scope !== 'user' || Boolean(draft.who)) && (draft?.scope !== 'record_type' || Boolean(draft.record_type));
   const close = () => { setDraft(null); setRefused(''); };
   // The form closes once the hold is placed. Refused, it stays with what was typed and says why.
@@ -53,7 +59,7 @@ export function LegalHolds({ orgId, holds, holdableTypes, refresh }: { orgId: st
                 <span className="block text-xs text-ink-2">{h.reason}</span>
                 <span className="block text-2xs text-ink-3">placed {timeAgo(h.placed_at)}</span>
               </span>
-              <Button size="xs" variant="ghost" onClick={async () => { try { await withSudo(() => api.orgReleaseHold(orgId, h.id)); toast.success('Hold released.'); refresh(); } catch (e) { toast.error(api.errorText(e)); } }}>Release</Button>
+              <Button size="xs" variant="ghost" onClick={() => setReleasing(h)}>Release</Button>
             </li>
           ))}
         </ul>
@@ -80,6 +86,8 @@ export function LegalHolds({ orgId, holds, holdableTypes, refresh }: { orgId: st
           </div>
         )}
       </Dialog>
+      <ConfirmDialog open={Boolean(releasing)} onOpenChange={(o) => { if (!o) setReleasing(null); }} title="Release this hold?" confirmLabel="Release" onConfirm={release}
+        body={releasing && <><p className="font-medium text-ink">{covered(releasing)}</p><p>{releasing.reason}</p><p className="mt-2">The records it kept can be disposed of again, unless another hold covers them.</p></>} />
     </Panel>
   );
 }

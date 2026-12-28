@@ -207,6 +207,29 @@ test('a refused hold or schedule keeps its form open with what was typed, and sa
   await page.request.delete(`/api/orgs/G8/holds/${holds.find((h) => h.reason === reason)!.id}`, { headers: H });
 });
 
+test('releasing a hold asks first, and says what it covers and what follows', async ({ page, request }) => {
+  await ensureSetup(request);
+  await loginAs(page, OPERATOR.username);
+  await page.goto('/console/G8/retention');
+  await confirmSudoIfAsked(page);
+  const reason = `IG inquiry ${unique('')}`;
+  const placed = await page.request.post('/api/orgs/G8/holds', { headers: H, data: { scope: 'record_type', record_type: 'awards', reason } });
+  expect(placed.ok(), await placed.text()).toBeTruthy();
+  await page.reload();
+  const line = page.getByRole('listitem').filter({ hasText: reason });
+  const ask = page.getByRole('dialog', { name: 'Release this hold?' });
+  await line.getByRole('button', { name: 'Release' }).click();
+  await expect(ask).toContainText('Record type: Awards');
+  await expect(ask).toContainText(reason);
+  await expect(ask).toContainText('can be disposed of again');
+  await ask.getByRole('button', { name: 'Cancel' }).click();
+  await expect(line, 'nothing is released until it is confirmed').toBeVisible();
+  await line.getByRole('button', { name: 'Release' }).click();
+  await ask.getByRole('button', { name: 'Release' }).click();
+  await expect(page.getByText('Hold released.')).toBeVisible();
+  await expect(line).toHaveCount(0);
+});
+
 test('the privacy inventory reads the live schema and names its gaps', async ({ page, request }) => {
   await ensureSetup(request);
   await loginAs(page, OPERATOR.username);
