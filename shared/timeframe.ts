@@ -1,4 +1,6 @@
-import { format, parseISO, isValid } from 'date-fns';
+import { format } from 'date-fns/format';
+import { parseISO } from 'date-fns/parseISO';
+import { isValid } from 'date-fns/isValid';
 
 /**
  * When a record happened (ADR-0018): its first day, its last day, a time of day at each end where that matters, and

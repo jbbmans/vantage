@@ -1,4 +1,6 @@
-import { startOfDay, endOfDay, parseISO } from 'date-fns';
+import { startOfDay } from 'date-fns/startOfDay';
+import { endOfDay } from 'date-fns/endOfDay';
+import { parseISO } from 'date-fns/parseISO';
 import { DEFAULT_PERIOD, PERIOD_OPTIONS, dayKey, formatDTG, isCalendarDay, rangeForPeriod, type PeriodKey } from './metrics.ts';
 import type { DateRange } from './types.ts';
 

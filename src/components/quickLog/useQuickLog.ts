@@ -2,7 +2,7 @@ import { useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { captureTimer, track as trackEvent } from '@/lib/telemetry';
 import { calendarNow } from '@/lib/calendar';
-import { format } from 'date-fns';
+import { format } from 'date-fns/format';
 import { useRefusal } from '@/components/ui/primitives';
 import { useToast } from '@/components/ui/toast';
 import { parseQuickLog, primaryQuantity } from '../../../shared/quickLog';

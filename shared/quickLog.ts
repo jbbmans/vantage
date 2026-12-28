@@ -1,5 +1,6 @@
 import { suggestCategory, suggestEvalArea, UNIT_SUGGESTIONS } from './constants.ts';
-import { subDays, startOfDay } from 'date-fns';
+import { subDays } from 'date-fns/subDays';
+import { startOfDay } from 'date-fns/startOfDay';
 import { escapeRe } from './metrics.ts';
 
 const STOPWORDS = new Set([
