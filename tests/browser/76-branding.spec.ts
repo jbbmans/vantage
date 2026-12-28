@@ -184,3 +184,25 @@ test('both consoles open in the Unit Instance’s palette, density and text size
     await page.request.put('/api/orgs/G8/brand', { headers: H, data: { accent: null, density: null, textSize: null } });
   }
 });
+
+test('a page opened first on a device set to dark is dark from its first paint, in the app and in both consoles', async ({ browser }) => {
+  for (const path of ['/login', '/console', '/admin']) {
+    const context = await browser.newContext({ colorScheme: 'dark', reducedMotion: 'reduce' });
+    try {
+      const page = await context.newPage();
+      // Every theme the page puts on, in order: the first is what it paints with before its script has loaded.
+      await page.addInitScript(() => {
+        const seen: string[] = [];
+        (window as unknown as { themes: string[] }).themes = seen;
+        new MutationObserver((records) => {
+          for (const record of records) if (record.target === document.documentElement) seen.push(document.documentElement.getAttribute('data-theme') ?? '');
+        }).observe(document, { attributes: true, attributeFilter: ['data-theme'], subtree: true });
+      });
+      await page.goto(path, { waitUntil: 'load' });
+      const themes = await page.evaluate(() => (window as unknown as { themes: string[] }).themes);
+      expect(themes[0], `${path} put on ${themes.join(', then ')}`).toBe('dark');
+    } finally {
+      await context.close();
+    }
+  }
+});
