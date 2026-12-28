@@ -8,7 +8,7 @@ import { scopeFor, scopesFor, can, has, PERMISSIONS, isUnitOwner, positionIn, vi
 import { createUnit, updateUnit, parentIdIn, archiveUnit, transferOwnership, addMember, removeMember, lastUnitInInstance, getUnit, validateRoleDefinition, validateRoleGrant, canManageRoleDefinition, mayEnrollDirectly, leadsForEnrollment, assertMayGrantRole, moveMember, ancestorIds, guardSelfReach, guardSelfNamed, guardUnprovenOwnAccount, chainBits, type RoleRow } from '../services/org.ts';
 import { explainAccess } from '../services/explain.ts';
 import { audit } from '../services/audit.ts';
-import { auditActions, auditQuery, auditRows, carriesActionList, type AuditTrail } from '../services/auditQuery.ts';
+import { SUBJECT_NAME, auditActions, auditQuery, auditRows, carriesActionList, type AuditTrail } from '../services/auditQuery.ts';
 import type { AuditPage } from '../../shared/auditCatalog.ts';
 import { notify } from '../services/notifications.ts';
 import { invalidateUserSessions } from '../auth/sessions.ts';
@@ -162,7 +162,7 @@ const unitTrail = (unitId: string): AuditTrail => ({
   hideCacUsernames: true,
   hideAddresses: true,
   names: true,
-  columns: "u.first_name || ' ' || u.last_name AS actor_name, s.first_name || ' ' || s.last_name AS subject_name, (SELECT 1 FROM platform_roles p WHERE p.user_id = al.actor_id LIMIT 1) AS actor_is_staff",
+  columns: `u.first_name || ' ' || u.last_name AS actor_name, ${SUBJECT_NAME} AS subject_name, (SELECT 1 FROM platform_roles p WHERE p.user_id = al.actor_id LIMIT 1) AS actor_is_staff`,
 });
 orgRouter.get('/units/:unitId/audit', wrap((req, res) => {
   const unitId = String(req.params.unitId);
@@ -296,7 +296,9 @@ orgRouter.post('/units/:unitId/members/by-username', wrap((req, res) => {
   if (role_id) { if (!role || role.unit_id !== unitId) throw badRequest('No such role in this unit.'); assertMayGrantRole(ctx, req.user, scope, role, unitId); }
   const leader = `${req.user.first_name} ${req.user.last_name}`;
   if (mode === 'invite') {
-    const { token } = issueToken(ctx, 'invite', { email: target.email || null, ttlMinutes: 7 * 24 * 60, createdBy: req.user.id, payload: { unit_id: unitId, role_id: role_id || null, billet: billet || null, first_name: target.first_name, last_name: target.last_name, rank_id: null } });
+    // For this account alone. The unit lists its open invitations, so one to somebody outside the Unit Instance holds no
+    // name or address of theirs, only the username it was sent by.
+    const { token } = issueToken(ctx, 'invite', { userId: target.id, email: (inInstance && target.email) || null, ttlMinutes: 7 * 24 * 60, createdBy: req.user.id, payload: { unit_id: unitId, role_id: role_id || null, billet: billet || null, username, first_name: inInstance ? target.first_name : null, last_name: inInstance ? target.last_name : null, rank_id: null } });
     notify(ctx, target.id, { kind: 'unit', title: `Invitation to join ${unit.name}`, message: `${leader} invited you to ${unit.name}${role ? ` as ${role.name}` : ''}. Open it to accept or leave it; it lasts 7 days.`, actionUrl: `/invite?token=${encodeURIComponent(token)}`, actorId: req.user.id });
     audit(ctx, { actor_id: req.user.id, action: 'invite_created', entity: 'unit', entity_id: unitId, subject_id: target.id, unit_id: unitId, detail: `in-app, to an existing account${inInstance ? '' : ' outside this Unit Instance'}`, ip: clientIp(req) });
     res.status(201).json({ ok: true, mode, name: shown });

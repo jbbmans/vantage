@@ -183,6 +183,9 @@ test('a first sign-in found by its address takes the account alone: a password, 
     db.prepare("UPDATE users SET totp_enabled = 1, totp_secret = 'sealed' WHERE id = ?").run(planted.id);
     assert.equal((await app.call('POST', '/api/auth/forgot', { body: { identifier: 'mallory' } })).status, 200);
     assert.equal((await app.call('GET', '/api/me', { token: planted.token })).status, 200);
+    // A leader has invited the account to a unit. That is no way in to it: only whoever is signed in to it can accept.
+    const invited = await app.call('POST', '/api/org/units/G8/members/by-username', { token: op.token, body: { username: 'mallory', mode: 'invite' } });
+    assert.equal(invited.status, 201, JSON.stringify(invited.body));
 
     const sso = await signIn(app, idp, claimsFor(idp.issuer, { sub: 'subject-avery', email: 'jordan.avery@example.mil', email_verified: true, name: 'Jordan Avery' }));
     assert.equal(sso.callback!.status, 302);
@@ -195,7 +198,8 @@ test('a first sign-in found by its address takes the account alone: a password, 
     assert.equal(now.password_hash, '', 'its password is gone');
     assert.equal(now.totp_enabled, 0);
     assert.equal((db.prepare('SELECT COUNT(*) AS n FROM passkeys WHERE user_id = ?').get(planted.id) as { n: number }).n, 0);
-    assert.equal((db.prepare('SELECT COUNT(*) AS n FROM tokens WHERE user_id = ? AND used_at IS NULL').get(planted.id) as { n: number }).n, 0, 'no reset link left to use');
+    const unused = (db.prepare('SELECT kind FROM tokens WHERE user_id = ? AND used_at IS NULL').all(planted.id) as Array<{ kind: string }>).map((t) => t.kind);
+    assert.deepEqual(unused, ['invite'], 'no reset link left to use, and the invitation still waits for the person');
     resetLimiters();
     assert.equal((await app.login('mallory')).status, 401, 'whoever registered it no longer signs in with its password');
     assert.equal((await app.call('GET', '/api/me', { token: planted.token })).status, 401, 'and their session is over');

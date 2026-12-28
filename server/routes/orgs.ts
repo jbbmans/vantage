@@ -34,7 +34,7 @@ import type { SettingDraft, SettingDrafts, SettingRestored, SettingsPublished } 
 import { editAnnouncement, listAnnouncements, postAnnouncement, withdrawAnnouncement } from '../services/announcements.ts';
 import { ANNOUNCEMENTS_OPEN_MAX } from '../../shared/announcements.ts';
 import { announcementEditSchema, announcementSchema, latestSettingsQuery, settingHistoryQuery } from '../../shared/schemas.ts';
-import { AUDIT_CSV_COLUMNS, activityFeed, assertAuditExportFits, auditActions, auditDay, auditFilterLabel, auditQuery, auditRows, carriesActionList, drawAuditFile, type AuditTrail } from '../services/auditQuery.ts';
+import { AUDIT_CSV_COLUMNS, SUBJECT_NAME, activityFeed, assertAuditExportFits, auditActions, auditDay, auditFilterLabel, auditQuery, auditRows, carriesActionList, drawAuditFile, type AuditTrail } from '../services/auditQuery.ts';
 import { sendExport } from '../services/exportLane.ts';
 import {
   addStandardDutyTypes, addStandardErrorReportTypes, applyConfigurationImport, exportUnitConfiguration, planConfigurationImport, saveBillet, saveDutyType,
@@ -546,7 +546,7 @@ function orgTrail(req: Request, unit?: string): AuditTrail {
     where: `${own.where}${unit ? ' AND al.unit_id = ?' : ''}`,
     params: [...own.params, ...(unit ? [unit] : [])],
     hideCacUsernames: true,
-    columns: "u.first_name || ' ' || u.last_name AS actor_name, s.first_name || ' ' || s.last_name AS subject_name, (SELECT 1 FROM platform_roles p WHERE p.user_id = al.actor_id LIMIT 1) AS actor_is_staff",
+    columns: `u.first_name || ' ' || u.last_name AS actor_name, ${SUBJECT_NAME} AS subject_name, (SELECT 1 FROM platform_roles p WHERE p.user_id = al.actor_id LIMIT 1) AS actor_is_staff`,
     names: true,
   };
 }

@@ -244,7 +244,8 @@ function endOtherWaysIn(ctx: AppContext, userId: string, by: LinkEnded['by']): L
   db.prepare("UPDATE users SET password_hash = '', must_change_password = 0, totp_enabled = 0, totp_secret = NULL, totp_pending = NULL, totp_last_step = NULL, updated_at = ? WHERE id = ?").run(at, userId);
   const codes = db.prepare('DELETE FROM recovery_codes WHERE user_id = ?').run(userId).changes;
   const passkeys = db.prepare('DELETE FROM passkeys WHERE user_id = ?').run(userId).changes;
-  const links = db.prepare('UPDATE tokens SET used_at = ? WHERE user_id = ? AND used_at IS NULL').run(at, userId).changes;
+  // An invitation sent to the account is no way in to it: only whoever is signed in to it can accept one.
+  const links = db.prepare("UPDATE tokens SET used_at = ? WHERE user_id = ? AND used_at IS NULL AND kind <> 'invite'").run(at, userId).changes;
   const sessions = invalidateUserSessions(ctx, userId);
   return { by, password: Boolean(user.password_hash), passkeys, secondFactor: Boolean(user.totp_enabled || user.totp_secret || codes), links, sessions };
 }

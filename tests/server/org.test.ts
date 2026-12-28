@@ -482,3 +482,36 @@ test('a leader brings in someone with an account by username: an invitation in t
   assert.equal(offered.body.name, 'fromelsewhere', 'only the username they typed');
   assert.equal(inMembers(outsider.id), false, 'nothing changes until they accept');
 });
+
+test('someone invited from outside the Unit Instance is known to it by their username alone until they accept, and only they can', async () => {
+  op.token = (await app.login('bolger')).body.token;
+  const outsider = await app.register('otherinstance', { rank_id: 'Cpl' });
+  app.ctx.db.prepare("UPDATE users SET first_name = 'Orla', last_name = 'Quillfeather', email = 'orla.quillfeather@example.test' WHERE id = ?").run(outsider.id);
+  assert.equal((await app.call('POST', '/api/platform/orgs', { token: op.token, body: { name: 'Example Command G-2', code: 'G2', owner_user_id: outsider.id } })).status, 201);
+  assert.equal((await app.call('POST', '/api/org/units/G8/members/by-username', { token: op.token, body: { username: 'otherinstance', mode: 'invite' } })).status, 201);
+
+  // Everything the unit and its Unit Instance can read of it: the open invitations, both access logs and a search of either.
+  const read = async (path: string) => { const r = await app.call('GET', path, { token: op.token }); assert.equal(r.status, 200, JSON.stringify(r.body)); return r.body; };
+  const logs = ['/api/org/units/G8/audit?action=invite_created', '/api/orgs/G8/audit?action=invite_created'];
+  const open = await read('/api/org/units/G8/invites') as { invites: Array<{ email: string | null; payload: { username?: string } }> };
+  assert.doesNotMatch(JSON.stringify(open), /Orla|Quillfeather/i, 'no name or address in the open invitations');
+  assert.equal(open.invites[0].payload.username, 'otherinstance', 'which name who was invited as the leader did');
+  for (const log of logs) {
+    const [entry] = (await read(log)).rows as Array<{ subject_name: string | null; subject_username: string | null }>;
+    assert.deepEqual([entry.subject_name, entry.subject_username], [null, 'otherinstance'], log);
+    assert.deepEqual((await read(`${log}&q=quillfeather`)).rows, [], `${log}: nor found by a name nobody there was given`);
+  }
+
+  // The invitation is theirs: another account cannot take it, and it opens no second account.
+  const notice = app.ctx.db.prepare("SELECT action_url FROM notifications WHERE user_id = ? AND title LIKE 'Invitation to join %'").get(outsider.id) as { action_url: string };
+  const token = decodeURIComponent(notice.action_url.split('token=')[1]);
+  const bystander = await app.register('bystander');
+  assert.equal((await app.call('POST', '/api/auth/sudo', { token: bystander.token, body: { password: PASSWORD } })).status, 200);
+  assert.equal((await app.call('POST', '/api/auth/invite/claim', { token: bystander.token, body: { token } })).body.code, 'invite_other_account');
+  assert.equal((await app.call('POST', '/api/auth/invite/accept', { body: { token, username: 'secondaccount', password: PASSWORD, first_name: 'Second', last_name: 'Account' } })).body.code, 'account_exists');
+
+  const signedIn = (await app.login('otherinstance')).body.token as string;
+  assert.equal((await app.call('POST', '/api/auth/sudo', { token: signedIn, body: { password: PASSWORD } })).status, 200);
+  assert.equal((await app.call('POST', '/api/auth/invite/claim', { token: signedIn, body: { token } })).status, 200);
+  for (const log of logs) assert.equal(((await read(log)).rows as Array<{ subject_name: string | null }>)[0].subject_name, 'Orla Quillfeather', `${log}: named once they have joined`);
+});

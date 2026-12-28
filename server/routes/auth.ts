@@ -520,8 +520,8 @@ authRouter.post('/invite/accept', wrap(async (req, res) => {
   if (!pending) throw badRequest('That invitation is invalid or has expired. Ask your leader for a new one.');
   const refuse = () => {
     // Someone who already has an account keeps it: a second one would split their record and history in two (ADR-0009).
-    // The invitation was sent to this address, so its holder already knows an account uses it.
-    if (pending.email && ctx.db.prepare('SELECT 1 FROM users WHERE email = ? COLLATE NOCASE').get(pending.email)) {
+    // The invitation was sent to this account or address, so its holder already knows of the account.
+    if (pending.user_id || (pending.email && ctx.db.prepare('SELECT 1 FROM users WHERE email = ? COLLATE NOCASE').get(pending.email))) {
       throw conflict('You already have a Vantage account. Sign in to it and accept the invitation there, so your record and history stay in one account.', 'account_exists');
     }
     // An invitation link sent to no address takes the address its holder gives, which no other account may have.
@@ -567,8 +567,8 @@ authRouter.post('/invite/accept', wrap(async (req, res) => {
 /**
  * Accepts an invitation into the account already signed in: the same person, the same record, a new membership
  * (ADR-0009). This is how someone who transfers joins their new command without a second account. An invitation sent
- * to an address is for the account that holds that address. Joining another Unit Instance widens who governs the
- * account, so it asks for a recent sign-in or confirmation.
+ * to an address is for the account that holds that address, and one sent by username is for that account. Joining another
+ * Unit Instance widens who governs the account, so it asks for a recent sign-in or confirmation.
  */
 authRouter.post('/invite/claim', requireAuth, requireSudo, wrap((req, res) => {
   const ctx = req.ctx;
@@ -576,7 +576,8 @@ authRouter.post('/invite/claim', requireAuth, requireSudo, wrap((req, res) => {
   const { token } = parse(z.object({ token: z.string().max(200) }), req.body);
   const pending = peekToken(ctx, 'invite', token);
   if (!pending) throw badRequest('That invitation is invalid or has expired. Ask your leader for a new one.');
-  if (pending.email && (req.user.email || '').toLowerCase() !== pending.email.toLowerCase()) {
+  if (pending.user_id && pending.user_id !== req.user.id) throw forbidden('This invitation was sent to another account. Sign in with that account, or ask your leader to invite this one.', 'invite_other_account');
+  if (!pending.user_id && pending.email && (req.user.email || '').toLowerCase() !== pending.email.toLowerCase()) {
     throw forbidden('This invitation was sent to another address. Sign in with the account that uses that address, or ask your leader to invite this one.', 'invite_other_account');
   }
   const unitId = pending.payload.unit_id ? String(pending.payload.unit_id) : null;

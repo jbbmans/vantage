@@ -92,6 +92,13 @@ export function withoutEdipis<T extends Record<string, unknown> | { entity?: unk
   return row;
 }
 
+/**
+ * The subject's name, as SQL over `al` and `s`, in a trail a Unit Instance reads. Someone invited from outside it is known
+ * to it by the username they were invited by and nothing else until they join (docs/security.md), so an invitation's entry
+ * leaves their name out, and no search finds it by that name, until then.
+ */
+export const SUBJECT_NAME = `CASE WHEN al.action = 'invite_created' AND NOT EXISTS (SELECT 1 FROM unit_members um JOIN units mu ON mu.id = um.unit_id WHERE um.user_id = al.subject_id AND mu.org_id = al.org_id) THEN NULL ELSE s.first_name || ' ' || s.last_name END`;
+
 /** What a list page shows of each entry: everything but the seals, which only an exported file carries. */
 const LIST_COLUMNS = 'al.seq, al.id, al.at, al.action, al.category, al.actor_id, al.subject_id, al.entity, al.entity_id, al.unit_id, al.org_id, al.detail, al.ip';
 const SEAL_COLUMNS = 'al.prev_hash, al.entry_hash';
@@ -132,7 +139,7 @@ function filterSql(trail: AuditTrail, q: Omit<AuditQuery, 'limit'>) {
   const username = (p: 'u' | 's') => (trail.hideCacUsernames ? `CASE WHEN ${p}.username GLOB ${CAC_USERNAME_GLOB} THEN NULL ELSE ${p}.username END` : `${p}.username`);
   if (q.q) {
     const like = `%${q.q.toLowerCase().replace(/[\\%_]/g, '\\$&')}%`;
-    const people = trail.names ? ['u', 's'].map((p) => `lower(coalesce(${p}.first_name || ' ' || ${p}.last_name, '')) LIKE ? ESCAPE '\\'`) : [];
+    const people = trail.names ? ["u.first_name || ' ' || u.last_name", SUBJECT_NAME].map((name) => `lower(coalesce(${name}, '')) LIKE ? ESCAPE '\\'`) : [];
     // A trail that hides EDIPIs never matches one either: not a roster entry's, nor one an entry's words carry.
     const words = trail.hideCacUsernames ? `(lower(coalesce(al.detail, '')) LIKE ? ESCAPE '\\' AND coalesce(al.detail, '') NOT GLOB ${TEN_DIGITS_GLOB})` : `lower(coalesce(al.detail, '')) LIKE ? ESCAPE '\\'`;
     const entity = trail.hideCacUsernames ? "(al.entity_id = ? AND al.entity IS NOT 'personnel_roster')" : 'al.entity_id = ?';
