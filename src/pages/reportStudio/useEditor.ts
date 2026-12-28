@@ -132,7 +132,8 @@ export function useEditor(id: string) {
     } catch (e) {
       const err = e as api.ApiError;
       if (err?.code === 'stale_sources') {
-        setStale((err.extra?.stale as StaleSource[] | undefined) || []);
+        // The server no longer has a deleted record's title, so it is named as it is listed here.
+        setStale(((err.extra?.stale as StaleSource[] | undefined) || []).map((s) => ({ ...s, title: s.title || sourceById.get(s.id)?.title || '' })));
         toast.error('A record this report cites has changed. Review it before saving.');
       } else toast.error(api.errorText(e));
     } finally { setBusy(false); }

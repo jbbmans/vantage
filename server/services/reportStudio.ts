@@ -9,6 +9,7 @@ import { canRead, finalCounselings, readableClause } from '../authz/records.ts';
 import { isRecordTable, hydrate } from './records.ts';
 import { trackOf } from './reports.ts';
 import { recordPeriodClause } from './timeframes.ts';
+import { counselingTypeLabel } from '../../shared/counseling.ts';
 import type { RecordTable } from '../../shared/schemas.ts';
 import type { ReportDraft, ReportRevision, RevisionListing, SavedSection, Section, SourceRef, SourceSnapshot, StaleSource } from '../../shared/api/misc.ts';
 
@@ -194,10 +195,17 @@ export function citedNow(ctx: AppContext, user: SessionUser, scope: Scope, draft
   });
 }
 
+/**
+ * What a cited record is called: an activity's or course's title, an award's name, and a counseling by its kind, since it
+ * has neither. Never by its summary, which a shared report or its export would then carry.
+ */
+const titleOf = (table: RecordTable, row: Record<string, unknown>) =>
+  table === 'counselings' ? `${counselingTypeLabel(row.type as string | null)} counseling` : String(row.title || row.name || '');
+
 function snapshotOf(table: RecordTable, row: Record<string, unknown>): SourceSnapshot {
   return {
     table, id: String(row.id), version: Number(row.version) || 1,
-    title: String(row.title || row.name || ''), date: (row.date as string | null) ?? null,
+    title: titleOf(table, row), date: (row.date as string | null) ?? null,
     user_id: String(row.user_id),
     quantity: row.quantity == null ? null : Number(row.quantity),
     unit_label: (row.unit_label as string | null) ?? null,
@@ -278,7 +286,7 @@ export function saveRevision(ctx: AppContext, user: SessionUser, scope: Scope, d
       cited.push(row);
       const actual = Number(row.version) || 1;
       if (actual !== Number(ref.version)) {
-        stale.push({ table: ref.table, id: ref.id, title: String(row.title || ''), expected_version: Number(ref.version), actual_version: actual, reason: 'Its facts changed after this wording was written.' });
+        stale.push({ table: ref.table, id: ref.id, title: titleOf(ref.table, row), expected_version: Number(ref.version), actual_version: actual, reason: 'Its facts changed after this wording was written.' });
         continue;
       }
       snapshots.push(snapshotOf(ref.table, row));

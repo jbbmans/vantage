@@ -104,7 +104,7 @@ test('a cited record deleted while the author writes stops being cited once they
 
   await page.getByRole('button', { name: 'Save revision' }).click();
   await expect(page.getByRole('alert').getByText('This was not saved')).toBeVisible();
-  await expect(page.getByText('It was deleted after you cited it.')).toBeVisible();
+  await expect(page.getByRole('alert').getByText('A record that will be deleted: It was deleted after you cited it.')).toBeVisible();
 
   await page.getByRole('button', { name: 'I have read the updated facts' }).click();
   await expect(page.getByText('One record you cited was deleted or moved, so it is no longer cited.', { exact: false })).toBeVisible();

@@ -168,6 +168,31 @@ test('work that began before the period and ran into it is offered, as the evalu
     { course: true, ongoing: true, over: false, received: true, later: false });
 });
 
+test('a cited award or counseling is named when it changed, and a counseling is never named by what it says', async () => {
+  const made = async (table: string, body: Record<string, unknown>) => {
+    const res = await app.call('POST', `/api/records/${table}`, { token: op.token, body: { visibility: 'private', date: day(-5), ...body } });
+    assert.equal(res.status, 201, JSON.stringify(res.body));
+    return res.body as { id: string; version: number };
+  };
+  const award = await made('awards', { name: 'Certificate of Commendation' });
+  const counseling = await made('counselings', { type: 'monthly', summary: 'Words kept to the counseling itself' });
+  const report = await draft(op.token);
+  const opened = await app.call('GET', `/api/studio/reports/${report.id}`, { token: op.token });
+  assert.equal(opened.body.sources.find((s: { id: string }) => s.id === counseling.id).title, 'Monthly counseling');
+  assert.ok(!opened.text.includes('Words kept to the counseling itself'));
+
+  const edited = await app.call('PUT', `/api/records/awards/${award.id}`, { token: op.token, body: { citation: 'Reworded.', version: award.version } });
+  assert.equal(edited.status, 200, JSON.stringify(edited.body));
+  const reworded = await app.call('PUT', `/api/records/counselings/${counseling.id}`, { token: op.token, body: { summary: 'Reworded.', version: counseling.version } });
+  assert.equal(reworded.status, 200, JSON.stringify(reworded.body));
+  const refused = await app.call('POST', `/api/studio/reports/${report.id}/revisions`, {
+    token: op.token,
+    body: { sections: section('A claim about both.'), sources: [{ table: 'awards', id: award.id, version: award.version }, { table: 'counselings', id: counseling.id, version: counseling.version }] },
+  });
+  assert.equal(refused.status, 409, JSON.stringify(refused.body));
+  assert.deepEqual(refused.body.stale.map((s: { title: string }) => s.title), ['Certificate of Commendation', 'Monthly counseling']);
+});
+
 test('two saves from the same starting revision do not overwrite each other', async () => {
   const record = await activity(op.token, 'A record two people cite');
   const report = await draft(op.token);
