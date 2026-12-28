@@ -128,7 +128,7 @@ export default function Reports({ embedded }: { embedded?: boolean } = {}) {
   // name of each figure, and their word that the figures are theirs goes with the second request.
   const [figureAsk, setFigureAsk] = useState<{ kind: 'pdf' | 'analysis'; figures: string[] } | null>(null);
   const download = async (kind: 'pdf' | 'csv' | 'analysis', own = false) => {
-    const params = { ...q, limit: 12, ...choicesToParams(choices), own_figures: own ? 1 : undefined };
+    const params = { ...q, ...choicesToParams(choices), own_figures: own ? 1 : undefined };
     try { const name = await api.downloadFile(kind === 'pdf' ? api.reportPdfUrl(params) : kind === 'analysis' ? api.analysisPdfUrl(params) : api.reportCsvUrl(q), kind === 'pdf' ? 'vantage-report.pdf' : kind === 'analysis' ? 'vantage-analysis.pdf' : 'vantage-activities.csv'); toast.success(`Downloaded ${name}.`); }
     catch (e) {
       if (kind !== 'csv' && e instanceof api.ApiError && e.code === 'unsupported_figures') setFigureAsk({ kind, figures: (e.extra.figures as string[]) || [] });
