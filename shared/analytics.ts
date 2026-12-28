@@ -141,9 +141,12 @@ export function buildAnalysis(input: AnalysisInput): Analysis {
   ];
 
   const spanDays = Math.max(1, Math.round((toDate(period.to)!.getTime() - toDate(period.from)!.getTime()) / DAY) + 1);
-  const weeks = Math.max(1, spanDays / 7);
   const priorWeeks = Math.max(1, (Math.round((toDate(prior.to)!.getTime() - toDate(prior.from)!.getTime()) / DAY) + 1) / 7);
   const todayT = toDate(input.today)!.getTime();
+  // A rate is over the days gone, today included: over the whole of a period still running it would read as a slower pace
+  // than the one the projection carries on. At least a week, so one busy first day is not read as a week of them.
+  const daysGone = Math.min(spanDays, Math.round((todayT - toDate(period.from)!.getTime()) / DAY) + 1);
+  const weeks = Math.max(1, daysGone / 7);
   const elapsed = todayT >= toDate(period.to)!.getTime() ? 1 : todayT <= toDate(period.from)!.getTime() ? 0 : (todayT - toDate(period.from)!.getTime()) / (toDate(period.to)!.getTime() - toDate(period.from)!.getTime());
   const elapsedFraction = spanDays > 45 && spanDays < 400 ? r2(elapsed) : null;
   const project = (v: number) => (elapsedFraction != null && elapsedFraction >= 0.1 && elapsedFraction < 1 ? Math.round(v / elapsedFraction) : null);
@@ -187,7 +190,7 @@ export function buildAnalysis(input: AnalysisInput): Analysis {
   const meanPerWeek = current.length / weekCount;
   const variance = (counts.reduce((n, c) => n + Math.pow(c - meanPerWeek, 2), 0) + (weekCount - counts.length) * Math.pow(meanPerWeek, 2)) / weekCount;
   const busiest = [...perWeek.entries()].sort((a, b) => b[1] - a[1])[0];
-  const consistency = { spanDays, activeDays: days.length, entriesPerActiveDay: days.length ? r2(current.length / days.length) : 0, longestGapDays: longestGap, weeks: weekCount, zeroWeeks: Math.max(0, weekCount - perWeek.size), busiestWeek: busiest ? { week: busiest[0], entries: busiest[1] } : null, meanPerWeek: r2(meanPerWeek), stdevPerWeek: r2(Math.sqrt(Math.max(0, variance))) };
+  const consistency = { spanDays, activeDays: days.length, entriesPerActiveDay: days.length ? r2(current.length / days.length) : 0, longestGapDays: longestGap, weeks: weekCount, zeroWeeks: Math.max(0, weekCount - perWeek.size), busiestWeek: busiest ? { week: busiest[0], entries: busiest[1] } : null, meanPerWeek: runRate.entriesPerWeek, stdevPerWeek: r2(Math.sqrt(Math.max(0, variance))) };
 
   const field = (key: string, label: string, test: (a: AnalysisActivity) => boolean) => { const count = current.filter(test).length; return { key, label, count, pct: pct(count, current.length) }; };
   const strengths = current.map((a) => strengthOf.get(a) ?? 0);
