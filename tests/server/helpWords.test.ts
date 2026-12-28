@@ -26,6 +26,10 @@ test('a search by a name the report page used to have finds the answer on writin
   }
 });
 
+test('the manual sends nobody to a list of reports by a name its page does not show', () => {
+  for (const c of MANUAL) for (const text of textsOf(c)) assert.doesNotMatch(wordsOf(text), /Your reports/, c.id);
+});
+
 test('a page Help names under a group of the menu, or under Settings, is there', () => {
   const places = [...GROUPS.map((g) => ({ label: g.label, pages: g.pages.map((p) => p.label) })), { label: 'Settings', pages: SETTINGS_SECTIONS.map((s) => s.label) }];
   let named = 0;

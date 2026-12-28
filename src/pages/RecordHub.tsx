@@ -262,7 +262,7 @@ function Drafts() {
   const data = all.data!;
   const privacy = (
     <p className="mb-3 flex items-start gap-2 text-xs text-ink-3"><Lock className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden />
-      <span>Saved forms and entries drawn from your work are yours alone. No leader, reviewer or administrator can open them, and nothing is sent anywhere. Counselings, report packages and correspondence say below who else can read them.</span>
+      <span>Saved forms and entries drawn from your work are yours alone. No leader, reviewer or administrator can open them, and nothing is sent anywhere. Counselings, written reports and correspondence say below who else can read them.</span>
     </p>
   );
   if (!data.total && !open) return (

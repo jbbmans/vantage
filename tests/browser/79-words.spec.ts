@@ -50,6 +50,20 @@ test('the writing page has one name: the menu, its heading, the browser tab and 
   expect(await sideways(page), 'no sideways scroll at 390px').toBeLessThanOrEqual(1);
 });
 
+test('a written report is a report in the count under the list and in Drafts, never a package', async ({ page }) => {
+  await registerAs(page, unique('counted'));
+  const made = await page.request.post('/api/studio/reports', { headers: H, data: { title: 'Quarterly input', period_start: '2026-07-01', period_end: '2026-09-30' } });
+  expect(made.ok(), await made.text()).toBeTruthy();
+  await page.goto('/reports');
+  await expect(page.getByRole('list', { name: 'Reports', exact: true }).getByText('Quarterly input')).toBeVisible();
+  await expect(page.getByRole('status').filter({ hasText: /^1 report\.$/ })).toBeVisible();
+  await expect(page.getByText(/\bpackages?\b/i)).toHaveCount(0);
+  await page.goto('/record/drafts');
+  await expect(page.getByRole('link', { name: new RegExp(`^Quarterly input \\(not saved yet\\) ?, open it in ${NAME}$`) })).toBeVisible();
+  await expect(page.getByText(/Counselings, written reports and correspondence say below who else can read them/)).toBeVisible();
+  await expect(page.getByText(/\bpackages?\b/i)).toHaveCount(0);
+});
+
 test('Goals and the career plan each point to the other, and not to one the Unit Instance turned off', async ({ page, browser }) => {
   test.setTimeout(150_000);
   await loginAs(page, OPERATOR.username);

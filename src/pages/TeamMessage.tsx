@@ -55,7 +55,7 @@ export default function TeamMessage() {
       )}
       {m.delivery && <p className="text-sm text-ink-2">{deliverySummary(m.delivery)}</p>}
       <p className="text-2xs leading-relaxed text-ink-3">Vantage keeps this message{m.files.length ? ' and its files' : ''} until {formatDate(m.keptUntil)}, unless a legal hold keeps it longer.</p>
-      <Link to="/team" className="link inline-flex items-center gap-1 text-sm"><ArrowLeft className="h-4 w-4" aria-hidden />Back to Team</Link>
+      <Link to="/team" className="link inline-flex items-center gap-1 text-sm"><ArrowLeft className="h-4 w-4" aria-hidden />Back to Personnel</Link>
     </div>
   );
 }

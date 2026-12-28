@@ -230,6 +230,7 @@ test('a draft whose author can no longer act for its Marine stays theirs to read
   assert.ok(!/G8|rivera/i.test(read.body.blocked), 'the reason names no unit and no whereabouts');
   const listed = (await get(lead.token, '/api/drafts')).body.items.find((d: any) => d.id === made.id);
   assert.equal(listed.can_submit, false);
+  assert.equal(listed.place, 'Their page in Personnel');
   const update = await put(lead.token, `/api/drafts/forms/${made.id}`, { payload: { name: 'Letter' }, version: made.version });
   assert.equal(update.status, 403);
   assert.equal(update.body.code, 'draft_authority');
@@ -258,6 +259,7 @@ test('Drafts lists every kind of draft of the person asking, from where each is 
   const r = byKey.get(`report:${report.body.id}`) as any;
   assert.equal(r.href, `/reports?open=${report.body.id}`);
   assert.match(r.title, /not saved yet/);
+  assert.equal(r.place, 'Write a JEPES or FITREP report', 'the page by the name the menu gives it');
   assert.equal((byKey.get(`correspondence:${thread.body.id}`) as any).href, `/work/correspondence?thread=${thread.body.id}`);
   assert.equal((byKey.get(`form:${goal.id}`) as any).href, `/goals?draft=${goal.id}`);
   assert.ok(mine.counts.counseling >= 2 && mine.counts.report >= 1 && mine.counts.correspondence >= 1 && mine.counts.goal >= 1);

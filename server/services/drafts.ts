@@ -336,7 +336,7 @@ export function listAllDrafts(ctx: AppContext, user: SessionUser, scope: Scope):
       : own ? `/career/awards?draft=${r.id}`
       : `/team/${r.subject_id}?draft=${r.id}`;
     items.push({
-      key: `form:${r.id}`, id: r.id, source: 'form', kind: r.kind, title: r.title, about: r.subject_label, subject_id: r.subject_id, place: own ? KIND_PLACE[r.kind] : 'Their page on Team',
+      key: `form:${r.id}`, id: r.id, source: 'form', kind: r.kind, title: r.title, about: r.subject_label, subject_id: r.subject_id, place: own ? KIND_PLACE[r.kind] : 'Their page in Personnel',
       href, readers: 'Only you', updated_at: r.updated_at, kept_until: keptUntil(r.updated_at), ...standing(ctx, scope, r), discardable: true, waiting: true,
     });
   }
@@ -368,7 +368,7 @@ export function listAllDrafts(ctx: AppContext, user: SessionUser, scope: Scope):
     const about = r.subject_id !== user.id ? names.get(r.subject_id) || 'the Marine' : null;
     const readers = [about ? `${about} can open it` : null, r.visibility === 'unit' && r.unit_id ? 'your unit can open it' : null].filter(Boolean).join(', and ');
     items.push({
-      key: `report:${r.id}`, id: r.id, source: 'report', kind: 'report', title: `${r.title} (${r.latest_revision ? `revision ${r.latest_revision}` : 'not saved yet'})`, about, subject_id: about ? r.subject_id : null, place: 'Report packages', href: `/reports?open=${r.id}`,
+      key: `report:${r.id}`, id: r.id, source: 'report', kind: 'report', title: `${r.title} (${r.latest_revision ? `revision ${r.latest_revision}` : 'not saved yet'})`, about, subject_id: about ? r.subject_id : null, place: 'Write a JEPES or FITREP report', href: `/reports?open=${r.id}`,
       readers: readers ? readers.charAt(0).toUpperCase() + readers.slice(1) : 'Only you', updated_at: r.updated_at, kept_until: null, can_submit: true, blocked: null, discardable: false,
       waiting: r.updated_at >= active,
     });

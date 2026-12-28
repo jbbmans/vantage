@@ -110,7 +110,7 @@ export function DraftList({ onOpen, embedded }: { onOpen: (id: string) => void; 
             </ul>
             {/* How many are shown is said as it changes; the button stays where it was pressed while more remain. */}
             <div className="mt-3 flex flex-wrap items-center gap-3">
-              <p ref={count} tabIndex={-1} role="status" className="text-xs text-ink-3">{drafts.hasNextPage ? `Showing the ${list.length} most recently changed.` : `${list.length} package${list.length === 1 ? '' : 's'}.`}</p>
+              <p ref={count} tabIndex={-1} role="status" className="text-xs text-ink-3">{drafts.hasNextPage ? `Showing the ${list.length} most recently changed.` : `${list.length} report${list.length === 1 ? '' : 's'}.`}</p>
               {drafts.hasNextPage ? <Button size="sm" onClick={more} loading={drafts.isFetchingNextPage}>{drafts.isFetchNextPageError ? 'Try again' : 'Show more'}</Button> : null}
             </div>
             </>

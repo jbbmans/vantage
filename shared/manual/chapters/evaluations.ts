@@ -129,7 +129,7 @@ export const EVALUATIONS: ManualChapter = {
             { text: 'To check a claim, select a cited record in the list beside the text, then **Back to writing**.' },
             { text: 'Say under **What changed in this revision** what you did, and select **Save revision**.' },
           ],
-          result: 'The report is saved as a revision, with the records it cites. It is listed under **Your reports**, and **Records → Drafts** lists it as a draft waiting on you.',
+          result: 'The report is saved as a revision, with the records it cites. It is listed on **Write a JEPES or FITREP report**, and **Records → Drafts** lists it as a draft waiting on you.',
           mistakes: ['Citing records the text does not use. Cite what each claim stands on, so a reader can check it.'],
           troubleshooting: [
             { problem: 'Save revision cannot be selected.', fix: 'A report cannot be saved without cited records. Select **Choose records** first.' },
@@ -145,7 +145,7 @@ export const EVALUATIONS: ManualChapter = {
           when: 'Your senior or a reviewer asks for your report, or you keep a copy of a finished one.',
           needs: ['A report with at least one saved revision.'],
           steps: [
-            { text: 'Open the report from **Your reports**.' },
+            { text: 'Open the report from **Write a JEPES or FITREP report**.' },
             { text: 'Select **Export revision** to export the latest, or select **History** and **Export** beside an earlier revision.' },
           ],
           result: 'A text file downloads holding that revision as it was saved, with the records it cites.',

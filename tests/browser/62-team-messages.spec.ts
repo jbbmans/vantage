@@ -147,6 +147,7 @@ test('a sent message opens on its own page for the Marines it went to, and for n
     await expect(page.getByText(/^Sent to \d+ Marines?/)).toBeVisible();
     await expect(page.getByText(/Vantage keeps this message until/)).toBeVisible();
     await axe(page, 'main');
+    await expect(page.getByRole('main').getByRole('link', { name: 'Back to Personnel' })).toBeVisible();
 
     await logout(page);
     await loginAs(page, name);

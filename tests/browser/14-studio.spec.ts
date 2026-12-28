@@ -532,7 +532,7 @@ test('RPT-14: the package list shows 100 at a time, and the rest on Show more', 
   await expect(list.getByRole('listitem')).toHaveCount(101);
   await expect(more).toHaveCount(0);
   // The button is gone, so the keyboard is left on the count, which says the list is whole.
-  await expect(page.getByRole('status').filter({ hasText: '101 packages.' })).toBeFocused();
+  await expect(page.getByRole('status').filter({ hasText: '101 reports.' })).toBeFocused();
   const serious = (await new AxeBuilder({ page }).analyze()).violations.filter((v) => v.impact === 'serious' || v.impact === 'critical').map((v) => v.id);
   expect(serious, 'the package list').toEqual([]);
   await page.setViewportSize({ width: 390, height: 844 });
