@@ -232,6 +232,11 @@ test('evaluation track mapping and coaching', () => {
   assert.equal(J.fitnessClass(240), '1st class');
   assert.ok(!E.recommendFitrep({ pft_score: '  ', cft_score: ' ' }).some((r) => /fitness/.test(r.id)));
   assert.ok(E.recommendFitrep({ pft_score: 180 }).some((r) => r.id === 'fitness'));
+  // A CFT with no PFT entered is compared with nothing; beside a higher PFT it is the weaker of the two.
+  const cftStep = (profile: Record<string, unknown>) => E.recommendFitrep(profile).find((r) => r.id === 'fitness-cft')!;
+  assert.equal(cftStep({ cft_score: 240 }).title, 'CFT 240 prints in Section A of the report');
+  assert.doesNotMatch(cftStep({ cft_score: 240 }).detail, /as the PFT/);
+  assert.equal(cftStep({ pft_score: 280, cft_score: 240 }).title, 'CFT 240 is the weaker of your two recorded scores');
   // A number the record always has is 0 when left blank, never a missing value the database refuses.
   for (const v of ['', '  ', '$']) {
     assert.equal(projectSchema.parse({ name: 'P', progress: v }).progress, 0, JSON.stringify(v));
