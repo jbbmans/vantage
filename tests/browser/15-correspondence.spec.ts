@@ -39,6 +39,29 @@ test('a thread records a reply, the knowledge, and the close as three separate f
   await expect(drawer.getByRole('definition').filter({ hasText: 'Not yet' })).toHaveCount(0);
 });
 
+test('a contact’s fields and a thread’s subject stop at the length the server keeps', async ({ page }) => {
+  await page.goto('/work/correspondence');
+  await page.getByRole('button', { name: 'New thread' }).first().click();
+  const compose = page.getByRole('dialog', { name: 'New thread' });
+  await expect(compose.getByLabel('Subject')).toHaveAttribute('maxlength', '500');
+  await compose.getByRole('button', { name: 'Cancel' }).click();
+
+  const name = unique('Dana Rowe ');
+  await page.goto('/work/correspondence?mail=contacts');
+  await page.getByRole('button', { name: 'New contact' }).first().click();
+  const dialog = page.getByRole('dialog', { name: 'New contact' });
+  await dialog.getByLabel('Name').fill(name);
+  for (const [label, max] of [['Name', '200'], ['Email', '255'], ['Organization', '200'], ['Role', '120'], ['Notes', '4000']]) {
+    await expect(dialog.getByLabel(label), label).toHaveAttribute('maxlength', max);
+  }
+  const phone = dialog.getByLabel('Phone');
+  await phone.pressSequentially('5'.repeat(65));
+  await expect(phone).toHaveValue('5'.repeat(60));
+  await dialog.getByRole('button', { name: 'Save contact' }).click();
+  await expect(dialog).toBeHidden();
+  await expect(page.getByText(name)).toBeVisible();
+});
+
 test('an imported email is stripped of what could run and of images loaded from elsewhere', async ({ page }) => {
   const subject = unique('Import check ');
   await page.goto('/work/correspondence');

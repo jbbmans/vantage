@@ -146,6 +146,25 @@ test('linking the same work twice adds one link, not two', async () => {
   assert.equal(detail.body.links.length, 1);
 });
 
+test('a contact field or a subject that is too long is refused by name, in a plain sentence', async () => {
+  const limits = { name: 200, email: 255, organization: 200, role: 120, phone: 60, notes: 4000 };
+  const contact = { name: 'Dana Rowe', email: 'dana.rowe@dfas.mil', visibility: 'unit', unit_id: 'G8' };
+  const saved = await app.call('POST', '/api/correspondence/contacts', { token: op.token, body: { ...contact, phone: '5'.repeat(60) } });
+  assert.equal(saved.status, 201, JSON.stringify(saved.body));
+  for (const [field, max] of Object.entries(limits)) {
+    const body = { ...contact, [field]: 'x'.repeat(max + 1) };
+    for (const [method, path] of [['POST', '/api/correspondence/contacts'], ['PUT', `/api/correspondence/contacts/${saved.body.id}`]] as const) {
+      const res = await app.call(method, path, { token: op.token, body });
+      assert.equal(res.status, 400);
+      assert.deepEqual(res.body.fieldErrors, { [field]: `Too long (limit ${max} characters).` });
+    }
+  }
+  const subject = await app.call('POST', '/api/correspondence/threads', { token: op.token, body: { subject: 'x'.repeat(501), unit_id: 'G8', visibility: 'unit' } });
+  assert.equal(subject.status, 400);
+  assert.deepEqual(subject.body.fieldErrors, { subject: 'Too long (limit 500 characters).' });
+  assert.equal((await thread(op.token, { subject: 'x'.repeat(500) })).subject.length, 500);
+});
+
 test('a saved email imports into a thread and is sanitized before it is stored', async () => {
   const message = eml([
     'Message-ID: <import-1@vendor.example>',

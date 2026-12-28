@@ -3,6 +3,7 @@ import { Button, Input, Select, Field } from '@/components/ui/primitives';
 import { Dialog } from '@/components/ui/Dialog';
 import { useToast } from '@/components/ui/toast';
 import * as api from '@/lib/api';
+import { THREAD_SUBJECT_MAX } from '../../../shared/api/correspondence';
 
 const emptyThread = { subject: '', unit_id: '', visibility: 'unit' as 'unit' | 'private', contact_id: '', follow_up_at: '' };
 
@@ -41,7 +42,7 @@ export function ComposeThread({ open, onOpenChange, contacts, units, defaultUnit
       footer={<><Button variant="ghost" onClick={() => onOpenChange(false)}>Cancel</Button><Button variant="primary" loading={busy} onClick={save}>Start thread</Button></>}
     >
       <div className="space-y-3">
-        <Field label="Subject" required><Input autoFocus value={d.subject} onChange={(e) => set('subject', e.target.value)} placeholder="Aged obligation review, 1st Bn" /></Field>
+        <Field label="Subject" required><Input autoFocus value={d.subject} maxLength={THREAD_SUBJECT_MAX} onChange={(e) => set('subject', e.target.value)} placeholder="Aged obligation review, 1st Bn" /></Field>
         <Field label="Who it is with">
           <Select
             value={d.contact_id}

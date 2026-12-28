@@ -5,7 +5,7 @@ import { badRequest, conflict, unauthorized } from '../lib/errors.ts';
 import { sessionStands } from '../auth/sessions.ts';
 import { freshAuthority } from '../auth/fresh.ts';
 import { infrastructureFileProblem } from '../../shared/dataTransfer.ts';
-import { isoDate } from '../../shared/schemas.ts';
+import { isoDate, text } from '../../shared/schemas.ts';
 import { requireAuth } from '../auth/middleware.ts';
 import { scopeFor } from '../authz/scope.ts';
 import { audit } from '../services/audit.ts';
@@ -20,6 +20,7 @@ import {
   mailboxAvailability, startAuthorization, completeAuthorization, accessTokenFor, disconnectConnector, graphFetcher, graphHostFor, holdsSignIn,
 } from '../services/connectors.ts';
 import { limitOf } from '../services/limits.ts';
+import { CONTACT_LIMITS, THREAD_SUBJECT_MAX } from '../../shared/api/correspondence.ts';
 import type {
   AuthorizationStart, ConnectorAuthorization, ConnectorDisconnected, ConnectorsResponse, ConnectorView, ContactRow, ImportResult,
   SyncResult, ThreadDetail, ThreadLinkResult, ThreadMessageRow, ThreadPage, ThreadRow, ThreadSummary,
@@ -46,12 +47,12 @@ correspondenceRouter.get('/connectors/callback', (req, res) => {
 correspondenceRouter.use(requireAuth);
 
 const contactSchema = z.object({
-  name: z.string().max(200),
-  email: z.string().max(255).nullable().optional(),
-  organization: z.string().max(200).nullable().optional(),
-  role: z.string().max(120).nullable().optional(),
-  phone: z.string().max(60).nullable().optional(),
-  notes: z.string().max(4000).nullable().optional(),
+  name: text(CONTACT_LIMITS.name),
+  email: text(CONTACT_LIMITS.email).nullable().optional(),
+  organization: text(CONTACT_LIMITS.organization).nullable().optional(),
+  role: text(CONTACT_LIMITS.role).nullable().optional(),
+  phone: text(CONTACT_LIMITS.phone).nullable().optional(),
+  notes: text(CONTACT_LIMITS.notes).nullable().optional(),
   visibility: z.enum(['private', 'unit']).optional(),
   unit_id: z.string().max(64).nullable().optional(),
   // The version the editor read; a change made since is refused rather than overwritten (ADR-0035).
@@ -91,7 +92,7 @@ correspondenceRouter.get('/threads', wrap((req, res) => {
 }));
 
 const threadSchema = z.object({
-  subject: z.string().max(500),
+  subject: text(THREAD_SUBJECT_MAX),
   unit_id: z.string().max(64).nullable().optional(),
   visibility: z.enum(['private', 'unit']).optional(),
   contact_id: z.string().max(64).nullable().optional(),
