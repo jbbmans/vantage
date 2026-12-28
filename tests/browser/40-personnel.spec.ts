@@ -285,7 +285,7 @@ test('a long roster shows a hundred at a time, says how many it shows, and keeps
   expect(serious((await new AxeBuilder({ page }).exclude('[data-radix-popper-content-wrapper]').analyze()).violations), 'long roster').toEqual([]);
 });
 
-test('a bulk move offers only teams in the roster’s view, and of two billets with one title the one held is kept', async ({ page, browser }) => {
+test('a move says the assignment dates stay behind, a bulk one offers only teams in the roster’s view, and of two billets with one title the one held is kept', async ({ page, browser }) => {
   test.setTimeout(120_000);
   await loginAs(page, OPERATOR.username);
   const tag = unique('');
@@ -326,17 +326,24 @@ test('a bulk move offers only teams in the roster’s view, and of two billets w
   };
   const everyUnit = await billet(null);
   const onlyLeft = await billet(left);
-  const held = await page.request.put(`/api/org/units/${left}/members/${marine.id}`, { headers: H, data: { billet_id: everyUnit } });
+  const held = await page.request.put(`/api/org/units/${left}/members/${marine.id}`, { headers: H, data: { billet_id: everyUnit, assignment_end: '2027-02-26' } });
   expect(held.ok(), await held.text()).toBeTruthy();
   const billetNow = async () => ((await (await page.request.get(`/api/org/team/${marine.id}/personnel`)).json()).instances[0].assignments.find((a: { unit_id: string }) => a.unit_id === left).billet_id);
 
   await page.goto(`/team/roster?unit=${left}`);
   const row = page.getByRole('row').filter({ hasText: last });
+  const dates = 'Their assignment start and end stay with the old team; set them again in the new one.';
+  await row.getByRole('button', { name: `Move ${last} to another team` }).click();
+  const move = page.getByRole('dialog', { name: `Move LCpl ${last}` });
+  await expect(move.getByText(dates)).toBeVisible();
+  await move.getByRole('button', { name: 'Cancel' }).click();
   await row.getByRole('checkbox', { name: `Select LCpl ${last}` }).check();
   await page.getByRole('region', { name: 'Selected Marines' }).getByRole('button', { name: 'Change one' }).click();
   const bulk = page.getByRole('dialog', { name: 'Change 1 Marine' });
   await bulk.getByRole('combobox').first().click();
+  await expect(bulk.getByText(dates)).toHaveCount(0);
   await page.getByRole('option', { name: 'Move to another team' }).click();
+  await expect(bulk.getByText(dates)).toBeVisible();
   await bulk.getByRole('combobox').nth(1).click();
   // Only the team beneath this view: the bulk change works inside the view it was opened on.
   await expect(page.getByRole('option')).toHaveText([`LT${tag}`]);

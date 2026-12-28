@@ -115,7 +115,7 @@ export const USERS: ManualChapter = {
             { text: 'To move, select the move button beside the Marine, which shows two arrows. Pick the **New team**, and decide whether to **Take their shared entries with them**. Select **Move**.' },
           ],
           result: 'The Marine is in the new unit or team at once. Enrolling or adding them leaves them signed in. A move signs them out, and they see the new team when they sign in again. Their roles move with them where the new team has the same role and you may grant it. A role given until a date keeps that date.',
-          mistakes: ['Moving a Marine without telling them their claimed work was released. Open work they claimed on the old team goes back to its queue.'],
+          mistakes: ['Moving a Marine without telling them their claimed work was released. Open work they claimed on the old team goes back to its queue.', 'Leaving the new assignment without dates. The assignment start and end stay with the old team, so set them again in the new one.'],
           troubleshooting: [
             { problem: 'Nobody you lead matches.', fix: 'Enrolling is for Marines you already lead in another unit you manage. Use **Anyone else, by username** for everyone else.' },
             { problem: 'Vantage says the account is not in this Unit Instance and cannot be added directly.', fix: 'Adding skips the person’s consent, so it only reaches people already in your Unit Instance. Choose **Send an invitation** instead; they join when they accept it.' },

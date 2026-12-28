@@ -31,7 +31,7 @@ export function MoveDialog({ move, onClose, targets, unitLabel }: { move: { pers
       <div className="space-y-3">
         <Field label="New team"><Select value={to} onValueChange={setTo} options={options.map((t) => ({ value: t.id, label: t.label }))} /></Field>
         <Switch checked={carry} onChange={setCarry} label="Take their shared entries with them" description={carry ? `Activities and training they shared with ${move ? unitLabel(move.from) : 'the old team'} move to the new team and stay editable. Team tasks, goals and projects stay behind.` : `Entries stay with ${move ? unitLabel(move.from) : 'the old team'}, where the work was done, and become read-only. They still count toward the command.`} />
-        <p className="text-xs text-ink-3">Roles move with them when the new team has the same role and you may grant it. Open work they had claimed on the old team is released.</p>
+        <p className="text-xs text-ink-3">Roles move with them when the new team has the same role and you may grant it. Open work they had claimed on the old team is released. Their assignment start and end stay with the old team; set them again in the new one.</p>
       </div>
     </Dialog>
   );
