@@ -146,6 +146,20 @@ test('a pinned sentence is kept and an excluded one is not, and another seed rew
   assert.deepEqual(writeNarrative(corpus, opts({ seed: 1 })).text, a.text, 'the same seed writes the same text');
 });
 
+test('work that differs only by a quarter or a percentage is written twice, and what the Marine keeps is always written', () => {
+  const brief = (id: string, who: string, quarter: string, pct: string, date: string) => ({ id, title: `Briefed the ${who} on ${quarter} obligations`, result: `${pct}% obligated`, eval_area: M, date });
+  const quarters = writeNarrative([brief('q1', 'CO', 'Q1', '98', '2026-01-08'), brief('q2', 'CO', 'Q2', '99', '2026-04-08')], opts());
+  assert.match(quarters.text, /Q1 obligations/);
+  assert.match(quarters.text, /Q2 obligations/);
+  assert.deepEqual(quarters.left, []);
+  // The same words and the same figures are still one sentence, said once: the briefing to the XO reads as the CO's.
+  const pair = [brief('co', 'CO', 'Q1', '98', '2026-01-08'), brief('xo', 'XO', 'Q1', '98', '2026-01-15')];
+  assert.equal(writeNarrative(pair, opts()).sentences.length, 1);
+  // Until the Marine keeps both. One kept beside one that is not leaves the kept one in.
+  assert.deepEqual(writeNarrative(pair, opts({ pin: ['co', 'xo'] })).sentences.map((s) => s.key).sort(), ['co', 'xo']);
+  for (const id of ['co', 'xo']) assert.deepEqual(writeNarrative(pair, opts({ pin: [id] })).sentences.map((s) => s.key), [id]);
+});
+
 test('the review grades the writing and names the entries that would fix it', () => {
   const n = writeNarrative(corpus, opts());
   assert.ok(n.review.score > 0 && n.review.score <= 100);

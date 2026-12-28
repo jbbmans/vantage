@@ -182,9 +182,23 @@ export interface Candidate {
   worded?: VersionId;
 }
 
-const tokens = (s: string) => new Set(s.toLowerCase().replace(/[^a-z0-9 ]/g, ' ').split(/\s+/).filter((w) => w.length > 2));
-function similar(a: string, b: string): boolean {
-  const x = tokens(a); const y = tokens(b);
+const wordsIn = (s: string) => s.toLowerCase().replace(/[^a-z0-9 ]/g, ' ').split(/\s+/);
+const tokens = (s: string) => new Set(wordsIn(s).filter((w) => w.length > 2));
+/** The figures a sentence gives, a quarter or a percentage among them, however short: "q1", "98", "14". */
+const figuresIn = (s: string) => wordsIn(s).filter((w) => /\d/.test(w));
+/** Each gives a figure the other does not: "Q1" and "98%" against "Q2" and "99%". */
+function figuresApart(a: string, b: string): boolean {
+  const x = figuresIn(a); const y = figuresIn(b);
+  return x.some((w) => !y.includes(w)) && y.some((w) => !x.includes(w));
+}
+/**
+ * Whether two sentences say one thing in nearly the same words. Figures of their own make them two pieces of work,
+ * except where both count the same work ("Cleared 96 OCMTs", "Cleared 99 OCMTs"): the rest of a count is the area's
+ * summary's to say.
+ */
+function similar(a: Candidate, b: Candidate): boolean {
+  if (!(a.counted && a.counted === b.counted) && figuresApart(a.full, b.full)) return false;
+  const x = tokens(a.full); const y = tokens(b.full);
   if (!x.size || !y.size) return false;
   let both = 0;
   for (const w of x) if (y.has(w)) both += 1;
@@ -398,9 +412,10 @@ function select(cands: Candidate[], opts: WriterOptions, layout: Layout, strateg
   const chosen: Chosen[] = [];
   const covered = new Set<string>();
   const length = () => assemble(chosen, layout).text.length;
-  const overlaps = (c: Candidate) => c.covers.some((k) => covered.has(k)) || chosen.some((x) => x.c.key === c.key || (c.kind !== 'summary' && similar(x.c.full, c.full)));
+  // A sentence the Marine keeps is never refused for reading like another: keeping it says it is work of its own.
+  const overlaps = (c: Candidate, pinned: boolean) => c.covers.some((k) => covered.has(k)) || chosen.some((x) => x.c.key === c.key || (!pinned && c.kind !== 'summary' && similar(x.c, c)));
   const tryAdd = (c: Candidate, pinned = false): boolean => {
-    if (overlaps(c)) return false;
+    if (overlaps(c, pinned)) return false;
     // A version the Marine chose is the one form the statement has; the text-wide density does not change it.
     const forms: boolean[] = c.worded ? [false] : density === 'compact' ? [true] : density === 'full' && !pinned ? [false] : [false, true];
     for (const compact of forms) {

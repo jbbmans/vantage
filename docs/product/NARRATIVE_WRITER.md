@@ -52,7 +52,8 @@ descriptors (its Figure 1-2) were not available as text, so the writer does not 
    - It penalises three sentences opening with the same verb.
    - A sentence switches to its compact form (shorter money, no system) when that is what makes it fit.
    - A summary accounts for counted work and dollars that did not get a sentence, once two or more entries are left: "Reconciled 14 ULOs totaling $48,250 and corrected 6 rejects totaling $4,120." It opens with a verb, says "more" when a sentence already counts the same work, counts only work whose own bullet makes the count the verb's object ("Checked on every section Marine" is not "Checked 6 Marines"), and repeats no figure a sentence gives ([ADR-0043](../engineering/ADR/0043-bullet-writer-rules.md)).
-   - Pinned sentences always stay; left-out ones never return unasked.
+   - Two sentences in nearly the same words are written once, unless each gives a figure, a quarter or a percentage the other does not ("Q1" and "Q2", "98%" and "99%"): those are two pieces of work. Two counts of the same work stay the summary's to add up.
+   - Pinned sentences always stay, however like another they read; left-out ones never return unasked.
    - Credit from the case histories (documents researched, outcomes verified, cases resolved) is a sentence of its own.
 6. **Write** (`realize.ts`, [ADR-0043](../engineering/ADR/0043-bullet-writer-rules.md)).
    - The count goes in front of its noun when the title names the unit ("Processed 22 MIPRs for the G-8"), as the verb's object when the title goes straight to a preposition ("Trained 3 Marines on DAI", "Volunteered 6 hours at the base food pantry"), and otherwise in parentheses. A vague count the Marine typed ("a few vehicles", "hundreds of claims", "20+ Marines") gives way to the number. The "4" of "Q4" is not a count.
