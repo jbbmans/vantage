@@ -241,6 +241,8 @@ function Drafts() {
   const [next, setNext] = useState<{ which: 'open' | 'read'; id: string } | { href: string } | null>(null);
   const go = (which: 'open' | 'read', id: string) => { if (unsaved && id !== openId) setNext({ which, id }); else show(which, id); };
   const leave = () => { setNext(null); if (next) { if ('href' in next) navigate(next.href); else show(next.which, next.id); } };
+  /** A link away from this page asks as well. In a new tab it takes nothing away, so it opens as any link does. */
+  const away = (e: React.MouseEvent, href: string) => { if (unsaved && plainClick(e)) { e.preventDefault(); setNext({ href }); } };
   const [confirm, setConfirm] = useState<Discarding | null>(null);
   const editor = useRef<HTMLDivElement>(null);
   const open = (entries.data || []).find((d) => d.id === openId) || null;
@@ -302,7 +304,7 @@ function Drafts() {
       <span className="min-w-0 flex-1">
         <span className="block text-xs font-medium text-ink-3">{DRAFT_KIND_LABELS[d.kind].one}{d.place && d.place !== DRAFT_KIND_LABELS[d.kind].many ? ` · ${d.place}` : ''}</span>
         <DraftTitle d={d} onOpen={() => go('open', d.id)} onRead={() => go('read', d.id)}
-          onAway={(e) => { if (unsaved && plainClick(e)) { e.preventDefault(); setNext({ href: d.href }); } }} />
+          onAway={(e) => away(e, d.href)} />
         {d.about && <span className="block text-xs text-ink-2">For {d.about}</span>}
         <span className="mt-0.5 flex items-center gap-1 text-xs text-ink-3">{d.readers === 'Only you' ? <Lock className="h-3 w-3 shrink-0" aria-hidden /> : <Users className="h-3 w-3 shrink-0" aria-hidden />}{d.readers}</span>
         <DraftMeta d={d} />
@@ -337,7 +339,7 @@ function Drafts() {
       </div>
       {side && (
         <div ref={editor} className="min-w-0">
-          {open ? <DraftEditor key={open.id} draft={open} onUnsaved={setUnsaved} leaving={Boolean(next)} onStay={() => setNext(null)} onLeave={leave}
+          {open ? <DraftEditor key={open.id} draft={open} onUnsaved={setUnsaved} leaving={Boolean(next)} onStay={() => setNext(null)} onLeave={leave} onAway={away}
             onChanged={() => invalidateDomains(qc, 'draft')} onDelete={() => setConfirm({ key: `entry:${open.id}`, id: open.id, source: 'entry', kind: 'entry', title: open.title } as DraftItem)} />
             : readId ? <SavedFormView id={readId} onClose={() => setReadId('')} onDiscard={(d) => setConfirm(d)} /> : null}
         </div>

@@ -556,6 +556,39 @@ test('opening a draft that is finished on another page asks first when the entry
   await expect(form.getByLabel('Goal')).toHaveValue(goal);
 });
 
+test('Open the work, beside an entry being worded, asks first when the words are not saved', async ({ page }) => {
+  await registerAs(page, unique('draftwork'));
+  const H = { 'x-vantage-client': '1' };
+  const entry = unique('Synthetic double payment ');
+  const made = await page.request.post('/api/work/items', { headers: H, data: { visibility: 'private', title: entry } });
+  expect(made.ok(), await made.text()).toBeTruthy();
+  const { id } = await made.json();
+  expect((await page.request.post(`/api/work/items/${id}/entries`, { headers: H, data: { kind: 'finding', text: 'Found a double payment.' } })).ok()).toBeTruthy();
+  expect((await page.request.post('/api/record/drafts/from-work', { headers: H, data: { work_item_id: id } })).ok()).toBeTruthy();
+  await page.goto('/record/drafts');
+  await page.getByRole('button', { name: entry, exact: true }).click();
+  const wording = page.getByLabel('Wording');
+  const work = page.getByRole('link', { name: 'Open the work' });
+  const asked = page.getByRole('dialog', { name: 'Keep what you wrote?' });
+  await wording.fill('Found a double payment and recovered it.');
+
+  await work.click();
+  await expect(asked, 'the words are not let go of without asking').toBeVisible();
+  await asked.getByRole('button', { name: 'Keep editing' }).click();
+  await expect(page).toHaveURL(/\/record\/drafts\?open=/);
+  await expect(wording).toHaveValue('Found a double payment and recovered it.');
+
+  await work.click();
+  await asked.getByRole('button', { name: 'Save draft' }).click();
+  await expect(page).toHaveURL(new RegExp(`/work/items/${id}$`));
+  await page.goBack();
+  await expect(wording).toHaveValue('Found a double payment and recovered it.');
+
+  // Nothing typed, one press opens it.
+  await work.click();
+  await expect(page).toHaveURL(new RegExp(`/work/items/${id}$`));
+});
+
 test('an entry someone saved meanwhile shows its newest version once a one-press tag is refused, and the next press tags it', async ({ page }) => {
   await registerAs(page, unique('tagr'));
   const H = { 'x-vantage-client': '1' };

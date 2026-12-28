@@ -11,12 +11,14 @@ import * as api from '@/lib/api';
 import type { RecordDraft } from '../../../shared/api/record';
 
 /** An entry drawn from work, worded beside the list of drafts (ADR-0030): saved as a draft, or kept in the record. */
-export function DraftEditor({ draft, onUnsaved, leaving, onStay, onLeave, onChanged, onDelete }: {
+export function DraftEditor({ draft, onUnsaved, leaving, onStay, onLeave, onAway, onChanged, onDelete }: {
   draft: RecordDraft;
   /** Told whether what is typed here is saved, as that changes and when this closes. */
   onUnsaved: (unsaved: boolean) => void;
   /** Another draft was asked for while words here are not saved: this asks what becomes of them. */
   leaving: boolean; onStay: () => void; onLeave: () => void;
+  /** A link here to another page was pressed: it is held back while words here are not saved. */
+  onAway: (e: React.MouseEvent, href: string) => void;
   onChanged: () => void; onDelete: () => void;
 }) {
   const toast = useToast();
@@ -86,7 +88,7 @@ export function DraftEditor({ draft, onUnsaved, leaving, onStay, onLeave, onChan
             <li key={f.source.event_id} className="flex items-start gap-2 text-sm text-ink-2"><CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-good" aria-hidden /><span><span className="mr-2 text-xs text-ink-3"><DateText value={f.date} /></span>{f.text}</span></li>
           ))}
         </ul>
-        {draft.work_item_id && <Link to={`/work/items/${draft.work_item_id}`} className="mt-2 inline-flex items-center gap-1 text-xs text-accent hover:underline">Open the work <ArrowRight className="h-3 w-3" /></Link>}
+        {draft.work_item_id && <Link to={`/work/items/${draft.work_item_id}`} onClick={(e) => onAway(e, `/work/items/${draft.work_item_id}`)} className="mt-2 inline-flex items-center gap-1 text-xs text-accent hover:underline">Open the work <ArrowRight className="h-3 w-3" /></Link>}
       </div>
       <div className="mt-4">
         <Field label="Wording" error={errors.wording} hint={draft.wording_source === 'template' && !dirty ? 'Suggested wording assembled from the facts above. Edit it before you use it.' : draft.wording_source === 'ai' ? 'An AI draft. Check every word against the facts.' : 'Your wording.'}>
