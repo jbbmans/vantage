@@ -1,6 +1,7 @@
+import { useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowLeft, FileDown, MessageSquare, Award as AwardIcon, Pencil, ShieldCheck, Activity, Timer, Printer, BarChart3, ScrollText } from 'lucide-react';
-import { PageHeader, Button, Field, Input, Select, Tabs, TabPanel, Panel, EmptyState, Badge, Skeleton, Stat } from '@/components/ui/primitives';
+import { PageHeader, Button, Field, Input, Select, Tabs, TabPanel, Panel, EmptyState, Badge, Skeleton, Stat, useRefusal } from '@/components/ui/primitives';
 import { Dialog } from '@/components/ui/Dialog';
 import RecordDialog from '@/components/RecordDialog';
 import { DraftStrip } from '@/components/FormDrafts';
@@ -37,6 +38,11 @@ export default function MemberDetail() {
     amending, setAmending, award, setAward, duty, setDuty, dutyView, setDutyView, trainingView, setTrainingView, profile, setProfile, prep, setPrep, person, track,
     metrics, est, fitrep, isSelf, unitId, memberParams, memberMetrics, figurePeriod, canCounsel, restoreAward, resumeAward, canManage, until, setUntil, why, unitLabel,
   } = useMemberDetail();
+  // A refused profile marks its fields and focus goes to the first; a refusal no field shows is a toast.
+  const [profileErrors, setProfileErrors] = useState<Record<string, string>>({});
+  const profileFields = useRef<HTMLDivElement | null>(null);
+  const refuseProfile = useRefusal(profileFields, toast.error);
+  const closeProfile = () => { setProfile(null); setProfileErrors({}); };
 
   // The page paints once the personnel record is in; their records fill their tabs when they arrive.
   if (personnel.isPending) return <div className="page space-y-3"><Skeleton className="h-10 w-72" /><Skeleton className="h-64" /></div>;
@@ -60,7 +66,7 @@ export default function MemberDetail() {
   const grant = async (roleId: string, unit: string) => { try { await api.grantRole(id, { role_id: roleId, unit_id: unit, expires_at: endOfDay(until) }); refetch(); why.refetch(); qc.invalidateQueries({ queryKey: keys.team }); toast.success(until ? `Role granted until ${new Date(`${until}T12:00:00`).toLocaleDateString()}. Their sessions were reset.` : 'Role granted. Their sessions were reset.'); } catch (e) { toast.error(api.errorText(e)); } };
   const revoke = async (roleId: string) => { try { await api.revokeRole(id, roleId); refetch(); qc.invalidateQueries({ queryKey: keys.team }); toast.success('Role removed.'); } catch (e) { toast.error(api.errorText(e)); } };
   // What the personnel feed sets is not sent, so a correction to the rest is never refused for it.
-  const saveProfile = async () => { try { const body = Object.fromEntries(Object.entries({ first_name: profile.first_name, last_name: profile.last_name, middle_initial: profile.middle_initial || null, rank_id: profile.rank_id || null, mos: profile.mos || null, eas: profile.eas || null }).filter(([k]) => !sourced.has(k))); await api.updateMemberProfile(id, body); reload(); toast.success('Profile updated.'); setProfile(null); } catch (e) { toast.error(api.errorText(e)); } };
+  const saveProfile = async () => { setProfileErrors({}); try { const body = Object.fromEntries(Object.entries({ first_name: profile.first_name, last_name: profile.last_name, middle_initial: profile.middle_initial || null, rank_id: profile.rank_id || null, mos: profile.mos || null, eas: profile.eas || null }).filter(([k]) => !sourced.has(k))); await api.updateMemberProfile(id, body); reload(); toast.success('Profile updated.'); closeProfile(); } catch (e) { setProfileErrors((e instanceof api.ApiError && e.fieldErrors) || {}); refuseProfile(api.errorText(e)); } };
   const pendingAck = records ? records.counselings.filter((c) => c.stage === 'final' && !c.acknowledged_at && counselorWritten(c)).length : 0;
   const counselingsCut = Boolean(records && records.counts.counselings > records.counselings.length);
   const goalsCut = Boolean(records && records.counts.goals > records.goals.length);
@@ -183,8 +189,8 @@ export default function MemberDetail() {
         {trainingViewed && <TrainingCourse row={trainingViewed} />}
         {trainingViewed && <div className="mt-4"><Attachments table="trainings" id={trainingViewed.id} canEdit={!trainingViewed.frozen_at && (trainingViewed.user_id === identity?.user.id || can(identity, PERMISSIONS.MANAGE_RECORDS, trainingViewed.unit_id))} /></div>}
       </Dialog>
-      <Dialog open={Boolean(profile)} onOpenChange={(o) => { if (!o) setProfile(null); }} title={`Edit ${person.last_name}'s profile`} description="Rank changes notify the Marine. Email and password stay theirs." size="sm" footer={<><Button variant="ghost" onClick={() => setProfile(null)}>Cancel</Button><Button variant="primary" onClick={saveProfile}>Save</Button></>}>
-        {profile && <div className="grid grid-cols-2 gap-3"><Field label="First name"><Input value={profile.first_name} onChange={(e) => setProfile({ ...profile, first_name: e.target.value })} /></Field><Field label="Last name"><Input value={profile.last_name} onChange={(e) => setProfile({ ...profile, last_name: e.target.value })} /></Field><Field label="Rank"><Select value={profile.rank_id || '__none'} onValueChange={(v) => setProfile({ ...profile, rank_id: v === '__none' ? '' : v })} options={[{ value: '__none', label: 'None' }, ...(org?.ranks || []).map((r) => ({ value: r.id, label: `${r.abbr} · ${r.name}` }))]} /></Field><Field label="MOS"><Input value={profile.mos} onChange={(e) => setProfile({ ...profile, mos: e.target.value })} /></Field><Field label="EAS"><Input type="date" value={profile.eas} onChange={(e) => setProfile({ ...profile, eas: e.target.value })} /></Field><Field label="Middle initial"><Input value={profile.middle_initial} onChange={(e) => setProfile({ ...profile, middle_initial: e.target.value })} maxLength={4} /></Field></div>}
+      <Dialog open={Boolean(profile)} onOpenChange={(o) => { if (!o) closeProfile(); }} title={`Edit ${person.last_name}'s profile`} description="Rank changes notify the Marine. Email and password stay theirs." size="sm" footer={<><Button variant="ghost" onClick={closeProfile}>Cancel</Button><Button variant="primary" onClick={saveProfile}>Save</Button></>}>
+        {profile && <div ref={profileFields} className="grid grid-cols-2 gap-3"><Field label="First name" error={profileErrors.first_name}><Input value={profile.first_name} onChange={(e) => setProfile({ ...profile, first_name: e.target.value })} /></Field><Field label="Last name" error={profileErrors.last_name}><Input value={profile.last_name} onChange={(e) => setProfile({ ...profile, last_name: e.target.value })} /></Field><Field label="Rank" error={profileErrors.rank_id}><Select value={profile.rank_id || '__none'} onValueChange={(v) => setProfile({ ...profile, rank_id: v === '__none' ? '' : v })} options={[{ value: '__none', label: 'None' }, ...(org?.ranks || []).map((r) => ({ value: r.id, label: `${r.abbr} · ${r.name}` }))]} /></Field><Field label="MOS" error={profileErrors.mos}><Input value={profile.mos} onChange={(e) => setProfile({ ...profile, mos: e.target.value })} /></Field><Field label="EAS" error={profileErrors.eas}><Input type="date" value={profile.eas} onChange={(e) => setProfile({ ...profile, eas: e.target.value })} /></Field><Field label="Middle initial" error={profileErrors.middle_initial}><Input value={profile.middle_initial} onChange={(e) => setProfile({ ...profile, middle_initial: e.target.value })} maxLength={4} /></Field></div>}
       </Dialog>
     </div>
   );

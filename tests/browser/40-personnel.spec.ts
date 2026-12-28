@@ -145,6 +145,33 @@ test('a leader sets a billet, supervisor and check-in, changes two Marines at on
   expect(serious((await new AxeBuilder({ page }).exclude('[data-radix-popper-content-wrapper]').analyze()).violations), 'duty on a phone').toEqual([]);
 });
 
+test('a blank name in Edit profile is marked at its field, and saves once it is filled', async ({ page, browser }) => {
+  await loginAs(page, OPERATOR.username);
+  const last = `Vance${unique('')}`;
+  const marine = await marineInG8(page, browser, last);
+  await page.goto(`/team/${marine.id}`);
+  await page.getByRole('button', { name: 'Edit profile' }).click();
+  const dialog = page.getByRole('dialog', { name: `Edit ${last}'s profile` });
+  const lastName = dialog.getByLabel('Last name');
+  await lastName.fill('');
+  await dialog.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(lastName).toHaveAttribute('aria-invalid', 'true');
+  await expect(lastName).toBeFocused();
+  await expect(lastName).toHaveAccessibleDescription('Required.');
+  await expect(dialog.getByRole('alert'), 'said once, at the field').toHaveText('Required.');
+  await expect(dialog.getByLabel('First name')).not.toHaveAttribute('aria-invalid', 'true');
+
+  // Cancelled and opened again, the form starts clean.
+  await dialog.getByRole('button', { name: 'Cancel' }).click();
+  await page.getByRole('button', { name: 'Edit profile' }).click();
+  await expect(lastName).toHaveValue(last);
+  await expect(dialog.getByRole('alert')).toHaveCount(0);
+  await lastName.fill(`${last}a`);
+  await dialog.getByRole('button', { name: 'Save', exact: true }).click();
+  await toast(page, 'Profile updated.');
+  await expect(page.getByRole('heading', { name: new RegExp(`${last}a`), level: 1 })).toBeVisible();
+});
+
 test('a Unit Manager manages the roster without opening a record, and a Marine reads their own from Settings, on a phone too', async ({ page, browser }) => {
   test.setTimeout(120_000);
   await loginAs(page, OPERATOR.username);
