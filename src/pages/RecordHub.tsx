@@ -377,11 +377,12 @@ function DraftEditor({ draft, onChanged, onDelete }: { draft: RecordDraft; onCha
   const [busy, setBusy] = useState(false);
   // The draft these words started from. It can change while it is open: more is recorded on the document, or it is worded in
   // another window. What changed replaces what it came after, never words being typed. Where another window worded by hand
-  // what is being typed here, the start stays, so sending this is refused instead of taking those words' place.
+  // what is being typed here, the start stays, so sending this is refused instead of taking those words' place. Right after
+  // a save the list still holds the draft from before it, which is no start to go back to.
   const from = useRef(draft);
   useEffect(() => {
     const was = from.current;
-    if (draft === was) return;
+    if (draft === was || draft.version < was.version) return;
     const typedOver = (title !== was.title && title !== draft.title && draft.title !== was.title)
       || (wording !== was.wording && wording !== draft.wording && draft.wording !== was.wording && draft.wording_source === 'person');
     if (typedOver) return;
@@ -393,11 +394,13 @@ function DraftEditor({ draft, onChanged, onDelete }: { draft: RecordDraft; onCha
   const kept = Boolean(draft.activity_id);
   const dirty = !kept && (title !== draft.title || wording !== draft.wording);
 
+  // Refused because the draft changed, the page reads what it is now, so the next press can go through without a reload.
+  const refused = (e: unknown) => { toast.error(api.errorText(e)); if (e instanceof api.ApiError && e.status === 409) onChanged(); };
   const send = async () => { from.current = await api.updateDraft(draft.id, { title, wording, version: from.current.version }); };
   const save = async () => {
     setBusy(true);
     try { await send(); toast.success('Saved.'); onChanged(); }
-    catch (e) { toast.error(api.errorText(e)); }
+    catch (e) { refused(e); }
     finally { setBusy(false); }
   };
   const keep = async () => {
@@ -407,7 +410,7 @@ function DraftEditor({ draft, onChanged, onDelete }: { draft: RecordDraft; onCha
       const kept = await api.saveDraftToRecord(draft.id);
       toast.success('Kept in your record as a private entry.', kept?.activity_id ? { label: 'Open it', onClick: () => navigate(`/records/${kept.activity_id}`) } : undefined);
       invalidateDomains(qc, 'draft', 'activity');
-    } catch (e) { toast.error(api.errorText(e)); }
+    } catch (e) { refused(e); }
     finally { setBusy(false); }
   };
 

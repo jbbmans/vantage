@@ -372,6 +372,48 @@ test('an entry from work shows what was recorded on the document since, and leav
   await toast(page, 'Kept in your record as a private entry.');
 });
 
+test('an entry from work can be typed in again right after Save draft, and saved again', async ({ page }) => {
+  await registerAs(page, unique('keeptyping'));
+  const H = { 'x-vantage-client': '1' };
+  const made = await page.request.post('/api/work/items', { headers: H, data: { visibility: 'private', title: 'Synthetic aged obligation', reference: unique('DRAFT-') } });
+  expect(made.ok(), await made.text()).toBeTruthy();
+  const { id } = await made.json();
+  expect((await page.request.post(`/api/work/items/${id}/entries`, { headers: H, data: { kind: 'finding', text: 'The line was paid twice.' } })).ok()).toBeTruthy();
+  await page.goto(`/work/items/${id}`);
+  await page.getByRole('button', { name: 'Prepare a private draft from my work' }).click();
+  const wording = page.getByLabel('Wording');
+  await wording.fill('Found a double payment.');
+
+  // On a slow network the list comes back after they have gone on typing.
+  let arrive = () => {};
+  const slow = new Promise<void>((resolve) => { arrive = resolve; });
+  await page.route('**/api/record/drafts', async (route) => { await slow; await route.continue(); });
+  const save = page.getByRole('button', { name: 'Save draft' });
+  await save.click();
+  await toast(page, 'Saved.');
+  await wording.fill('Found a double payment and recovered it.');
+  const listed = page.waitForResponse((r) => new URL(r.url()).pathname === '/api/record/drafts' && r.request().method() === 'GET');
+  arrive();
+  await listed;
+  await expect(wording).toHaveValue('Found a double payment and recovered it.');
+  const saved = page.waitForResponse((r) => r.request().method() === 'PUT');
+  await save.click();
+  expect((await saved).status(), 'nobody else changed it').toBe(200);
+  await expect(save, 'and it is saved').toBeDisabled();
+
+  // Asked for again in another window moments ago, it has a version this page has not read. The refusal reads it, and the
+  // same press then saves: a reload would have cost them what they typed.
+  await wording.fill('Found a double payment, recovered it and closed the line.');
+  expect((await page.request.post(`/api/work/items/${id}/entries`, { headers: H, data: { kind: 'finding', text: 'The refund posted.' } })).ok()).toBeTruthy();
+  expect((await (await page.request.post('/api/record/drafts/from-work', { headers: H, data: { work_item_id: id } })).json()).updated).toBe(true);
+  await save.click();
+  await expect(page.getByRole('alert').filter({ hasText: 'This draft changed in another window.' })).toBeVisible();
+  await expect(page.getByText('Finding: The refund posted.')).toBeVisible();
+  await expect(wording).toHaveValue('Found a double payment, recovered it and closed the line.');
+  await save.click();
+  await expect(save, 'the next press saves it').toBeDisabled();
+});
+
 test('an entry someone saved meanwhile shows its newest version once a one-press tag is refused, and the next press tags it', async ({ page }) => {
   await registerAs(page, unique('tagr'));
   const H = { 'x-vantage-client': '1' };
