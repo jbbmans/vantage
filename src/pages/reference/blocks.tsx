@@ -1,4 +1,5 @@
 import { AlertTriangle, Info, ShieldAlert } from 'lucide-react';
+import { ScrollRegion } from '@/components/common';
 import { cn } from '@/lib/utils';
 import { STATEMENT_LABEL, citeText, type Cite } from '../../../shared/fmra';
 
@@ -48,13 +49,14 @@ export function Bullets({ items, ordered = false }: { items: readonly string[]; 
   );
 }
 
-export function DataTable({ head, rows, minWidth = 560 }: { head: string[]; rows: React.ReactNode[][]; minWidth?: number }) {
+export function DataTable({ label, head, rows, minWidth = 560 }: { label: string; head: string[]; rows: React.ReactNode[][]; minWidth?: number }) {
   return (
-    <div className="scroll-x -mx-1 px-1">
+    <ScrollRegion label={label} className="scroll-x -mx-1 px-1">
       <table className="w-full border-collapse text-sm" style={{ minWidth }}>
+        <caption className="sr-only">{label}</caption>
         <thead><tr className="border-b border-line text-left">{head.map((h) => <th key={h} className="table-head px-3 py-2 first:pl-0">{h}</th>)}</tr></thead>
         <tbody>{rows.map((r, i) => <tr key={i} className="row align-top">{r.map((c, j) => <td key={j} className={cn('px-3 py-2.5 text-ink-2 first:pl-0', j === 0 && 'font-medium text-ink')}>{c}</td>)}</tr>)}</tbody>
       </table>
-    </div>
+    </ScrollRegion>
   );
 }

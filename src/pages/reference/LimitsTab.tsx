@@ -26,7 +26,7 @@ export function LimitsTab() {
       </section>
 
       <Section title="Discrepancy register" lede="Where the book conflicts with itself or is incomplete, and how Vantage treats it. Kept visible, so a cleaner presentation never looks more certain than its source." cite={{ chapter: '13' }}>
-        <DataTable head={['Original pages', 'Issue', 'Treatment']} rows={DISCREPANCIES.map((d) => [<span key={d.pages} className="fig">{d.pages}</span>, d.issue, d.treatment])} minWidth={720} />
+        <DataTable label="Discrepancy register" head={['Original pages', 'Issue', 'Treatment']} rows={DISCREPANCIES.map((d) => [<span key={d.pages} className="fig">{d.pages}</span>, d.issue, d.treatment])} minWidth={720} />
       </Section>
 
       <div className="grid gap-5 lg:grid-cols-2">
@@ -43,7 +43,7 @@ export function LimitsTab() {
       </Section>
 
       <Section title="The document record, and where Vantage keeps it" cite={{ chapter: '12.2', kind: 'editorial' }}>
-        <DataTable head={['Field', 'What to capture', 'In Vantage']} rows={CASE_RECORD.map((c) => [c.field, c.capture, c.vantage])} minWidth={760} />
+        <DataTable label="The document record, and where Vantage keeps it" head={['Field', 'What to capture', 'In Vantage']} rows={CASE_RECORD.map((c) => [c.field, c.capture, c.vantage])} minWidth={760} />
       </Section>
 
       <Section title="The answer format" lede="Condition and evidence first, then the supported next action. The diagnoser answers in this order." cite={{ chapter: '12.4', kind: 'editorial' }}>

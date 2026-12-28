@@ -70,7 +70,7 @@ export function LifecycleTab() {
       </Section>
 
       <Section title="Business feeder systems" lede="Where each method’s data originates, and how it reaches DAI." cite={FEEDER_NOTES[0].cite}>
-        <DataTable head={['Method', 'Source system', 'Tool', 'Posting pattern']} rows={FEEDERS.map((f) => [METHODS[f.method as MethodKey].short, f.source, f.tool, f.posting])} minWidth={760} />
+        <DataTable label="Business feeder systems" head={['Method', 'Source system', 'Tool', 'Posting pattern']} rows={FEEDERS.map((f) => [METHODS[f.method as MethodKey].short, f.source, f.tool, f.posting])} minWidth={760} />
         <div className="mt-4 space-y-2">{FEEDER_NOTES.map((n) => <Note key={n.text}>{n.text}</Note>)}</div>
       </Section>
 

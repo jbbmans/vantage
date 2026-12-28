@@ -11,7 +11,7 @@ export function AbnormalTab() {
     <div className="space-y-5">
       <Section title="Abnormal conditions" lede={`${ABNORMAL.definition} ${ABNORMAL.consequence}`} cite={ABNORMAL.cite}>
         <div className="mb-4 flex flex-wrap gap-1.5">{ABNORMAL.triggers.map((t) => <span key={t} className="chip">{t}</span>)}</div>
-        <DataTable head={['Error class', 'Where it appears', 'Why that matters']} rows={ERROR_CLASSES.map((e) => [e.label, e.where, e.why])} />
+        <DataTable label="Error classes" head={['Error class', 'Where it appears', 'Why that matters']} rows={ERROR_CLASSES.map((e) => [e.label, e.where, e.why])} />
         <div className="mt-4 grid gap-2 sm:grid-cols-2">{MATCHING.map((m) => <div key={m.key} className="rounded-xl bg-surface-2/70 p-3.5 ring-1 ring-inset ring-line"><p className="text-sm font-semibold text-ink">{m.label}</p><p className="text-xs text-ink-2">Compares {m.compares.charAt(0).toLowerCase()}{m.compares.slice(1)}</p></div>)}</div>
         <p className="mt-2 text-xs text-ink-3">{MATCHING_NOTE}</p>
       </Section>
@@ -28,7 +28,7 @@ export function AbnormalTab() {
           ))}
         </ol>
         <h3 className="mb-3 mt-6 text-md font-semibold text-ink">The five error descriptions, and their corrections</h3>
-        <DataTable head={['Report says', 'Correction', 'Route', 'Validate first']} minWidth={760}
+        <DataTable label="The five error descriptions, and their corrections" head={['Report says', 'Correction', 'Route', 'Validate first']} minWidth={760}
           rows={[...UMT_ERRORS.map((e) => [e.label, e.correction, <RouteChip key={e.key} route={e.route} />, e.validate]),
             [UMT_INSUFFICIENT_FUNDS.label, UMT_INSUFFICIENT_FUNDS.correction, <RouteChip key="funds" route="NON-1081" />, 'A source-listed cause outside the five-row p. 117 table.']]} />
         <div className="mt-5 grid gap-3 md:grid-cols-2">
@@ -50,7 +50,7 @@ export function AbnormalTab() {
       </Section>
 
       <Section id="holds" title="Invoices on hold" lede={INVOICE_HOLDS.meaning} cite={INVOICE_HOLDS.cite}>
-        <DataTable head={['Condition', 'Match', 'Research', 'Correction']} rows={INVOICE_HOLDS.causes.map((c) => [c.label, c.match, c.research, c.correction])} minWidth={720} />
+        <DataTable label="Invoices on hold" head={['Condition', 'Match', 'Research', 'Correction']} rows={INVOICE_HOLDS.causes.map((c) => [c.label, c.match, c.research, c.correction])} minWidth={720} />
         <div className="mt-4"><Note tone="bad">{INVOICE_HOLDS.guard}</Note></div>
       </Section>
 

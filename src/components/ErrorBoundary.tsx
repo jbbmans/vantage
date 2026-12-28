@@ -44,7 +44,7 @@ export default class ErrorBoundary extends React.Component<{ children: React.Rea
           <div className={`mx-auto mb-3 flex h-10 w-10 items-center justify-center rounded-xl ring-1 ring-inset ${unloaded ? 'bg-accent/10 text-accent ring-accent/25' : 'bg-bad/10 text-bad ring-bad/30'}`}>{unloaded ? <RefreshCw className="h-5 w-5" /> : <AlertTriangle className="h-5 w-5" />}</div>
           <h1 className="text-xl text-ink">{offline ? 'This page could not load offline' : stale ? 'Vantage was updated' : 'This page hit an error'}</h1>
           <p className="mt-1 text-sm leading-relaxed text-ink-2">{offline ? 'Its code was not saved on this device. Reconnect, then reload; nothing you saved is affected.' : stale ? 'A newer version was published while this tab was open. Reload to use it; nothing you saved is affected.' : 'Your records are safe; nothing was changed. Try the page again, reload, or go back to Today.'}</p>
-          {!unloaded && <pre className="mt-3 max-h-32 overflow-auto rounded-lg bg-surface-2 p-2 text-left font-mono text-2xs text-ink-3 ring-1 ring-inset ring-line">{message}</pre>}
+          {!unloaded && <pre className="mt-3 whitespace-pre-wrap break-words rounded-lg bg-surface-2 p-2 text-left font-mono text-2xs text-ink-3 ring-1 ring-inset ring-line">{message}</pre>}
           <div className="mt-4 flex flex-wrap justify-center gap-2">
             {!unloaded && !this.props.full && <Button onClick={() => this.setState({ error: null })}>Try again</Button>}
             <Button variant={unloaded ? 'primary' : 'default'} onClick={() => window.location.reload()}><RefreshCw className="h-4 w-4" />Reload</Button>

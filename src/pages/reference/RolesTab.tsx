@@ -14,7 +14,7 @@ export function RolesTab() {
         </div>
       </Section>
       <Section title="DAI responsibilities" lede="The book’s role labels and typical users, not a determination of anybody’s current access." cite={{ chapter: '4.3', pages: '59-64' }}>
-        <DataTable head={['Responsibility', 'Capability', 'Typical user', '']} minWidth={760}
+        <DataTable label="DAI responsibilities" head={['Responsibility', 'Capability', 'Typical user', '']} minWidth={760}
           rows={DAI_RESPONSIBILITIES.map((r) => [r.name, <span key={r.key}>{r.capability}{r.note && <span className="mt-1 block text-xs text-warn">{r.note}</span>}</span>, r.typical, r.writes ? <span key="w" className="chip bg-warn/10 text-warn">changes records</span> : <span key="r" className="chip">read only</span>])} />
       </Section>
       <div className="grid gap-5 lg:grid-cols-2">
@@ -29,7 +29,7 @@ export function RolesTab() {
         </Section>
       </div>
       <Section title="People in the procurement chain" cite={{ chapter: '1.3', pages: '7-10' }}>
-        <DataTable head={['Person or billet', 'Responsibility']} rows={PROCUREMENT_PEOPLE.map((p) => [p.who, p.does])} />
+        <DataTable label="People in the procurement chain" head={['Person or billet', 'Responsibility']} rows={PROCUREMENT_PEOPLE.map((p) => [p.who, p.does])} />
       </Section>
       <div className="grid gap-5 lg:grid-cols-2">
         <Section title="The comptroller organization" lede={COMPTROLLER_OFFICE.mission} cite={COMPTROLLER_OFFICE.cite}>

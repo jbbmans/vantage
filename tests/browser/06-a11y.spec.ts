@@ -1,6 +1,6 @@
 import { test, expect, type Locator, type Page } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
-import { confirmSudoIfAsked, ensureSetup, loginAs, logout, OPERATOR, unique } from './fixtures';
+import { confirmSudoIfAsked, ensureSetup, joinUnit, loginAs, logout, OPERATOR, PASSWORD, unique } from './fixtures';
 import { ACCENTS } from '../../shared/constants.ts';
 
 test.use({ contextOptions: { reducedMotion: 'reduce' } });
@@ -293,6 +293,87 @@ test('a wide sample of a sheet, and a long list of rows to check, are named and 
   await page.keyboard.press('ArrowDown');
   await expect.poll(() => toCheck.evaluate((el) => el.scrollTop)).toBeGreaterThan(0);
   expect(serious((await new AxeBuilder({ page }).include('[role=dialog]').analyze()).violations), 'the rows to check').toEqual([]);
+});
+
+test('the reference tables wider than a phone are named and take a Tab stop', async ({ page, request }) => {
+  await ensureSetup(request);
+  await loginAs(page, OPERATOR.username);
+  await page.setViewportSize({ width: 320, height: 640 });
+  for (const tab of ['lifecycle', 'methods', 'abnormal', 'roles', 'data', 'limits']) {
+    await page.goto(`/reference?tab=${tab}`);
+    await page.waitForLoadState('networkidle');
+    if (tab === 'methods') await page.getByText('The routing table, printed thresholds and approval chain').click();
+    await expect(page.getByRole('main').getByRole('table').first(), tab).toBeVisible();
+    expect(serious((await new AxeBuilder({ page }).withTags(WCAG22).analyze()).violations), tab).toEqual([]);
+  }
+  await page.goto('/reference?tab=roles');
+  const table = page.getByRole('region', { name: 'DAI responsibilities' });
+  await expect(table).toHaveAttribute('tabindex', '0');
+  await table.focus();
+  await page.keyboard.press('ArrowRight');
+  await expect.poll(() => table.evaluate((el) => el.scrollLeft)).toBeGreaterThan(0);
+});
+
+test('a list kept to a height of its own is named and takes a Tab stop once it is longer than that', async ({ page, request, browser }) => {
+  await ensureSetup(request);
+  await loginAs(page, OPERATOR.username);
+  const marine = await browser.newContext();
+  const joined = await marine.request.post('/api/auth/register', { headers: { 'x-vantage-client': '1' }, data: { username: unique('avery'), password: PASSWORD, first_name: 'Sam', last_name: 'Avery', rank_id: 'LCpl' } });
+  expect(joined.ok(), await joined.text()).toBeTruthy();
+  await joinUnit(page.request, marine.request);
+  await marine.close();
+  const many = <T,>(make: (n: number) => T) => Array.from({ length: 40 }, (_, i) => make(i + 1));
+  const scrolls = async (name: string) => {
+    const list = page.getByRole('region', { name, exact: true });
+    await expect(list, name).toHaveAttribute('tabindex', '0');
+    await list.focus();
+    await page.keyboard.press('ArrowDown');
+    await expect.poll(() => list.evaluate((el) => el.scrollTop), name).toBeGreaterThan(0);
+  };
+
+  // The personnel feed's three lists of accounts and roster lines that do not match.
+  const accounts = many((n) => ({ id: `synthetic-${n}`, first_name: 'Sam', last_name: `Avery ${n}`, username: `savery${n}`, edipi: null, rank_id: null }));
+  await page.route('**/api/orgs/G8/personnel/divergence', (route) => route.fulfill({ json: { accountsWithoutEdipi: accounts, accountsWithoutRoster: [], rosterWithoutAccount: [] } }));
+  await page.goto('/console/G8/personnel');
+  await confirmSudoIfAsked(page);
+  await scrolls('Accounts with no EDIPI');
+
+  // What a configuration file would add.
+  const plan = { applied: false, settings: {}, counts: { add: 40, restore: 0, exists: 0, skip: 0 }, lines: many((n) => ({ kind: 'unit', label: `Synthetic team ${n}`, outcome: 'add' })) };
+  await page.route('**/api/orgs/G8/configuration/import', (route) => route.fulfill({ json: plan }));
+  await page.goto('/console/G8/data');
+  await page.locator('input[type="file"][accept*="json"]').setInputFiles({ name: 'structure.json', mimeType: 'application/json', buffer: Buffer.from('{}') });
+  await confirmSudoIfAsked(page);
+  await scrolls('What the import would do');
+
+  // What a change to several Marines, or to several documents, would do to each.
+  await page.route('**/api/org/units/G8/personnel/bulk', (route) => route.fulfill({ json: { batch_id: null, applied: false, dry_run: true, refused: 0, results: many((n) => ({ user_id: `synthetic-${n}`, unit_id: 'G8', ok: true, changed: [] })) } }));
+  await page.goto('/team/roster?unit=G8');
+  await page.getByRole('table', { name: 'Roster' }).getByRole('checkbox', { name: 'Select LCpl Avery' }).first().check();
+  await page.getByRole('region', { name: 'Selected Marines' }).getByRole('button', { name: /^Change / }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Preview' }).click();
+  await scrolls('What would change for each Marine');
+
+  const reference = unique('LONG-').toUpperCase();
+  const made = await page.request.post('/api/work/items', { headers: { 'x-vantage-client': '1' }, data: { unit_id: 'G8', title: 'Synthetic long result', reference } });
+  expect(made.ok(), await made.text()).toBeTruthy();
+  await page.route('**/api/work/bulk/preview', (route) => route.fulfill({ json: { succeeded: 40, failed: 0, results: many((n) => ({ id: `synthetic-${n}`, reference: `LONG-${n}`, ok: true, message: 'You will hold this document.' })) } }));
+  await page.goto(`/work/queue?q=${reference}`);
+  await page.getByRole('checkbox', { name: `Select ${reference}` }).check();
+  await page.getByRole('button', { name: 'Update selected', exact: true }).click();
+  const bulk = page.getByRole('dialog', { name: 'Update selected work' });
+  await bulk.getByLabel('Bulk action').click();
+  await page.getByRole('option', { name: 'Claim for myself' }).click();
+  await bulk.getByRole('button', { name: 'Preview changes' }).click();
+  await scrolls('What would change for each document');
+
+  // The rows of a file of activities: those that cannot be read, and the first of those that can.
+  await page.goto('/records?import=1&period=all');
+  const rows = [...many((n) => `2026-08-0${(n % 9) + 1},Reconciled lot ${n}`), ...many((n) => `not a date,Unreadable ${n}`)];
+  await page.locator('input[type="file"]').setInputFiles({ name: 'log.csv', mimeType: 'text/csv', buffer: Buffer.from(['Date,Title', ...rows].join('\n')) });
+  await scrolls('Rows left out, and why');
+  await scrolls('The first rows, as they would be added');
+  expect(serious((await new AxeBuilder({ page }).withTags(WCAG22).include('[role=dialog]').analyze()).violations), 'the file of activities').toEqual([]);
 });
 
 test('a cited record, a notice read in place and the headings typed on a report show focus as every other control does', async ({ page, request }) => {

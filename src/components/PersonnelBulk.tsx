@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Eye } from 'lucide-react';
+import { ScrollRegion } from '@/components/common';
 import { Button, Field, Input, Select, Badge } from '@/components/ui/primitives';
 import { Dialog } from '@/components/ui/Dialog';
 import { useToast } from '@/components/ui/toast';
@@ -84,12 +85,12 @@ export default function PersonnelBulkDialog({ open, onOpenChange, unitId, unitLa
         {preview && (
           <section aria-label="Preview" className="rounded-md border border-line">
             <p className="border-b border-line px-3 py-2 text-xs text-ink-2">{preview.refused ? `${preview.refused} of ${preview.results.length} cannot be changed, so nothing will be. Deselect them or fix what is in the way, then preview again.` : `All ${preview.results.length} can be changed.`}</p>
-            <ul className="max-h-64 overflow-auto">{preview.results.map((r) => (
+            <ScrollRegion label="What would change for each Marine" axis="y" className="max-h-64 overflow-y-auto"><ul>{preview.results.map((r) => (
               <li key={r.user_id} className="row flex items-start justify-between gap-2 px-3 py-2 text-sm">
                 <span className="min-w-0"><span className="block text-ink">{names.get(r.user_id) || r.user_id}</span><span className={r.ok ? 'block text-xs text-ink-3' : 'block text-xs text-bad'}>{describe(r)}</span></span>
                 <Badge tone={r.ok ? 'good' : 'bad'}>{r.ok ? 'Ready' : 'Refused'}</Badge>
               </li>
-            ))}</ul>
+            ))}</ul></ScrollRegion>
           </section>
         )}
       </div>

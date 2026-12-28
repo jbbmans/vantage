@@ -5,7 +5,7 @@ import { Button, Field, Input, Textarea, Panel, Badge, Skeleton, Stat, EmptyStat
 import { ConfirmDialog } from '@/components/ui/Dialog';
 import { useToast } from '@/components/ui/toast';
 import { withSudo } from '@/components/SudoDialog';
-import { Table, DateText } from '@/components/common';
+import { DateText, ScrollRegion, Table } from '@/components/common';
 import { LegalHolds } from '@/components/retention/Holds';
 import { ScheduleForm, type ScheduleDraft } from '@/components/retention/ScheduleForm';
 import * as api from '@/lib/api';
@@ -157,7 +157,7 @@ export function PersonnelConsole({ orgId }: { orgId: string }) {
   );
 }
 
-/** A plan carries the first hundred of each kind of change; a longer list says that it was cut. */
+/** A plan carries the first hundred of each kind of change, and so does each list of gaps; a longer one says that it was cut. */
 const ListCut = ({ shown, total }: { shown: number; total: number }) => (total > shown ? <p className="mt-1 text-xs text-ink-3">The first {shown.toLocaleString()} of {total.toLocaleString()} are listed.</p> : null);
 
 function GapList<R extends { id?: string; edipi?: string }>({ title, rows, render, empty }: { title: string; rows: R[]; render: (r: R) => string; empty: string }) {
@@ -165,10 +165,13 @@ function GapList<R extends { id?: string; edipi?: string }>({ title, rows, rende
     <div>
       <p className="mb-1.5 text-base font-medium text-ink">{title} <span className="fig text-ink-3">{rows.length ? rows.length : ''}</span></p>
       {rows.length === 0 ? <p className="text-xs text-ink-3">{empty}</p> : (
-        <ul className="max-h-56 space-y-0.5 overflow-y-auto text-xs text-ink-2">
-          {rows.slice(0, 100).map((r, i) => <li key={r.id || r.edipi || i} className="truncate">{render(r)}</li>)}
-        </ul>
+        <ScrollRegion label={title} axis="y" className="max-h-56 overflow-y-auto">
+          <ul className="space-y-0.5 text-xs text-ink-2">
+            {rows.slice(0, 100).map((r, i) => <li key={r.id || r.edipi || i} className="truncate">{render(r)}</li>)}
+          </ul>
+        </ScrollRegion>
       )}
+      <ListCut shown={Math.min(rows.length, 100)} total={rows.length} />
     </div>
   );
 }

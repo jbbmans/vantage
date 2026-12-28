@@ -2,6 +2,7 @@ import { useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
 import { Download, FileUp } from 'lucide-react';
+import { ScrollRegion } from '@/components/common';
 import { Badge, Button, Panel, Skeleton } from '@/components/ui/primitives';
 import { useToast } from '@/components/ui/toast';
 import { withSudo } from '@/components/SudoDialog';
@@ -89,7 +90,7 @@ export function ImportsExports({ org }: { org: OrgSummary }) {
                 {plan && (
                   <div className="mt-3 space-y-2" role="status" aria-label="Import plan">
                     <p className="text-sm text-ink">{plan.counts.add} to add · {plan.counts.restore} to restore · {plan.counts.exists} already here · {plan.counts.skip} skipped</p>
-                    <ul className="max-h-56 space-y-1 overflow-y-auto">{plan.lines.map((l, i) => <li key={i} className="flex items-start gap-2 text-xs"><Badge tone={OUTCOME[l.outcome].tone}>{OUTCOME[l.outcome].label}</Badge><span className="text-ink-2">{humanize(l.kind)}: {l.label}{l.reason ? <span className="text-ink-3"> ({l.reason})</span> : null}</span></li>)}</ul>
+                    <ScrollRegion label="What the import would do" axis="y" className="max-h-56 overflow-y-auto"><ul className="space-y-1">{plan.lines.map((l, i) => <li key={i} className="flex items-start gap-2 text-xs"><Badge tone={OUTCOME[l.outcome].tone}>{OUTCOME[l.outcome].label}</Badge><span className="text-ink-2">{humanize(l.kind)}: {l.label}{l.reason ? <span className="text-ink-3"> ({l.reason})</span> : null}</span></li>)}</ul></ScrollRegion>
                     <span className="flex gap-2"><Button size="sm" variant="ghost" onClick={() => { setPlan(null); setFile(null); }}>Cancel</Button><Button size="sm" variant="primary" disabled={!plan.counts.add && !plan.counts.restore} loading={busy === 'apply'} onClick={apply}>Apply</Button></span>
                   </div>
                 )}

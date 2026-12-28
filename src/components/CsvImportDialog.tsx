@@ -9,7 +9,7 @@ import { parseCsvText, guessMapping, applyMapping, ACTIVITY_CSV_COLUMNS, MAX_IMP
 import { formatTimeframe } from '../../shared/timeframe';
 import * as api from '@/lib/api';
 import { invalidateRecords, useActivityImportScreen, useIdentity } from '@/lib/queries';
-import { Table } from '@/components/common';
+import { ScrollRegion, Table } from '@/components/common';
 import { placeName } from '@/config/nav';
 import type { ActivityImportResult } from '../../shared/api/records';
 import type { ActivityImportScreen, ImportScreenRow } from '../../shared/recordLists';
@@ -139,7 +139,8 @@ export default function CsvImportDialog({ open, onOpenChange }: { open: boolean;
           </div>
           {mapped && mapped.problems.length > 0 && (
             <div className="rounded-md border border-bad/40 bg-bad/5 p-3 text-sm"><p className="flex items-center gap-2 font-medium text-bad"><AlertTriangle className="h-4 w-4" />{mapped.problems.length} row{mapped.problems.length === 1 ? '' : 's'} cannot be imported</p>
-              <ul className="mt-1 max-h-32 list-disc space-y-0.5 overflow-y-auto pl-5 text-xs text-ink-2">{mapped.problems.slice(0, 30).map((p) => <li key={p.row}>Row {p.row}: {p.issue}</li>)}</ul></div>
+              <ScrollRegion label="Rows left out, and why" axis="y" className="mt-1 max-h-32 overflow-y-auto"><ul className="list-disc space-y-0.5 pl-5 text-xs text-ink-2">{mapped.problems.slice(0, 30).map((p) => <li key={p.row}>Row {p.row}: {p.issue}</li>)}</ul></ScrollRegion>
+              {mapped.problems.length > 30 && <p className="mt-1 text-xs text-ink-3">…and {mapped.problems.length - 30} more</p>}</div>
           )}
           {mapped && (
             <div className="text-sm text-ink-2">
@@ -154,12 +155,12 @@ export default function CsvImportDialog({ open, onOpenChange }: { open: boolean;
                   <p className="mt-1">To leave one out, delete its row in the file and choose the file again.</p>
                 </div>
               )}
-              <div className="mt-2 max-h-56 overflow-auto rounded-md border border-line">
+              <ScrollRegion label="The first rows, as they would be added" axis="y" className="mt-2 max-h-56 overflow-auto rounded-md border border-line">
                 <Table label="Rows to import" head={<><th>When</th><th>Title</th><th>Qty</th><th>Value</th><th>Area</th></>} className="" minWidth={520}>
                   {mapped.records.slice(0, 25).map((r, i) => <tr key={i}><td className="fig whitespace-nowrap">{formatTimeframe('activities', r, { pattern: 'yyyy-MM-dd', empty: 'No date' })}</td><td className="max-w-xs truncate">{r.title}</td><td className="fig">{r.quantity ?? ''} {r.unit_label || ''}</td><td className="fig">{r.dollar_amount ?? ''}</td><td>{r.eval_area || ''}</td></tr>)}
                 </Table>
                 {mapped.records.length > 25 && <p className="px-3 py-1.5 text-2xs text-ink-3">…and {mapped.records.length - 25} more</p>}
-              </div>
+              </ScrollRegion>
             </div>
           )}
         </div>
