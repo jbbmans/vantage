@@ -192,7 +192,8 @@ or by its 30-minute limit, is not counted as a copy: the next look takes another
   folder beside the database in production outside MCEN, and nothing scheduled elsewhere. On Render, name a folder on
   the service's disk, such as `/data/backups`: the service may write nowhere else. The disk then holds the
   database and its copies, so leave room for one more copy than are kept: a copy is not taken when it would leave less
-  than a tenth of the disk (64 MB at least) free, and the run fails and says how much it needs.
+  than a tenth of the disk (64 MB at least) free, or less than the copy before an upgrade needs when that goes to the
+  same disk, and the run fails and says how much it needs.
 - `VANTAGE_BACKUP_EVERY_HOURS`: how old the newest copy may get (default 24, 1 to 168).
 - `VANTAGE_BACKUPS_KEPT`: how many scheduled copies stay, newest first (default 7 in a directory you set, 3 in the
   default folder; 1 to 60). Older ones are removed

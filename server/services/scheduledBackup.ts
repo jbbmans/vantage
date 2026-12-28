@@ -31,9 +31,10 @@ export function takeScheduledBackup(ctx: AppContext, at = new Date(), disk?: Par
   // A full disk stops the live database too, so a copy is taken only with room to spare; otherwise the run fails, says
   // what it needs, and the copies up to the number kept stay. Those beyond it go first: the run tells an operator short of
   // room to keep fewer copies, and that number would otherwise count only after a copy there is no room to take.
-  let short = noRoomForBackup(ctx.config.databasePath, plan.dir, disk);
+  const upgradeDir = ctx.config.operations.upgradeCopies.dir ?? undefined;
+  let short = noRoomForBackup(ctx.config.databasePath, plan.dir, disk, upgradeDir);
   const early = short ? pruneScheduledBackups(plan.dir, plan.keep) : 0;
-  if (early) short = noRoomForBackup(ctx.config.databasePath, plan.dir, disk);
+  if (early) short = noRoomForBackup(ctx.config.databasePath, plan.dir, disk, upgradeDir);
   if (short) return Promise.reject(new Error(short));
   const dest = join(plan.dir, `vantage-scheduled-${stamp(at)}.db`);
   return new Promise((done, fail) => {
@@ -69,22 +70,31 @@ function removeCopy(file: string): boolean {
   return true;
 }
 
+/** The folder itself, or the nearest one above it that exists yet. */
+function nearestFolder(dir: string): string {
+  let at = dir;
+  while (!existsSync(at) && dirname(at) !== at) at = dirname(at);
+  return at;
+}
+
 /**
  * Why another copy would not fit, or null when it does. A copy takes about the database's size (its write-ahead log
- * included), and the disk keeps a tenth of itself, at least 64 MB, free after it for the live database. Free space is
- * read where the copies go, or the nearest folder above it that exists yet. When the disk cannot be read the copy is
- * tried, and fails on its own if it must.
+ * included), and the disk keeps a tenth of itself, at least 64 MB, free after it for the live database. Where the copy
+ * before an upgrade goes to the same disk (`upgradeDir`, the database's own folder by default) it keeps room for that
+ * too, the database's size and 1 MB (copyBeforeUpgrade): without it a build with a migration refuses to start. Free
+ * space is read where the copies go, or the nearest folder above it that exists yet. When the disk cannot be read the
+ * copy is tried, and fails on its own if it must.
  */
-export function noRoomForBackup(databasePath: string, dir: string, read = (at: string) => statfsSync(at)): string | null {
+export function noRoomForBackup(databasePath: string, dir: string, read = (at: string) => statfsSync(at), upgradeDir = dirname(databasePath)): string | null {
   try {
     const size = [databasePath, `${databasePath}-wal`].reduce((sum, file) => sum + (existsSync(file) ? statSync(file).size : 0), 0);
-    let at = dir;
-    while (!existsSync(at) && dirname(at) !== at) at = dirname(at);
+    const at = nearestFolder(dir);
     const disk = read(at);
+    const forUpgrade = statSync(at).dev === statSync(nearestFolder(upgradeDir)).dev ? size + 1_048_576 : 0;
     const free = disk.bavail * disk.bsize;
-    const need = size + Math.max(64 * 1_048_576, Math.ceil(disk.blocks * disk.bsize * 0.1));
+    const need = size + Math.max(64 * 1_048_576, Math.ceil(disk.blocks * disk.bsize * 0.1), forUpgrade);
     if (free >= need) return null;
-    return `Not taken: a copy needs about ${Math.ceil(need / 1_048_576)} MB free in ${dir}, the database's size and room for it to keep working, and there are ${Math.floor(free / 1_048_576)} MB. Free space on that disk or keep fewer copies (VANTAGE_BACKUPS_KEPT).`;
+    return `Not taken: a copy needs about ${Math.ceil(need / 1_048_576)} MB free in ${dir}, the database's size and room for it to keep working and be upgraded, and there are ${Math.floor(free / 1_048_576)} MB. Free space on that disk or keep fewer copies (VANTAGE_BACKUPS_KEPT).`;
   } catch { return null; }
 }
 

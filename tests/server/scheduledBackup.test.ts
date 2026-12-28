@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync, type StatsFs } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, truncateSync, writeFileSync, type StatsFs } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { loadConfig } from '../../server/config.ts';
@@ -48,6 +48,23 @@ test('a backup is taken only with room for the copy and a margin left for the li
     assert.match(noRoomForBackup(db, join(dir, 'backups'), disk(100)) ?? '', /^Not taken: a copy needs about 111 MB free in .*backups.*and there are 100 MB\./);
     const real = noRoomForBackup(db, join(dir, 'backups', 'not', 'yet'));
     assert.ok(real === null || real.startsWith('Not taken:'), 'the real disk is read from the nearest folder that exists, whatever it holds');
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('a backup leaves the room the copy before an upgrade needs, when both are on one disk', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'vantage-room-'));
+  try {
+    const db = join(dir, 'vantage.db');
+    writeFileSync(db, '');
+    // 210 MB without writing them: only the size is read.
+    truncateSync(db, 210 * 1_048_576);
+    const disk = (freeMb: number) => (_at: string) => ({ bavail: freeMb * 256, bsize: 4096, blocks: 1024 * 256 }) as StatsFs;
+    // On a 1 GB disk a tenth is less than this database, so a copy taken at 394 MB free would leave 184 MB, and the next
+    // build with a migration would refuse to start for want of 211 MB.
+    assert.match(noRoomForBackup(db, join(dir, 'backups'), disk(394)) ?? '', /^Not taken: a copy needs about 421 MB free in .* and there are 394 MB\./);
+    assert.equal(noRoomForBackup(db, join(dir, 'backups'), disk(421)), null, 'room for this copy and the one before an upgrade');
+    // The copy before an upgrade goes to another disk: this one keeps only what the live database needs.
+    assert.equal(noRoomForBackup(db, join(dir, 'backups'), disk(394), '/proc'), null);
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });
 
