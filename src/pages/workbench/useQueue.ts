@@ -188,12 +188,8 @@ export function useQueueRows({ toast, qc, query, setQuery, search, openItem, imp
   }, [selected, rows, cursor, toast]);
 
   const { busyIds, once } = useRowLock();
-  const canClaim = (row: WorkItemListEntry) => row.owner_id === identity?.user.id || can(identity, PERMISSIONS.CLAIM_WORK, row.unit_id);
+  const { canClaim, claim, release } = useQueueClaim({ toast, identity, refresh });
   const canResolve = (row: WorkItemListEntry) => row.owner_id === identity?.user.id || can(identity, PERMISSIONS.RESOLVE_WORK, row.unit_id);
-  const claim = useCallback(async (row: WorkItemListEntry) => {
-    try { await api.claimWorkItem(row.id, row.version); toast.success(`You picked up ${row.reference || row.natural_key}. It is on your assigned list now.`); refresh(); }
-    catch (e) { toast.error(api.errorText(e)); refresh(); }
-  }, [toast, refresh]);
 
   // Done from the list, without opening the case. The server still decides: resolving is a permission, and procedure work
   // closes only once its outcome is verified, so a refusal says what is missing. A case closed by a slip of the hand
@@ -211,11 +207,6 @@ export function useQueueRows({ toast, qc, query, setQuery, search, openItem, imp
 
   const clearSelection = useCallback(() => setSelected(new Set()), []);
   const { canDelete, remove, removeMany } = useQueueDelete({ toast, identity, refresh, clearSelection });
-
-  const release = useCallback(async (row: WorkItemListEntry) => {
-    try { await api.releaseWorkItem(row.id, row.version); toast.success(`${row.reference || row.natural_key} is back in the queue.`); refresh(); }
-    catch (e) { toast.error(api.errorText(e)); refresh(); }
-  }, [toast, refresh]);
 
   const { canAssign, assign } = useQueueAssign({ toast, qc, identity, refresh, setSelected });
 
@@ -371,6 +362,28 @@ function useRowLock() {
     finally { locks.current.delete(row.id); setBusyIds(new Set(locks.current)); }
   };
   return { busyIds, once };
+}
+
+/** Taking a case nobody holds, and putting it back. */
+function useQueueClaim({ toast, identity, refresh }: Pick<ReturnType<typeof useQueueQuery>, 'toast' | 'identity'> & { refresh: () => void }) {
+  const canClaim = (row: WorkItemListEntry) => row.owner_id === identity?.user.id || can(identity, PERMISSIONS.CLAIM_WORK, row.unit_id);
+  // Claimed by a slip, a case leaves "Open to claim" at once, so its notice offers Undo, as Today's does: the claim is released.
+  const claim = useCallback(async (row: WorkItemListEntry) => {
+    const name = row.reference || row.natural_key;
+    try {
+      const claimed = await api.claimWorkItem(row.id, row.version);
+      const undo = () => { void api.releaseWorkItem(row.id, claimed.version).then(() => toast.success(`${name} is back in the queue.`), (e: unknown) => toast.error(api.errorText(e))).finally(refresh); };
+      toast.success(`You picked up ${name}. It is on your assigned list now.`, { label: 'Undo', onClick: undo });
+    }
+    catch (e) { toast.error(api.errorText(e)); }
+    refresh();
+  }, [toast, refresh]);
+
+  const release = useCallback(async (row: WorkItemListEntry) => {
+    try { await api.releaseWorkItem(row.id, row.version); toast.success(`${row.reference || row.natural_key} is back in the queue.`); refresh(); }
+    catch (e) { toast.error(api.errorText(e)); refresh(); }
+  }, [toast, refresh]);
+  return { canClaim, claim, release };
 }
 
 /**

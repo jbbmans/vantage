@@ -3,10 +3,9 @@ import { ensureSetup, joinUnit, loginAs, logout, OPERATOR, PASSWORD, registerAs,
 
 test.beforeEach(async ({ page, request }) => { await ensureSetup(request); await loginAs(page, OPERATOR.username); });
 
-async function makeCase(page: Page) {
-  const reference = unique('QUEUE-FLOW-');
+async function makeCase(page: Page, reference = unique('QUEUE-FLOW-'), extra: Record<string, unknown> = {}) {
   const result = await page.request.post('/api/work/items', {
-    headers: { 'x-vantage-client': '1' }, data: { unit_id: 'G8', title: 'Synthetic queue check', reference },
+    headers: { 'x-vantage-client': '1' }, data: { unit_id: 'G8', title: 'Synthetic queue check', reference, ...extra },
   });
   expect(result.ok(), await result.text()).toBeTruthy();
   return reference;
@@ -72,6 +71,23 @@ test('a document worked for more than ten minutes still returns to the search it
   await page.goBack();
   await expect(page.getByRole('heading', { name: 'Queue', level: 1 })).toBeVisible();
   await expect(search).toHaveValue('');
+});
+
+test('a claim made from Open to claim by mistake is one Undo to take back', async ({ page }) => {
+  const reference = await makeCase(page);
+  await page.goto('/work/queue?claimed=nobody');
+  await page.getByLabel('Search the queue').fill(reference);
+  await expect(page.getByRole('checkbox', { name: /^Select / })).toHaveCount(1);
+  const row = page.getByRole('row').filter({ hasText: reference });
+  await row.getByRole('button', { name: 'Claim', exact: true }).click();
+  const claimed = page.getByRole('status').filter({ hasText: `You picked up ${reference}. It is on your assigned list now.` });
+  await expect(claimed).toBeVisible();
+  await expect(row).toHaveCount(0);
+
+  await claimed.getByRole('button', { name: 'Undo' }).click();
+  await expect(page.getByRole('status').filter({ hasText: `${reference} is back in the queue.` })).toBeVisible();
+  // The view lists only what nobody holds, so the row being back, with Claim on it, says the document has no holder.
+  await expect(row.getByRole('button', { name: 'Claim', exact: true })).toBeVisible();
 });
 
 test('a procedure carried in from Today shows in the open Filter row, and a view the pills already show leaves it closed', async ({ page }) => {
