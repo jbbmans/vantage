@@ -69,6 +69,47 @@ test('a case deleted more than 30 days ago cannot be restored', async () => {
   assert.ok(!((await get(op.token, '/api/work/deleted')).body.items as Array<{ id: string }>).some((d) => d.id === id), 'past the undo, it is not offered');
 });
 
+/** Imports a one-row sheet as the signed-in operator and returns the live case it made for DOC-1. */
+async function importDoc(visibility: 'private' | 'unit') {
+  const source = await app.call('POST', '/api/work/sources', {
+    token: op.token, raw: Buffer.from('Document,Description\nDOC-1,Synthetic sheet row\n'),
+    headers: { 'content-type': 'text/csv', 'x-filename': 'work.csv', 'x-unit-id': 'G8', 'x-visibility': visibility },
+  });
+  assert.equal(source.status, 201, JSON.stringify(source.body));
+  const job = await post(op.token, '/api/work/imports', {
+    source_file_id: source.body.id, sheet_name: 'work.csv', header_row: 1, key_columns: ['Document'], unit_id: 'G8', visibility,
+    mapping: { Document: 'reference', Description: 'title' },
+  });
+  assert.equal(job.status, 201, JSON.stringify(job.body));
+  const live = liveDocs(visibility);
+  assert.equal(live.length, 1, 'the sheet row is one live case');
+  return live[0];
+}
+const liveDocs = (visibility: 'private' | 'unit') =>
+  (app.ctx.db.prepare("SELECT id FROM work_items WHERE owner_id = ? AND visibility = ? AND natural_key = 'DOC-1' AND deleted_at IS NULL").all(op.id, visibility) as Array<{ id: string }>).map((r) => r.id);
+
+for (const visibility of ['unit', 'private'] as const) {
+  test(`a deleted ${visibility} sheet row is not restored beside the case its sheet made again`, async () => {
+    const first = await importDoc(visibility);
+    assert.deepEqual((await post(op.token, '/api/work/items/delete', { ids: [first] })).body.deleted, [first]);
+    const second = await importDoc(visibility);
+    assert.notEqual(second, first);
+
+    const refused = await post(op.token, `/api/work/items/${first}/restore`);
+    assert.equal(refused.status, 409, JSON.stringify(refused.body));
+    assert.equal(refused.body.code, 'duplicate');
+    const several = await post(op.token, '/api/work/items/restore', { ids: [first] });
+    assert.deepEqual(several.body.restored, [], JSON.stringify(several.body));
+    assert.match(several.body.refused[0].reason, /in the queue again as another document/);
+    assert.deepEqual(liveDocs(visibility), [second], 'one sheet row stays one live case');
+
+    // With the newer one deleted, the first comes back, as the refusal says.
+    await post(op.token, '/api/work/items/delete', { ids: [second] });
+    assert.equal((await post(op.token, `/api/work/items/${first}/restore`)).status, 200);
+    assert.deepEqual(liveDocs(visibility), [first]);
+  });
+}
+
 test('clearing the queue deletes every case the reader may delete', async () => {
   const ids = [await makeCase('DEL-4'), await makeCase('DEL-5'), await makeCase('DEL-6')];
   const cleared = await post(op.token, '/api/work/items/delete', { all: true });

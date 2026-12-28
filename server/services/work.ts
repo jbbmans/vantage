@@ -740,6 +740,15 @@ function tellRestored(ctx: AppContext, user: SessionUser, row: WorkItemRow) {
   if (read) notify(ctx, row.claimed_by, { kind: 'work_moved', title: `${whoActs(user)} restored the work you held`, actionUrl: '/work', actorId: user.id, orgId, dedupeKey: `work-restored:${row.deleted_at}:${orgId ?? 'none'}` });
 }
 
+const duplicateRow = () => conflict('The same sheet row is in the queue again as another document. Delete that one first, then restore this one.', 'duplicate');
+
+/**
+ * Whether a private sheet row is already back as another case. The index that keeps a key unique is by unit, and private
+ * imports have none, so nothing in the database would refuse the second one. The match is the one an import makes.
+ */
+const importedAgainPrivately = (ctx: AppContext, row: WorkItemRow) => row.visibility === 'private' && !row.unit_id
+  && Boolean(ctx.db.prepare(`SELECT 1 FROM work_items WHERE owner_id = ? AND visibility = 'private' AND unit_id IS NULL AND natural_key = ? AND deleted_at IS NULL`).get(row.owner_id, row.natural_key));
+
 /**
  * Brings a deleted case back, as it was, within DELETE_UNDO_DAYS of its deletion: the requests its deletion closed are
  * open again, and its holder hears what tellRestored says.
@@ -751,13 +760,14 @@ export function restoreItem(ctx: AppContext, user: SessionUser, scope: Scope, id
   if ((row.deleted_at ?? '') < undoCutoff()) throw conflict(`It was deleted more than ${DELETE_UNDO_DAYS} days ago, so it cannot be restored.`, 'restore_expired');
   try {
     ctx.db.transaction(() => {
+      if (importedAgainPrivately(ctx, row)) throw duplicateRow();
       ctx.db.prepare('UPDATE work_items SET deleted_at = NULL, version = version + 1, updated_at = ? WHERE id = ?').run(now(), id);
       reopenRequests(ctx, 'work_items', id, row.deleted_at!, user.id);
       tellRestored(ctx, user, row);
       audit(ctx, { actor_id: user.id, action: 'work_restored', entity: 'work_items', entity_id: id, unit_id: row.unit_id, detail: row.reference || row.natural_key || row.title, ip });
     })();
   } catch (e) {
-    if (isUniqueClash(e)) throw conflict('The same sheet row is in the queue again as another document. Delete that one first, then restore this one.', 'duplicate');
+    if (isUniqueClash(e)) throw duplicateRow();
     throw e;
   }
   return getItem(ctx, id)!;
