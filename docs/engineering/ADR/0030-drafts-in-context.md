@@ -131,6 +131,10 @@ returned.
 It is removed only if exactly one row is removed (`draft_gone` otherwise). A second send of the same draft, from a
 retry or another window, finds no draft and creates nothing.
 
+**Discarding from a form that has read the draft checks that version too.** One saved since in another window is kept,
+and its author is offered it (`draft_changed`, with the current copy). There is no recycle bin for a draft, so nothing
+they have not seen there goes with it. A list names no version, and discards the draft as it stands.
+
 **The server never turns an id in a saved form's values into a name or a place.** A saved form's values are checked
 loosely. The kind's own route checks them strictly when the form is sent. So reading a name or a unit for an assignee,
 project, billet, supervisor or unit taken from those values would let a crafted save look up people and commands across

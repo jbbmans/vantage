@@ -102,10 +102,12 @@ export function useRecordDialog<T extends Record<string, unknown> & { id?: strin
     const ref = savedRef.current;
     if (!ref) return;
     try {
-      await api.discardFormDraft(ref.id);
+      await api.discardFormDraft(ref.id, ref.version);
       toast.success('Draft discarded.');
     } catch (err) {
-      if (lostFrom(err)?.why !== 'gone') { toast.error(errorText(err)); return; }
+      const l = lostFrom(err);
+      if (l?.why === 'changed') { setLost(l); return; }
+      if (!l) { toast.error(errorText(err)); return; }
       toast.info('That draft was already sent or discarded.');
     }
     capture.current?.abandoned('typed_then_left');

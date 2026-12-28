@@ -256,9 +256,13 @@ export function updateFormDraft(ctx: AppContext, user: SessionUser, scope: Scope
   return readFormDraft(ctx, user, scope, id);
 }
 
-/** Discarded, it is gone from its author's drafts: there is no recycle bin for a form nobody sent. */
-export function discardFormDraft(ctx: AppContext, user: SessionUser, id: string, ip?: string) {
+/**
+ * Discarded, it is gone from its author's drafts: there is no recycle bin for a form nobody sent. So a form that says
+ * which version it read does not discard a newer one its author never saw there; a list, which reads none, names none.
+ */
+export function discardFormDraft(ctx: AppContext, user: SessionUser, scope: Scope, id: string, version: number | null, ip?: string) {
   const row = rowOf(ctx, user.id, id);
+  if (version !== null && row.version !== version) throw conflict('This draft was saved in another window since you opened it. Read that version before discarding it.', 'draft_changed', { current: shaped(ctx, scope, row) });
   removeDraft(ctx, row);
   audit(ctx, { actor_id: user.id, action: 'discard_draft', entity: 'form_drafts', entity_id: id, detail: row.kind, ip });
 }
@@ -293,10 +297,17 @@ export function draftParam(query: unknown): DraftRef | null {
   const v = isObject(query) ? query.draft : undefined;
   if (v === undefined || v === '') return null;
   if (typeof v !== 'string' || v.length > 64) throw badRequest('Name one draft.');
+  return { id: v, version: versionIn(query) };
+}
+
+function versionIn(query: unknown): number {
   const version = Number(isObject(query) ? query.draft_version : NaN);
   if (!Number.isInteger(version) || version < 1) throw badRequest('Say which version of the draft this is.', { code: 'draft_version' });
-  return { id: v, version };
+  return version;
 }
+
+/** The version of the draft a discard was asked from (`?draft_version=<n>`), or null where the page asking read none. */
+export const discardVersion = (query: unknown): number | null => (isObject(query) && query.draft_version !== undefined ? versionIn(query) : null);
 
 export const SOURCE_LIMIT = 200;
 const UNSENT = " AND NOT EXISTS (SELECT 1 FROM thread_messages m WHERE m.thread_id = t.id AND m.direction = 'inbound')";

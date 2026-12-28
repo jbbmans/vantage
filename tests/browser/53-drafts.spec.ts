@@ -104,6 +104,93 @@ test('a goal saved as a draft waits on its page and in Drafts, only its author s
   expect(errors).toEqual([]);
 });
 
+test('discarding a draft saved again in another window says so and offers that version', async ({ page }) => {
+  test.setTimeout(90_000);
+  await registerAs(page, unique('disc'));
+  const H = { 'x-vantage-client': '1' };
+  const title = `Close every aged ULO before FY close ${unique('g')}`;
+  const made = await page.request.post('/api/drafts/forms', { headers: H, data: { kind: 'goal', payload: { title } } });
+  expect(made.ok(), await made.text()).toBeTruthy();
+  const { id, version } = await made.json() as { id: string; version: number };
+  const saveElsewhere = async (from: number, description: string) => {
+    const saved = await page.request.put(`/api/drafts/forms/${id}`, { headers: H, data: { payload: { title, description }, version: from } });
+    expect(saved.ok(), await saved.text()).toBeTruthy();
+    return (await saved.json() as { version: number }).version;
+  };
+
+  await page.goto(`/goals?draft=${id}`);
+  const form = page.getByRole('dialog', { name: 'New goal' });
+  await expect(form.getByLabel('Goal')).toHaveValue(title);
+  const newer = await saveElsewhere(version, 'Written on the other device.');
+  const discard = async () => {
+    await form.getByRole('button', { name: 'Discard draft' }).click();
+    await page.getByRole('dialog', { name: 'Discard this draft?' }).getByRole('button', { name: 'Discard', exact: true }).click();
+  };
+  await discard();
+  await expect(form.getByRole('alert')).toContainText('This draft was saved again in another window since you opened it.');
+  expect((await page.request.get(`/api/drafts/forms/${id}`)).status(), 'what was written there is still kept').toBe(200);
+  await form.getByRole('button', { name: 'Load the newer version' }).click();
+  await expect(form.getByText('Written on the other device.')).toBeVisible();
+
+  // Kept as it is here, the draft is discarded once they say so again, knowing there was a newer one.
+  await saveElsewhere(newer, 'And once more.');
+  await discard();
+  await form.getByRole('button', { name: 'Keep mine' }).click();
+  await discard();
+  await toast(page, 'Draft discarded.');
+  await expect(form).toHaveCount(0);
+  expect((await page.request.get(`/api/drafts/forms/${id}`)).status()).toBe(404);
+});
+
+test('a draft read in Drafts, and a drafted billet change, are not discarded over a version saved in another window', async ({ page, browser }) => {
+  test.setTimeout(120_000);
+  const lead = await leader(browser);
+  await registerAs(page, unique('dsc2'));
+  await joinUnit(lead.page.request, page.request);
+  const me = (await (await page.request.get('/api/me')).json()).user;
+  const H = { 'x-vantage-client': '1' };
+  const draftOf = async (reason: string) => {
+    const made = await lead.page.request.post('/api/drafts/forms', { headers: H, data: { kind: 'personnel_change', subject_id: me.id, unit_id: 'G8', payload: { changes: { billet: 'Budget Analyst', reason } } } });
+    expect(made.ok(), await made.text()).toBeTruthy();
+    return await made.json() as { id: string; version: number };
+  };
+  const saveElsewhere = async (d: { id: string; version: number }) => {
+    const saved = await lead.page.request.put(`/api/drafts/forms/${d.id}`, { headers: H, data: { payload: { changes: { billet: 'Budget Analyst', reason: 'Written on the other device' } }, version: d.version } });
+    expect(saved.ok(), await saved.text()).toBeTruthy();
+  };
+  const confirm = () => lead.page.getByRole('dialog', { name: 'Discard this draft?' }).getByRole('button', { name: 'Discard', exact: true }).click();
+
+  const read = await draftOf('PCS orders');
+  await lead.page.goto(`/record/drafts?read=${read.id}`);
+  const panel = lead.page.locator('section[aria-labelledby="saved-form-heading"]');
+  await expect(panel).toContainText('PCS orders');
+  await saveElsewhere(read);
+  await panel.getByRole('button', { name: 'Discard', exact: true }).click();
+  await confirm();
+  await expect(lead.page.getByText('This draft was saved in another window since you opened it. Read that version before discarding it.').first()).toBeVisible();
+  await expect(panel, 'the newer version is what is read now').toContainText('Written on the other device');
+  await panel.getByRole('button', { name: 'Discard', exact: true }).click();
+  await confirm();
+  await toast(lead.page, 'Draft discarded.');
+  expect((await lead.page.request.get(`/api/drafts/forms/${read.id}`)).status()).toBe(404);
+
+  const opened = await draftOf('PCS orders');
+  await lead.page.goto(`/team/${me.id}?draft=${opened.id}`);
+  const form = lead.page.getByRole('dialog', { name: /billet and assignment/ });
+  await expect(form.getByLabel('Why (optional)')).toHaveValue('PCS orders');
+  await saveElsewhere(opened);
+  await form.getByRole('button', { name: 'Discard draft' }).click();
+  await confirm();
+  await expect(form.getByRole('alert')).toContainText('This draft was saved again in another window since you opened it.');
+  await form.getByRole('button', { name: 'Load the newer version' }).click();
+  await expect(form.getByLabel('Why (optional)')).toHaveValue('Written on the other device');
+  await form.getByRole('button', { name: 'Discard draft' }).click();
+  await confirm();
+  await toast(lead.page, 'Draft discarded.');
+  expect((await lead.page.request.get(`/api/drafts/forms/${opened.id}`)).status()).toBe(404);
+  await lead.context.close();
+});
+
 test('closing an edit with changes nobody saved asks first, by Escape or by a tap outside, and an edit nobody changed just closes', async ({ page }) => {
   test.setTimeout(90_000);
   await registerAs(page, unique('edit'));

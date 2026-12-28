@@ -85,6 +85,28 @@ test('a saved form is its author’s alone: anyone else is told there is no such
   assert.equal(stale.body.current.payload.title, 'Finish fiscal law');
 });
 
+test('a draft saved again in another window is not discarded from the version read before', async () => {
+  const first = (await save(chen, { kind: 'goal', payload: { title: 'Close the aged ULOs' } })).body;
+  const path = `/api/drafts/forms/${first.id}`;
+  const second = await put(chen.token, path, { payload: { title: 'Close the aged ULOs', description: 'Two more paragraphs.' }, version: first.version });
+  assert.equal(second.status, 200, JSON.stringify(second.body));
+  const discards = audits('discard_draft').length;
+
+  const old = await call('DELETE', chen.token, `${path}?draft_version=${first.version}`);
+  assert.equal(old.status, 409, JSON.stringify(old.body));
+  assert.equal(old.body.code, 'draft_changed');
+  assert.equal(old.body.current.version, second.body.version, 'the newer version comes with the refusal');
+  assert.equal(old.body.current.payload.description, 'Two more paragraphs.');
+  assert.equal(draftRow(first.id)?.version, second.body.version, 'and it is still there');
+  assert.equal(audits('discard_draft').length, discards);
+  for (const bad of ['0', 'two', '']) assert.equal((await call('DELETE', chen.token, `${path}?draft_version=${bad}`)).body.code, 'draft_version', `not a version: “${bad}”`);
+  assert.equal((await call('DELETE', diaz.token, `${path}?draft_version=${first.version}`)).status, 404, 'to anyone else there is still no such draft');
+
+  assert.equal((await call('DELETE', chen.token, `${path}?draft_version=${second.body.version}`)).status, 204);
+  assert.equal(draftRow(first.id), undefined);
+  assert.equal((await call('DELETE', chen.token, `${path}?draft_version=${second.body.version}`)).body.code, 'draft_gone');
+});
+
 test('a form is kept loosely but within bounds, and an empty one is not kept', async () => {
   assert.equal((await save(chen, { kind: 'task', payload: { title: '' } })).status, 400, 'nothing filled in');
   assert.equal((await save(chen, { kind: 'task', payload: { visibility: 'unit', unit_id: 'G8' } })).status, 400, 'a placement is not content');

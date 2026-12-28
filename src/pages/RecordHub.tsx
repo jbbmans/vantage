@@ -215,7 +215,7 @@ function Drafts() {
     if (id) n.set(which, id);
     return n;
   }, { replace: true });
-  const [confirm, setConfirm] = useState<DraftItem | null>(null);
+  const [confirm, setConfirm] = useState<Discarding | null>(null);
   const editor = useRef<HTMLDivElement>(null);
   const open = (entries.data || []).find((d) => d.id === openId) || null;
   // Read here too, so this page knows when the form it reads has arrived (the same query as the panel's).
@@ -260,9 +260,13 @@ function Drafts() {
     const d = confirm;
     if (!d) return;
     try {
-      if (d.source === 'form') await api.discardFormDraft(d.id); else await api.deleteDraft(d.id);
+      if (d.source === 'form') await api.discardFormDraft(d.id, d.version); else await api.deleteDraft(d.id);
       toast.success('Draft discarded.');
-    } catch (e) { if (!(e instanceof api.ApiError && e.status === 404)) { toast.error(api.errorText(e)); return; } }
+    } catch (e) {
+      // Saved again in another window since it was read here: it is read again, to be decided on as it is now.
+      if (lostFrom(e)?.why === 'changed') invalidateDomains(qc, 'draft');
+      if (!(e instanceof api.ApiError && e.status === 404)) { toast.error(api.errorText(e)); return; }
+    }
     if (d.id === openId) setOpenId('');
     if (d.id === readId) setReadId('');
     invalidateDomains(qc, 'draft');
@@ -324,8 +328,11 @@ function DraftTitle({ d, onOpen, onRead }: { d: DraftItem; onOpen: () => void; o
   return <Link to={d.href} className={cls}>{d.title}<span className="sr-only">, open it in {d.place}</span></Link>;
 }
 
+/** A draft about to be discarded: a saved form read here says which version was read, and one only listed does not. */
+type Discarding = DraftItem & { version?: number };
+
 /** A saved form read where it is kept: what was saved in it, for one its author may no longer send, with Discard. */
-function SavedFormView({ id, onClose, onDiscard }: { id: string; onClose: () => void; onDiscard: (d: DraftItem) => void }) {
+function SavedFormView({ id, onClose, onDiscard }: { id: string; onClose: () => void; onDiscard: (d: Discarding) => void }) {
   const q = useFormDraft(id);
   if (q.isPending) return <Skeleton className="h-48" />;
   // Only a draft that is gone is said to be; offline or a server error, it can be tried again.
@@ -343,7 +350,7 @@ function SavedFormView({ id, onClose, onDiscard }: { id: string; onClose: () => 
       <div className="mt-3">{items.length ? <DescriptionList items={items} /> : <p className="text-sm text-ink-3">Nothing filled in.</p>}</div>
       <div className="mt-4 flex flex-wrap justify-end gap-2">
         <Button variant="ghost" onClick={onClose}>Close</Button>
-        <Button variant="danger" onClick={() => onDiscard({ key: `form:${d.id}`, id: d.id, source: 'form', kind: d.kind, title: d.title } as DraftItem)}><Trash2 className="h-4 w-4" aria-hidden />Discard</Button>
+        <Button variant="danger" onClick={() => onDiscard({ key: `form:${d.id}`, id: d.id, source: 'form', kind: d.kind, title: d.title, version: d.version } as Discarding)}><Trash2 className="h-4 w-4" aria-hidden />Discard</Button>
       </div>
     </section>
   );

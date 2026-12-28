@@ -110,8 +110,13 @@ export function useAssignmentDialog(target: AssignmentTarget | null, onClose: ()
   const discardDraft = async () => {
     const ref = savedRef.current;
     if (!ref) return;
-    try { await api.discardFormDraft(ref.id); toast.success('Draft discarded.'); }
-    catch (e) { if (lostFrom(e)?.why !== 'gone') { toast.error(api.errorText(e)); return; } toast.info('That draft was already sent or discarded.'); }
+    try { await api.discardFormDraft(ref.id, ref.version); toast.success('Draft discarded.'); }
+    catch (e) {
+      const l = lostFrom(e);
+      if (l?.why === 'changed') { setLost(l); setInPlace(false); return; }
+      if (!l) { toast.error(api.errorText(e)); return; }
+      toast.info('That draft was already sent or discarded.');
+    }
     savedRef.current = null;
     draftsChanged(ref.id);
     close();
