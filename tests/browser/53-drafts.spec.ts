@@ -1,6 +1,6 @@
 import { test, expect, type Browser, type Page } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
-import { ensureSetup, joinUnit, loginAs, registerAs, unique, OPERATOR } from './fixtures';
+import { ensureSetup, instanceDay, joinUnit, loginAs, registerAs, unique, OPERATOR } from './fixtures';
 
 /**
  * Drafts (ADR-0030). A draft lives with its own kind. A new goal, award, training entry, task or billet change
@@ -180,6 +180,48 @@ test('a new record with no drafts of its kind asks before it is let go, and says
   await page.keyboard.press('Escape');
   await leave.getByRole('button', { name: 'Discard changes' }).click();
   await expect(form).toHaveCount(0);
+});
+
+test('the list reading itself again behind an open activity form leaves what was typed, new or edited', async ({ page }) => {
+  test.setTimeout(90_000);
+  await page.clock.install();
+  await registerAs(page, unique('back'));
+  const H = { 'x-vantage-client': '1' };
+  const add = async (title: string) => {
+    const made = await page.request.post('/api/records/activities', { headers: H, data: { title, date: instanceDay(1) } });
+    expect(made.ok(), await made.text()).toBeTruthy();
+  };
+  /** Away for longer than a list stays fresh, and back: the page reads its list again, and shows what was added meanwhile. */
+  const comeBackTo = async (title: string) => {
+    await add(title);
+    await page.clock.fastForward(31_000);
+    await page.evaluate(() => window.dispatchEvent(new Event('visibilitychange')));
+    await expect(page.locator('tr').filter({ hasText: title }), 'the list was read again').toHaveCount(1);
+  };
+  const first = `Reconciled the GTCC report ${unique('a')}`;
+  await add(first);
+  await page.goto('/record/activities?period=all');
+  const row = page.locator('tr').filter({ hasText: first });
+  await expect(row).toBeVisible();
+
+  await page.getByRole('button', { name: 'New activity' }).first().click();
+  const form = page.getByRole('dialog', { name: 'New activity' });
+  await form.getByRole('textbox', { name: 'Title' }).fill('Cleared the oldest UMT');
+  await comeBackTo(`Briefed the aged ULO list ${unique('b')}`);
+  await expect(form.getByRole('textbox', { name: 'Title' }), 'what was typed in a new activity').toHaveValue('Cleared the oldest UMT');
+  // It still counts as unsaved, so closing asks.
+  await form.getByRole('button', { name: 'Cancel' }).click();
+  await page.getByRole('dialog', { name: 'Keep what you wrote?' }).getByRole('button', { name: 'Discard changes' }).click();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+
+  await row.getByRole('button', { name: 'Edit', exact: true }).click();
+  const edit = page.getByRole('dialog', { name: 'Edit activity' });
+  await edit.getByRole('textbox', { name: 'Title' }).fill(`${first}, and briefed it`);
+  await comeBackTo(`Closed the month in the ledger ${unique('c')}`);
+  await expect(edit.getByRole('textbox', { name: 'Title' }), 'what was changed in an edit').toHaveValue(`${first}, and briefed it`);
+  await edit.getByRole('button', { name: 'Save changes' }).click();
+  await toast(page, 'Activity updated.');
+  await expect(page.locator('tr').filter({ hasText: `${first}, and briefed it` })).toHaveCount(1);
 });
 
 test('a counseling saved before its next step was refused closes without asking about what was saved', async ({ page, browser }) => {
