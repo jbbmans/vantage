@@ -151,11 +151,12 @@ test('with VANTAGE_CLOSE_WITHOUT_PROOF, procedure work closes without its outcom
 test('deleted work a person can restore is listed however much others have deleted since', async () => {
   const other = await app.register('outsider');
   const others = (await app.login('outsider')).body.token as string;
-  const listedDeleted = async (token: string) => {
+  const deletedFor = async (token: string) => {
     const res = await get(token, '/api/work/deleted');
     assert.equal(res.status, 200, JSON.stringify(res.body));
-    return (res.body.items as Array<{ id: string }>).map((d) => d.id);
+    return res.body as { items: Array<{ id: string }>; total: number };
   };
+  const listedDeleted = async (token: string) => (await deletedFor(token)).items.map((d) => d.id);
   const theirs = await makeCase('DEL-7');
   // The Marine brought it in, so the leader may restore it as work of the unit, not as its owner.
   app.ctx.db.prepare('UPDATE work_items SET owner_id = ? WHERE id = ?').run(avery.id, theirs);
@@ -174,9 +175,13 @@ test('deleted work a person can restore is listed however much others have delet
   assert.ok(leader.includes(theirs), 'another person clearing a queue does not hide the document the leader deleted');
   assert.ok(!leader.some((id) => id.startsWith('elsewhere-')), 'and none of theirs is shown');
   // Someone in no unit still gets their own list, up to its cap.
-  assert.equal((await listedDeleted(others)).length, 500);
+  const capped = await deletedFor(others);
+  assert.equal(capped.items.length, 500);
+  assert.equal(capped.total, 1000, 'and is told how many there are in all');
 
   // The unit's own shared work, which this Marine may not restore, does not hide theirs either.
   cleared('shared', op.id, 'unit', 'G8');
-  assert.deepEqual((await listedDeleted(avery.token)).filter((id) => id === own || id.startsWith('shared-')), [own]);
+  const marine = await deletedFor(avery.token);
+  assert.deepEqual(marine.items.map((d) => d.id).filter((id) => id === own || id.startsWith('shared-')), [own]);
+  assert.equal(marine.total, marine.items.length, 'and none of it is counted');
 });

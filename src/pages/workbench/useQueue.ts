@@ -5,12 +5,13 @@ import { useToast } from '@/components/ui/toast';
 import type { SelectedWork } from '@/components/BulkWorkDialog';
 import type { DeleteWorkResult, WorkItemListEntry } from '../../../shared/api/work';
 import type { HandoffCandidate } from '../../../shared/bulkWork';
+import { formatNumber } from '../../../shared/metrics';
 import { PERMISSIONS } from '../../../shared/permissions';
 import { can, useBackgroundRefresh, useIdentity, usePrefs, invalidateWork } from '@/lib/queries';
 import * as api from '@/lib/api';
 import { useMediaQuery } from '@/lib/utils';
 import { isTextEntry, shortcutsOn } from '@/lib/keyboard';
-import { COMPACT_ROW_HEIGHT, DEFAULT_QUERY, isClosedRow, PROCEDURE_FILTER, ROW_HEIGHT, STATE_LABEL, cursorIndex, readCompactRows, saveCompactRows, yesterday, type Query } from './queue';
+import { COMPACT_ROW_HEIGHT, DEFAULT_QUERY, isClosedRow, PROCEDURE_FILTER, ROW_HEIGHT, STATE_LABEL, cursorIndex, readCompactRows, restoredText, saveCompactRows, yesterday, type Query } from './queue';
 
 interface QueueReturn {
   query: Query; activeViewId: string | null; showFilters: boolean; selected: string[]; id: string; top: number; pageY: number;
@@ -449,8 +450,7 @@ function useQueueDelete({ toast, identity, refresh, clearSelection }: Pick<Retur
   const undoDelete = useCallback(async (ids: string[]) => {
     try {
       const r = await api.restoreWorkItems(ids);
-      if (r.restored.length) toast.success(r.restored.length === 1 ? 'Restored.' : `Restored ${r.restored.length}.`);
-      if (r.refused.length) toast.error(r.refused[0].reason);
+      toast[r.refused.length ? 'error' : 'success'](restoredText(r));
     }
     catch (e) { toast.error(api.errorText(e)); }
     refresh();
@@ -459,7 +459,7 @@ function useQueueDelete({ toast, identity, refresh, clearSelection }: Pick<Retur
     const n = r.deleted.length;
     const kept = r.refused.length;
     if (!n) { toast.error(r.refused[0]?.reason || 'Nothing was deleted.'); return; }
-    const said = name && n === 1 ? `Deleted ${name}.` : `Deleted ${n} ${n === 1 ? 'document' : 'documents'}.`;
+    const said = name && n === 1 ? `Deleted ${name}.` : `Deleted ${formatNumber(n)} ${n === 1 ? 'document' : 'documents'}.`;
     toast.success(`${said}${kept ? ` ${kept} ${kept === 1 ? 'is' : 'are'} not yours to delete.` : ''}`, { label: 'Undo', onClick: () => { void undoDelete(r.deleted); } });
   }, [toast, undoDelete]);
 

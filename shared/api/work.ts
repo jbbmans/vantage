@@ -138,11 +138,13 @@ export interface ClearQueuePreview {
   held_by_others: Array<{ user_id: string; name: string; count: number }>;
 }
 
-/** GET /api/work/deleted: a case deleted in the last 30 days that the reader may restore. */
+/** A case deleted in the last 30 days that the reader may restore. */
 export interface DeletedWorkEntry {
   id: string; reference: string | null; natural_key: string | null; title: string; amount: WorkItemView['amount']; unit_id: string | null;
   deleted_at: string; restorable_until: string;
 }
+/** GET /api/work/deleted: the newest of them, and how many there are in all. */
+export interface DeletedWork { items: DeletedWorkEntry[]; total: number }
 
 /** A saved arrangement of the workbench as stored, its filters JSON text. Saving one answers with it. */
 export interface WorkViewRow { id: string; user_id: string; unit_id: string | null; name: string; shared: number; config: string; created_at: string; updated_at: string }

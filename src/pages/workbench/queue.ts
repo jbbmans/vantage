@@ -1,5 +1,7 @@
 import { isoDay, todayIso } from '@/lib/utils';
 import { calendarNow } from '@/lib/calendar';
+import type { RestoreWorkResult } from '../../../shared/api/work';
+import { formatNumber } from '../../../shared/metrics';
 import { PROCEDURE_LIST } from '../../../shared/procedures';
 
 /** The queue's stage filter: the three stages people work in (Open, Working, Done), using the stored names of older saved views. */
@@ -66,3 +68,13 @@ export const PROCEDURE_FILTER = [
   ...PROCEDURE_LIST.map((p) => ({ value: p.key, label: p.short })),
   { value: 'none', label: 'No procedure' },
 ];
+
+/**
+ * What a restore did, for its notice. The next plain notice takes the place of the last one, so what came back and what
+ * did not are said together.
+ */
+export function restoredText({ restored, refused }: RestoreWorkResult, where = ''): string {
+  const back = restored.length === 1 ? `Restored${where}.` : restored.length ? `Restored ${formatNumber(restored.length)} documents${where}.` : '';
+  const kept = refused.length > 1 ? `${formatNumber(refused.length)} could not be restored. ${refused[0].reason}` : refused[0]?.reason;
+  return [back, kept].filter(Boolean).join(' ');
+}

@@ -146,3 +146,57 @@ test('Clear queue says how many cases go and whose open work is among them, then
   expect(restored.ok(), await restored.text()).toBeTruthy();
   expect(await gone(page, item.id)).toBe(false);
 });
+
+// More documents than one request takes: the ids are invented and the server's answers stand in for a queue that size.
+const manyIds = (n: number) => Array.from({ length: n }, (_, i) => `cleared-${i}`);
+async function clearMany(page: Page, ids: string[]) {
+  await page.route('**/api/work/items/delete', (route) => route.fulfill({ json: { deleted: ids, refused: [] } }));
+  await makeCase(page, unique('DEL-MANY-'));
+  await page.goto('/work/queue');
+  await page.getByRole('button', { name: 'Clear queue' }).click();
+  await page.getByRole('dialog', { name: /^Delete all / }).getByRole('button', { name: /^Delete [\d,]+ documents?$/ }).click();
+  await page.getByRole('status').filter({ hasText: /^Deleted [\d,]+ documents\./ }).getByRole('button', { name: 'Undo' }).click();
+}
+
+test('Undo after clearing a queue larger than one request takes brings all of it back, and says how many', async ({ page }) => {
+  const ids = manyIds(1001);
+  const sent: string[][] = [];
+  await page.route('**/api/work/items/restore', (route) => {
+    sent.push(route.request().postDataJSON().ids);
+    return route.fulfill({ json: { restored: sent.at(-1), refused: [] } });
+  });
+  await clearMany(page, ids);
+  await expect.poll(() => sent.map((s) => s.length), 'no request names more than the server takes').toEqual([1000, 1]);
+  await toast(page, 'Restored 1,001 documents.');
+  expect(sent.flat()).toEqual(ids);
+});
+
+test('an Undo that fails part of the way says what came back and what did not', async ({ page }) => {
+  let asked = 0;
+  await page.route('**/api/work/items/restore', (route) => {
+    asked += 1;
+    return asked === 1 ? route.fulfill({ json: { restored: route.request().postDataJSON().ids, refused: [] } })
+      : route.fulfill({ status: 409, json: { error: 'The queue is busy. Try again in a minute.' } });
+  });
+  await clearMany(page, manyIds(2500));
+  await expect(page.getByRole('alert')).toHaveText('Restored 1,000 documents. 1,500 could not be restored. The queue is busy. Try again in a minute.');
+  expect(asked, 'nothing more is sent after a request fails').toBe(2);
+});
+
+test('the Deleted list says how many there are in all when it shows only the newest', async ({ page }) => {
+  const at = '2026-12-01T15:00:00.000Z';
+  const items = manyIds(3).map((id) => ({ id, title: 'Synthetic delete check', reference: `SYN-${id}`, natural_key: id, amount: null, unit_id: 'G8', deleted_at: at, restorable_until: at }));
+  let total = 1200;
+  await page.route('**/api/work/deleted', (route) => route.fulfill({ json: { items, total } }));
+  await page.goto('/work/queue');
+  await page.getByRole('button', { name: 'Deleted', exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: 'Deleted work' });
+  await expect(dialog.getByText('Showing the first 3 of 1,200, newest first. Restore these to see the rest.')).toBeVisible();
+  await expect(dialog.getByRole('button', { name: 'Restore these 3' })).toBeVisible();
+
+  total = 3;
+  await page.reload();
+  await page.getByRole('button', { name: 'Deleted', exact: true }).click();
+  await expect(dialog.getByRole('button', { name: 'Restore all 3' })).toBeVisible();
+  await expect(dialog.getByText(/^Showing the first/)).toHaveCount(0);
+});

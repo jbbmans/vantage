@@ -17,8 +17,6 @@ import {
   deleteItems, deleteAllItems, restoreItem, restoreItems, listDeleted, clearQueuePreview, readableItem,
 } from '../services/work.ts';
 
-/** The most cases one delete names; clearing the whole queue asks for all instead. */
-const BULK_DELETE_LIMIT = 1000;
 import { recordEntry, handOff, calculate, applyProcedure, handoffCandidates } from '../services/cases.ts';
 import { validateExample, withdrawExample } from '../services/caseGuidance.ts';
 import { diagnosisFor } from '../services/caseDiagnosis.ts';
@@ -33,14 +31,14 @@ import { zoneOf } from '../lib/zone.ts';
 import { isoDate, text } from '../../shared/schemas.ts';
 import { ACTION_LIMITS } from '../../shared/api/work.ts';
 import { parseBulkWork, previewBulkWork, runBulkWork, bulkHandoffCandidates } from '../services/bulkWork.ts';
-import { BULK_WORK_LIMIT } from '../../shared/bulkWork.ts';
+import { BULK_DELETE_LIMIT, BULK_WORK_LIMIT } from '../../shared/bulkWork.ts';
 import { limitOf } from '../services/limits.ts';
 import type { BulkWorkResponse, HandoffCandidate } from '../../shared/bulkWork.ts';
 import type { WorkItemDetail, WorkItemRow, WorkItemView, WorkloadResponse } from '../../shared/caseView.ts';
 import type { GuidanceRecord } from '../../shared/caseGuidance.ts';
 import { uploadNameFromHeader } from '../services/attachments.ts';
 import type {
-  CaseEntryResult, ClearQueuePreview, DeletedWorkEntry, DeleteWorkResult, RestoreWorkResult, ImportJobResult, ImportJobRow, PreviewResult, ProcedureListEntry, ProcedureSuggestion, ProcedureVersions, SourceFileListed,
+  CaseEntryResult, ClearQueuePreview, DeletedWork, DeleteWorkResult, RestoreWorkResult, ImportJobResult, ImportJobRow, PreviewResult, ProcedureListEntry, ProcedureSuggestion, ProcedureVersions, SourceFileListed,
   SourceFileRow, SourceInspection, WorkActionResult, WorkEventRow, WorkItemList, WorkView, WorkViewRow,
 } from '../../shared/api/work.ts';
 import type { Discussion } from '../../shared/workflowMessages.ts';
@@ -262,7 +260,7 @@ workRouter.post('/items/:id/restore', wrap((req, res) => {
 
 workRouter.get('/deleted', wrap((req, res) => {
   const scope = scopeFor(req.ctx, req.user, req);
-  res.json({ items: listDeleted(req.ctx, req.user, scope) } satisfies { items: DeletedWorkEntry[] });
+  res.json(listDeleted(req.ctx, req.user, scope) satisfies DeletedWork);
 }));
 
 // What "delete every case in the queue" would take, for the question that is asked before it does.

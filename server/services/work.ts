@@ -17,7 +17,7 @@ import { summariesFor } from './caseDiagnosis.ts';
 import { STAGES, STATE_TO_STAGE, type SimpleStage, type Stage } from '../../shared/caseModel.ts';
 import type { WorkItemDetail, WorkItemRow } from '../../shared/caseView.ts';
 import { actionNoteProblem } from '../../shared/api/work.ts';
-import type { ClearQueuePreview, DeletedWorkEntry, DeleteWorkResult, RestoreWorkResult, WorkActionResult, WorkActionRow, WorkItemList, WorkQueueEntry, WorkView, WorkViewRow } from '../../shared/api/work.ts';
+import type { ClearQueuePreview, DeletedWork, DeleteWorkResult, RestoreWorkResult, WorkActionResult, WorkActionRow, WorkItemList, WorkQueueEntry, WorkView, WorkViewRow } from '../../shared/api/work.ts';
 import { zoneOf } from '../lib/zone.ts';
 import { parse } from '../lib/http.ts';
 import { activitySchema } from '../../shared/schemas.ts';
@@ -673,6 +673,8 @@ export function deleteView(ctx: AppContext, user: SessionUser, id: string) {
 
 /** How long a deleted case can be restored: the queue's undo. After that it stays out of every list for good. */
 export const DELETE_UNDO_DAYS = 30;
+/** How many of them the Deleted list shows at once; it says how many there are in all. */
+const DELETED_LISTED = 500;
 const undoCutoff = () => new Date(Date.now() - DELETE_UNDO_DAYS * 86_400_000).toISOString();
 const isUniqueClash = (e: unknown) => /UNIQUE constraint failed/i.test(String((e as Error)?.message ?? ''));
 
@@ -822,15 +824,17 @@ export function restoreItems(ctx: AppContext, user: SessionUser, scope: Scope, i
 /**
  * The cases the reader deleted or could restore, newest first, from the last DELETE_UNDO_DAYS. The query already narrows to
  * the reader's own work and the units they may restore in: a limit over everybody's deletions would let a queue cleared
- * elsewhere hide theirs. The filter after it still decides each row.
+ * elsewhere hide theirs. The filter after it still decides each row, so the total is counted after it, over all of them.
  */
-export function listDeleted(ctx: AppContext, user: SessionUser, scope: Scope): DeletedWorkEntry[] {
+export function listDeleted(ctx: AppContext, user: SessionUser, scope: Scope): DeletedWork {
   const units = scope.unitIds.filter((id) => can(scope, PERMISSIONS.REASSIGN_WORK, id) || can(scope, PERMISSIONS.MANAGE_RECORDS, id));
   const shared = units.length ? ` OR (visibility = 'unit' AND unit_id IN (${units.map(() => '?').join(',')}))` : '';
-  const rows = ctx.db.prepare(`SELECT * FROM work_items WHERE deleted_at IS NOT NULL AND deleted_at >= ? AND (owner_id = ? OR claimed_by = ?${shared}) ORDER BY deleted_at DESC LIMIT 1000`)
+  const rows = ctx.db.prepare(`SELECT * FROM work_items WHERE deleted_at IS NOT NULL AND deleted_at >= ? AND (owner_id = ? OR claimed_by = ?${shared}) ORDER BY deleted_at DESC`)
     .all(undoCutoff(), user.id, user.id, ...units) as WorkItemRow[];
-  return rows.filter((r) => readable(scope, user, r) && mayReassign(scope, user, r)).slice(0, 500).map((r) => ({
+  const theirs = rows.filter((r) => readable(scope, user, r) && mayReassign(scope, user, r));
+  const items = theirs.slice(0, DELETED_LISTED).map((r) => ({
     id: r.id, reference: r.reference, natural_key: r.natural_key, title: r.title, amount: r.amount, unit_id: r.unit_id, deleted_at: r.deleted_at!,
     restorable_until: new Date(Date.parse(r.deleted_at!) + DELETE_UNDO_DAYS * 86_400_000).toISOString(),
   }));
+  return { items, total: theirs.length };
 }

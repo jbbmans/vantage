@@ -4,10 +4,11 @@ import type { GuidanceRecord } from '../../../shared/caseGuidance';
 import type { FeedbackVerdict } from '../../../shared/caseDiagnosis';
 import type { DiagnosisFeedbackResponse } from '../../../shared/diagnosisFeedback';
 import type {
-  CaseEntryResult, ClearQueuePreview, DeletedWorkEntry, DeleteWorkResult, RestoreWorkResult, ImportJobResult, PreviewResult, ProcedureSuggestion, SourceFileRow, SourceInspection, WorkActionResult, WorkEventRow,
+  CaseEntryResult, ClearQueuePreview, DeletedWork, DeleteWorkResult, RestoreWorkResult, ImportJobResult, PreviewResult, ProcedureSuggestion, SourceFileRow, SourceInspection, WorkActionResult, WorkEventRow,
   WorkItemList, WorkView, WorkViewRow,
 } from '../../../shared/api/work';
-import { api, qs, request } from './client.ts';
+import { BULK_DELETE_LIMIT } from '../../../shared/bulkWork';
+import { api, errorText, qs, request } from './client.ts';
 
 export const uploadSource = (file: File, opts: { unitId: string | null; visibility: 'private' | 'unit' }) =>
   request<SourceFileRow>('POST', '/work/sources', file, {
@@ -60,8 +61,28 @@ export const deleteWorkItems = (body: { ids: string[] } | { all: true }) => api.
 /** What deleting every case in the reader's queue would take: asked before the question that confirms it. */
 export const clearQueuePreview = () => api.get<ClearQueuePreview>('/work/clearable');
 export const restoreWorkItem = (id: string) => api.post<WorkItemRow>(`${itemPath(id)}/restore`, {});
-export const restoreWorkItems = (ids: string[]) => api.post<RestoreWorkResult>('/work/items/restore', { ids });
-export const listDeletedWork = () => api.get<{ items: DeletedWorkEntry[] }>('/work/deleted');
+/**
+ * Restores deleted cases, however many are named: clearing a queue has no limit and one restore request does, so they go
+ * a request at a time and the answers are added together. When a later request fails, what came back before it is still
+ * reported, and the cases it left deleted are refused with its reason.
+ */
+export async function restoreWorkItems(ids: string[]): Promise<RestoreWorkResult> {
+  const result: RestoreWorkResult = { restored: [], refused: [] };
+  for (let from = 0; from < ids.length; from += BULK_DELETE_LIMIT) {
+    try {
+      const part = await api.post<RestoreWorkResult>('/work/items/restore', { ids: ids.slice(from, from + BULK_DELETE_LIMIT) });
+      result.restored = result.restored.concat(part.restored);
+      result.refused = result.refused.concat(part.refused);
+    } catch (e) {
+      if (!from) throw e;
+      const reason = errorText(e);
+      result.refused = result.refused.concat(ids.slice(from).map((id) => ({ id, reason })));
+      break;
+    }
+  }
+  return result;
+}
+export const listDeletedWork = () => api.get<DeletedWork>('/work/deleted');
 export const handOffWork = (id: string, body: Record<string, unknown>) => api.post<WorkItemRow>(`${itemPath(id)}/handoff`, body);
 export const calculateCase = (id: string, step?: string | null) => api.post<WorkEventRow>(`${itemPath(id)}/calculate`, step ? { step } : {});
 export const applyProcedure = (id: string, key: string) => api.post<WorkItemRow>(`${itemPath(id)}/procedure`, { key });
