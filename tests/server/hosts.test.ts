@@ -85,7 +85,7 @@ test('the console is for Unit Managers only, on its own host, and answers only t
   const refused = await at(CONSOLE, 'POST', '/api/auth/login', { body: { username: 'rivera', password: PASSWORD } });
   assert.equal(refused.status, 403);
   assert.equal(refused.body.code, 'console_owners_only');
-  assert.match(refused.body.error, /secure\.vantage\.test/, 'and is told where to go instead');
+  assert.equal(refused.body.error, `The Vantage Administrator console is for Vantage staff, and the Unit Manager console is for authorized Unit Instance managers and Fire Team Leaders. Sign in at http://${APP} instead.`, 'the address serves both consoles, so it speaks of both and says where to go instead');
 
   const signedIn = await at(CONSOLE, 'POST', '/api/auth/login', { body: { username: 'bolger', password: PASSWORD } });
   assert.equal(signedIn.status, 200, JSON.stringify(signedIn.body));
@@ -154,6 +154,7 @@ test('with a host of its own, the Vantage Administrator console is the only face
     assert.equal((await call(ADMIN, 'GET', '/admin/orgs')).location, `http://${ADMIN}/orgs`, 'its own host serves it at the root');
     const refused = await call(ADMIN, 'POST', '/api/auth/login', { body: { username: 'owner2', password: PASSWORD } });
     assert.equal(refused.status, 403, 'an organization owner is not Vantage staff');
+    assert.equal(refused.body.error, `The Vantage Administrator console is for Vantage staff. Sign in at http://${APP} instead.`, 'a host of one console speaks of that one alone');
     const staff = await call(ADMIN, 'POST', '/api/auth/login', { body: { username: 'bolger', password: PASSWORD } });
     assert.equal(staff.status, 200, JSON.stringify(staff.body));
     assert.equal((await call(ADMIN, 'GET', '/api/platform/overview', { token: staff.body.token })).status, 200);

@@ -74,7 +74,11 @@ function openSession(req: Request, res: Response, user: { id: string; auth_epoch
     const allowed = (faces.has('admin') && staff) || (faces.has('console') && (orgRole || teamLead));
     if (!allowed) {
       audit(ctx, { actor_id: user.id, action: 'console_sign_in_refused', ip: clientIp(req), detail: method });
-      throw forbidden(faces.has('admin') ? `The Vantage Administrator console is for Vantage staff. Sign in at ${ctx.config.urls.app} instead.` : `The Unit Manager console is for authorized Unit Instance managers and Fire Team Leaders. Sign in at ${ctx.config.urls.app} instead.`, 'console_owners_only');
+      // An address that serves both consoles cannot tell which one was wanted, so it says whom each is for.
+      const staffOnly = 'Vantage Administrator console is for Vantage staff';
+      const managersOnly = 'Unit Manager console is for authorized Unit Instance managers and Fire Team Leaders';
+      const whom = faces.has('admin') && faces.has('console') ? `The ${staffOnly}, and the ${managersOnly}.` : `The ${faces.has('admin') ? staffOnly : managersOnly}.`;
+      throw forbidden(`${whom} Sign in at ${ctx.config.urls.app} instead.`, 'console_owners_only');
     }
   }
   assertStaffSignInFactor(ctx, user.id, method, action);
