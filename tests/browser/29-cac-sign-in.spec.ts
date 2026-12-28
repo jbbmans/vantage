@@ -48,3 +48,15 @@ test('a spent password link where passwords are used still names the way to a ne
   await page.getByRole('button', { name: 'Back to sign in' }).click();
   await expect(page.getByRole('button', { name: 'Forgot your password?' })).toBeVisible();
 });
+
+test('a password link that still works offers no password form where the server would refuse it', async ({ page }) => {
+  await asInstance(page, { enabled: true, exclusive: true });
+  await page.route('**/api/auth/reset?token=*', (route) => route.fulfill({ json: { valid: true, email: 'a***@example.mil', purpose: 'sign_in', username: 'avery.stone', expiresAt: new Date(Date.now() + 3_600_000).toISOString() } }));
+  await page.goto('/reset?token=sample-token');
+  await expect(page.getByText('Passwords are off here: choose “Back to sign in” for the way to sign in.')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Set password and sign in' })).toHaveCount(0);
+  await expect(page.getByLabel('Password', { exact: true })).toHaveCount(0);
+  await expect(page.getByText('Choose a password to finish')).toHaveCount(0);
+  await page.getByRole('button', { name: 'Back to sign in' }).click();
+  await expect(page.getByRole('button', { name: 'Sign in with your CAC' })).toBeVisible();
+});

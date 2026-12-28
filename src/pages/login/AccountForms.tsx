@@ -1,5 +1,6 @@
 import { ArrowRight, KeyRound, LifeBuoy, Mail } from 'lucide-react';
 import { Button, Field, Input, Select, Textarea } from '@/components/ui/primitives';
+import { cn } from '@/lib/utils';
 import { passwordProblem, MIN_PASSWORD_LENGTH } from '../../../shared/password';
 import { PasswordMeter } from './PasswordMeter';
 import type { LoginState } from './useLoginState';
@@ -68,12 +69,18 @@ export function HelpForm({ submitHelp, form, set, fieldErrors, securityReport, s
 
 export function ResetForm({ submitReset, noPassword, tokenInfo, fieldErrors, passwordInput, form, busy }:
   Pick<LoginState, 'tokenInfo' | 'fieldErrors' | 'form' | 'busy'> & Pick<LoginActions, 'submitReset' | 'noPassword'> & { passwordInput: React.JSX.Element }) {
+  // Where passwords are off the server takes none, however good the link: there is no form to fill in, no new link to ask
+  // for, and no sign-in details a leader could send.
+  if (noPassword) {
+    return (
+      <div className={cn('auth-notice compact', tokenInfo?.valid === false && 'error')}>
+        <span>{tokenInfo?.valid === false && 'This link is invalid, has expired, or was already used. '}Passwords are off here: choose “Back to sign in” for the way to sign in.</span>
+      </div>
+    );
+  }
   return (
     <form className="auth-form" onSubmit={(e) => { e.preventDefault(); submitReset(); }}>
-      {/* Where passwords are off there is no link to ask for, and no sign-in details a leader could send. */}
-      {tokenInfo && !tokenInfo.valid && <div className="auth-notice error compact">This link is invalid, has expired, or was already used. {noPassword
-        ? 'Passwords are off here: choose “Back to sign in” for the way to sign in.'
-        : 'Request a new one with “Forgot your password?”, or ask your leader to send your sign-in details again.'}</div>}
+      {tokenInfo && !tokenInfo.valid && <div className="auth-notice error compact">This link is invalid, has expired, or was already used. Request a new one with “Forgot your password?”, or ask your leader to send your sign-in details again.</div>}
       {tokenInfo?.username && <Field label="Username" hint="yours to keep"><Input value={tokenInfo.username} readOnly autoComplete="username" spellCheck={false} className="mono" /></Field>}
       <Field label={tokenInfo?.purpose === 'sign_in' ? 'Password' : 'New password'} hint={`${MIN_PASSWORD_LENGTH}+ characters`} error={fieldErrors.password}>{passwordInput}</Field>
       <PasswordMeter value={form.password} />

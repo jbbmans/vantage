@@ -37,7 +37,8 @@ export default function Login({ serverError, onRetry, variant = 'app' }: { serve
     setup: ['First launch', 'Set up Vantage', 'Create the first Lead Vantage Administrator account and the first Unit Instance. This only happens once.'],
     register: ['Join Vantage', 'Create your account', 'Then join your unit with a join code or invitation from your leader.'],
     forgot: ['Account recovery', 'Reset your password', 'Enter your username or email. If email is configured, a one-time link follows.'],
-    reset: tokenInfo?.purpose === 'sign_in'
+    reset: noPassword ? ['Account recovery', 'Passwords are off', 'This link was made to choose a password, and Vantage does not use one here.']
+      : tokenInfo?.purpose === 'sign_in'
       ? ['Welcome to Vantage', 'Choose your password', `You sign in as ${tokenInfo.username}. Choose a password to finish; you are signed in as soon as it is saved.`]
       : ['Account recovery', 'Choose a new password', tokenInfo?.email ? `Resetting the account for ${tokenInfo.email}.` : 'This link works once and expires after 30 minutes.'],
     help: ['Account recovery', 'Ask for help', 'Tell the people who run Vantage here what is wrong. You need no account to ask, and nobody will ever ask for your password.'],

@@ -111,6 +111,7 @@ export const ACCESSING: ManualChapter = {
           mistakes: ['Forwarding the email to someone else. The link lets whoever opens it first set the password.'],
           troubleshooting: [
             { problem: 'The page says the link is invalid, has expired, or was already used.', fix: 'A link works once and expires after 72 hours. Use **Forgot your password?** on the sign-in page, or ask your Unit Manager to send your sign-in details again.' },
+            { problem: 'The page says passwords are off here.', fix: 'Your deployment signs people in with the CAC or your organization’s sign-in page, and the link is not needed. Select **Back to sign in** and sign in that way.' },
           ],
           permissions: 'The holder of the account. A Unit Manager or Vantage Administrator sends the sign-in details from their console.',
         },
