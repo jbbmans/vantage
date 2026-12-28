@@ -111,7 +111,7 @@ const isLiteralChoice = (expression: string) => !expression.includes('`') && lit
 /** Where an action is built rather than written out, and the family of the catalogue that spells it out. */
 const BUILT: Array<{ file: string; expression: string; family: keyof typeof AUDIT_ACTION_FAMILIES }> = [
   { file: 'server/routes/auth.ts', expression: 'action', family: 'sign_in' },
-  { file: 'server/services/access.ts', expression: 'action', family: 'vantage_access' },
+  { file: 'server/services/accessEnding.ts', expression: 'action', family: 'vantage_access' },
   { file: 'server/services/organizations.ts', expression: "`organization_${status === 'active' ? 'restored' : status}`", family: 'organization_status' },
   { file: 'server/services/unitConfig.ts', expression: '`${kind}_${action}`', family: 'unit_configuration' },
 ];
@@ -126,11 +126,12 @@ function familiesFromSource(): Record<keyof typeof AUDIT_ACTION_FAMILIES, string
     for (const m of src.matchAll(/openSession\(req, res, \w+, '[^']*', '([a-z_]+)'/g)) signIn.add(m[1]);
   }
 
-  const access = read('server/services/access.ts');
+  const access = `${read('server/services/access.ts')}\n${read('server/services/accessEnding.ts')}`;
   const vantage = new Set<string>();
-  for (const m of access.matchAll(/record\(ctx, [^,]+, g, ([^\n]+?), (?:null|`|note|'unanswered)/g)) {
+  for (const m of access.matchAll(/recordAccess\(ctx, [^,]+, g, ([^\n]+?), (?:null|`|note|detail|'unanswered)/g)) {
     if (m[1].includes('${status}')) {
-      const status = access.match(/const status = (by === 'org' \? [^;]+);/)![1];
+      // What an ending by the Unit Instance is called, and what staff's own is (staffEnding).
+      const status = access.match(/const status = (by === 'org' \? [^;]+);/)![1] + access.match(/const staffEnding = [^\n]+=> \(([^\n]+)\);/)![1];
       // The values it can take, not the ones it is compared with: each literal that follows a ? or a :.
       for (const s of status.matchAll(/[?:]\s*'([a-z_]+)'/g)) vantage.add(`vantage_access_${s[1]}`);
     } else for (const a of literals(m[1])) vantage.add(a);
