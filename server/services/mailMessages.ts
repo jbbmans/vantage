@@ -100,7 +100,7 @@ export function signInMessage(p: {
       'You are signed in as soon as it is saved. After that, sign in on the sign-in page with your username and that password.',
       'Then add an authenticator app or a passkey under Settings, so a password alone is never enough.',
     ] }],
-    note: `This link works once and expires ${p.expires}. After that, use “Forgot password” on the sign-in page, or ask your leader for a new link. Vantage never asks for your password by email.`,
+    note: `This link works once and expires ${p.expires}. After that, use “Forgot your password?” on the sign-in page, or ask your leader for a new link. Vantage never asks for your password by email.`,
     footer: `${p.senderName} sent this from ${p.host}. If you were not expecting a Vantage account, you can ignore this message.`,
     origin: p.origin,
   });

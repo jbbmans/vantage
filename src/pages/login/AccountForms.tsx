@@ -70,7 +70,7 @@ export function ResetForm({ submitReset, tokenInfo, fieldErrors, passwordInput, 
   Pick<LoginState, 'tokenInfo' | 'fieldErrors' | 'form' | 'busy'> & Pick<LoginActions, 'submitReset'> & { passwordInput: React.JSX.Element }) {
   return (
     <form className="auth-form" onSubmit={(e) => { e.preventDefault(); submitReset(); }}>
-      {tokenInfo && !tokenInfo.valid && <div className="auth-notice error compact">This link is invalid, has expired, or was already used. Request a new one with “Forgot password”, or ask your leader to send your sign-in details again.</div>}
+      {tokenInfo && !tokenInfo.valid && <div className="auth-notice error compact">This link is invalid, has expired, or was already used. Request a new one with “Forgot your password?”, or ask your leader to send your sign-in details again.</div>}
       {tokenInfo?.username && <Field label="Username" hint="yours to keep"><Input value={tokenInfo.username} readOnly autoComplete="username" spellCheck={false} className="mono" /></Field>}
       <Field label={tokenInfo?.purpose === 'sign_in' ? 'Password' : 'New password'} hint={`${MIN_PASSWORD_LENGTH}+ characters`} error={fieldErrors.password}>{passwordInput}</Field>
       <PasswordMeter value={form.password} />
