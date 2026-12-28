@@ -1,10 +1,11 @@
 import { zonedDay } from '../lib/clock.ts';
 import { withGoalProgress } from './records.ts';
 import type { AppContext } from '../context.ts';
+import type { GoalProgress } from '../../shared/types.ts';
 import { digestMessage } from './mailMessages.ts';
 import { DEFAULT_REPORT_MARKING } from '../../shared/reportMarking.ts';
 import { audit } from './audit.ts';
-import { formatDollars } from '../../shared/metrics.ts';
+import { formatDollars, goalFigure, goalNumber } from '../../shared/metrics.ts';
 import { isSummable } from '../../shared/constants.ts';
 import { hasOutcome } from '../../shared/outcome.ts';
 import { now } from '../lib/ids.ts';
@@ -17,6 +18,9 @@ import { maradminDigest } from './maradmins.ts';
 
 interface DigestUser { id: string; email: string | null; first_name: string; last_name: string; prefs: string; digest_last_sent_at: string | null; timezone?: string | null }
 
+interface DigestGoal { [key: string]: unknown; title: string; period_end: string; direction: string | null; metric_id: string | null; unit_label: string | null; target_value: number | null }
+type GoalLine = DigestGoal & { progress: GoalProgress };
+
 const clocks = new Map<string, Intl.DateTimeFormat>();
 
 /** Local weekday (0 = Sunday) and hour in the instance timezone. */
@@ -28,6 +32,19 @@ export function localClock(timezone: string, at = new Date()) {
   const hour = Number(parts.find((p) => p.type === 'hour')?.value || 0) % 24;
   const weekday = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].indexOf(weekdayName);
   return { weekday: weekday < 0 ? 1 : weekday, hour };
+}
+
+/**
+ * Where a goal stands, beside its name: "(31 of 40 ULOs)". A number to bring down says where it is and where it should be,
+ * because no bar or percentage stands beside it here, as on its card, to say that "100 of 50" is where it starts.
+ */
+function standing(g: GoalLine): string {
+  const { current, met } = g.progress;
+  if (g.direction === 'completion') return met ? ' (done)' : ' (not done yet)';
+  if (g.target_value == null) return '';
+  const target = Number(g.target_value);
+  if (g.direction !== 'decrease') return ` (${goalNumber(g, current)} of ${goalFigure(g, target)})`;
+  return ` (${goalFigure(g, current)} now, ${met ? 'within the target of' : 'to bring down to'} ${goalNumber(g, target)})`;
 }
 
 export function composeDigest(ctx: AppContext, user: DigestUser, at = new Date()) {
@@ -47,7 +64,7 @@ export function composeDigest(ctx: AppContext, user: DigestUser, at = new Date()
   // Only five of each are listed; the subject and figures count them all.
   const overdueCount = (db.prepare(`SELECT COUNT(*) AS n ${openTasks} AND due_date < ?`).get(user.id, user.id, todayIso) as { n: number }).n;
   const dueSoonCount = (db.prepare(`SELECT COUNT(*) AS n ${openTasks} AND due_date >= ? AND due_date <= ?`).get(user.id, user.id, todayIso, soon) as { n: number }).n;
-  const goals = withGoalProgress(ctx, db.prepare(`SELECT * FROM goals WHERE (user_id = ? OR assignee_id = ?) AND status = 'active' AND deleted_at IS NULL AND period_end >= ? AND period_end <= ? ORDER BY period_end LIMIT 5`).all(user.id, user.id, todayIso, soon) as Array<{ title: string; period_end: string; current_value: number; target_value: number | null; metric: string; user_id: string }>);
+  const goals = withGoalProgress(ctx, db.prepare(`SELECT * FROM goals WHERE (user_id = ? OR assignee_id = ?) AND status = 'active' AND deleted_at IS NULL AND period_end >= ? AND period_end <= ? ORDER BY period_end LIMIT 5`).all(user.id, user.id, todayIso, soon) as DigestGoal[]) as GoalLine[];
   // MARADMINs as they bear on this reader (ADR-0068): the dates ahead in the ones they saved, and the week's, those that name them apart.
   const maradmins = maradminDigest(ctx, user.id, { since: new Date(at.getTime() - 7 * 86_400_000).toISOString(), today: todayIso, soon });
   const followUps = db.prepare(`SELECT c.follow_up_date, u.first_name, u.last_name FROM counselings c JOIN users u ON u.id = c.user_id WHERE c.counselor_id = ? AND c.deleted_at IS NULL AND c.stage = 'final' AND c.follow_up_date >= ? AND c.follow_up_date <= ? ORDER BY c.follow_up_date LIMIT 5`).all(user.id, todayIso, soon) as Array<{ follow_up_date: string; first_name: string; last_name: string }>;
@@ -72,7 +89,7 @@ export function composeDigest(ctx: AppContext, user: DigestUser, at = new Date()
     ...acts.slice(0, 3).map((a) => a.title),
   ] });
   if (overdue.length || dueSoon.length) sections.push({ heading: 'Tasks', lines: [...overdue.map((t) => `Overdue: ${t.title} (due ${t.due_date})`), ...dueSoon.map((t) => `Due ${t.due_date}: ${t.title}`)] });
-  if (goals.length) sections.push({ heading: 'Goals closing soon', lines: goals.map((g) => `${g.title} closes ${g.period_end}${g.target_value ? ` (${g.current_value} of ${g.target_value})` : ''}`) });
+  if (goals.length) sections.push({ heading: 'Goals closing soon', lines: goals.map((g) => `${g.title} closes ${g.period_end}${standing(g)}`) });
   if (followUps.length) sections.push({ heading: 'Counseling follow-ups', lines: followUps.map((f) => `${f.first_name} ${f.last_name} on ${f.follow_up_date}`) });
   if (maradmins.dates.length) sections.push({ heading: 'Dates in MARADMINs you saved', lines: maradmins.dates });
   if (maradmins.named.length) sections.push({ heading: 'MARADMINs that name you', lines: maradmins.named });

@@ -254,6 +254,13 @@ export function formatDollarsExact(n: number | null | undefined, symbol = curren
   return `${n < 0 ? '-' : ''}${symbol}${exact2.format(Math.abs(n))}`;
 }
 
+interface GoalUnit { metric_id?: string | null; unit_label?: string | null }
+const isMoneyGoal = (g: GoalUnit) => String(g.metric_id || '').startsWith('money:');
+/** A goal's figure as its card shows it, without the unit: the "21" of "21 of 30 UMTs". */
+export const goalNumber = (g: GoalUnit, n: number) => (isMoneyGoal(g) ? formatDollars(n) : formatNumber(n));
+/** The same with its unit, a percent sign against its number: "30 UMTs", "100% complete". */
+export const goalFigure = (g: GoalUnit, n: number) => (isMoneyGoal(g) || !g.unit_label ? goalNumber(g, n) : `${formatNumber(n)}${String(g.unit_label).startsWith('%') ? '' : ' '}${g.unit_label}`);
+
 /** What a screen, a print or a PDF shows where there is no value. */
 export const NO_VALUE = 'None';
 

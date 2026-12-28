@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { startApp, type TestApp, today } from './helpers.ts';
 import { runDigestTick, localClock } from '../../server/services/digest.ts';
 import { upsertMaradmins } from '../../server/services/maradmins.ts';
+import { zonedDay } from '../../server/lib/clock.ts';
 
 let app: TestApp;
 let op: { token: string; id: string; unitId: string };
@@ -31,6 +32,30 @@ test('digest preview composes the week and sends on the configured slot only', a
   assert.equal((await runDigestTick(app.ctx)).sent, 0, 'does not resend within the week');
   const now = await app.call('POST', '/api/me/digest/send-now', { token: op.token });
   assert.equal(now.status, 200);
+});
+
+test('a goal closing soon says where it stands, a number to bring down among them', async () => {
+  const in5 = zonedDay(app.ctx.config.timezone, 5);
+  const by = { status: 'active', visibility: 'private', period_start: zonedDay(app.ctx.config.timezone, -30), period_end: in5 };
+  for (const goal of [
+    { title: 'Clear forty ULOs', direction: 'increase', current_value: 31, target_value: 40, unit_label: 'ULOs' },
+    { title: 'Aged backlog under fifty', direction: 'decrease', baseline_value: 100, current_value: 100, target_value: 50, unit_label: 'aged items' },
+    { title: 'Rejects under ten', direction: 'decrease', baseline_value: 1500, current_value: 8, target_value: 10, unit_label: 'rejects' },
+    { title: 'Turnover binder', direction: 'completion', current_value: 0, target_value: 1 },
+    { title: 'Recover expired funds', direction: 'increase', metric_id: 'money:saved', target_value: 250000 },
+  ]) {
+    const made = await app.call('POST', '/api/records/goals', { token: op.token, body: { ...by, ...goal } });
+    assert.equal(made.status, 201, JSON.stringify(made.body));
+  }
+  const { text } = (await app.call('GET', '/api/me/digest/preview', { token: op.token })).body as { text: string };
+  // "100 of 50" would read as a goal passed twice over, when nothing has come off the backlog yet.
+  for (const line of [
+    `Clear forty ULOs closes ${in5} (31 of 40 ULOs)`,
+    `Aged backlog under fifty closes ${in5} (100 aged items now, to bring down to 50)`,
+    `Rejects under ten closes ${in5} (8 rejects now, within the target of 10)`,
+    `Turnover binder closes ${in5} (not done yet)`,
+    `Recover expired funds closes ${in5} ($500 of $250.0K)`,
+  ]) assert.ok(text.includes(line), `${line}\n---\n${text}`);
 });
 
 test('the week ends on the reader’s own today, in the preview, the one they send themselves and the weekly run alike', async (t) => {
