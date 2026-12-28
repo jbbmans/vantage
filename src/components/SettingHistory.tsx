@@ -7,6 +7,8 @@ import { useToast } from '@/components/ui/toast';
 import { Table } from '@/components/common';
 import { withSudo } from '@/components/SudoDialog';
 import * as api from '@/lib/api';
+import { readFailed } from '@/lib/loadState';
+import { useNextPage } from '@/lib/nextPage';
 import { formatStamp, timeAgo } from '@/lib/utils';
 import { formatLimit, limitSpec } from '../../shared/limits';
 import { PERIOD_OPTIONS } from '../../shared/metrics';
@@ -152,8 +154,13 @@ export function HistoryTable({ label, queryKey, load, restore, showSetting = tru
     getNextPageParam: (last: SettingHistoryPage) => last.next,
     retry: false,
   });
+  // Two histories on one page can hold the same change, so each names its rows by itself.
+  const own = useId();
+  const changeRow = (id: number) => `${own}change-${id}`;
+  const showOlder = useNextPage(q, (p) => p.changes, changeRow);
   if (q.isPending) return <Skeleton className="h-20" />;
-  if (q.error) return <p className="text-sm text-bad">{api.errorText(q.error)} <Button size="xs" onClick={() => q.refetch()}>Retry</Button></p>;
+  // What was read stays when a later page, or a read of it all again, cannot be had.
+  if (readFailed(q) || !q.data) return <p className="text-sm text-bad">{api.errorText(q.error)} <Button size="xs" onClick={() => q.refetch()}>Retry</Button></p>;
   const changes = q.data.pages.flatMap((p) => p.changes);
   if (!changes.length) return <p className="text-sm text-ink-3">No changes recorded yet.</p>;
   const restorable = (c: SettingChange) => Boolean(restore && !c.itemId && mayRestore(restore.scope, c.setting, restore.holds));
@@ -179,7 +186,7 @@ export function HistoryTable({ label, queryKey, load, restore, showSetting = tru
         {changes.map((c) => {
           const detail = c.setting === 'metrics' ? metricsChanges(c.before, c.after) : [];
           return (
-            <tr key={c.id}>
+            <tr key={c.id} id={changeRow(c.id)} tabIndex={-1}>
               <td className="fig text-xs text-ink-3"><time dateTime={c.at}>{formatStamp(c.at)}</time></td>
               <td className="text-xs text-ink">{who(c)}{c.approvedBy && <span className="block text-2xs text-ink-3">approved by {c.approvedBy}</span>}</td>
               {showSetting && <td className="text-xs text-ink">{c.label}</td>}
@@ -200,7 +207,8 @@ export function HistoryTable({ label, queryKey, load, restore, showSetting = tru
           );
         })}
       </Table>
-      {q.hasNextPage && <Button size="sm" className="mt-2" loading={q.isFetchingNextPage} onClick={() => q.fetchNextPage()}>Show older changes</Button>}
+      {q.isFetchNextPageError && <p className="mt-2 text-sm text-bad" role="alert">Older changes could not load. {api.errorText(q.error)}</p>}
+      {q.hasNextPage && <Button size="sm" className="mt-2" loading={q.isFetchingNextPage} onClick={showOlder}>{q.isFetchNextPageError ? 'Try again' : 'Show older changes'}</Button>}
       <ConfirmDialog open={Boolean(asking)} onOpenChange={(o) => { if (!o) setAsking(null); }} title="Put back an earlier value" confirmLabel="Put back" danger={false} loading={busy}
         onConfirm={putBack}
         body={asking && (

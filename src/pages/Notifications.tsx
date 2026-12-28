@@ -9,6 +9,7 @@ import { useParam } from '@/components/common';
 import { keys, useMyRequests, useNotifications } from '@/lib/queries';
 import * as api from '@/lib/api';
 import { readFailed } from '@/lib/loadState';
+import { useNextPage } from '@/lib/nextPage';
 import { cn, formatStamp, timeAgo } from '@/lib/utils';
 import {
   GROUP_HINTS, GROUP_LABELS, NOTICE_GROUPS, NOTICE_KINDS, NOTICE_RETENTION_DAYS, inAppLink, isMutableGroup, isNoticeKind,
@@ -102,6 +103,7 @@ function Notices() {
     const ids = new Set<string>();
     return (list.data?.pages ?? []).flatMap((p) => p.rows).filter((r) => !ids.has(r.id) && (ids.add(r.id), true));
   }, [list.data]);
+  const showMore = useNextPage(list, (p) => p.rows, (id) => `notice-${id}`);
   const unread = list.data?.pages[0]?.unread ?? 0;
 
   const refresh = () => qc.invalidateQueries({ queryKey: keys.notifications });
@@ -185,7 +187,7 @@ function Notices() {
           )}
           {list.hasNextPage && (
             <div className="mt-3 flex justify-center">
-              <Button onClick={() => list.fetchNextPage()} loading={list.isFetchingNextPage}>{list.isFetchNextPageError ? 'Try again' : 'Show more'}</Button>
+              <Button onClick={showMore} loading={list.isFetchingNextPage}>{list.isFetchNextPageError ? 'Try again' : 'Show more'}</Button>
             </div>
           )}
         </>

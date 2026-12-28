@@ -161,13 +161,25 @@ async function smallPages(page: Page, size: number) {
   });
 }
 
+/** Entries for a trail to page through, whichever spec runs first: each check of an anchor writes one. */
+async function fillTrail(page: Page, entries: number) {
+  for (let i = 0; i < entries; i += 1) {
+    const checked = await page.request.post('/api/platform/integrity/verify', { headers: H, data: { seq: 1, entry_hash: 'e'.repeat(64) } });
+    expect(checked.ok(), await checked.text()).toBeTruthy();
+  }
+}
+
 test('pages read back stay when the window regains focus; focus moves to the first older entry (AUD-9)', async ({ page }) => {
   await page.clock.install();
   await smallPages(page, 4);
   await loginAs(page, OPERATOR.username);
+  await fillTrail(page, 8);
   await openAdmin(page, 'audit', 'Platform audit trail');
   const rows = page.locator('tbody tr');
   await expect(rows).toHaveCount(4);
+  // The rows are drawn some time after the answer. A look for the first of them one frame later may come before that; here
+  // it would come at once, so a page that looks only then never finds it.
+  await page.evaluate(() => { window.requestAnimationFrame = (look) => { look(performance.now()); return 0; }; });
   await page.getByRole('button', { name: 'Load older' }).click();
   await expect(rows).toHaveCount(8);
   await expect(rows.nth(4), 'focus is on the first entry the page added').toBeFocused();
@@ -185,6 +197,26 @@ test('pages read back stay when the window regains focus; focus moves to the fir
   await page.getByRole('button', { name: 'Refresh' }).click();
   await expect.poll(() => reads).toBeGreaterThanOrEqual(2);
   await expect(rows).toHaveCount(8);
+});
+
+test('older entries that arrive after the reader has gone on to a filter leave the focus there', async ({ page }) => {
+  await smallPages(page, 4);
+  await loginAs(page, OPERATOR.username);
+  await fillTrail(page, 8);
+  await openAdmin(page, 'audit', 'Platform audit trail');
+  const rows = page.locator('tbody tr');
+  await expect(rows).toHaveCount(4);
+  let release = () => {};
+  await page.route(/\/api\/platform\/audit\?.*before=/, async (route) => { await new Promise<void>((go) => { release = go; }); await route.fallback(); });
+  const asked = page.waitForRequest(/\/api\/platform\/audit\?.*before=/);
+  await page.getByRole('button', { name: 'Load older' }).click();
+  await asked;
+  const from = page.getByLabel('From (UTC)');
+  await from.focus();
+  release();
+  await expect(rows).toHaveCount(8);
+  await page.waitForTimeout(200);
+  await expect(from).toBeFocused();
 });
 
 test('a backwards date range is said at its field, the count is announced, and a long detail is shown whole (AUD-12)', async ({ page }) => {

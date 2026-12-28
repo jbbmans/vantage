@@ -8,6 +8,7 @@ import { Table, useParam } from '@/components/common';
 import { QueryFailure } from '@/components/QueryFailure';
 import { PersonChip, ShowOnlyPerson, personNamed } from '@/components/PersonFilter';
 import { useFocusWhenShown } from '@/lib/keyboard';
+import { useNextPage } from '@/lib/nextPage';
 import * as api from '@/lib/api';
 import { formatStamp, humanize } from '@/lib/utils';
 import { AUDIT_CATEGORIES, AUDIT_CATEGORY_LABELS, isAuditCategory, type AuditPage, type AuditRow } from '../../shared/auditCatalog';
@@ -72,6 +73,7 @@ export default function AuditTrail({ queryKey, load, exportUrl, fileStem = 'vant
     getNextPageParam: (last: AuditPage) => last.next,
     staleTime: 60_000, refetchOnWindowFocus: false, retry: false,
   });
+  const loadOlder = useNextPage(trail, (p) => p.rows, rowId);
   const [loading, setLoading] = useState(''); const [actions, setActions] = useState<string[]>([]);
   const toast = useToast();
   // A first page that nothing narrows but the person carries the trail's actions; any other filter keeps the list it was given.
@@ -116,13 +118,6 @@ export default function AuditTrail({ queryKey, load, exportUrl, fileStem = 'vant
     if (fieldErrors?.from || fieldErrors?.to) return form;
     return <>{form}<QueryFailure error={trail.error} onRetry={() => trail.refetch()} what={what} /></>;
   }
-  const loadOlder = async () => {
-    const before = rows.length;
-    const result = await trail.fetchNextPage();
-    // Focus moves to the first entry the page added, so it is not lost when the button goes after the last page.
-    const added = (result.data?.pages ?? []).flatMap((p) => p.rows)[before];
-    if (added) focusWhenShown(rowId(added.id));
-  };
   const download = async (format: 'csv' | 'json') => {
     if (!exportUrl) return;
     setLoading(format);

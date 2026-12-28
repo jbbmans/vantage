@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Button } from '@/components/ui/primitives';
 import * as api from '@/lib/api';
+import { stillWaiting } from '@/lib/nextPage';
 import { cn } from '@/lib/utils';
 import { formatNumber } from '../../shared/metrics';
 import { RECORD_COUNTED } from '../../shared/recordLists';
@@ -44,7 +45,8 @@ export function usePagedRows<P extends ListPage>(list: PagedQuery<P>, focusId: (
   }, [moreFrom, rows, list.isFetchingNextPage, focusId, firstShown]);
   const showMore = () => {
     const from = rows.length;
-    list.fetchNextPage().then((r) => { if (!r.isFetchNextPageError) setMoreFrom(from); });
+    const waiting = stillWaiting();
+    list.fetchNextPage().then((r) => { if (waiting() && !r.isFetchNextPageError) setMoreFrom(from); });
   };
   return { rows, first: list.data?.pages[0], showMore };
 }

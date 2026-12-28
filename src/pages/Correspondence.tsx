@@ -8,6 +8,7 @@ import { OnlyItsRecord } from '@/components/ModuleGate';
 import { useModulesOff } from '@/lib/useNav';
 import { useIdentity, useContacts, useThreadPages, invalidateCorrespondence, correspondenceKeys } from '@/lib/queries';
 import * as api from '@/lib/api';
+import { stillWaiting } from '@/lib/nextPage';
 import { cn, todayIso } from '@/lib/utils';
 import { formatNumber } from '../../shared/metrics';
 import { THREADS_COUNTED } from '../../shared/api/correspondence';
@@ -79,8 +80,8 @@ export default function Correspondence({ embedded }: { embedded?: boolean } = {}
     setMoreFrom(null);
   }, [moreFrom, rows, busy, threads.isFetchingNextPage]);
   const showMore = () => {
-    const from = rows.length;
-    threads.fetchNextPage().then((r) => { if (!r.isFetchNextPageError) setMoreFrom(from); });
+    const from = rows.length, waiting = stillWaiting();
+    threads.fetchNextPage().then((r) => { if (waiting() && !r.isFetchNextPageError) setMoreFrom(from); });
   };
 
   const thread = <ThreadDetail key={drawerFor || 'none'} id={openId || null} onClose={() => setOpenId('')} />;

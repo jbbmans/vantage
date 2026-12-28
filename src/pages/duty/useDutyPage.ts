@@ -9,6 +9,7 @@ import type { DutyMode } from '@/components/DutyDialog';
 import { entryHref, type MovedEntry } from '@/components/MoveRecordDialog';
 import { keys, useDeleteRecord, useDutyPages, useDutyReviewQueue, useDutySummary, useIdentity, useRestoreRecord } from '@/lib/queries';
 import * as api from '@/lib/api';
+import { stillWaiting } from '@/lib/nextPage';
 import { DUTY_STATUSES, type DutyStatus } from '../../../shared/duty';
 import type { Duty as DutyRow } from '../../../shared/types';
 import { usePlace } from '@/lib/place';
@@ -87,7 +88,8 @@ export function useDutyPage() {
   }, [moreFrom, rows, list.isFetchingNextPage]);
   const showMore = () => {
     const from = rows.length;
-    list.fetchNextPage().then((r) => { if (!r.isFetchNextPageError) setMoreFrom(from); });
+    const waiting = stillWaiting();
+    list.fetchNextPage().then((r) => { if (waiting() && !r.isFetchNextPageError) setMoreFrom(from); });
   };
 
   // A notification, a timeline entry or a move opens the duty it is about: from the lists when they hold it, otherwise

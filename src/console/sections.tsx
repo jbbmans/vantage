@@ -22,6 +22,7 @@ import { AnnouncementsConsole, type AnnouncementSource } from '@/components/Anno
 import { keys, useIdentity } from '@/lib/queries';
 import * as api from '@/lib/api';
 import { readFailed } from '@/lib/loadState';
+import { useNextPage } from '@/lib/nextPage';
 import type { OrgPermission } from '../../shared/permissions';
 import { WELCOME_MESSAGE_MAX } from '../../shared/messages';
 import { localTomorrow } from '@/lib/calendar';
@@ -50,6 +51,9 @@ export function Operations({ orgId }: { orgId: string }) {
 
 // People: members, organization roles, and "why can they?"
 
+/** A person's row in the list, by which "Show more" finds the first of those it added. */
+const personRow = (id: string) => `person-${id}`;
+
 function usePeople(org: OrgSummary) {
   const { data: identity } = useIdentity();
   const qc = useQueryClient();
@@ -68,6 +72,7 @@ function usePeople(org: OrgSummary) {
     placeholderData: (prev) => prev,
   });
   const people = useMemo(() => (members.data?.pages ?? []).flatMap((page) => page.members), [members.data]);
+  const morePeople = useNextPage(members, (page) => page.members, personRow);
   // A phone gets a list: the table's columns and its row of buttons would not fit.
   const wide = useMediaQuery('(min-width: 640px)');
   const [grantee, setGrantee] = useState<{ id: string; name: string } | null>(null);
@@ -106,7 +111,7 @@ function usePeople(org: OrgSummary) {
     else await act(kind === 'unlock' ? 'Unlocked.' : 'Signed out everywhere.', () => api.orgMemberAction(org.id, member.id, kind), refresh);
   };
   return {
-    identity, act, q, setQ, debounced, members, people, wide, grantee, setGrantee, granteeSearch, roles, why, setWhy, confirm, setConfirm,
+    identity, act, q, setQ, debounced, members, people, morePeople, wide, grantee, setGrantee, granteeSearch, roles, why, setWhy, confirm, setConfirm,
     granting, setGranting, grant, setGrant, revoke, setRevoke, cac, setCac, refresh, saveEdipi, rolesOf, run, send, sending,
   };
 }
@@ -115,7 +120,7 @@ export function People({ org }: { org: OrgSummary }) {
   const { untilRef, untilError, untilUnread, clearUntil } = useUntilDate();
   const can = (p: OrgPermission) => org.permissions.includes(p);
   const {
-    identity, act, q, setQ, debounced, members, people, wide, grantee, setGrantee, granteeSearch, roles, why, setWhy, confirm, setConfirm,
+    identity, act, q, setQ, debounced, members, people, morePeople, wide, grantee, setGrantee, granteeSearch, roles, why, setWhy, confirm, setConfirm,
     granting, setGranting, grant, setGrant, revoke, setRevoke, cac, setCac, refresh, saveEdipi, rolesOf, run, send, sending,
   } = usePeople(org);
   // Each member's parts, the same in the table and in the phone list, so the two never offer different things.
@@ -174,7 +179,7 @@ export function People({ org }: { org: OrgSummary }) {
             <div className="card" style={{ overflow: 'hidden' }}>
               <Table label="People" minWidth={960} head={<><th scope="col">Person</th><th scope="col">Units and unit roles</th><th scope="col" className="w-32">Sign-in</th><th scope="col" className="w-24">Status</th><th scope="col" className="relative w-72"><span className="sr-only">Actions</span></th></>}>
                 {people.map((m) => (
-                  <tr key={m.id}>
+                  <tr key={m.id} id={personRow(m.id)} tabIndex={-1}>
                     <td>{personCell(m)}</td>
                     <td className="text-xs text-ink-2">{unitsOf(m)}</td>
                     <td className="text-xs text-ink-3">{signInOf(m)}</td>
@@ -187,7 +192,7 @@ export function People({ org }: { org: OrgSummary }) {
           ) : (
             <ul className="card divide-y divide-line overflow-hidden p-0" aria-label="People">
               {people.map((m) => (
-                <li key={m.id} className="space-y-1.5 px-4 py-3">
+                <li key={m.id} id={personRow(m.id)} tabIndex={-1} className="space-y-1.5 px-4 py-3 focus-visible:-outline-offset-2">
                   <div className="flex items-start justify-between gap-2"><div className="min-w-0 break-words">{personCell(m)}</div><div className="shrink-0">{statusOf(m)}</div></div>
                   <div className="text-xs text-ink-2">{unitsOf(m)}</div>
                   <div className="text-xs text-ink-3">{signInOf(m)}</div>
@@ -199,7 +204,7 @@ export function People({ org }: { org: OrgSummary }) {
           {members.isFetchNextPageError && <p className="text-sm text-bad" role="alert">More people could not load. {api.errorText(members.error)}</p>}
           {members.hasNextPage && (
             <div className="flex justify-center">
-              <Button onClick={() => members.fetchNextPage()} loading={members.isFetchingNextPage}>{members.isFetchNextPageError ? 'Try again' : 'Show more'}</Button>
+              <Button onClick={morePeople} loading={members.isFetchingNextPage}>{members.isFetchNextPageError ? 'Try again' : 'Show more'}</Button>
             </div>
           )}
         </>

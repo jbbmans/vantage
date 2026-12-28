@@ -9,6 +9,7 @@ import { QueryFailure } from '@/components/QueryFailure';
 import { DateText, PageShell } from '@/components/common';
 import { invalidateDomains, useIdentity, useReportDrafts } from '@/lib/queries';
 import * as api from '@/lib/api';
+import { stillWaiting } from '@/lib/nextPage';
 import { rangeForPeriod, dayKey } from '../../../shared/metrics';
 import { CUSTOM_PERIOD, rangeLabel, rangeProblems } from '../../../shared/dateRange';
 import { REPORT_LIMITS } from '../../../shared/api/misc';
@@ -40,7 +41,11 @@ export function DraftList({ onOpen, embedded }: { onOpen: (id: string) => void; 
   const list = useMemo(() => (drafts.data?.pages ?? []).flatMap((p) => p.drafts), [drafts.data]);
   // The last page takes its button away, so the keyboard is left on the count that says the list is whole.
   const count = useRef<HTMLParagraphElement>(null);
-  const more = async () => { const next = await drafts.fetchNextPage(); if (!next.hasNextPage && !next.isError) count.current?.focus(); };
+  const more = async () => {
+    const waiting = stillWaiting();
+    const next = await drafts.fetchNextPage();
+    if (waiting() && !next.hasNextPage && !next.isError) count.current?.focus();
+  };
   const [creating, setCreating] = useState(false);
   const [title, setTitle] = useState('');
   const [choice, setChoice] = useState<{ period: string; from?: string; to?: string }>({ period: 'fiscalQuarter' });

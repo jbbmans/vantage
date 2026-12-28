@@ -6,6 +6,7 @@ import { Dialog } from '@/components/ui/Dialog';
 import { Table } from '@/components/common';
 import { QueryFailure } from '@/components/QueryFailure';
 import * as api from '@/lib/api';
+import { stillWaiting } from '@/lib/nextPage';
 import { formatCents } from '../../../shared/money';
 import { formatNumber, NO_VALUE, pluralFormatted } from '../../../shared/metrics';
 import {
@@ -45,14 +46,14 @@ export function DrillDialog({ ask, q, onClose }: { ask: DrillAsk; q: api.ErrorCo
   const headers = useMemo(() => [...new Set(pages.flatMap((p) => p.headers))], [pages]);
   const earlier = ask.drill === 'resolved' || ask.drill === 'before';
   const body = useRef<HTMLDivElement>(null);
-  const firstNew = useRef<number | null>(null);
+  const firstNew = useRef<{ at: number; waiting: () => boolean } | null>(null);
   useEffect(() => {
-    const at = firstNew.current;
-    if (at == null || list.length <= at) return;
+    const next = firstNew.current;
+    if (!next || list.length <= next.at) return;
     firstNew.current = null;
-    body.current?.querySelectorAll<HTMLElement>('tbody > tr')[at]?.querySelector<HTMLElement>('summary')?.focus();
+    if (next.waiting()) body.current?.querySelectorAll<HTMLElement>('tbody > tr')[next.at]?.querySelector<HTMLElement>('summary')?.focus();
   }, [list.length]);
-  const more = () => { firstNew.current = list.length; void rows.fetchNextPage(); };
+  const more = () => { firstNew.current?.waiting(); firstNew.current = { at: list.length, waiting: stillWaiting() }; void rows.fetchNextPage(); };
   return (
     <Dialog open onOpenChange={(o) => { if (!o) onClose(); }} size="xl" title={ask.title}
       description={d ? `${pluralFormatted(d.total, 'row')} · ${formatCents(d.cents)} · from ${earlier && d.before ? `${d.before.filename}, the report of ${day(d.before.as_of)}` : `${d.after.filename}, the report of ${day(d.after.as_of)}`}` : 'The rows this figure counts.'}>

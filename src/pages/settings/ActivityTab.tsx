@@ -6,7 +6,7 @@ import { Table } from '@/components/common';
 import { QueryFailure } from '@/components/QueryFailure';
 import * as api from '@/lib/api';
 import { formatStamp, humanize } from '@/lib/utils';
-import { useFocusWhenShown } from '@/lib/keyboard';
+import { useNextPage } from '@/lib/nextPage';
 import { AUDIT_CATALOG_GROUPS, AUDIT_CATEGORIES, AUDIT_CATEGORY_LABELS, isAuditCategory } from '../../../shared/auditCatalog';
 import { rangeProblems, type RangeProblem } from '../../../shared/dateRange';
 
@@ -69,12 +69,7 @@ export function ActivityTab() {
   const rows = (log.data?.pages ?? []).flatMap((p) => p.rows);
   const filtered = Object.values(filter).some(Boolean);
   const fieldErrors = log.error instanceof api.ApiError ? log.error.fieldErrors : null;
-  const focusWhenShown = useFocusWhenShown();
-  const loadOlder = async () => {
-    const before = rows.length;
-    const added = ((await log.fetchNextPage()).data?.pages ?? []).flatMap((p) => p.rows)[before];
-    if (added) focusWhenShown(`my-activity-${added.id}`);
-  };
+  const loadOlder = useNextPage(log, (p) => p.rows, (id) => `my-activity-${id}`);
   const apply = (e: React.FormEvent) => {
     e.preventDefault();
     // Both days or neither, in order and within the span every range keeps (ADR-0038), checked before anything is sent.
