@@ -176,14 +176,15 @@ test('an operator script newer than the running server is refused before it upgr
       ['provision-instance.ts', [...provision, '--dry-run'], { VANTAGE_PROVISION: '1' }],
       ['start-over.ts', ['ERASE-EVERYTHING', '--unit', 'Test Command'], { VANTAGE_START_OVER: '1', VANTAGE_ADMIN_PASSWORD: 'harbor-quartz-lantern-4471' }],
     ];
-    const refused = async ([script, args, env]: typeof runs[number], why: RegExp) => {
-      const run = await runScript(script, args, served.path, env);
+    // Each is refused before it writes, so they run together: started one after another they took most of this file's time.
+    const answers = await Promise.all(runs.map(([script, args, env]) => runScript(script, args, served.path, env)));
+    for (const [at, run] of answers.entries()) {
+      const script = runs[at][0];
       assert.equal(run.status, 1, `${script}: ${run.stdout}${run.stderr}`);
-      assert.match(run.stderr, why, script);
-      assert.deepEqual(databaseState(served.db), before, `${script}: no row of any table changed`);
-      assert.deepEqual(upgradeCopiesIn(served.dir), [], `${script}: no copy is kept for an upgrade that did not begin`);
-    };
-    for (const run of runs) await refused(run, /^A Vantage server older than this build is using the database .*Deploy this build first, or stop that server.*wait a minute if it stopped without shutting down/);
+      assert.match(run.stderr, /^A Vantage server older than this build is using the database .*Deploy this build first, or stop that server.*wait a minute if it stopped without shutting down/, script);
+    }
+    assert.deepEqual(databaseState(served.db), before, 'none of them changed a row of any table');
+    assert.deepEqual(upgradeCopiesIn(served.dir), [], 'and no copy is kept for an upgrade that did not begin');
     assert.equal(served.job(), 'running');
 
     // With the server stopped a script may upgrade the database, as a start would; a dry run still may not.
@@ -191,12 +192,11 @@ test('an operator script newer than the running server is refused before it upgr
     served.db.prepare('INSERT INTO meta (key, value) VALUES (?, ?)').run(LEASE_KEY, JSON.stringify({ id: first.id, host: 'stopped', pid: 1, at: '2026-12-08T12:00:00.000Z' }));
     const lapsed = databaseState(served.db);
     const dryRun = (path: string) => runScript('provision-instance.ts', [...provision, '--dry-run'], path, { VANTAGE_PROVISION: '1' });
-    const dry = await dryRun(served.path);
+    const missing = join(served.dir, 'none', 'vantage.db');
+    const [dry, nowhere] = await Promise.all([dryRun(served.path), dryRun(missing)]);
     assert.equal(dry.status, 1, dry.stdout);
     assert.match(dry.stderr, /^This database is at schema \d+ and this build uses \d+\. A dry run changes nothing/);
     assert.deepEqual(databaseState(served.db), lapsed);
-    const missing = join(served.dir, 'none', 'vantage.db');
-    const nowhere = await dryRun(missing);
     assert.equal(nowhere.status, 1);
     assert.match(nowhere.stderr, /^There is no Vantage database/);
     assert.equal(existsSync(missing), false, 'a dry run makes no database');
