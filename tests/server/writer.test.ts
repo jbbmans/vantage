@@ -355,6 +355,25 @@ test('what real entries throw at it: work in progress, a first person it cannot 
   assert.match(n.text, /-Completed Corporals Course Phase I; graduated in the top third\./);
 });
 
+test('"I MEF" is a command and "mine" can be a thing in the ground: neither is the first person', () => {
+  const ulos = { quantity: 14, unit_label: 'ULOs', dollar_amount: 48250, dollar_type: 'reconciled', eval_area: M };
+  for (const entry of [{ id: 'm', title: 'Reconciled 14 ULOs for I MEF', ...ulos }, { id: 'm', title: 'Reconciled 14 ULOs', organization: 'I MEF', ...ulos }]) {
+    assert.equal(readEntry(entry, { names, areas }).held, null, entry.title);
+    const n = writeNarrative([entry], opts({ format: 'bullets' }));
+    assert.match(n.text, /-Reconciled 14 ULOs totaling \$48,250 for I MEF\./);
+    // The same words typed by hand are not the first person either.
+    assert.ok(!reviewEdit(`${n.text}\n-Sent the closeout to I MHG.`, n, configFor('jepes')).findings.some((f) => f.id === 'first'));
+  }
+  assert.equal(clauseOf(read('I MEF ULO report delivered')), 'I MEF ULO report delivered');
+  assert.equal(read('Briefed the G-8', { result: 'adopted by I Marine Expeditionary Force' }).held, null);
+  assert.ok(!read('Briefed the G-8', { result: 'adopted by I MEF' }).issues.some((i) => i.code === 'first_person'));
+  for (const t of ['Taught mine detection to 12 Marines', 'Taught 6 hours of mine detection', 'Located 1 mine on the route']) assert.equal(read(t).held, null, t);
+  // The Marine speaking is still held, or taken out, wherever the "I" or the "mine" stands.
+  for (const [t, result] of [['Cleared the backlog', 'the CO said I met the deadline'], ['Rebuilt a tracker of mine', ''], ['Fixed the tracker', 'the design was mine']]) assert.match(read(t, { result }).held?.reason ?? '', /“I”/, `${t}; ${result}`);
+  assert.equal(clauseOf(read('I reconciled 14 ULOs')), 'Reconciled 14 ULOs');
+  assert.ok(reviewEdit('-I reconciled 14 ULOs for I MEF.', { sentences: [], facts: [], limit: 1000 }, configFor('jepes')).findings.some((f) => f.id === 'first'));
+});
+
 test('typing as it comes: capitals, a second sentence, symbols, number words, the same entry twice, an old award', async () => {
   const { tidy } = await import('../../shared/writer/facts.ts');
   assert.equal(tidy('RECONCILED 40 ULOS IN DAI').text, 'Reconciled 40 ULOs in DAI');

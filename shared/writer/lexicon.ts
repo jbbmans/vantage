@@ -196,8 +196,12 @@ export const VAGUE = /\b(several|many|numerous|various|multiple|countless|a lot 
 /** "was completed", "were reconciled by": the doer is missing. */
 export const PASSIVE = /\b(?:was|were|been|being|is|are)\s+(?!able\b)[a-z]+(?:ed|en|wn|ung|ought)\b/i;
 
+/** The Marine as "I", not the "I" of a command: "I MEF", "I MHG", "I Marine Expeditionary Force". */
+export const FIRST_I = String.raw`\bI\b(?!\s+(?:MEF|MHG|MIG|MSB|Marine Expeditionary Force)\b)`;
+/** "A tracker of mine", "the design was mine": the Marine's own. "Mine detection" and "1 mine" are the thing in the ground. */
+export const FIRST_MINE = String.raw`\b(?:of|is|are|was|were)\s+mine\b(?=\s*(?:$|[^\w\s-])|\s+(?:for|in|on|at|to|by|from|with|and|but|that|which|as)\b)`;
 /** First person, which evaluation writing leaves out. */
-export const FIRST_PERSON = /\b(?:I|me|my|mine|we|our|us|myself)\b/;
+export const FIRST_PERSON = new RegExp(String.raw`${FIRST_I}|${FIRST_MINE}|\b(?:me|my|we|our|us|myself)\b`);
 
 /** People a Marine leads, trains or looks after. A count of them is a leadership measure, not a quantity of work. */
 export const PEOPLE_UNIT = /^(?:marines?|personnel|students?|members?|subordinates?|juniors?|junior marines?|nco'?s|ncos|snco'?s|sncos|sailors?|soldiers?|airmen|people|persons|staff|recruits?|candidates?|trainees?|mentees?|lance corporals?|privates?|corporals?)$/i;

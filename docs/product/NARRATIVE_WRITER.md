@@ -35,7 +35,7 @@ descriptors (its Figure 1-2) were not available as text, so the writer does not 
 ## How it writes
 
 1. **Read** (`facts.ts`). Each entry becomes a fact:
-   - The title is cleaned: past tense ("Reconciling" becomes "Reconciled"), word order ("14 ULOs reconciled" becomes "Reconciled 14 ULOs"), no first person, no filler or praise adverbs.
+   - The title is cleaned: past tense ("Reconciling" becomes "Reconciled"), word order ("14 ULOs reconciled" becomes "Reconciled 14 ULOs"), no first person ("I MEF", "Phase I" and "mine detection" are not one), no filler or praise adverbs.
    - The opening verb is found in a lexicon of about 170 verbs, each with a kind and a strength.
    - Numbers are sorted into work items, people, time, or measures such as kilometres.
    - Anything a reviewer would ask about is noted.

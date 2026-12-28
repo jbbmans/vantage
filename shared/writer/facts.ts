@@ -1,5 +1,5 @@
 import {
-  requiredAnnualTraining, AREA_FOR_KIND, CLICHE, FILLER, FIRST_PERSON, IN_PROGRESS, KEEP_CASE, MEASURE_UNIT, NOMINAL_OPENERS, NOUN_FOLLOWERS, PASSIVE,
+  requiredAnnualTraining, AREA_FOR_KIND, CLICHE, FILLER, FIRST_I, FIRST_MINE, FIRST_PERSON, IN_PROGRESS, KEEP_CASE, MEASURE_UNIT, NOMINAL_OPENERS, NOUN_FOLLOWERS, PASSIVE,
   PEOPLE_UNIT, PERSONAL_NOUNS, PRAISE_ADVERBS, PRIOR_AWARD, ACRONYMS, NOT_VERBS, NUMBER_WORDS, RESULT_LEADS, RS_JUDGMENT, SPECULATIVE, SUPERLATIVE, VAGUE, VERB_FORMS,
   WEAK_OPENERS, BILLET_OPENERS, DUTY_LEMMAS, NOT_A_MEASURE, isMeasured, type VerbEntry,
 } from './lexicon.ts';
@@ -89,10 +89,11 @@ export const lowerFirst = (s: string) => (!s || (KEEP_CASE.test(s) && !OPENING_W
 /** "marines" is always "Marines". */
 const marines = (s: string) => s.replace(/\bmarine(s?)\b/g, 'Marine$1');
 
+const LEADING_PERSON = new RegExp(String.raw`^(?:${FIRST_I}|We|we)\s+`);
 function dropFirstPerson(s: string, opts: { opening?: boolean } = { opening: true }): { text: string; changed: boolean } {
   // "my section's ULOs" is "the section's ULOs": the possessive points at the unit, which still owns the work. "My
   // associates degree" is the Marine's own, and reads as "associates degree".
-  let out = s.replace(/^(?:I|We|we)\s+/, '').replace(/\b(?:my|our|My|Our)\s+(?=(\S+(?:\s+\S+)?))/g, (_m, next: string) => (PERSONAL_NOUNS.test(next) ? '' : 'the ')).replace(/\s+myself\b/gi, '');
+  let out = s.replace(LEADING_PERSON, '').replace(/\b(?:my|our|My|Our)\s+(?=(\S+(?:\s+\S+)?))/g, (_m, next: string) => (PERSONAL_NOUNS.test(next) ? '' : 'the ')).replace(/\s+myself\b/gi, '');
   // A title opens the sentence; an outcome or an organization follows other words, so its "the" stays lower case.
   out = opts.opening ? out.replace(/^the\s/, 'The ') : out.replace(/^The\s/, 'the ');
   return { text: out, changed: out !== s };
@@ -107,9 +108,9 @@ function dropFiller(s: string): { text: string; changed: boolean } {
 
 const UNTITLED_VERB: Record<string, string> = { reconciled: 'Reconciled', obligated: 'Obligated', saved: 'Recovered', reviewed: 'Reviewed', impact: 'Processed' };
 
-/** A first person the cleanup could not take out ("the squad leader said I was…"). "Phase I" and "Level I" are not. */
-const firstPersonLeft = (text: string) => /\b(?:me|my|mine|we|our|us|myself)\b/.test(text)
-  || /(?<!\b(?:Phase|Level|Tier|Part|Class|Stage|Block|Annex|Appendix|Volume|Book|Chapter|Echelon|Type|Mod|Course|Section|Spiral|Title)\s)\bI\b(?!-)/.test(text);
+/** A first person the cleanup could not take out ("the squad leader said I was…"). "Phase I", "Level I" and "I MEF" are not. */
+const FIRST_PERSON_LEFT = new RegExp(String.raw`${FIRST_MINE}|\b(?:me|my|we|our|us|myself)\b|(?<!\b(?:Phase|Level|Tier|Part|Class|Stage|Block|Annex|Appendix|Volume|Book|Chapter|Echelon|Type|Mod|Course|Section|Spiral|Title)\s)${FIRST_I}(?!-)`);
+const firstPersonLeft = (text: string) => FIRST_PERSON_LEFT.test(text);
 
 /**
  * Text as a Marine typed it, made fit to read: shouting capitals set in sentence case (acronyms kept), a second
