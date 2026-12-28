@@ -488,3 +488,37 @@ test('feedback on a recommendation is given by those who work the case, reaches 
   assert.equal(instanceBoundaryViolations(app.ctx.db).diagnosis_feedback, undefined);
 });
 
+test('a private document takes no feedback though it carries a unit, and what was said on one reaches no console and no guidance', async () => {
+  type Said = { may_give: boolean; reason: string | null };
+  const caseOf = async (id: string) => (await get(nco.token, `/api/work/items/${id}`)).body.case as { diagnosis: CaseDiagnosis; feedback: Said };
+  const made = async (visibility: 'private' | 'unit', reference: string) => {
+    const item = await post(nco.token, '/api/work/items', { unit_id: 'G8', visibility, title: 'Undelivered order on a GCSS-MC buy', reference });
+    assert.equal(item.status, 201, JSON.stringify(item.body));
+    assert.equal((await post(nco.token, `/api/work/items/${item.body.id}/procedure`, { key: 'udou_research' })).status, 200);
+    const { diagnosis: d, feedback } = await caseOf(item.body.id);
+    const key = d.sections.find((s) => s.key === 'research')!.statements.find((s) => s.label === 'recommendation' && s.key)!.key!;
+    return { id: item.body.id as string, key, feedback };
+  };
+  const consoleText = async () => JSON.stringify((await get(op.token, '/api/orgs/G8/case-guidance')).body.feedback);
+  const correct = (item: { id: string; key: string }, note: string) => post(nco.token, `/api/work/items/${item.id}/diagnosis-feedback`, { key: item.key, verdict: 'corrected', note });
+
+  const own = await made('private', 'PV-1');
+  const refused = await correct(own, 'Words on my own list.');
+  assert.deepEqual([refused.status, refused.body.code], [403, 'feedback_refused'], JSON.stringify(refused.body));
+  assert.deepEqual([own.feedback.may_give, own.feedback.reason], [false, 'Feedback on a diagnosis is kept for a unit’s documents.'], 'and its page says so before anybody writes');
+  assert.doesNotMatch(await consoleText(), /Words on my own list/);
+
+  // What was given before the document was private, or before this was refused, stays on the document and goes no further.
+  const shared = await made('unit', 'PV-2');
+  assert.equal((await correct(shared, 'Words given while it was shared.')).status, 201);
+  assert.match(await consoleText(), /Words given while it was shared/);
+  const given = (app.ctx.db.prepare('SELECT id FROM diagnosis_feedback WHERE work_item_id = ?').get(shared.id) as { id: string }).id;
+  app.ctx.db.prepare("UPDATE work_items SET visibility = 'private' WHERE id = ?").run(shared.id);
+  assert.doesNotMatch(await consoleText(), /Words given while it was shared/);
+  const sop = { authority: 'approved_local_sop', issue: 'udou', section: 'research', text: 'Words given while it was shared.', citation: 'G-8 SOP 7300.2 para 4', approved_by: 'G-8 Comptroller', from_feedback: given };
+  assert.equal((await post(op.token, '/api/orgs/G8/case-guidance', sop)).status, 400, 'nor is it put on file');
+
+  // One cleared from the queue was shared when it was answered, and its correction still waits for a Unit Manager.
+  app.ctx.db.prepare("UPDATE work_items SET visibility = 'unit', deleted_at = ? WHERE id = ?").run(new Date().toISOString(), shared.id);
+  assert.match(await consoleText(), /Words given while it was shared/);
+});

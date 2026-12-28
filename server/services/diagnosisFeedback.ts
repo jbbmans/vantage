@@ -16,7 +16,7 @@ import { badRequest, conflict, forbidden } from '../lib/errors.ts';
 import { newId, now } from '../lib/ids.ts';
 import { zonedDay } from '../lib/clock.ts';
 import { zoneOf } from '../lib/zone.ts';
-import { getItem, mayAct, readable, type WorkItemRow } from './work.ts';
+import { getItem, mayAct, readable, sharedWithUnit, type WorkItemRow } from './work.ts';
 import { FEEDBACK_VERDICTS, type CaseDiagnosis, type FeedbackSignal, type FeedbackVerdict } from '../../shared/caseDiagnosis.ts';
 import type { IssueKey, SectionKey } from '../../shared/diagnosisTerms.ts';
 import { provenanceOf, type Authority } from '../../shared/procedureTypes.ts';
@@ -36,9 +36,9 @@ const latest = (issue: boolean) => `
            WHERE org_id = ?${issue ? ' AND issue = ?' : ''} GROUP BY work_item_id, rec_key, recorded_by) l
       ON l.work_item_id = f.work_item_id AND l.rec_key = f.rec_key AND l.recorded_by = f.recorded_by AND l.at = f.recorded_at`;
 
-/** The people who work the case give feedback on its diagnosis, on a unit's case: where it can help the next one. */
+/** The people who work the case give feedback on its diagnosis, on a case shared with its unit: where it can help the next one. */
 export function mayGiveFeedback(scope: Scope, user: SessionUser, row: WorkItemRow): { ok: boolean; reason: string | null } {
-  if (!row.unit_id) return { ok: false, reason: 'Feedback on a diagnosis is kept for a unit’s documents.' };
+  if (!row.unit_id || !sharedWithUnit(row)) return { ok: false, reason: 'Feedback on a diagnosis is kept for a unit’s documents.' };
   if (!mayAct(scope, user, row) && !can(scope, PERMISSIONS.EDIT_WORK, row.unit_id)) return { ok: false, reason: 'The people who work this document give feedback on its diagnosis.' };
   return { ok: true, reason: null };
 }
@@ -112,9 +112,12 @@ export function feedbackSignals(ctx: AppContext, user: SessionUser, scope: Scope
   return [...byKey.values()];
 }
 
-/** For the Unit Manager's console: what people said about each recommendation across the Unit Instance's cases. */
+/**
+ * For the Unit Manager's console: what people said about each recommendation across the Unit Instance's cases, shared with
+ * their units. One since cleared from the queue still counts: its correction may be waiting for the Unit Manager.
+ */
 export function feedbackForInstance(ctx: AppContext, user: SessionUser, scope: Scope, orgId: string): FeedbackSummary[] {
-  const rows = ctx.db.prepare(`${latest(false)} WHERE f.org_id = ? ORDER BY f.recorded_at DESC`).all(orgId, orgId) as FeedbackRow[];
+  const rows = ctx.db.prepare(`${latest(false)} JOIN work_items w ON w.id = f.work_item_id WHERE f.org_id = ? AND w.visibility = 'unit' ORDER BY f.recorded_at DESC`).all(orgId, orgId) as FeedbackRow[];
   const cases = new Map<string, { id: string; title: string } | null>();
   const caseOf = (id: string) => {
     if (!cases.has(id)) { const w = getItem(ctx, id); cases.set(id, w && readable(scope, user, w) ? { id: w.id, title: w.title } : null); }
@@ -131,9 +134,9 @@ export function feedbackForInstance(ctx: AppContext, user: SessionUser, scope: S
   return [...byKey.values()].sort((a, b) => b.corrected - a.corrected || b.rejected - a.rejected || b.accepted - a.accepted);
 }
 
-/** A correction a Unit Manager may put on file as the command's guidance: one of their own instance's, not yet on file. */
+/** A correction a Unit Manager may put on file as the command's guidance: one of their own instance's, from a case shared with its unit, not yet on file. */
 export function feedbackToPutOnFile(ctx: AppContext, orgId: string, id: string): FeedbackRow {
-  const row = ctx.db.prepare('SELECT * FROM diagnosis_feedback WHERE id = ? AND org_id = ?').get(id, orgId) as FeedbackRow | undefined;
+  const row = ctx.db.prepare("SELECT f.* FROM diagnosis_feedback f JOIN work_items w ON w.id = f.work_item_id WHERE f.id = ? AND f.org_id = ? AND w.visibility = 'unit'").get(id, orgId) as FeedbackRow | undefined;
   if (!row || row.verdict !== 'corrected') throw badRequest('That is not a correction given in this Unit Instance.', { fieldErrors: { from_feedback: 'Not a correction.' } });
   if (row.guidance_id) throw conflict('That correction is on file already.', 'feedback_on_file');
   return row;
