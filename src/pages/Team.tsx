@@ -1,6 +1,6 @@
-import { lazy, Suspense, useEffect, useMemo, useState } from 'react';
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { Users, Send, Printer } from 'lucide-react';
+import { AlertTriangle, Users, Send, Printer } from 'lucide-react';
 import { PageHeader, Button, Select, EmptyState, Skeleton } from '@/components/ui/primitives';
 import { QueryFailure } from '@/components/QueryFailure';
 import { useParam } from '@/components/common';
@@ -55,6 +55,15 @@ export default function Team({ section }: { section: TeamSection }) {
   const [linked, setLinked] = useParam('unit', '');
   useEffect(() => { if (linked && views.some((v) => v.id === linked)) { setView(linked); setLinked(''); } }, [linked, views]); // eslint-disable-line react-hooks/exhaustive-deps
   const unit = view?.id || '';
+  // A saved or shared link to a team the reader no longer views, or never did. Worked out as the page is drawn, not
+  // after, so a link that is about to be applied never shows the notice on its way. Picking another view answers it.
+  const notAView = Boolean(linked) && views.length > 0 && !views.some((v) => v.id === linked);
+  const viewBefore = useRef(unit);
+  useEffect(() => {
+    const picked = Boolean(viewBefore.current) && viewBefore.current !== unit;
+    viewBefore.current = unit;
+    if (picked && notAView) setLinked('');
+  }, [unit, notAView, setLinked]);
   const full = view?.level === 'full';
   const subtree = useMemo(() => (unit ? subtreeOf(views, unit) : []), [views, unit]);
   // Meet your team (Your first week) is done once there is a team to meet: not on the page that says there is none.
@@ -92,6 +101,14 @@ export default function Team({ section }: { section: TeamSection }) {
 
   return (
     <div className="page">
+      {/* The same words whether or not there is such a team: the link does not tell a reader which teams exist.
+          It names the view and not what the page shows: the Access log and Invitations can be another unit's. */}
+      {notAView && (
+        <p role="status" className="no-print mb-5 flex items-start gap-2 rounded-md bg-warn/10 px-3 py-2 text-sm text-ink">
+          <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-warn" aria-hidden />
+          <span>The team in the link you followed is not among your views. You are in the {where} view.</span>
+        </p>
+      )}
       <PageHeader eyebrow={section === 'overview' ? `${group}${view && subtree.length > 1 ? ' · whole command' : ''}` : `${group} · ${where}${view && subtree.length > 1 ? ', whole command' : ''}`} title={section === 'overview' ? where || 'Personnel' : SECTION_LABELS[section]} lede={missing ? undefined : SECTION_LEDES[shown] ?? (full ? 'The work and people of this view. Private entries, drafts and career plans never appear here, and every open of a member’s record is logged.' : 'Who is in this view, how its teams are doing, and the goals it is working toward. Figures built from fewer than three people are not shown.')}>
         {leads.includes(unit) && <Button onClick={() => setMessaging(true)}><Send className="h-4 w-4" />Email the team</Button>}
         {!missing && unit && report && <Button asChild data-tutorial="dashboard-print"><Link to={`/reports/library?${new URLSearchParams({ type: report, subject: 'unit', unit_id: unit, ...(printWindow || {}) })}`}><Printer className="h-4 w-4" aria-hidden />Print or file</Link></Button>}
