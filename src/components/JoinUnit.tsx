@@ -17,7 +17,9 @@ export function JoinUnit({ className, heading = 'Join with a code' }: { classNam
   const [found, setFound] = useState<JoinCodePeek | null>(null);
   const look = async () => { setBusy(true); try { setFound(await api.peekJoinCode(code.trim())); } catch (e) { toast.error(api.errorText(e)); } finally { setBusy(false); } };
   const join = async () => {
-    try { const r = await api.joinWithCode(code.trim()); setCode(''); qc.invalidateQueries(); toast.success(`You joined ${r.unit_name}.`); } catch (e) { toast.error(api.errorText(e)); }
+    // Only the code that was sent is cleared: the question can be cancelled while it works, and another code typed since.
+    const sent = code;
+    try { const r = await api.joinWithCode(sent.trim()); setCode((now) => (now === sent ? '' : now)); qc.invalidateQueries(); toast.success(`You joined ${r.unit_name}.`); } catch (e) { toast.error(api.errorText(e)); }
   };
   return (
     <form className={cn('mt-3 border-t border-line pt-3', className)} onSubmit={(e) => { e.preventDefault(); look(); }}>

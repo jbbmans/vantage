@@ -400,6 +400,15 @@ test('a question cancelled while it works leaves the next one open and ready', a
   join.go();
   await expect(page.getByRole('status').filter({ hasText: /^You joined / })).toBeVisible();
   await expect(dialog, 'the answer to the first closes nothing it did not open').toContainText('For the travel section');
+
+  // The box still holds the second code, so Join sends that one. Both codes are for G-8, which the first has joined by now.
+  await expect(page.getByLabel('Join code'), 'the answer to the first leaves the code typed since').toHaveValue(second);
+  const next = page.waitForRequest((r) => r.method() === 'POST' && /\/api\/org\/join-codes\//.test(r.url()));
+  await dialog.getByRole('button', { name: 'Join', exact: true }).click();
+  expect(new URL((await next).url()).pathname).toBe(`/api/org/join-codes/${encodeURIComponent(second)}/join`);
+  await expect.poll(() => join.sent).toBe(2);
+  join.go();
+  await expect(dialog).toHaveCount(0);
 });
 
 test('on Today, a one-click move keeps focus while it works, and a row that goes hands focus to the next', async ({ page, request }) => {
