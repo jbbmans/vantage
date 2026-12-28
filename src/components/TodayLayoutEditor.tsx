@@ -14,11 +14,13 @@ const panelOf = (id: TodayPanelId) => TODAY_PANELS.find((p) => p.id === id)!;
 
 /**
  * Today's panels, each shown or hidden and moved up or down within its part of the page (ADR-0080). It changes only the
- * layout it is given; where the change is kept is its page's business. Focus stays with a panel as it moves.
+ * layout it is given; where the change is kept is its page's business. Focus stays with a panel as it moves,
+ * and its new place is said.
  */
 export function TodayLayoutEditor({ layout, onChange, disabled }: { layout: TodayLayout; onChange: (layout: TodayLayout) => void; disabled?: boolean }) {
   const root = useRef<HTMLDivElement>(null);
   const refocus = useRef<string | null>(null);
+  const [moved, setMoved] = useState<TodayPanelId | null>(null);
   const order = layout.order.join(',');
   useEffect(() => {
     const want = refocus.current;
@@ -32,7 +34,12 @@ export function TodayLayoutEditor({ layout, onChange, disabled }: { layout: Toda
     if (on) hidden.delete(id); else hidden.add(id);
     onChange({ ...layout, hidden: TODAY_PANEL_IDS.filter((p) => hidden.has(p)) });
   };
-  const move = (id: TodayPanelId, by: -1 | 1) => { refocus.current = `${id}:${by < 0 ? 'up' : 'down'}`; onChange(movePanel(layout, id, by)); };
+  const move = (id: TodayPanelId, by: -1 | 1) => { refocus.current = `${id}:${by < 0 ? 'up' : 'down'}`; setMoved(id); onChange(movePanel(layout, id, by)); };
+  /** Where a panel is among those listed with it, hidden ones too. */
+  const placeOf = (id: TodayPanelId) => {
+    const beside = layout.order.filter((other) => zoneOf(other) === zoneOf(id));
+    return `${panelOf(id).label}, ${beside.indexOf(id) + 1} of ${beside.length}`;
+  };
   return (
     <div ref={root} className="space-y-4">
       <p className="text-xs text-ink-3">What needs you always leads the page. The welcome message and Getting started are put away from their own cards.</p>
@@ -62,6 +69,7 @@ export function TodayLayoutEditor({ layout, onChange, disabled }: { layout: Toda
           </section>
         );
       })}
+      <p role="status" className="sr-only">{moved && placeOf(moved)}</p>
     </div>
   );
 }

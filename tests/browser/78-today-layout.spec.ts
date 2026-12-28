@@ -42,6 +42,13 @@ test('a Unit Manager lays out Today for the Unit Instance; a member sees it, arr
     await expect(outcomes).toHaveAttribute('aria-checked', 'false');
     await page.getByRole('button', { name: 'Move Your record and development up' }).click();
     await expect.poll(() => page.evaluate(() => document.activeElement?.getAttribute('data-move')), { message: 'focus stays with the panel that moved' }).toBe('personal:down');
+    // Where it is now is said too, counting every panel the list shows in that part of the page.
+    const place = page.getByRole('status').filter({ hasText: /^Your record and development, / });
+    await expect(place).toHaveText('Your record and development, 1 of 3');
+    await page.keyboard.press('Enter');
+    await expect(place).toHaveText('Your record and development, 2 of 3');
+    await page.getByRole('button', { name: 'Move Your record and development up' }).click();
+    await expect(place).toHaveText('Your record and development, 1 of 3');
     await page.getByRole('button', { name: 'Save layout' }).click();
     await toast(page, 'Today’s layout saved.');
     await expect(page.getByText('This layout is chosen here.')).toBeVisible();
