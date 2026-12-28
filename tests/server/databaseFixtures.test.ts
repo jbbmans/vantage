@@ -202,14 +202,14 @@ test('a disk too short for the copy gives up this database\u2019s older copies f
   const room = statSync(path).size + 2 * MB;
   const [named, second, third, newest] = ['01', '02', '03', '04'].map((day) => `vantage-before-upgrade-13-to-14-202611${day}T080000000-${copyTagOf(path)}.db`);
   const others = `vantage-before-upgrade-13-to-14-20261001T080000000-${copyTagOf(join(dir, 'other.db'))}.db`;
-  /** A start of the last build's database with these copies there, on a disk with this much free beside them. */
-  const start = (there: string[], free: number) => {
+  /** A start of the last build's database with these copies there, on a disk with this much free beside them; `cut` names one a killed start left half written. */
+  const start = (there: string[], free: number, cut?: string) => {
     putBack(v5, path);
     const d = new Database(path);
     metaSet(d, 'upgrade_history', JSON.stringify([{ id: 'failed-start', at: '2026-11-01T08:00:00.000Z', from: 14, to: SCHEMA_VERSION, status: 'failed', copy: { file: named } }]));
     d.close();
     for (const f of readdirSync(copies)) rmSync(join(copies, f));
-    for (const f of there) { writeFileSync(join(copies, f), ''); truncateSync(join(copies, f), room); writeFileSync(join(copies, `${f}.sha256`), ''); }
+    for (const f of there) { writeFileSync(join(copies, f), ''); truncateSync(join(copies, f), room); if (f !== cut) writeFileSync(join(copies, `${f}.sha256`), ''); }
     const held = () => readdirSync(copies).reduce((sum, f) => sum + statSync(join(copies, f)).size, 0);
     const size = held() + free;
     const disk = () => ({ bsize: 1, bavail: size - held() });
@@ -229,6 +229,12 @@ test('a disk too short for the copy gives up this database\u2019s older copies f
     // Nor is one given up when all that may go would still leave too little.
     assert.throws(() => start([second, newest], -4 * MB), /Nothing was migrated/);
     assert.deepEqual(upgradeCopiesIn(copies, path), [second, newest]);
+    // A copy cut off partway holds nothing to go back to, however late its stamp: it goes, and the finished one stays.
+    start([third, newest], MB / 2, newest);
+    const kept = upgradeCopiesIn(copies, path);
+    assert.equal(kept[0], third, 'the finished copy is still there');
+    assert.ok(!kept.includes(newest), 'the half-written one made the room');
+    assert.equal(kept.length, 2, 'the start took its copy');
     // With room, none goes before the new one is made.
     start([second, third, newest], room);
     assert.equal(upgradeCopiesIn(copies, path).length, 4);

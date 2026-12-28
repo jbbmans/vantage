@@ -208,19 +208,22 @@ export function copyBeforeUpgrade(db: Db, path: string, from: number, to: number
   if (short()) {
     // A start that stops here leaves the service down, so older copies of this database make room for the new one: the
     // oldest first and no more than it takes, never the newest and never one a failed start named. When all of them
-    // together would not be enough, none goes.
-    const spare = upgradeCopiesIn(dir, path).slice(0, -1).filter((f) => !protect.has(f));
+    // together would not be enough, none goes. One a killed start left half written has no `.sha256` and holds nothing to
+    // go back to: it goes before any other, and is not the newest that stays.
+    const mine = upgradeCopiesIn(dir, path);
+    const finished = mine.filter((f) => existsSync(checksumFileOf(join(dir, f))));
+    const spare = [...mine.filter((f) => !finished.includes(f)), ...finished.slice(0, -1)].filter((f) => !protect.has(f));
     const held = spare.reduce((sum, f) => sum + (statSync(join(dir, f), { throwIfNoEntry: false })?.size ?? 0), 0);
     if ((free ?? 0) + held >= needed + (1 << 20)) {
       for (const old of spare) {
         if (!short()) break;
         removeUpgradeCopy(dir, old);
-        console.log(`Removed ${old}, an older copy kept before an upgrade, to make room for the copy this upgrade needs.`);
+        console.log(`Removed ${old}, ${finished.includes(old) ? 'an older copy kept before an upgrade' : 'a copy a start left half written'}, to make room for the copy this upgrade needs.`);
         free = freeNow();
       }
     }
   }
-  if (short()) refuse(`${dir} has ${mb(free ?? 0)} MB free where the copy needs about ${mb(needed)} MB. Make room there, or set VANTAGE_UPGRADE_COPY_DIR to a directory with room, and start again.`);
+  if (short()) refuse(`${dir} has ${Math.floor((free ?? 0) / 1_048_576)} MB free where the copy needs about ${mb(needed + (1 << 20))} MB. Make room there, or set VANTAGE_UPGRADE_COPY_DIR to a directory with room, and start again.`);
   const dest = join(dir, `vantage-before-upgrade-${from}-to-${to}-${stampNow()}-${copyTagOf(path)}.db`);
   try { copyDatabaseInto(db, dest); } catch (error) { refuse(`could not write it to ${dest}: ${(error as Error).message}. Make room there, or set VANTAGE_UPGRADE_COPY_DIR to a directory with room, and start again.`); }
   let trail: UpgradeCopy['trail'];

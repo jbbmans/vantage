@@ -209,15 +209,17 @@ test('a daily job runs when its last saved run is a day old, however recently th
     if (hours !== null) db.prepare("INSERT INTO job_runs (id, job, by_hand, actor_id, started_at, finished_at, ms, ok, summary) VALUES ('anchor-before', 'audit_anchor', 0, NULL, ?, ?, 1, 1, 'Anchored.')").run(hoursAgo(hours), hoursAgo(hours));
   };
   const listed = () => jobStatus(app.ctx).find((j) => j.name === 'audit_anchor')!;
-  /** A new process that stays up this many minutes, with something written in the trail since the last anchor. */
-  const upFor = async (minutes: number) => {
+  /** A new process that stays up this many minutes, with something written in the trail since the last anchor. Only its timers are moved on, so a case that turns on the time sets it back five minutes in. */
+  const upFor = async (minutes: number, anHourOn?: () => void) => {
     audit(app.ctx, { actor_id: op.id, action: 'org_role_granted', entity: 'organization', entity_id: 'G8', detail: 'A change to anchor' });
     clearJobs(app.ctx);
     const before = anchors();
     mock.timers.enable({ apis: ['setTimeout', 'setInterval'] });
     const stop = startSchedulers(app.ctx);
     try {
-      mock.timers.tick(minutes * 60_000);
+      mock.timers.tick(5 * 60_000);
+      anHourOn?.();
+      mock.timers.tick((minutes - 5) * 60_000);
       // Each run is saved once its work has ended.
       await new Promise((resolve) => setImmediate(resolve));
     } finally { stop(); mock.timers.reset(); }
@@ -231,6 +233,8 @@ test('a daily job runs when its last saved run is a day old, however recently th
     assert.equal(saved(), 1, 'a look that finds nothing due saves no run');
     lastRun(23.9);
     assert.equal(await upFor(5), 0);
+    lastRun(23.5);
+    assert.equal(await upFor(61, () => lastRun(24.5)), 1, 'due half an hour after the start: the look an hour in runs it');
     // A service restarted every few hours since its first start has no saved run, and still comes to its first.
     lastRun(null);
     db.prepare("DELETE FROM meta WHERE key = 'long_jobs_since'").run();
@@ -249,6 +253,8 @@ test('a daily job runs when its last saved run is a day old, however recently th
     assert.equal(listed().overdue, false);
   } finally {
     lastRun(null);
+    // The hour ran the hourly count as well, and its first run is a later test's subject.
+    for (const table of ['service_daily_counts', 'instance_daily_counts']) db.prepare(`DELETE FROM ${table}`).run();
     clearJobs(app.ctx);
     registerJobs(app.ctx);
   }

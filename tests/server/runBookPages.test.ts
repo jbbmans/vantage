@@ -40,4 +40,5 @@ test('the Render page takes the backup before a release in the service\u2019s Sh
   assert.doesNotMatch(upgrades, /Take a backup first from/);
   assert.match(upgrades, /\*\*Shell\*\*/);
   assert.match(upgrades, /`node scripts\/backup\.ts \/data\/[^`]+\.db`/, 'onto the disk: the rest of the host is lost at the next release');
+  assert.match(upgrades, /Before the push, move it off the host .*unless the disk still has room for one more copy of the database/, 'the copy a start keeps before it migrates needs that room');
 });
