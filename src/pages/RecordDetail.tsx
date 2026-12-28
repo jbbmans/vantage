@@ -48,7 +48,7 @@ export default function RecordDetail() {
   const filesWithheld = Boolean(identity?.instance.attachmentsEnabled) && files?.enabled === false;
   const remove = useDeleteRecord('activities');
   useRememberVisit(identity?.user.id, a && !a.deleted_at ? { to: `/records/${id}`, title: a.title, kind: 'entry' } : null);
-  useForgetVisit(identity?.user.id, `/records/${id}`, gone || Boolean(error) || Boolean(a?.deleted_at));
+  useForgetVisit(identity?.user.id, `/records/${id}`, error, gone || Boolean(a?.deleted_at));
   const restore = useRestoreRecord('activities');
   const [style, setStyle] = useState<BulletStyle>(track === 'fitrep' ? 'fitrep' : 'jepes');
   const [editing, setEditing] = useState<ActivityDraft | null>(null);

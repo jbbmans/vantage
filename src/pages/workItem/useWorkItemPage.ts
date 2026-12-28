@@ -28,7 +28,7 @@ export function useWorkItemPage() {
   const qc = useQueryClient();
   const { data: identity } = useIdentity();
   const detail = useWorkItem(id);
-  useForgetVisit(identity?.user.id, `/work/items/${id}`, detail.isError);
+  useForgetVisit(identity?.user.id, `/work/items/${id}`, detail.error);
   useRememberVisit(identity?.user.id, detail.data ? { to: `/work/items/${id}`, title: [detail.data.item.reference, detail.data.item.title].filter(Boolean).join(' · '), kind: 'case' } : null);
   const [focusStep, setFocusStep] = useState<string | null>(null);
   const [handoffOpen, setHandoffOpen] = useState(false);

@@ -1,5 +1,5 @@
 import { test, expect, type Locator, type Page } from '@playwright/test';
-import { ensureSetup, confirmSudoIfAsked, loginAs, registerAs, unique, OPERATOR } from './fixtures';
+import { ensureSetup, confirmSudoIfAsked, joinUnit, loginAs, registerAs, unique, OPERATOR, PASSWORD } from './fixtures';
 
 // A group's page labels, without the "G X" hint the rail shows beside a hovered page, or the count beside one
 // (Drafts counts what is waiting on you).
@@ -248,7 +248,7 @@ test('a form open on a page keeps what was typed when the page cannot be read ag
   await ensureSetup(request);
   await loginAs(page, OPERATOR.username);
   await page.clock.install();
-  const made = await page.request.post('/api/records/activities', { headers: { 'x-vantage-client': '1' }, data: { title: 'Reconciled 4 MIPRs', date: '2026-08-01', visibility: 'private' } });
+  const made = await page.request.post('/api/records/activities', { headers: { 'x-vantage-client': '1' }, data: { title: unique('Reconciled MIPRs '), date: '2026-08-01', visibility: 'private' } });
   expect(made.ok(), await made.text()).toBeTruthy();
   const { id } = await made.json();
   const forms: Array<[string, string, string, string]> = [
@@ -288,5 +288,47 @@ test('a page that cannot be read again stays as it was', async ({ page, request 
     await awayThroughARestart(page, read);
     await expect(heading, address).toBeVisible();
     expect(await page.locator('[data-was]').count(), `${address} was drawn afresh`).toBe(before);
+  }
+});
+
+test('a page stays in recent visits when it fails to load, and leaves it once it is gone or no longer theirs to open', async ({ page, browser, request }) => {
+  await ensureSetup(request);
+  await loginAs(page, OPERATOR.username);
+  const H = { 'x-vantage-client': '1' };
+  const made = async (path: string, data: Record<string, unknown>) => {
+    const res = await page.request.post(path, { headers: H, data });
+    expect(res.ok(), await res.text()).toBeTruthy();
+    return (await res.json()).id as string;
+  };
+  const other = await browser.newContext();
+  const joined = await other.request.post('/api/auth/register', { headers: H, data: { username: unique('avery'), password: PASSWORD, first_name: 'Sam', last_name: 'Avery', rank_id: 'LCpl' } });
+  expect(joined.ok(), await joined.text()).toBeTruthy();
+  const marine = (await (await other.request.get('/api/me')).json()).user.id as string;
+  await joinUnit(page.request, other.request);
+  await other.close();
+  const document = await made('/api/work/items', { unit_id: 'G8', title: 'Synthetic award check', reference: unique('RV-') });
+  const entry = await made('/api/records/activities', { title: unique('Reconciled MIPRs '), date: '2026-08-01', visibility: 'private' });
+
+  const { user } = await (await page.request.get('/api/me')).json();
+  const visited = () => page.evaluate((key) => (JSON.parse(localStorage.getItem(key) || '[]') as Array<{ to: string }>).map((v) => v.to), `vantage.recent.${user.id}`);
+  const opened: Array<[address: string, read: string, refused: string, status: number]> = [
+    [`/work/items/${document}`, `/api/work/items/${document}`, 'This document is not here', 404],
+    [`/records/${entry}`, `/api/records/activities/${entry}`, 'That entry is not available', 404],
+    [`/team/${marine}`, `/api/org/team/${marine}/personnel`, 'Cannot open this Marine', 403],
+  ];
+  for (const [address, read, refused, status] of opened) {
+    await page.goto(address);
+    await expect.poll(visited).toContain(address);
+
+    await page.route(`**${read}`, (route) => route.fulfill({ status: 500, json: { error: 'Something went wrong.' } }));
+    await page.reload();
+    await expect(page.getByText('Something went wrong.')).toBeVisible();
+    expect(await visited(), `${address} failed to load`).toContain(address);
+
+    await page.unroute(`**${read}`);
+    await page.route(`**${read}`, (route) => route.fulfill({ status, json: { error: 'Not available.' } }));
+    await page.reload();
+    await expect(page.getByText(refused)).toBeVisible();
+    await expect.poll(visited, `${address} answered ${status}`).not.toContain(address);
   }
 });
