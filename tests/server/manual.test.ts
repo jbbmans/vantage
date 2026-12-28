@@ -404,6 +404,56 @@ test('changing an assignment says how to find the roster’s button, which shows
   assert.deepEqual(boldIn(step.text), [], 'no name in bold that the row does not show');
 });
 
+test('setting up a Unit Instance names every field its forms require, and the button on the row it starts from', () => {
+  const duty = workflowOf('duty-config').steps.flatMap((s) => boldIn(s.text));
+  const version = partOf(srcOf('console/config/DutyScoring.tsx'), 'title="New scoring version"', '</Dialog>');
+  const required = [...version.matchAll(/<Field label="([^"]+)" required/g)].map((m) => m[1]);
+  assert.deepEqual(required, ['Takes effect', 'Why it changes']);
+  for (const name of required) assert.ok(duty.includes(name), `the scoring steps name "${name}"`);
+
+  const guidance = workflowOf('case-guidance');
+  const told = guidance.steps.flatMap((s) => boldIn(s.text));
+  const form = partOf(srcOf('components/CaseGuidance.tsx'), 'export function GuidanceDialog', '</Dialog>');
+  const [, validated, approved] = form.match(/<Field label=\{draft\.authority === 'validated_sme_workflow' \? '([^']+)' : '([^']+)'\} required>/)!;
+  for (const name of [...[...form.matchAll(/<Field label="([^"]+)" required/g)].map((m) => m[1]), validated, approved]) assert.ok(told.includes(name), `the guidance steps name "${name}"`);
+  assert.match(form, /<Field label="Effective" hint/, 'the day it starts is not required');
+  assert.match(guidance.needs.join(' '), /starts later/, 'and the manual does not ask for one');
+  // The row's button first, then the dialog's.
+  assert.deepEqual(boldIn(guidance.troubleshooting[0].fix), ['Retire', 'Retire it', 'New wording']);
+});
+
+test('creating a unit gives each button the page it stands on', () => {
+  assert.match(srcOf('console/config/UnitsAndTeams.tsx'), /kind: 'set'/);
+  assert.match(srcOf('pages/team/Units.tsx'), /kind: 'transfer'/);
+  const steps = workflowOf('manage-units').steps.map((s) => s.text);
+  const leads = steps.filter((t) => t.includes('**Set leader**'));
+  const hands = steps.filter((t) => t.includes('**Transfer**'));
+  assert.ok(leads.length === 1 && hands.length === 1 && leads[0] !== hands[0], steps.join(' '));
+  assert.match(leads[0], /^In the console, /);
+  assert.match(hands[0], /^On \*\*Administration → Units\*\*, /);
+});
+
+test('the Work and reports steps name its panels and fields as the page draws them', () => {
+  const page = srcOf('console/config/WorkAndReports.tsx');
+  const drawn = [...page.matchAll(/<(?:Panel title|Field label)="([^"]+)"|<Switch[^>]* label="([^"]+)"/g)].map((m) => m[1] ?? m[2]);
+  for (const s of workflowOf('work-settings').steps.slice(1, -1)) {
+    for (const name of boldIn(s.text)) assert.ok(drawn.includes(name), `"${name}" is a panel or a field of the page, of ${drawn.join(', ')}`);
+  }
+});
+
+test('putting a value back says which column holds it, as the button restores what stood before the change', () => {
+  assert.match(srcOf('components/SettingHistory.tsx'), /Put back<span className="sr-only"> [^<]*describeValue\(c\.setting, c\.before\)/);
+  const first = workflowOf('put-back').steps.find((s) => s.text.includes('**Put back**'))!;
+  assert.ok(boldIn(first.text).includes('Before'), first.text);
+});
+
+test('the Vantage access switch is described as taking effect when it is turned, with nothing to save', () => {
+  assert.match(srcOf('console/sections.tsx'), /onChange=\{\(v\) => void setVantageAccess\(/);
+  const steps = workflowOf('support-access-setting').steps.map((s) => s.text);
+  assert.deepEqual(steps.filter((t) => /\bSave\b/.test(t)), []);
+  assert.ok(steps.some((t) => t.includes('as soon as you turn it')), steps.join(' '));
+});
+
 test('every picture the manual shows is taken, the size of the screen it was taken on, and every picture taken is shown', () => {
   const shown = MANUAL.flatMap(screensOf);
   for (const id of shown) assert.ok(SCREEN_INDEX.has(id), `${id} is in shared/manual/screens.ts`);
