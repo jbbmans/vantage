@@ -371,18 +371,22 @@ export interface MessageInput {
 }
 
 /**
- * Files a message on a thread. One that went out sends a thread still in draft, on the trail as moving it by hand is, so
- * a thread never says "Written, not sent." over a message it lists as sent. One received leaves a draft as it is.
+ * A message that went out sends a thread still in draft, on the trail as moving it by hand is, so a thread never says
+ * "Written, not sent." over a message it lists as sent. One received leaves a draft as it is.
  */
+function sendDraft(ctx: AppContext, user: SessionUser, scope: Scope, thread: ThreadRow, direction: 'inbound' | 'outbound', ip?: string | null) {
+  if (direction !== 'outbound' || thread.state !== 'draft') return;
+  setThreadState(ctx, user, scope, thread.id, { state: 'sent' });
+  audit(ctx, { actor_id: user.id, action: 'thread_state', entity: 'threads', entity_id: thread.id, unit_id: thread.unit_id, detail: 'sent', ip });
+}
+
+/** Files a message written by hand on a thread. */
 export function addMessage(ctx: AppContext, user: SessionUser, scope: Scope, threadId: string, input: MessageInput, ip?: string | null) {
   return ctx.db.transaction(() => {
     const thread = readableThread(ctx, user, scope, threadId);
     if (!writable(scope, user, thread)) throw forbidden('That correspondence is not yours to add to.');
     const direction = input.direction === 'inbound' ? 'inbound' : 'outbound';
-    if (direction === 'outbound' && thread.state === 'draft') {
-      setThreadState(ctx, user, scope, threadId, { state: 'sent' });
-      audit(ctx, { actor_id: user.id, action: 'thread_state', entity: 'threads', entity_id: threadId, unit_id: thread.unit_id, detail: 'sent', ip });
-    }
+    sendDraft(ctx, user, scope, thread, direction, ip);
     const at = now();
     const sentAt = input.sent_at && /^\d{4}-\d{2}-\d{2}/.test(input.sent_at) ? input.sent_at : at;
     const id = newId();
@@ -459,7 +463,7 @@ export function importEml(
   user: SessionUser,
   scope: Scope,
   buffer: Buffer,
-  opts: { threadId?: string | null; unitId?: string | null; visibility?: 'private' | 'unit'; contactId?: string | null; direction?: 'inbound' | 'outbound' },
+  opts: { threadId?: string | null; unitId?: string | null; visibility?: 'private' | 'unit'; contactId?: string | null; direction?: 'inbound' | 'outbound'; ip?: string | null },
 ): ImportResult {
   if (looksLikeOutlookMsg(buffer)) {
     throw badRequest('That is an Outlook .msg file. In Outlook, use Save As and choose the .eml format, then upload that. Vantage does not open .msg files.');
@@ -515,6 +519,7 @@ export function importEml(
       }
     }
 
+    sendDraft(ctx, user, scope, thread, direction, opts.ip);
     const message = storeParsedMessage(ctx, thread.id, parsed, { direction, source: 'eml', createdBy: user.id });
     if (direction === 'inbound' && ['sent', 'awaiting_reply'].includes(thread.state)) {
       ctx.db.prepare("UPDATE threads SET state = 'response_received', response_at = COALESCE(response_at, ?), version = version + 1, updated_at = ? WHERE id = ?")

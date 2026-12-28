@@ -202,6 +202,7 @@ correspondenceRouter.post('/messages/import', wrap((req, _res, next) => { assert
       ...emlTarget(req),
       contactId: req.get('x-contact-id') || null,
       direction: req.get('x-direction') === 'outbound' ? 'outbound' : 'inbound',
+      ip: clientIp(req),
     });
     if (!stored.replayed) {
       audit(req.ctx, { actor_id: req.user.id, action: 'import_email', entity: 'thread_messages', entity_id: String(stored.message.id), unit_id: stored.thread.unit_id, ip: clientIp(req) });

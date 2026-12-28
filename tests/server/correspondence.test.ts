@@ -86,6 +86,24 @@ test('recording what went out moves a draft to Sent and out of Drafts, and a mes
   assert.deepEqual(moves(received.id), []);
 });
 
+test('a saved message that went out moves a draft to Sent as recording it by hand does', async () => {
+  const add = async (id: string, direction: 'outbound' | 'inbound') => {
+    const raw = Buffer.from(['From: a.bolger@example.mil', 'To: vendor@example.com', `Message-ID: <${id}-${direction}@example.mil>`, 'Subject: Receiving report', 'Date: Tue, 01 Dec 2026 12:00:00 +0000', '', 'Please send it.'].join('\r\n'));
+    const res = await app.call('POST', '/api/correspondence/messages/import', { token: op.token, raw, headers: { 'content-type': 'message/rfc822', 'x-thread-id': id, 'x-direction': direction } });
+    assert.equal(res.status, 201, JSON.stringify(res.body));
+    return res.body.thread.state;
+  };
+  const moves = (id: string) => (app.ctx.db.prepare("SELECT actor_id, detail FROM audit_log WHERE action = 'thread_state' AND entity_id = ? ORDER BY seq").all(id) as object[]).map((r) => ({ ...r }));
+
+  const sent = await thread(op.token);
+  assert.equal(await add(sent.id, 'outbound'), 'sent');
+  assert.deepEqual(moves(sent.id), [{ actor_id: op.id, detail: 'sent' }], 'on the trail as pressing Sent is');
+
+  const received = await thread(op.token);
+  assert.equal(await add(received.id, 'inbound'), 'draft', 'nothing of theirs went out');
+  assert.deepEqual(moves(received.id), []);
+});
+
 test('a supporting document cannot arrive before anything was sent', async () => {
   const t = await thread(op.token);
   const res = await move(op.token, t.id, 'ksd_received');
