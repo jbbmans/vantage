@@ -228,7 +228,8 @@ export interface SyncPlanSummary {
   creates: Array<{ edipi: string; name: string; rank_id: string | null; unit_code: string | null }>;
   updates: Array<{ edipi: string; name: string; changes: FieldChange[] }>;
   separations: Array<{ edipi: string; name: string; hasAccount: boolean; listed: boolean }>;
-  conflicts: Array<{ edipi: string; reason: string }>;
+  /** `name` is there wherever Vantage knows it, from the roster or the row itself. */
+  conflicts: Array<{ edipi: string; name?: string; reason: string }>;
   rejected: Array<{ line: number; reason: string }>;
 }
 export type PersonnelSync = { applied: false; plan: SyncPlanSummary } | { applied: true; runId: string; plan: SyncPlanSummary };

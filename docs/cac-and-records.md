@@ -186,6 +186,10 @@ required; other columns are matched by the names personnel systems usually expor
   request.
 - **A mass separation stops and asks.** An extract that would separate more than 20% of the roster is
   held back, because a truncated or wrongly-filtered file looks exactly like a command emptying.
+- **A row that cannot be read separates nobody.** The plan gives the row's line and holds the person it is about, found
+  by the EDIPI on the row or, where that is what could not be read, by the name, for somebody to look at.
+- **A status word Vantage does not know changes nobody's standing**, and the plan quotes it. A word containing `sep`,
+  `disch`, `inactive` or `loss` means the person left; `Active`, or an empty cell, means they serve.
 - **Fields the feed owns stop being self-editable**, refused server-side rather than hidden in the
   client.
 - **Every changed field is audited** with its before and after, so a person whose rank changed under

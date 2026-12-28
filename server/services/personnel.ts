@@ -79,22 +79,30 @@ function splitLine(line: string, delimiter: string): string[] {
   return out;
 }
 
-export interface ParseResult { rows: RosterRow[]; rejected: Array<{ line: number; reason: string }> }
+/**
+ * A row that could not be read. What it does say of whose it is stays with it (the EDIPI or, where that is what could
+ * not be read, the name), so nobody the extract lists is taken for having left it.
+ */
+export interface RejectedRow { line: number; reason: string; edipi?: string; name?: string }
+/** `unknownStatus`: the extract's own word for someone's status, where it is not one Vantage knows. */
+export type ExtractRow = RosterRow & { unknownStatus?: string };
+export interface ParseResult { rows: ExtractRow[]; rejected: RejectedRow[] }
 
 export function parseRoster(text: string, maxRows = 200_000): ParseResult {
-  const rows: RosterRow[] = [];
-  const rejected: Array<{ line: number; reason: string }> = [];
+  const rows: ExtractRow[] = [];
+  const rejected: RejectedRow[] = [];
   const body = text.trim(); // trim() also drops the byte-order mark Excel puts at the front of a CSV
   if (!body) throw badRequest('The roster file is empty.');
 
   const take = (get: (field: string) => unknown, line: number) => {
     const edipi = clean(get('edipi'), 32);
-    if (!isEdipi(edipi)) { rejected.push({ line, reason: edipi ? `not a ten-digit EDIPI: ${edipi}` : 'no EDIPI column value' }); return; }
     const last = clean(get('last_name'));
     const first = clean(get('first_name'));
-    if (!last || !first) { rejected.push({ line, reason: 'missing a name' }); return; }
-    const statusRaw = (clean(get('status'), 20) || 'active').toLowerCase();
-    const row: RosterRow = {
+    if (!isEdipi(edipi)) { rejected.push({ line, reason: edipi ? `not a ten-digit EDIPI: ${edipi}` : 'no EDIPI column value', ...(last && first ? { name: rosterName({ last_name: last, first_name: first }) } : {}) }); return; }
+    if (!last || !first) { rejected.push({ line, reason: 'missing a name', edipi }); return; }
+    const said = clean(get('status'), 20) || 'active';
+    const separated = /sep|disch|inactive|loss/i.test(said);
+    const row: ExtractRow = {
       edipi,
       last_name: last,
       first_name: first,
@@ -104,8 +112,9 @@ export function parseRoster(text: string, maxRows = 200_000): ParseResult {
       eas: clean(get('eas'), 10),
       unit_code: clean(get('unit_code'), 40),
       billet: clean(get('billet'), 120),
-      status: /sep|disch|inactive|loss/.test(statusRaw) ? 'separated' : 'active',
+      status: separated ? 'separated' : 'active',
     };
+    if (!separated && !/^a(ct|$)/i.test(said)) row.unknownStatus = said;
     rows.push(row);
   };
 
@@ -142,12 +151,12 @@ export interface SyncPlan {
   source: string;
   rowsSeen: number;
   massSeparation?: { count: number; activeBefore: number; share: number };
-  rejected: Array<{ line: number; reason: string }>;
+  rejected: RejectedRow[];
   creates: RosterRow[];
   updates: Array<{ edipi: string; name: string; changes: FieldChange[] }>;
   /** `listed`: on the extract with a separated status, rather than missing from it. */
   separations: Array<{ edipi: string; name: string; hasAccount: boolean; listed: boolean }>;
-  conflicts: Array<{ edipi: string; reason: string }>;
+  conflicts: Array<{ edipi: string; name?: string; reason: string }>;
   unchanged: number;
 }
 
@@ -169,6 +178,7 @@ type RemovedMemberships = Array<{
 export const MASS_SEPARATION_SHARE = 0.2;
 
 const squash = (v: string) => v.toLowerCase().replace(/[^a-z0-9]/g, '');
+const rosterName = (row: Pick<RosterRow, 'last_name' | 'first_name'>) => `${row.last_name}, ${row.first_name}`;
 
 /** Extracts write a rank their own way (SGT, Sgt, E5, E-5). Each resolves to a rank Vantage knows, or to nothing. */
 function rankResolver(ctx: AppContext) {
@@ -218,9 +228,9 @@ function keepsProfile(ctx: AppContext, orgId: string, edipi: string): boolean {
 export function planSync(
   ctx: AppContext,
   orgId: string,
-  rows: RosterRow[],
+  rows: ExtractRow[],
   source: string,
-  rejected: ParseResult['rejected'] = [],
+  rejected: RejectedRow[] = [],
   allowMassSeparation = false,
 ): SyncPlan {
   const { db } = ctx;
@@ -228,6 +238,11 @@ export function planSync(
   for (const r of db.prepare('SELECT * FROM personnel_roster WHERE org_id = ?').all(orgId) as RosterDbRow[]) existing.set(r.edipi, r);
 
   const plan: SyncPlan = { orgId, source, rowsSeen: rows.length, rejected, creates: [], updates: [], separations: [], conflicts: [], unchanged: 0 };
+  // The lines that could not be read, by the EDIPI on them and by the name.
+  const unreadEdipi = new Map(rejected.flatMap((r) => (r.edipi ? [[r.edipi, r.line] as const] : [])));
+  const unreadName = new Map(rejected.flatMap((r) => (r.name ? [[squash(r.name), r.line] as const] : [])));
+  // Each status word Vantage does not know, with the first person listed with it and how many are.
+  const unknownWords = new Map<string, { first: ExtractRow; rows: number }>();
   const seen = new Set<string>();
   const rank = rankResolver(ctx);
   const hasAccount = (edipi: string) => speaksFor(ctx, orgId, edipi, false);
@@ -238,20 +253,29 @@ export function planSync(
   let firstSeenActive = 0;
   const firstSeen: Array<{ row: RosterRow; sep: SyncPlan['separations'][number] }> = [];
 
-  for (const raw of rows) {
+  for (const { unknownStatus, ...raw } of rows) {
     // A value Vantage cannot place is left as it is on the account, and said so, rather than failing the whole sync.
-    const row = { ...raw, rank_id: raw.rank_id && rank(raw.rank_id), eas: raw.eas && rosterDate(raw.eas) };
-    if (raw.rank_id && !row.rank_id) plan.conflicts.push({ edipi: raw.edipi, reason: `rank “${raw.rank_id}” is not one Vantage knows, so the rank was left as it is` });
-    if (raw.eas && !row.eas) plan.conflicts.push({ edipi: raw.edipi, reason: `EAS “${raw.eas}” is not a date, so it was left as it is` });
-    if (seen.has(row.edipi)) { plan.conflicts.push({ edipi: row.edipi, reason: 'the extract lists this EDIPI more than once' }); continue; }
+    const row: RosterRow = { ...raw, rank_id: raw.rank_id && rank(raw.rank_id), eas: raw.eas && rosterDate(raw.eas) };
+    const held = (reason: string) => plan.conflicts.push({ edipi: raw.edipi, name: rosterName(raw), reason });
+    if (raw.rank_id && !row.rank_id) held(`rank “${raw.rank_id}” is not one Vantage knows, so the rank was left as it is`);
+    if (raw.eas && !row.eas) held(`EAS “${raw.eas}” is not a date, so it was left as it is`);
+    if (seen.has(row.edipi)) { held('the extract lists this EDIPI more than once'); continue; }
     seen.add(row.edipi);
     const prior = existing.get(row.edipi);
+    // A status word Vantage does not know neither separates anyone nor brings back someone who was separated.
+    if (unknownStatus && prior?.status === 'separated') {
+      row.status = 'separated';
+      held(`status “${unknownStatus}” is not one Vantage knows, so they stay separated`);
+    } else if (unknownStatus) {
+      const word = unknownWords.get(squash(unknownStatus));
+      if (word) word.rows += 1; else unknownWords.set(squash(unknownStatus), { first: { ...raw, unknownStatus }, rows: 1 });
+    }
     if (!prior) {
       if (activeAccount(row.edipi)) {
         firstSeenActive += 1;
         // First on the roster already separated: the account it matches is turned off, as it would be had an earlier
         // extract listed them active.
-        if (row.status === 'separated') { firstSeen.push({ row, sep: { edipi: row.edipi, name: `${row.last_name}, ${row.first_name}`, hasAccount: true, listed: true } }); continue; }
+        if (row.status === 'separated') { firstSeen.push({ row, sep: { edipi: row.edipi, name: rosterName(row), hasAccount: true, listed: true } }); continue; }
       }
       plan.creates.push(row);
       continue;
@@ -264,32 +288,41 @@ export function planSync(
       const to = (row[field] ?? null) as string | null;
       if (from !== to) changes.push({ field, from, to });
     }
-    if (changes.length) plan.updates.push({ edipi: row.edipi, name: `${row.last_name}, ${row.first_name}`, changes });
+    if (changes.length) plan.updates.push({ edipi: row.edipi, name: rosterName(row), changes });
     else plan.unchanged += 1;
     // An extract that marks someone separated separates them as surely as leaving them off it does.
-    if (prior.status === 'active' && row.status === 'separated') marked.push({ edipi: row.edipi, name: `${row.last_name}, ${row.first_name}`, hasAccount: hasAccount(row.edipi), listed: true });
+    if (prior.status === 'active' && row.status === 'separated') marked.push({ edipi: row.edipi, name: rosterName(row), hasAccount: hasAccount(row.edipi), listed: true });
+  }
+
+  for (const { first, rows: n } of unknownWords.values()) {
+    plan.conflicts.push({ edipi: first.edipi, name: rosterName(first), reason: `status “${first.unknownStatus}” is not one Vantage knows, so nobody was separated for it${n > 1 ? `; ${n - 1} more ${n === 2 ? 'row says' : 'rows say'} the same` : ''}` });
   }
 
   const activeBefore = [...existing.values()].filter((r) => r.status === 'active').length + firstSeenActive;
   const missing: SyncPlan['separations'] = [];
   for (const [edipi, prior] of existing) {
     if (seen.has(edipi) || prior.status === 'separated') continue;
-    missing.push({ edipi, name: `${prior.last_name}, ${prior.first_name}`, hasAccount: hasAccount(edipi), listed: false });
+    const name = rosterName(prior);
+    // On the extract in a line nobody could read is not off it: held for a person to look at, never separated.
+    const line = unreadEdipi.get(edipi); const named = unreadName.get(squash(name));
+    if (line !== undefined) { plan.conflicts.push({ edipi, name, reason: `line ${line} of the extract could not be read, so nothing about them was changed` }); continue; }
+    if (named !== undefined) { plan.conflicts.push({ edipi, name, reason: `line ${named} of the extract has their name beside an EDIPI that could not be read, so nothing about them was changed` }); continue; }
+    missing.push({ edipi, name, hasAccount: hasAccount(edipi), listed: false });
   }
   const leaving = [...missing, ...marked, ...firstSeen.map((f) => f.sep)];
   const share = activeBefore ? leaving.length / activeBefore : 0;
   if (leaving.length && share > MASS_SEPARATION_SHARE && !allowMassSeparation) {
     plan.massSeparation = { count: leaving.length, activeBefore, share };
-    for (const m of missing) plan.conflicts.push({ edipi: m.edipi, reason: 'missing from the extract, held back pending confirmation' });
+    for (const m of missing) plan.conflicts.push({ edipi: m.edipi, name: m.name, reason: 'missing from the extract, held back pending confirmation' });
     for (const m of marked) {
-      plan.conflicts.push({ edipi: m.edipi, reason: 'marked separated in the extract, held back pending confirmation' });
+      plan.conflicts.push({ edipi: m.edipi, name: m.name, reason: 'marked separated in the extract, held back pending confirmation' });
       // Held back means still active on the roster too, so the next extract raises it again.
       const update = plan.updates.find((u) => u.edipi === m.edipi)!;
       update.changes = update.changes.filter((c) => c.field !== 'status');
       if (!update.changes.length) plan.updates.splice(plan.updates.indexOf(update), 1);
     }
     // Not written at all, so the next extract that lists them raises it again.
-    for (const f of firstSeen) plan.conflicts.push({ edipi: f.row.edipi, reason: 'new to the roster, marked separated and matching an active account; held back pending confirmation' });
+    for (const f of firstSeen) plan.conflicts.push({ edipi: f.row.edipi, name: f.sep.name, reason: 'new to the roster, marked separated and matching an active account; held back pending confirmation' });
   } else {
     plan.creates.push(...firstSeen.map((f) => f.row));
     plan.separations.push(...leaving);
@@ -337,7 +370,7 @@ export function holdBackRoleHolders(ctx: AppContext, plan: SyncPlan, mayEndRoles
       : roles.includes('owner') && lastLeads ? 'the Unit Instance’s last Lead Unit Manager; held back until another is named' : null;
     if (!reason) continue;
     plan.separations.splice(plan.separations.indexOf(sep), 1);
-    plan.conflicts.push({ edipi: sep.edipi, reason });
+    plan.conflicts.push({ edipi: sep.edipi, name: sep.name, reason });
     const update = plan.updates.find((u) => u.edipi === sep.edipi);
     if (update) {
       update.changes = update.changes.filter((c) => c.field !== 'status');
@@ -357,11 +390,11 @@ export function summarizePlan(plan: SyncPlan): SyncPlanSummary {
     massSeparation: plan.massSeparation ?? null,
     unchanged: plan.unchanged,
     counts: { creates: plan.creates.length, updates: plan.updates.length, separations: plan.separations.length, conflicts: plan.conflicts.length, rejected: plan.rejected.length },
-    creates: plan.creates.slice(0, 100).map((c) => ({ edipi: c.edipi, name: `${c.last_name}, ${c.first_name}`, rank_id: c.rank_id, unit_code: c.unit_code })),
+    creates: plan.creates.slice(0, 100).map((c) => ({ edipi: c.edipi, name: rosterName(c), rank_id: c.rank_id, unit_code: c.unit_code })),
     updates: plan.updates.slice(0, 100),
     separations: plan.separations.slice(0, 100),
     conflicts: plan.conflicts.slice(0, 100),
-    rejected: plan.rejected.slice(0, 100),
+    rejected: plan.rejected.slice(0, 100).map(({ line, reason }) => ({ line, reason })),
   };
 }
 
