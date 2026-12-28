@@ -453,6 +453,7 @@ test('opening another draft in the list asks first when the one being worded has
   await row(1).click();
   await asked.getByRole('button', { name: 'Save draft' }).click();
   await expect(title, 'saved, the one asked for opens').toHaveValue(titles[1]);
+  await expect(page.getByRole('heading', { name: 'Entry from your work' }), 'and is where the keyboard goes on from').toBeFocused();
   await wording.fill('Words to let go of.');
   await row(0).click();
   await asked.getByRole('button', { name: 'Discard changes' }).click();
@@ -474,6 +475,65 @@ test('opening another draft in the list asks first when the one being worded has
   await expect(wording).toHaveValue('Researched it and asked for the documents.');
   await page.getByRole('button', { name: 'Keep in my record' }).click();
   await toast(page, 'Kept in your record as a private entry.');
+});
+
+test('opening a draft that is finished on another page asks first when the entry being worded has changes nobody saved', async ({ page, context }) => {
+  await registerAs(page, unique('draftaway'));
+  const H = { 'x-vantage-client': '1' };
+  const entry = unique('Synthetic double payment ');
+  const made = await page.request.post('/api/work/items', { headers: H, data: { visibility: 'private', title: entry } });
+  expect(made.ok(), await made.text()).toBeTruthy();
+  const { id } = await made.json();
+  expect((await page.request.post(`/api/work/items/${id}/entries`, { headers: H, data: { kind: 'finding', text: 'Found a double payment.' } })).ok()).toBeTruthy();
+  expect((await page.request.post('/api/record/drafts/from-work', { headers: H, data: { work_item_id: id } })).ok()).toBeTruthy();
+  const goal = unique('Close every aged ULO ');
+  const saved = await page.request.post('/api/drafts/forms', { headers: H, data: { kind: 'goal', payload: { title: goal } } });
+  expect(saved.ok(), await saved.text()).toBeTruthy();
+  const goalAddress = new RegExp(`/goals\\?draft=${(await saved.json()).id}$`);
+
+  await page.goto('/record/drafts');
+  const goalRow = page.getByRole('link', { name: goal });
+  const wording = page.getByLabel('Wording');
+  const asked = page.getByRole('dialog', { name: 'Keep what you wrote?' });
+  const form = page.getByRole('dialog', { name: 'New goal' });
+  const openEntry = () => page.getByRole('button', { name: entry, exact: true }).click();
+  await openEntry();
+  await wording.fill('Found a double payment and recovered it.');
+
+  await goalRow.click();
+  await expect(asked, 'the words are not let go of without asking').toBeVisible();
+  await asked.getByRole('button', { name: 'Keep editing' }).click();
+  await expect(asked).toHaveCount(0);
+  await expect(page).toHaveURL(/\/record\/drafts\?open=/);
+  await expect(wording).toHaveValue('Found a double payment and recovered it.');
+
+  // A new tab takes nothing away from this one, so it opens as any link does.
+  const tab = context.waitForEvent('page');
+  await goalRow.click({ modifiers: ['ControlOrMeta'] });
+  await (await tab).close();
+  await expect(asked).toHaveCount(0);
+  await expect(wording).toHaveValue('Found a double payment and recovered it.');
+
+  // Saved, the words are there on the way back.
+  await goalRow.click();
+  await asked.getByRole('button', { name: 'Save draft' }).click();
+  await expect(form.getByLabel('Goal')).toHaveValue(goal);
+  await page.goto('/record/drafts');
+  await openEntry();
+  await expect(wording).toHaveValue('Found a double payment and recovered it.');
+
+  await wording.fill('Words to let go of.');
+  await goalRow.click();
+  await asked.getByRole('button', { name: 'Discard changes' }).click();
+  await expect(page).toHaveURL(goalAddress);
+  await expect(form.getByLabel('Goal')).toHaveValue(goal);
+  await page.goto('/record/drafts');
+  await openEntry();
+  await expect(wording).toHaveValue('Found a double payment and recovered it.');
+
+  // Nothing typed, one press opens it.
+  await goalRow.click();
+  await expect(form.getByLabel('Goal')).toHaveValue(goal);
 });
 
 test('an entry someone saved meanwhile shows its newest version once a one-press tag is refused, and the next press tags it', async ({ page }) => {

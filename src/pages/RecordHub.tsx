@@ -8,6 +8,7 @@ import { useToast } from '@/components/ui/toast';
 import { DateText, DescriptionList, useParam } from '@/components/common';
 import { PagedFooter, RefreshFailed, usePagedRows } from '@/components/PagedList';
 import { DraftMeta, lostFrom } from '@/components/FormDrafts';
+import { plainClick } from '@/components/shell/helpers';
 import { StageBadge, WorkRow } from '@/components/work';
 import { useAssignedWork, useContributions, useDrafts, useFormDraft, useRecordDrafts, useRecordSummary, invalidateDomains } from '@/lib/queries';
 import * as api from '@/lib/api';
@@ -234,10 +235,12 @@ function Drafts() {
     if (id) n.set(which, id);
     return n;
   }, { replace: true });
-  // Another draft takes the place of the entry being worded, so words nobody saved are asked about first.
+  // Another draft takes the place of the entry being worded, here or on the page it is finished on, so words nobody saved
+  // are asked about first.
   const [unsaved, setUnsaved] = useState(false);
-  const [next, setNext] = useState<{ which: 'open' | 'read'; id: string } | null>(null);
+  const [next, setNext] = useState<{ which: 'open' | 'read'; id: string } | { href: string } | null>(null);
   const go = (which: 'open' | 'read', id: string) => { if (unsaved && id !== openId) setNext({ which, id }); else show(which, id); };
+  const leave = () => { setNext(null); if (next) { if ('href' in next) navigate(next.href); else show(next.which, next.id); } };
   const [confirm, setConfirm] = useState<Discarding | null>(null);
   const editor = useRef<HTMLDivElement>(null);
   const open = (entries.data || []).find((d) => d.id === openId) || null;
@@ -298,7 +301,8 @@ function Drafts() {
     <li key={d.key} className={cn('flex flex-wrap items-start justify-between gap-x-3 gap-y-1.5 px-4 py-3', (d.id === openId || d.id === readId) && 'bg-accent-soft/50')}>
       <span className="min-w-0 flex-1">
         <span className="block text-xs font-medium text-ink-3">{DRAFT_KIND_LABELS[d.kind].one}{d.place && d.place !== DRAFT_KIND_LABELS[d.kind].many ? ` · ${d.place}` : ''}</span>
-        <DraftTitle d={d} onOpen={() => go('open', d.id)} onRead={() => go('read', d.id)} />
+        <DraftTitle d={d} onOpen={() => go('open', d.id)} onRead={() => go('read', d.id)}
+          onAway={(e) => { if (unsaved && plainClick(e)) { e.preventDefault(); setNext({ href: d.href }); } }} />
         {d.about && <span className="block text-xs text-ink-2">For {d.about}</span>}
         <span className="mt-0.5 flex items-center gap-1 text-xs text-ink-3">{d.readers === 'Only you' ? <Lock className="h-3 w-3 shrink-0" aria-hidden /> : <Users className="h-3 w-3 shrink-0" aria-hidden />}{d.readers}</span>
         <DraftMeta d={d} />
@@ -333,7 +337,7 @@ function Drafts() {
       </div>
       {side && (
         <div ref={editor} className="min-w-0">
-          {open ? <DraftEditor key={open.id} draft={open} onUnsaved={setUnsaved} leaving={Boolean(next)} onStay={() => setNext(null)} onLeave={() => { setNext(null); if (next) show(next.which, next.id); }}
+          {open ? <DraftEditor key={open.id} draft={open} onUnsaved={setUnsaved} leaving={Boolean(next)} onStay={() => setNext(null)} onLeave={leave}
             onChanged={() => invalidateDomains(qc, 'draft')} onDelete={() => setConfirm({ key: `entry:${open.id}`, id: open.id, source: 'entry', kind: 'entry', title: open.title } as DraftItem)} />
             : readId ? <SavedFormView id={readId} onClose={() => setReadId('')} onDiscard={(d) => setConfirm(d)} /> : null}
         </div>
@@ -345,11 +349,11 @@ function Drafts() {
 }
 
 /** A draft's title, as the way to finish it: an entry is worded here, a form its author can no longer send is read here, and the rest open where they are finished. */
-function DraftTitle({ d, onOpen, onRead }: { d: DraftItem; onOpen: () => void; onRead: () => void }) {
+function DraftTitle({ d, onOpen, onRead, onAway }: { d: DraftItem; onOpen: () => void; onRead: () => void; onAway: (e: React.MouseEvent) => void }) {
   const cls = 'mt-0.5 block text-left text-sm font-medium text-ink hover:underline';
   if (d.source === 'entry') return <button type="button" className={cls} onClick={onOpen}>{d.title}</button>;
   if (d.source === 'form' && !d.can_submit) return <button type="button" className={cls} onClick={onRead}>{d.title}<span className="sr-only"> (read it here)</span></button>;
-  return <Link to={d.href} className={cls}>{d.title}<span className="sr-only">, open it in {d.place}</span></Link>;
+  return <Link to={d.href} className={cls} onClick={onAway}>{d.title}<span className="sr-only">, open it in {d.place}</span></Link>;
 }
 
 /** A draft about to be discarded: a saved form read here says which version was read, and one only listed does not. */
