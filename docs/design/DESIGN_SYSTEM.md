@@ -59,6 +59,8 @@ Every muted tone clears WCAG AA on the darkest surface it can land on. Axe check
 core page, the case page, the Reference and the public page (`tests/browser/06-a11y.spec.ts`,
 `22-demo.spec.ts`), and every WCAG 2.0, 2.1 and 2.2 A and AA rule, at any impact, at 320, 390, 768 and 1280 px
 (`55-a11y-widths.spec.ts`). The light `--warn` is `138 79 5`, 5.2:1 or better as text and on its badge.
+Each status tone reads 4.5:1 or better as text and on its own badge, over every palette's canvas, surface and
+`--surface-2`, in light and dark (`tests/server/colorTokens.test.ts`).
 
 A control's accessible name holds the words it shows, in the order it shows them (WCAG 2.5.3, Label in Name), so a
 person using voice control can say what they see; axe checks it from 4.14. A control with more to say than it shows

@@ -21,7 +21,7 @@
     --ink: 55 53 47;            /* warm grey ink, 12.3:1 on white */
     --ink-2: 74 73 69;          /* 9.0:1 on white */
     --ink-3: 107 106 102;       /* 5.4:1 on white, 5.0:1 on surface-2, 4.7:1 on surface-3 */
-    --good: 59 117 86;
+    --good: 57 113 83;
     --warn: 138 79 5;           /* 5.2:1 at least, as text and on a warn/10 badge, over every light palette's canvas, surface and surface-2 */
     --bad: 178 58 53;           /* 5.9:1 on white */
     --info: 31 108 159;

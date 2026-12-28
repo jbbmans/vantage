@@ -54,6 +54,32 @@ for (const theme of ['light', 'dark'] as const) {
   });
 }
 
+for (const theme of ['light', 'dark'] as const) {
+  test(`good, bad and info read at 4.5:1 as text and as badges on every ${theme} palette`, () => {
+    for (const { id, palette, grounds: under } of grounds(theme)) {
+      for (const tone of ['good', 'bad', 'info']) {
+        const rgb = palette[tone];
+        assert.ok(rgb, `${theme} ${id} has a ${tone} colour`);
+        for (const ground of under) {
+          const text = contrast(rgb, ground.rgb);
+          // As with warn: a Badge is its tone on a tenth of it, over whatever it stands on.
+          const badge = contrast(rgb, over(rgb, ground.rgb, 0.1));
+          assert.ok(text >= 4.5, `${theme} ${id}: ${tone} on ${ground.name} is ${text.toFixed(2)}:1`);
+          assert.ok(badge >= 4.5, `${theme} ${id}: a ${tone} badge on ${ground.name} is ${badge.toFixed(2)}:1`);
+        }
+      }
+    }
+  });
+}
+
+test('mail and the public page use the application’s light green', () => {
+  const good = `#${rule(/:root, \[data-theme='light'\]/).good.map((c) => c.toString(16).padStart(2, '0')).join('')}`.toUpperCase();
+  const mail = readFileSync(new URL('../../server/services/mailLayout.ts', import.meta.url), 'utf8');
+  const site = readFileSync(new URL('../../src/pages/PublicSite.css', import.meta.url), 'utf8');
+  assert.equal(mail.match(/good: '(#[0-9A-F]{6})'/)?.[1], good);
+  assert.equal(site.match(/--t-green: (#[0-9A-F]{6});/)?.[1], good);
+});
+
 test('the Accessibility page gives the contrast figures the palette generator holds and every palette meets', () => {
   const page = readFileSync(new URL('../../src/pages/public/TrustPages.tsx', import.meta.url), 'utf8');
   const generator = readFileSync(new URL('../../scripts/palettes.mjs', import.meta.url), 'utf8');

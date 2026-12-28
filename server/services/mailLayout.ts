@@ -40,7 +40,7 @@ export const MAIL_PALETTE = {
   light: {
     paper: '#F7F7F5', card: '#FFFFFF', panel: '#F7F7F5', line: '#E9E9E7',
     ink: '#37352F', ink2: '#4A4945', ink3: '#6B6A66',
-    accent: '#1F6FC5', accentInk: '#FFFFFF', good: '#3B7556', warn: '#8A4F05', bad: '#B23A35',
+    accent: '#1F6FC5', accentInk: '#FFFFFF', good: '#397153', warn: '#8A4F05', bad: '#B23A35',
   },
   dark: {
     paper: '#191919', card: '#202020', panel: '#262626', line: '#2F2F2F',
