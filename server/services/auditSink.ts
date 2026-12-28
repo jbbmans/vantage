@@ -55,12 +55,28 @@ export function syslogLine(entry: ForwardedAudit, appName: string): string {
   return `<${PRI}>1 ${entry.at} ${HOST} ${app} ${process.pid} ${msgId} - ${JSON.stringify({ type: 'vantage.audit', ...entry })}`;
 }
 
+/** The certificates a tls:// collector is checked against, where the operator named a file of them. */
+const collectorCa = (cfg: AuditConfig): Buffer | undefined => (cfg.syslogCa && cfg.syslog?.startsWith('tls:') ? readFileSync(cfg.syslogCa) : undefined);
+
+/**
+ * The server's own start is refused where the collector's CA file cannot be read: no record would ever leave the host,
+ * and nothing about the running service would look wrong. Only the start asks this. A restore, a recovery or another
+ * script loads the same settings and must work from an account that cannot read the file. A collector that is down is
+ * not asked about at all: what it misses waits in the audit table.
+ */
+export function requireCollectorCa(cfg: AuditConfig) {
+  try { collectorCa(cfg); } catch (e) { throw new Error(`VANTAGE_AUDIT_SYSLOG_CA must name a file this account can read: ${(e as Error).message}`, { cause: e }); }
+}
+
 class SyslogSink {
   readonly target: string;
   readonly transport: 'udp' | 'tcp' | 'tls';
   private readonly host: string;
   private readonly port: number;
-  private readonly ca: Buffer | undefined;
+  private readonly cfg: AuditConfig;
+  /** Read once and kept, so a file replaced or taken away later does not stop a connection that worked. */
+  private ca: Buffer | undefined;
+  private caRead = false;
   private readonly appName: string;
   private udp: UdpSocket | null = null;
   private stream: Socket | null = null;
@@ -89,9 +105,21 @@ class SyslogSink {
     this.transport = url.protocol.replace(':', '') as SyslogSink['transport'];
     this.host = url.hostname;
     this.port = Number(url.port) || (this.transport === 'tls' ? 6514 : 514);
-    this.ca = cfg.syslogCa ? readFileSync(cfg.syslogCa) : undefined;
+    this.cfg = cfg;
+    this.readCa();
     this.appName = cfg.appName;
     if (this.transport !== 'udp') this.restore();
+  }
+
+  /**
+   * False, with the reason kept for the console, while the CA file cannot be read. The records wait as they do for a
+   * collector that is down. The reason names the setting and not the path: staff who may not see the host's paths read it.
+   */
+  private readCa(): boolean {
+    if (this.caRead) return true;
+    try { this.ca = collectorCa(this.cfg); this.caRead = true; }
+    catch (e) { this.lastError = `The file VANTAGE_AUDIT_SYSLOG_CA names cannot be read (${(e as NodeJS.ErrnoException).code ?? 'unknown error'}).`; }
+    return this.caRead;
   }
 
   /** Where the last process stopped, if it was sending to this collector. */
@@ -208,6 +236,7 @@ class SyslogSink {
     // clock lands here too.
     const wait = this.retryAt - Date.now();
     if (wait > 0) { this.retryLater(wait); return; }
+    if (!this.readCa()) { this.retryLater(); return; }
     this.connecting = true;
     const onReady = () => { this.connecting = false; this.lastError = null; this.pump(); };
     const socket = this.transport === 'tls'

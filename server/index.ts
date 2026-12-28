@@ -4,13 +4,15 @@ import { loadConfig } from './config.ts';
 import { createApp, startSchedulers } from './app.ts';
 import { openAsOnlyServer } from './start.ts';
 import { VERSION } from './version.ts';
-import { closeAuditSink, resumeAuditForwarding } from './services/auditSink.ts';
+import { closeAuditSink, requireCollectorCa, resumeAuditForwarding } from './services/auditSink.ts';
 import { writeLineage } from './services/recovery.ts';
 import { readCrls, crlStamp } from './auth/crl.ts';
 import { sweepSpools } from './lib/spool.ts';
 import { provisionCommandDirectory } from './services/commandDirectory.ts';
 
 const config = loadConfig();
+// A file this start cannot do without is asked for before the database is opened, since opening it upgrades it.
+requireCollectorCa(config.audit);
 // A file a stopped process was drawing for download holds someone's records: what an earlier run left is removed (ADR-0057).
 sweepSpools();
 // Waits for another server on this database to stop, and is refused if it does not.

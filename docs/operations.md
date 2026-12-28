@@ -263,7 +263,9 @@ who has the whole server has both. What catches them is a copy they do not contr
 
 - `VANTAGE_AUDIT_SYSLOG=tls://siem.example.mil:6514` (or `tcp://`, `udp://`) sends every audit record, as it is
   committed, to a syslog collector in RFC 5424 format (facility 13, log audit; octet-counted framing on TCP and TLS).
-  `VANTAGE_AUDIT_SYSLOG_CA` names a CA bundle for a collector whose certificate is not in the system store.
+  `VANTAGE_AUDIT_SYSLOG_CA` names a CA bundle for a `tls://` collector whose certificate is not in the system store.
+  Where that file cannot be read, the start is refused and names the setting. A collector that is down never stops a
+  start.
   To a `tcp://` or `tls://` collector nothing is dropped: the audit table is the queue. A cursor marks the last record
   the connection kept, so an outage of any length is caught up in order when the collector returns, and a restart
   resumes where the last process stopped. Syslog has no acknowledgement, so a record counts as sent only once its

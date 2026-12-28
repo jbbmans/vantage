@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { createServer, type Socket } from 'node:net';
 import { startApp } from './helpers.ts';
 import { audit } from '../../server/services/audit.ts';
+import { healthReport } from '../../server/services/operations.ts';
 import { syslogLine, closeAuditSink, resumeAuditForwarding, auditForwardingStatus } from '../../server/services/auditSink.ts';
 
 /** A syslog collector that reads RFC 6587 octet-counted frames. */
@@ -78,6 +79,25 @@ test('a syslog line carries the action as its message id and never a control cha
 
 test('an address that is not udp, tcp or tls is refused at start', async () => {
   await assert.rejects(startApp({ VANTAGE_AUDIT_SYSLOG: 'http://siem.example.mil' }), /VANTAGE_AUDIT_SYSLOG/);
+});
+
+test('a collector CA file that cannot be read shows as not connected on the pages that report it, and what is written meanwhile waits', async () => {
+  const app = await startApp({ VANTAGE_AUDIT_SYSLOG: 'tls://127.0.0.1:6514', VANTAGE_AUDIT_SYSLOG_CA: '/no/such/place/ca.pem' });
+  try {
+    const operator = await app.setupOperator();
+    const check = healthReport(app.ctx).checks.find((c) => c.id === 'audit_forwarding')!;
+    assert.equal(check.status, 'warn');
+    assert.match(check.summary, /not connected.*VANTAGE_AUDIT_SYSLOG_CA/);
+    for (const path of ['/api/platform/overview', '/api/platform/home', '/api/platform/operations']) {
+      const page = await app.call('GET', path, { token: operator.token });
+      assert.equal(page.status, 200, `${path} answers`);
+      assert.doesNotMatch(page.text, /no\/such\/place/, `${path} keeps the host's path to itself`);
+    }
+    const status = auditForwardingStatus(app.ctx).syslog!;
+    assert.equal(status.connected, false);
+    const { n } = app.ctx.db.prepare('SELECT COUNT(*) AS n FROM audit_log').get() as { n: number };
+    assert.ok(n > 0 && status.queued === n, `each of the ${n} records waits for the file to be put right (${status.queued})`);
+  } finally { closeAuditSink(app.ctx); await app.close(); }
 });
 
 /** A collector on a port of its own choosing that can go away and come back on the same port. */
