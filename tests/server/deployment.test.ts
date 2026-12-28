@@ -183,6 +183,19 @@ test('the outbound inventory names each destination without its credentials', as
   } finally { await app.close(); }
 });
 
+test('the update page is set up on every address the deployment guide gives Vantage', () => {
+  const guide = readFileSync(join(PROJECT_ROOT, 'docs', 'deploy-render.md'), 'utf8');
+  const section = (heading: string) => guide.split(`\n## ${heading}`)[1]?.split('\n## ')[0] ?? '';
+  const addresses = new Set([...section('Custom domains').matchAll(/^\| .*?\|/gm)].flatMap(([cell]) => cell.match(/[a-z]+\.vantageusmc\.com/g) ?? []));
+  assert.deepEqual([...addresses].sort(), ['admin.vantageusmc.com', 'dev.vantageusmc.com', 'secure.vantageusmc.com', 'www.vantageusmc.com']);
+  const setUp = section('The page shown during a deploy');
+  for (const address of ['vantageusmc.com', ...addresses]) assert.ok(setUp.includes(`\`${address}/*\``), `no route for ${address}`);
+  // Only the app registers the worker kept in the browser, so the consoles get the page from these routes alone.
+  const registers = (file: string) => readFileSync(join(PROJECT_ROOT, 'src', file), 'utf8').includes('serviceWorker.register');
+  assert.deepEqual(['main.tsx', 'public-main.tsx', 'console-main.tsx', 'admin-main.tsx'].map(registers), [true, false, false, false]);
+  assert.match(setUp, /the public page and the two consoles do not\s+register one/);
+});
+
 test('a dedicated deployment holds one Unit Instance, whichever path tries to found a second', async () => {
   const app = await startApp({ VANTAGE_TOPOLOGY: 'dedicated' });
   try {

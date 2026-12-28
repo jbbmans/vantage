@@ -90,14 +90,26 @@ answering the platform API.
 A deploy stops the service before the new one starts, so for 15 to 33 seconds Render answers with its own 502 page.
 Vantage replaces it in two places:
 
-- **Anyone who has opened Vantage before** has its service worker, which shows `public/updating.html` instead. The
-  page says the site is being updated, checks `/api/health` every few seconds and reopens the address once it answers.
-  Nothing to set up.
-- **A first visit** has no service worker yet. Cloudflare shows the same page if you add the worker in
-  `deploy/cloudflare/updating-worker.js`. In the Cloudflare dashboard: **Workers & Pages → Create → Create Worker**,
-  name it `vantage-updating`, paste the file, **Deploy**. Then open the worker, **Settings → Domains & Routes → Add →
-  Route**, add `vantageusmc.com/*` (and `www.vantageusmc.com/*` if used), and set its failure mode to **Fail open**,
-  so that if the free plan's daily allowance ever runs out, requests go straight to Render instead of failing.
+- **Anyone who has opened the app before** in that browser has its service worker, which shows `public/updating.html`
+  instead. The page says the site is being updated, checks `/api/health` every few seconds and reopens the address once
+  it answers. Nothing to set up. It covers the app's address only: the public page and the two consoles do not
+  register one, however often someone has opened them.
+- **Everyone else** (a first visit to the app, and any visit to the public page or a console) has no service worker. Cloudflare shows the same
+  page if you add the worker in `deploy/cloudflare/updating-worker.js`. In the Cloudflare dashboard: **Workers & Pages →
+  Create → Create Worker**, name it `vantage-updating`, paste the file, **Deploy**. Then open the worker and, under
+  **Settings → Domains & Routes → Add → Route**, add one route for each address in use, each with its failure mode set
+  to **Fail open**:
+
+  | Route | Covers |
+  | --- | --- |
+  | `vantageusmc.com/*` and `www.vantageusmc.com/*` | the public page |
+  | `secure.vantageusmc.com/*` | sign-in and the app |
+  | `dev.vantageusmc.com/*` | the Unit Manager console, and the Vantage Administrator console at `/admin` |
+  | `admin.vantageusmc.com/*` | the Vantage Administrator console, only where `VANTAGE_ADMIN_URL` is used |
+
+  A route sends every request for its address through the worker, API calls and files included, so covering the app and
+  the consoles uses more of the free plan's daily allowance than the public page alone. With **Fail open**, requests go
+  straight to Render if the allowance runs out, instead of failing.
 
 A request to the API during those seconds gets the message "Vantage is being updated, so this did not go through. Try
 again in a minute." in the app.
