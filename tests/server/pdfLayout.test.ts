@@ -385,6 +385,32 @@ test('every PDF is tagged: a screen reader is given its headings, tables and rea
   assert.ok(run.type === 'P' && run.text.startsWith('Line 1 of what was done') && run.text.includes('Line 140 of what was done'), 'and one run of text, across the page break');
 });
 
+test('what a worksheet says after its form stays between the handling lines, however long the amendments run', async () => {
+  // The page after the form looked only at where a paragraph started, so one that started near the foot was printed
+  // through the handling line and the record line, and could run on over the top of the next page.
+  const counseling = fixture<CounselingDocument>('counseling');
+  const words = (n: number, chars: number) => `Reason ${n}: ${'the date and the names were corrected from the signed copy. '.repeat(20)}`.slice(0, chars).trim();
+  const amended = (reasons: string[]): CounselingDocument => ({ ...counseling, amendments_total: reasons.length, amendments: reasons.map((reason, i) => ({ ...counseling.amendments[0], revision: reasons.length + 1 - i, reason })) });
+  const cases: Record<string, string[]> = {
+    // Reasons of three lengths, so that lines, reasons and the notes after them each come to the foot of a page.
+    ...Object.fromEntries([300, 640, 1000].map((chars) => [`12 of ${chars} characters`, Array.from({ length: 12 }, (_, n) => words(n + 1, chars))])),
+    // Taller than a page: 180 lines of its own.
+    'a list for a reason': [words(1, 300), Array.from({ length: 180 }, (_, n) => `L${n + 1}`).join('\n'), words(3, 300)],
+  };
+  for (const [name, reasons] of Object.entries(cases)) {
+    const file = await renderCounselingPdf(amended(reasons));
+    const pages = pdfLayout(file);
+    pages.forEach((page, i) => {
+      const said = page.runs.filter((r) => r.tag !== 'Artifact').sort((a, b) => a.top - b.top);
+      for (const r of said) assert.ok(r.top - r.size > 22 && r.top + r.size * 0.25 <= 750, `${name}, page ${i + 1}: "${r.text}" is printed at ${Math.round(r.top)}, over a handling line`);
+      assert.ok(!said.at(-1)!.text.startsWith('Revision '), `${name}, page ${i + 1}: ends on "${said.at(-1)!.text}", with its reason on the next`);
+    });
+    // Every reason is there whole, and is one paragraph to a screen reader, across a page break too.
+    const read = pdfStructure(file).parts.filter((p) => p.type === 'P' && p.text.startsWith('Why: ')).map((p) => p.text);
+    assert.deepEqual(read, reasons.map((r) => `Why: ${squeeze(r)}`), name);
+  }
+});
+
 test('no page ends on a heading, and the cover’s contents name the page each section starts on', async () => {
   // ADR-0070: a heading is kept on a page with what it heads. Each report here runs to several pages.
   const analysis = fixture<AnalysisPdf>('analysis');

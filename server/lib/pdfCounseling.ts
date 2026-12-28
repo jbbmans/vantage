@@ -268,10 +268,37 @@ export function renderCounselingPdf(form: CounselingDocument): Promise<Buffer> {
       const notes = signatureNotes(form);
       doc.addPage();
       let at = TOP + 6;
-      const para = (t: string, font: string, sz: number, color = INK, gap = 3, as: 'P' | 'H2' | 'H3' = 'P') => {
-        if (at > BOTTOM - 30) { doc.addPage(); at = TOP + 6; }
-        block(doc, as, () => doc.font(font).fontSize(sz).fillColor(color).text(pdfText(t), LEFT, at, { width: WIDTH, lineGap: 1.4 }));
-        at = doc.y + gap;
+      const heightOf = (t: string, font: string, sz: number) => doc.font(font).fontSize(sz).heightOfString(pdfText(t), { width: WIDTH, lineGap: 1.4 });
+      const nextPage = () => { doc.addPage(); at = TOP + 6; };
+      // The room a paragraph asks for before it starts: its own height, or, when it is taller than half a page (a reason
+      // written as a long list), its first lines, and it then runs on to the next page.
+      const roomFor = (height: number) => (height > (BOTTOM - TOP) / 2 ? 30 : height);
+      // `below` is the room for what must not be parted from this paragraph.
+      const para = (t: string, font: string, sz: number, color = INK, gap = 3, as: 'P' | 'H2' | 'H3' = 'P', below = 0) => {
+        const height = heightOf(t, font, sz);
+        if (at > BOTTOM - 30 || at + roomFor(height) + below > BOTTOM) nextPage();
+        const write = (part: string) => { doc.font(font).fontSize(sz).fillColor(color).text(part, LEFT, at, { width: WIDTH, lineGap: 1.4 }); at = doc.y; };
+        if (at + height <= BOTTOM) block(doc, as, () => write(pdfText(t)));
+        else {
+          // Parted at the last space or line break that leaves a whole line above the foot; one paragraph all the same.
+          const whole = openBlock(doc, 'P');
+          let rest = pdfText(t);
+          while (rest) {
+            let fits = rest.length;
+            if (at + heightOf(rest, font, sz) > BOTTOM) {
+              const breaks = [...rest.matchAll(/\s/g)].map((m) => m.index);
+              let low = 0; let high = breaks.length - 1;
+              while (low < high) { const mid = Math.ceil((low + high) / 2); if (at + heightOf(rest.slice(0, breaks[mid]), font, sz) <= BOTTOM) low = mid; else high = mid - 1; }
+              fits = breaks[low] || rest.length;
+            }
+            const part = rest.slice(0, fits);
+            whole.draw(() => write(part));
+            rest = rest.slice(fits + 1);
+            if (rest) nextPage();
+          }
+          whole.end();
+        }
+        at += gap;
       };
       para('About this counseling worksheet', 'Helvetica-Bold', 12, INK, 6, 'H2');
       if (band) para(band, 'Helvetica-Bold', 9, ALERT, 6);
@@ -280,7 +307,7 @@ export function renderCounselingPdf(form: CounselingDocument): Promise<Buffer> {
       if (form.amendments.length) {
         para(`Amendment history (${form.amendments_total})`, 'Helvetica-Bold', 10, INK, 4, 'H3');
         for (const a of form.amendments) {
-          para(amendmentLine(a, form.generated.zone).replace(/ · /g, '  ·  '), 'Helvetica-Bold', 8, MUTED, 1);
+          para(amendmentLine(a, form.generated.zone).replace(/ · /g, '  ·  '), 'Helvetica-Bold', 8, MUTED, 1, 'P', 1 + roomFor(heightOf(`Why: ${a.reason}`, 'Helvetica', 8.5)));
           para(`Why: ${a.reason}`, 'Helvetica', 8.5, INK, 4);
         }
         if (form.amendments_total > form.amendments.length) para(`${form.amendments_total - form.amendments.length} earlier amendments are in the record's history.`, 'Helvetica', 8, MUTED, 6);
