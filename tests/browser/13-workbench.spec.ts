@@ -136,6 +136,34 @@ test('a row is claimed, worked and recorded, and the outcome reaches the dashboa
   await expect(drill.getByText('Clear a long-standing obligation')).toBeVisible();
 });
 
+test('what happened says how much the record takes before it is sent, and a longer note is kept on the document alone', async ({ page }) => {
+  const made = await page.request.post('/api/work/items', { headers: H, data: { unit_id: 'G8', title: unique('Long note ') } });
+  expect(made.ok(), await made.text()).toBeTruthy();
+  const item = await made.json();
+  const claimed = await page.request.post(`/api/work/items/${item.id}/claim`, { headers: H, data: { version: item.version } });
+  expect(claimed.ok(), await claimed.text()).toBeTruthy();
+  await page.goto(`/work/items/${item.id}`);
+  const form = page.getByRole('region', { name: 'What did you do?' });
+  const what = form.getByLabel('What happened');
+  await expect(form.getByText('0 of 2,000 characters')).toBeVisible();
+
+  const note = 'n'.repeat(2400);
+  const problem = 'Your own record takes 2,000 characters at most.';
+  await what.fill(note);
+  await expect(form.getByText('2,400 of 2,000 characters')).toBeVisible();
+  await expect(form.getByRole('alert')).toContainText(problem);
+  await form.getByRole('button', { name: 'Record what you did' }).click();
+  await expect(page.getByText(problem, { exact: false })).toHaveCount(2);
+  await expect(what).toHaveValue(note);
+
+  await form.getByLabel('Also add this to my own record').uncheck();
+  await expect(form.getByText('2,400 of 5,000 characters')).toBeVisible();
+  await expect(form.getByRole('alert')).toHaveCount(0);
+  await form.getByRole('button', { name: 'Record what you did' }).click();
+  await expect(page.getByText('Recorded.', { exact: true })).toBeVisible();
+  await expect(what).toHaveValue('');
+});
+
 test('an identifier the spreadsheet mangled is refused with the reason, not repaired', async ({ page }) => {
   const damaged = ['Document,Description', '1.23457E+14,A number Excel turned into a float', 'FINE-1,A row that is fine'].join('\n');
   const res = await page.request.post('/api/work/sources', {

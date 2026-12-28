@@ -109,6 +109,16 @@ export interface WorkActionRow {
   activity_id: string | null; idempotency_key: string | null; created_at: string;
 }
 
+/** What an action takes at most, in characters. `entry` is what of its note the record entry drafted from it can hold. */
+export const ACTION_LIMITS = { note: 5000, entry: 2000, unit_label: 60 } as const;
+
+/** Why a note cannot be recorded as it stands, said on the form before it is sent and by the server that refuses it. */
+export function actionNoteProblem(length: number, intoRecord: boolean): string | undefined {
+  if (length > ACTION_LIMITS.note) return `This takes ${ACTION_LIMITS.note.toLocaleString('en-US')} characters at most. Shorten what happened.`;
+  if (intoRecord && length > ACTION_LIMITS.entry) return `Your own record takes ${ACTION_LIMITS.entry.toLocaleString('en-US')} characters at most. Shorten what happened, or untick “Also add this to my own record” to keep all of it on the document.`;
+  return undefined;
+}
+
 /** POST /api/work/items/:id/actions: the action, the work after it, and the record entry drafted from it, if any. */
 export interface WorkActionResult { action: WorkActionRow; item: WorkItemView; activity_id: string | null; replayed: boolean }
 

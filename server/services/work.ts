@@ -16,6 +16,7 @@ import { orgOfUnit } from '../authz/scope.ts';
 import { summariesFor } from './caseDiagnosis.ts';
 import { STAGES, STATE_TO_STAGE, type SimpleStage, type Stage } from '../../shared/caseModel.ts';
 import type { WorkItemDetail, WorkItemRow } from '../../shared/caseView.ts';
+import { actionNoteProblem } from '../../shared/api/work.ts';
 import type { ClearQueuePreview, DeletedWorkEntry, DeleteWorkResult, RestoreWorkResult, WorkActionResult, WorkActionRow, WorkItemList, WorkQueueEntry, WorkView, WorkViewRow } from '../../shared/api/work.ts';
 import { zoneOf } from '../lib/zone.ts';
 import { parse } from '../lib/http.ts';
@@ -548,6 +549,9 @@ export function recordAction(
         return { action: prior, item: hydrate(row), activity_id: prior.activity_id, replayed: true };
       }
     }
+    // Refused, never cut to fit: the end of a note is often the outcome, and the entry is what an evaluation cites.
+    const noteProblem = actionNoteProblem(note?.length ?? 0, Boolean(input.draft_record));
+    if (noteProblem) throw badRequest(noteProblem, { fieldErrors: { note: noteProblem } });
     if (quantity != null && !Number.isFinite(quantity)) throw badRequest('The amount of work done is not a number.');
     if (dollarAmount != null && !Number.isFinite(dollarAmount)) throw badRequest('The value is not a number.');
     if (dollarAmount != null && !input.dollar_type) throw badRequest('Say what kind of value this is. An unlabelled amount cannot be counted.');
@@ -565,7 +569,7 @@ export function recordAction(
       const drafted = parse(activitySchema, {
         title: `${row.title}`.slice(0, 300), date: occurredAt, category: input.category || null, eval_area: input.eval_area || null,
         quantity, unit_label: input.unit_label || row.unit_label || null, dollar_amount: dollarAmount, dollar_type: input.dollar_type || null,
-        result: note ? note.slice(0, 2000) : null,
+        result: note,
       });
       activityId = newId();
       ctx.db.prepare(

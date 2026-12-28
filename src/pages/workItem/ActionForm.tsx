@@ -7,6 +7,7 @@ import { useMetrics, invalidateDomains } from '@/lib/queries';
 import * as api from '@/lib/api';
 import { todayIso } from '@/lib/utils';
 import { formatCents, parseMoney } from '../../../shared/money';
+import { ACTION_LIMITS, actionNoteProblem } from '../../../shared/api/work';
 import type { WorkItemView } from '../../../shared/caseView';
 import { newKey } from './newKey';
 
@@ -30,9 +31,12 @@ export function ActionForm({ itemId, item, canResolve, onDone }: { canResolve: b
   const countError = count != null && !Number.isFinite(count) ? 'That is not a number.' : undefined;
   const money = amount.trim() ? parseMoney(amount) : null;
   const amountError = money && !money.ok ? money.error : undefined;
+  const noteLimit = draftRecord ? ACTION_LIMITS.entry : ACTION_LIMITS.note;
+  const noteError = actionNoteProblem(note.length, draftRecord);
   const submit = async () => {
     if (busy || (kind === 'resolved' && !canResolve)) return;
     if (countError || amountError) { toast.error(countError ? `How many: ${countError}` : `${cfg.currency_label} moved: ${amountError}`); return; }
+    if (noteError) { toast.error(noteError); return; }
     setBusy(true);
     try {
       const res = await api.recordWorkAction(itemId, {
@@ -73,7 +77,7 @@ export function ActionForm({ itemId, item, canResolve, onDone }: { canResolve: b
           <Select value={amountType} placeholder="Choose a type" onValueChange={setAmountType} disabled={amount === ''} options={cfg.value_types.map((t) => ({ value: t.key, label: t.summable ? t.label : `${t.label} (tracked separately)` }))} />
         </Field>
       </div>
-      <Field label="What happened"><Textarea rows={3} value={note} onChange={(e) => setNote(e.target.value)} placeholder="Confirmed the supporting document with the vendor and released the balance." /></Field>
+      <Field label="What happened" hint={`${note.length.toLocaleString()} of ${noteLimit.toLocaleString()} characters`} error={noteError}><Textarea rows={3} value={note} onChange={(e) => setNote(e.target.value)} placeholder="Confirmed the supporting document with the vendor and released the balance." /></Field>
       <div className="flex flex-wrap gap-4">
         <label className="flex items-center gap-2 text-sm text-ink"><input type="checkbox" checked={draftRecord} onChange={(e) => setDraftRecord(e.target.checked)} />Also add this to my own record</label>
         {canResolve && <label className="flex items-center gap-2 text-sm text-ink"><input type="checkbox" disabled={kind === 'resolved'} checked={resolve || kind === 'resolved'} onChange={(e) => setResolve(e.target.checked)} />This closes it out</label>}

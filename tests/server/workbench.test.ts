@@ -161,6 +161,31 @@ test('a recorded action can draft the personal record of the work, once', async 
   } finally { await fresh.close(); }
 });
 
+test('a note longer than an entry takes is refused while it is to go into the record too, and kept whole without it', async () => {
+  const made = await app.call('POST', '/api/work/items', { token: op.token, body: { unit_id: 'G8', title: 'Synthetic row with a long note' } });
+  assert.equal(made.status, 201, JSON.stringify(made.body));
+  const path = `/api/work/items/${made.body.id}`;
+  await app.call('POST', `${path}/claim`, { token: alex.token, body: {} });
+  const act = (note: string, draft_record: boolean, key: string) =>
+    app.call('POST', `${path}/actions`, { token: alex.token, body: { kind: 'worked', note, draft_record }, headers: { 'idempotency-key': key } });
+  const recorded = async () => app.ctx.db.prepare('SELECT a.note, r.result FROM work_actions a LEFT JOIN activities r ON r.id = a.activity_id WHERE a.work_item_id = ? ORDER BY a.rowid').all(made.body.id);
+
+  const long = `${'Called the vendor again. '.repeat(95)}Balance released.`;
+  assert.ok(long.length > 2000 && long.length < 5000);
+  const refused = await act(long, true, 'long-note');
+  assert.equal(refused.status, 400, JSON.stringify(refused.body));
+  assert.equal(refused.body.fieldErrors.note, 'Your own record takes 2,000 characters at most. Shorten what happened, or untick “Also add this to my own record” to keep all of it on the document.');
+  assert.deepEqual(await recorded(), [], 'nothing was recorded, on the document or in the record');
+
+  // The same request with the box unticked goes through, whole; so does a note exactly as long as the entry takes.
+  assert.equal((await act(long, false, 'long-note')).status, 201);
+  const full = 'n'.repeat(2000);
+  assert.equal((await act(full, true, 'full-note')).status, 201);
+  assert.deepEqual(await recorded(), [{ note: long, result: null }, { note: full, result: full }]);
+  // The tests below count the seeded rows alone.
+  await app.call('POST', '/api/work/items/delete', { token: op.token, body: { ids: [made.body.id] } });
+});
+
 test('an unlabelled value is refused, because an amount with no type cannot be counted', async () => {
   const target = await byKey(op.token, 'ULO-1');
   await app.call('POST', `/api/work/items/${target.id}/claim`, { token: alex.token, body: {} });
