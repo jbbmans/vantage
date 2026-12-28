@@ -275,9 +275,10 @@ interface StoredRow {
   natural_key: string; source_row: number; reference: string | null; description: string | null; category: string | null; unit_text: string | null;
   owner: string | null; owner_user_id: string | null; status: string | null; closed: number; amount_cents: number | null; opened_on: string | null; age_days: number | null;
 }
+/** A row as compared. An owner stored as a lone dash, before a dash was read as an empty cell, names nobody either. */
 const toRow = (r: StoredRow): SnapshotRow => ({
   key: keyOf(r), source_row: r.source_row, reference: r.reference, description: r.description, category: r.category, unit: r.unit_text,
-  owner: r.owner, owner_user_id: r.owner_user_id, status: r.status, closed: Boolean(r.closed), amount_cents: r.amount_cents,
+  owner: r.owner && !showsNoFigure(r.owner) ? r.owner : null, owner_user_id: r.owner_user_id, status: r.status, closed: Boolean(r.closed), amount_cents: r.amount_cents,
   opened_on: r.opened_on, age_days: r.age_days,
 });
 

@@ -681,6 +681,24 @@ test('a small amount a workbook stores with an exponent is filed as the figure i
   assert.deepEqual([pv.body.open_cents, notes], [5, ['1.25E-1', '1.2345E3']]);
 });
 
+test('an owner an earlier report stored as a dash is nobody, as it is on a report filed now', async () => {
+  const made = await post(op.token, '/api/orgs/G8/error-report-types', { name: 'Unowned holds', code: 'DASH', description: 'Holds with no Marine on them.' });
+  assert.equal(made.status, 201, JSON.stringify(made.body));
+  const type_id = made.body.id as string;
+  const sheet = (amount: string) => [HEAD, `U1,1,Order not settled,Unmatched,${amount},-,Open,,G8`].join('\n');
+  const first = await fileReport(nco.token, 'DASH first.csv', sheet('40.00'), { type_id, as_of: R2_DAY });
+  // Filed before a lone dash was read as an empty cell, the row holds the dash itself.
+  const db = app.ctx.db;
+  const kept = (db.prepare("SELECT sql FROM sqlite_master WHERE name = 'error_snapshot_rows_append_only_update'").get() as { sql: string }).sql;
+  db.exec('DROP TRIGGER error_snapshot_rows_append_only_update');
+  db.prepare("UPDATE error_snapshot_rows SET owner = '-' WHERE snapshot_id = ?").run(first.id);
+  db.exec(kept);
+  await fileReport(nco.token, 'DASH second.csv', sheet('41.00'), { type_id, as_of: D });
+  const compared = await series(op.token, { type_id });
+  assert.deepEqual([compared.summary.counts.still_open, compared.summary.counts.amount_changed, compared.summary.counts.owner_changed], [1, 1, 0], 'nobody held it, and nobody does');
+  assert.deepEqual((await series(op.token, { type_id, snapshot: first.id })).groups.owner!.map((l) => l.label), ['No Marine named']);
+});
+
 test('a type a report has been filed under keeps its code and name, so a filed report keeps the type it was filed as', async () => {
   // register: type-recode-relabels-history. A report names its type by the type's row, and reports are kept as they
   // stood. A new code or name on that row relabelled every report already filed under it.

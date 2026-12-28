@@ -352,6 +352,12 @@ test('a workbook catalog with a course far below its table is refused, and one w
   assert.equal(read('<row r="60000" ht="15"><c r="A60000" s="1"/></row>').entries.length, 1);
 });
 
+test('a course whose hours or CEUs the catalog shows as a dash is listed without them, not left out', () => {
+  const read = readCatalog(Buffer.from('Code,Name,Hours,CEUs\nND 1,No credit carried,-,\u2014\nND 2,Hours only,8,-\nND 3,Unreadable,lots,-\n'), 'catalog.csv', 'text/csv');
+  assert.deepEqual(read.entries.map((e) => [e.code, e.hours, e.ceus]), [['ND 1', null, null], ['ND 2', 8, null]]);
+  assert.deepEqual(read.problems.map((p) => p.code), ['ND 3'], 'what is no number is still said to be none');
+});
+
 test('anonymizing a training under a retention schedule leaves nothing that says what its title was', async () => {
   const shared = await post(marine.token, '/api/records/trainings', { title: 'Old shared course', date: '2010-01-04', course_code: 'MCI 0100', visibility: 'unit', unit_id: 'G8' });
   assert.equal(shared.status, 201, JSON.stringify(shared.body));
