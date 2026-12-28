@@ -141,9 +141,9 @@ export function PersonnelConsole({ orgId }: { orgId: string }) {
       <Panel title="Where the roster and the accounts disagree" subtitle="Each of these is somebody whose record could drift. None of them is fixed automatically.">
         {gaps.isPending ? <Skeleton className="h-24" /> : readFailed(gaps) || !gaps.data ? <Failed error={gaps.error} retry={() => gaps.refetch()} /> : (
           <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
-            <GapList title="Accounts with no EDIPI" rows={gaps.data.accountsWithoutEdipi} render={(r) => `${r.last_name}, ${r.first_name} (@${r.username})`} empty="Every account is linked." />
-            <GapList title="Accounts the roster does not list" rows={gaps.data.accountsWithoutRoster} render={(r) => `${r.last_name}, ${r.first_name} (${r.edipi})`} empty="Every linked account is on the roster." />
-            <GapList title="On the roster with no account" rows={gaps.data.rosterWithoutAccount} render={(r) => `${r.last_name}, ${r.first_name} (${r.rank_id || 'no grade'})`} empty="Everyone on the roster has an account." />
+            <GapList title="Accounts with no EDIPI" rows={gaps.data.accountsWithoutEdipi} total={gaps.data.counts.accountsWithoutEdipi} render={(r) => `${r.last_name}, ${r.first_name} (@${r.username})`} empty="Every account is linked." />
+            <GapList title="Accounts the roster does not list" rows={gaps.data.accountsWithoutRoster} total={gaps.data.counts.accountsWithoutRoster} render={(r) => `${r.last_name}, ${r.first_name} (${r.edipi})`} empty="Every linked account is on the roster." />
+            <GapList title="On the roster with no account" rows={gaps.data.rosterWithoutAccount} total={gaps.data.counts.rosterWithoutAccount} render={(r) => `${r.last_name}, ${r.first_name} (${r.rank_id || 'no grade'})`} empty="Everyone on the roster has an account." />
           </div>
         )}
       </Panel>
@@ -161,10 +161,10 @@ export function PersonnelConsole({ orgId }: { orgId: string }) {
 /** A plan carries the first hundred of each kind of change, and so does each list of gaps; a longer one says that it was cut. */
 const ListCut = ({ shown, total }: { shown: number; total: number }) => (total > shown ? <p className="mt-1 text-xs text-ink-3">The first {shown.toLocaleString()} of {total.toLocaleString()} are listed.</p> : null);
 
-function GapList<R extends { id?: string; edipi?: string }>({ title, rows, render, empty }: { title: string; rows: R[]; render: (r: R) => string; empty: string }) {
+function GapList<R extends { id?: string; edipi?: string }>({ title, rows, total, render, empty }: { title: string; rows: R[]; total: number; render: (r: R) => string; empty: string }) {
   return (
     <div>
-      <p className="mb-1.5 text-base font-medium text-ink">{title} <span className="fig text-ink-3">{rows.length ? rows.length : ''}</span></p>
+      <p className="mb-1.5 text-base font-medium text-ink">{title} <span className="fig text-ink-3">{total ? total.toLocaleString() : ''}</span></p>
       {rows.length === 0 ? <p className="text-xs text-ink-3">{empty}</p> : (
         <ScrollRegion label={title} axis="y" className="max-h-56 overflow-y-auto">
           <ul className="space-y-0.5 text-xs text-ink-2">
@@ -172,7 +172,7 @@ function GapList<R extends { id?: string; edipi?: string }>({ title, rows, rende
           </ul>
         </ScrollRegion>
       )}
-      <ListCut shown={Math.min(rows.length, 100)} total={rows.length} />
+      <ListCut shown={Math.min(rows.length, 100)} total={total} />
     </div>
   );
 }

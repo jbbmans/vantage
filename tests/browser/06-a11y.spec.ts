@@ -333,10 +333,15 @@ test('a list kept to a height of its own is named and takes a Tab stop once it i
 
   // The personnel feed's three lists of accounts and roster lines that do not match.
   const accounts = many((n) => ({ id: `synthetic-${n}`, first_name: 'Sam', last_name: `Avery ${n}`, username: `savery${n}`, edipi: null, rank_id: null }));
-  await page.route('**/api/orgs/G8/personnel/divergence', (route) => route.fulfill({ json: { accountsWithoutEdipi: accounts, accountsWithoutRoster: [], rosterWithoutAccount: [] } }));
+  await page.route('**/api/orgs/G8/personnel/divergence', (route) => route.fulfill({ json: {
+    accountsWithoutEdipi: accounts, accountsWithoutRoster: [], rosterWithoutAccount: Array.from({ length: 500 }, (_, i) => ({ edipi: String(5000000000 + i), last_name: `Stone ${i + 1}`, first_name: 'Avery', rank_id: 'LCpl', unit_code: 'G8' })),
+    counts: { accountsWithoutEdipi: 40, accountsWithoutRoster: 0, rosterWithoutAccount: 2300 },
+  } }));
   await page.goto('/console/G8/personnel');
   await confirmSudoIfAsked(page);
   await scrolls('Accounts with no EDIPI');
+  await expect(page.getByRole('region', { name: 'On the roster with no account' }).getByRole('listitem'), 'a list shows its first hundred').toHaveCount(100);
+  await expect(page.getByText('The first 100 of 2,300 are listed.'), 'of all there are, not of the most the server sends').toHaveCount(1);
 
   // What a configuration file would add.
   const plan = { applied: false, settings: {}, counts: { add: 40, restore: 0, exists: 0, skip: 0 }, lines: many((n) => ({ kind: 'unit', label: `Synthetic team ${n}`, outcome: 'add' })) };
@@ -372,6 +377,7 @@ test('a list kept to a height of its own is named and takes a Tab stop once it i
   const rows = [...many((n) => `2026-08-0${(n % 9) + 1},Reconciled lot ${n}`), ...many((n) => `not a date,Unreadable ${n}`)];
   await page.locator('input[type="file"]').setInputFiles({ name: 'log.csv', mimeType: 'text/csv', buffer: Buffer.from(['Date,Title', ...rows].join('\n')) });
   await scrolls('Rows left out, and why');
+  await expect(page.getByText('…and 10 more', { exact: true }), 'of forty rows left out, thirty are listed').toHaveCount(1);
   await scrolls('The first rows, as they would be added');
   expect(serious((await new AxeBuilder({ page }).withTags(WCAG22).include('[role=dialog]').analyze()).violations), 'the file of activities').toEqual([]);
 });

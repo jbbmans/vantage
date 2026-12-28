@@ -125,6 +125,19 @@ test('two accounts cannot claim one EDIPI', async () => {
   } finally { await app.close(); }
 });
 
+test('the lists of accounts and roster lines that do not match say how many there are, past the most a list carries', async () => {
+  const app = await startApp();
+  try {
+    const op = await app.setupOperator();
+    const people = Array.from({ length: 510 }, (_, i) => `${5000000000 + i},Synthetic${i},Avery,,LCpl,3451,2027-06-30,G8,Active`);
+    const applied = await post(app, op.token, [ROSTER.split('\n')[0], ...people].join('\n'), '&apply=1');
+    assert.equal(applied.status, 200, JSON.stringify(applied.body));
+    const { body } = await app.call('GET', '/api/orgs/G8/personnel/divergence', { token: op.token });
+    assert.equal(body.rosterWithoutAccount.length, 500);
+    assert.deepEqual(body.counts, { accountsWithoutRoster: 0, accountsWithoutEdipi: body.accountsWithoutEdipi.length, rosterWithoutAccount: 510 });
+  } finally { await app.close(); }
+});
+
 test('the personnel feed is operator-only', async () => {
   const app = await startApp();
   try {

@@ -216,6 +216,8 @@ export interface RosterDivergence {
   accountsWithoutRoster: Array<{ id: string; username: string; edipi: string; first_name: string; last_name: string }>;
   accountsWithoutEdipi: Array<{ id: string; username: string; first_name: string; last_name: string }>;
   rosterWithoutAccount: Array<{ edipi: string; last_name: string; first_name: string; rank_id: string | null; unit_code: string | null }>;
+  /** How many each list has in all: a list carries the first five hundred. */
+  counts: Record<'accountsWithoutRoster' | 'accountsWithoutEdipi' | 'rosterWithoutAccount', number>;
 }
 export interface FieldChange { field: string; from: string | null; to: string | null }
 /** A roster sync plan as the server summarises it (summarizePlan in server/services/personnel.ts). */

@@ -612,17 +612,20 @@ export function applySync(ctx: AppContext, plan: SyncPlan, actorId: string | nul
 export function divergence(ctx: AppContext, orgId: string): RosterDivergence {
   const { db } = ctx;
   const members = `SELECT um.user_id FROM unit_members um JOIN units un ON un.id = um.unit_id WHERE un.org_id = ?`;
+  // Each list and its count read the same rows: a list carries the first five hundred, by name.
+  const gap = <T>(columns: string, rows: string, ...params: string[]) => ({
+    rows: db.prepare(`SELECT ${columns} ${rows} ORDER BY last_name LIMIT 500`).all(...params) as T,
+    count: (db.prepare(`SELECT COUNT(*) AS n ${rows}`).get(...params) as { n: number }).n,
+  });
+  const noRoster = gap<RosterDivergence['accountsWithoutRoster']>('u.id, u.username, u.edipi, u.first_name, u.last_name', `FROM users u
+    WHERE u.id IN (${members}) AND u.edipi IS NOT NULL AND NOT EXISTS (SELECT 1 FROM personnel_roster r WHERE r.org_id = ? AND r.edipi = u.edipi)`, orgId, orgId);
+  const noEdipi = gap<RosterDivergence['accountsWithoutEdipi']>('id, username, first_name, last_name', `FROM users
+    WHERE id IN (${members}) AND edipi IS NULL AND active = 1`, orgId);
+  const noAccount = gap<RosterDivergence['rosterWithoutAccount']>('r.edipi, r.last_name, r.first_name, r.rank_id, r.unit_code', `FROM personnel_roster r
+    WHERE r.org_id = ? AND r.status = 'active' AND NOT EXISTS (SELECT 1 FROM users u WHERE u.edipi = r.edipi)`, orgId);
   return {
-    accountsWithoutRoster: db.prepare(`
-      SELECT u.id, u.username, u.edipi, u.first_name, u.last_name FROM users u
-      WHERE u.id IN (${members}) AND u.edipi IS NOT NULL AND NOT EXISTS (SELECT 1 FROM personnel_roster r WHERE r.org_id = ? AND r.edipi = u.edipi)
-      ORDER BY u.last_name LIMIT 500`).all(orgId, orgId) as RosterDivergence['accountsWithoutRoster'],
-    accountsWithoutEdipi: db.prepare(`
-      SELECT id, username, first_name, last_name FROM users WHERE id IN (${members}) AND edipi IS NULL AND active = 1 ORDER BY last_name LIMIT 500`).all(orgId) as RosterDivergence['accountsWithoutEdipi'],
-    rosterWithoutAccount: db.prepare(`
-      SELECT r.edipi, r.last_name, r.first_name, r.rank_id, r.unit_code FROM personnel_roster r
-      WHERE r.org_id = ? AND r.status = 'active' AND NOT EXISTS (SELECT 1 FROM users u WHERE u.edipi = r.edipi)
-      ORDER BY r.last_name LIMIT 500`).all(orgId) as RosterDivergence['rosterWithoutAccount'],
+    accountsWithoutRoster: noRoster.rows, accountsWithoutEdipi: noEdipi.rows, rosterWithoutAccount: noAccount.rows,
+    counts: { accountsWithoutRoster: noRoster.count, accountsWithoutEdipi: noEdipi.count, rosterWithoutAccount: noAccount.count },
   };
 }
 
