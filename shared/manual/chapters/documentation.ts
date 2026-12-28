@@ -220,7 +220,7 @@ export const DOCUMENTATION: ManualChapter = {
           steps: [
             { text: 'Open the document and find the value under **History**.' },
             { text: 'Select **Correct** beside it.' },
-            { text: 'Enter the **Correct value** and say why, then select **Record the correction**.' },
+            { text: 'Enter the **Correct value**, check **Where you read it** and say why, then select **Record the correction**.' },
           ],
           result: 'The message **Corrected. The original is kept.** appears. The original stays in the history, marked as corrected, and calculations that used it show as stale until they are worked again.',
           mistakes: ['Recording the right figure as a new entry instead of correcting the wrong one. Use **Correct**, so the history shows which value replaced which and why.'],

@@ -114,6 +114,8 @@ function CorrectDialog({ itemId, entry, events, onRefresh, onClose, onDone }: { 
   const money = Number.isSafeInteger(entry.body.amount_cents) || entry.body.not_shown;
   const [value, setValue] = useState('');
   const [notShown, setNotShown] = useState(false);
+  // A correction is read by hand, so it does not carry over that the value it replaces came from the sheet.
+  const [system, setSystem] = useState(() => (entry.body.source !== 'source_file' && String(entry.body.system ?? '')) || 'DAI');
   const [reason, setReason] = useState('');
   const [busy, setBusy] = useState(false);
   // The value and the reason are two requests, each with its own key. A try that failed goes again under the same key, so
@@ -128,7 +130,7 @@ function CorrectDialog({ itemId, entry, events, onRefresh, onClose, onDone }: { 
 
   /** True when the correction already saved says what the form says, so only the reason is left to send. */
   const saved = () => {
-    if (current.id === entry.id) return false;
+    if (current.id === entry.id || String(current.body.system ?? '') !== system.trim()) return false;
     if (notShown) return current.body.not_shown === true;
     if (!money) return String(current.body.value_text ?? '').trim() === value.trim();
     const amount = parseMoney(value);
@@ -143,7 +145,7 @@ function CorrectDialog({ itemId, entry, events, onRefresh, onClose, onDone }: { 
         const { event } = await api.recordEntry(itemId, {
           kind: 'observation', field: entry.body.field, label: entry.body.label, step: entry.step ?? null, supersedes: current.id,
           ...(notShown ? { not_shown: true } : money ? { amount: value } : { value_text: value }),
-          system: entry.body.system || 'DAI', reference: entry.body.reference || null, observed_on: null,
+          system, reference: entry.body.reference || null, observed_on: null,
         }, key);
         setTarget({ ...current, id: event.id, supersedes_id: event.supersedes_id, body: JSON.parse(event.body) as EventBody });
         setUnheard(false); setKey(newKey());
@@ -177,6 +179,7 @@ function CorrectDialog({ itemId, entry, events, onRefresh, onClose, onDone }: { 
         <p className="text-sm text-ink-2">Recorded: <span className="fig font-medium text-ink">{String(current.body.display ?? '')}</span></p>
         <Field label="Correct value">{money ? <NumberInput value={value} disabled={notShown} onChange={(e) => setValue(e.target.value)} placeholder="0.00" /> : <Input value={value} onChange={(e) => setValue(e.target.value)} />}</Field>
         {typeof entry.body.field === 'string' && entry.body.field.endsWith('_amount') && <label className="flex items-center gap-2 text-sm text-ink-2"><input type="checkbox" checked={notShown} onChange={(e) => setNotShown(e.target.checked)} />The source shows no amount</label>}
+        <Field label="Where you read it" hint="The system of record, or the report"><Input value={system} onChange={(e) => setSystem(e.target.value)} /></Field>
         <Field label="Why" required><Textarea rows={2} value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Read the wrong line; the award is 91,000.00." /></Field>
       </div>
     </Dialog>

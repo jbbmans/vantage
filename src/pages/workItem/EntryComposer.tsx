@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { Check } from 'lucide-react';
-import { Button, Field, NumberInput, Select, Textarea } from '@/components/ui/primitives';
+import { Button, Field, Input, NumberInput, Select, Textarea } from '@/components/ui/primitives';
 import { useToast } from '@/components/ui/toast';
 import * as api from '@/lib/api';
 import type { Procedure } from '../../../shared/procedures';
@@ -20,6 +20,7 @@ export function EntryComposer({ itemId, procedure, onDone }: { itemId: string; p
   const [text, setText] = useState('');
   const [amount, setAmount] = useState('');
   const [field, setField] = useState('other');
+  const [system, setSystem] = useState('DAI');
   const [busy, setBusy] = useState(false);
   const [key, setKey] = useState(newKey);
   const fieldOptions = useMemo(() => [{ value: 'other', label: 'Something else', count: false }, ...(procedure?.steps.flatMap((s) => (s.fields || []).filter((f) => !f.options)) || []).map((f) => ({ value: f.key, label: f.label, count: Boolean(f.quantity) }))], [procedure]);
@@ -35,7 +36,7 @@ export function EntryComposer({ itemId, procedure, onDone }: { itemId: string; p
       const body = kind === 'observation'
         // With a figure, the words go beside it; without one, they are the value. "Something else" has no name to show, and
         // the words are not one: cut to fit a label, they would be said twice. A count is a value and never an amount.
-        ? { kind, field, label: field === 'other' ? 'Observation' : null, ...(figure ? { ...(count ? { value_text: figure } : { amount: figure }), text } : { value_text: text }), system: 'DAI' }
+        ? { kind, field, label: field === 'other' ? 'Observation' : null, ...(figure ? { ...(count ? { value_text: figure } : { amount: figure }), text } : { value_text: text }), system }
         : { kind, text };
       await api.recordEntry(itemId, body, key);
       toast.success('Added to the history.');
@@ -72,6 +73,7 @@ export function EntryComposer({ itemId, procedure, onDone }: { itemId: string; p
       <Field label={kind === 'observation' ? 'What you saw' : kind === 'question' ? 'What you need to find out' : 'What you found'} className="mt-3">
         <Textarea rows={3} value={text} onChange={(e) => setText(e.target.value)} />
       </Field>
+      {kind === 'observation' && <Field label="Where you read it" hint="The system of record, or the report" className="mt-3"><Input value={system} onChange={(e) => setSystem(e.target.value)} /></Field>}
       <div className="mt-3 flex justify-end gap-2">
         <Button variant="ghost" onClick={() => setOpen(false)}>Cancel</Button>
         <Button variant="primary" loading={busy} disabled={kind === 'observation' ? !figure && !text.trim() : !text.trim()} onClick={submit}><Check className="h-4 w-4" />Add</Button>

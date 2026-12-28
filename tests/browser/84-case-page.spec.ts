@@ -419,6 +419,51 @@ test('a value recorded with an amount keeps what was typed under “What you saw
   await expect(history.filter({ hasText: 'The mod is not signed.' })).toContainText('recorded observation: The mod is not signed. (DAI)');
 });
 
+test('a value recorded outside a step says where it was read', async ({ page }) => {
+  const id = await procedureCase(page, unique('WHERE-'));
+  await openHistory(page, id);
+  const { form, add } = await recordValue(page, 'Invoice amount');
+  const where = form.getByLabel('Where you read it');
+  await expect(where).toHaveValue('DAI');
+  await form.getByLabel('Amount').fill('640.00');
+  await where.fill('Paper invoice');
+  await add.click();
+  await expect(form).toHaveCount(0);
+  expect(await standing(page, id, 'invoice_amount')).toEqual(['$640.00 (Paper invoice)']);
+});
+
+test('a correction read by hand does not say it came from the sheet', async ({ page }) => {
+  const reference = unique('SHEET-');
+  await importRow(page, reference);
+  const { items: [{ id }] } = await (await page.request.get(`/api/work/items?q=${reference}`)).json() as { items: Array<{ id: string }> };
+  for (const [path, data] of [['procedure', { key: 'umt_2way_po_qty' }], ['claim', {}]] as Sent[]) {
+    const res = await page.request.post(`/api/work/items/${id}/${path}`, { headers: H, data });
+    expect(res.ok(), `${path}: ${await res.text()}`).toBeTruthy();
+  }
+  expect(await standing(page, id, 'umt_amount')).toEqual(['$412.50 (Imported sheet)']);
+  const history = await openHistory(page, id);
+  const dialog = page.getByRole('dialog', { name: /^Correct: / });
+  const correct = async (shown: string, value: string) => {
+    const row = history.filter({ hasText: shown }).filter({ has: page.getByRole('button', { name: 'Correct', exact: true }) });
+    await row.hover();
+    await row.getByRole('button', { name: 'Correct', exact: true }).click();
+    await dialog.getByLabel('Correct value').fill(value);
+    await dialog.getByLabel('Why').fill('The sheet was behind.');
+  };
+  await correct('$412.50', '400.00');
+  await dialog.getByRole('button', { name: 'Record the correction' }).click();
+  await expect(dialog).toHaveCount(0);
+  expect(await standing(page, id, 'umt_amount')).toEqual(['$400.00 (DAI)']);
+
+  // One read by hand starts from where it was read, and the person can say otherwise.
+  await correct('$400.00', '401.00');
+  await dialog.getByLabel('Where you read it').fill('DAI report');
+  await dialog.getByRole('button', { name: 'Record the correction' }).click();
+  await expect(dialog).toHaveCount(0);
+  await correct('$401.00', '402.00');
+  await expect(dialog.getByLabel('Where you read it')).toHaveValue('DAI report');
+});
+
 test.describe('Correct sends the value and then the reason', () => {
   /** The Correct dialog open on a $4,300.00 entry, and what each request it sends is. */
   async function correcting(page: Page, prefix: string) {
@@ -513,6 +558,20 @@ test.describe('Correct sends the value and then the reason', () => {
     await expect(dialog).toHaveCount(0);
     expect(await values(page, id)).toEqual(['$4,300.00', '$4,350.00', '$4,355.00']);
     expect(await standing(page, id, 'umt_amount')).toEqual(['$4,355.00 (DAI)']);
+    expect(await wordsOf(page, id, 'note')).toEqual([expect.stringContaining('Read the wrong line.')]);
+  });
+
+  test('a source changed after its reason was not saved is recorded too, with the same value', async ({ page }) => {
+    const { id, dialog, lose, value, why, record } = await correcting(page, 'WHYS-');
+    await lose('note');
+    await value.fill('4,350.00');
+    await why.fill('Read the wrong line.');
+    await record.click();
+    await unreachable(page);
+    await dialog.getByLabel('Where you read it').fill('DAI report');
+    await record.click();
+    await expect(dialog).toHaveCount(0);
+    expect(await standing(page, id, 'umt_amount')).toEqual(['$4,350.00 (DAI report)']);
     expect(await wordsOf(page, id, 'note')).toEqual([expect.stringContaining('Read the wrong line.')]);
   });
 
