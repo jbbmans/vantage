@@ -725,8 +725,10 @@ export function deleteRecord(ctx: AppContext, user: SessionUser, table: RecordTa
     // Nobody can answer a request on a record in the bin: its open requests close, and their notices are taken back.
     closeRequests(ctx, table, id, user.id);
     if (table === 'projects') {
-      const tasks = (ctx.db.prepare('SELECT COUNT(*) AS n FROM tasks WHERE project_id = ?').get(id) as { n: number }).n;
-      const acts = (ctx.db.prepare('SELECT COUNT(*) AS n FROM activities WHERE project_id = ?').get(id) as { n: number }).n;
+      // A shared project's entry is in its unit's access log, which never tells of a private one (ADR-0040).
+      const live = `project_id = ? AND deleted_at IS NULL${row.visibility === 'unit' ? " AND visibility = 'unit'" : ''}`;
+      const tasks = (ctx.db.prepare(`SELECT COUNT(*) AS n FROM tasks WHERE ${live}`).get(id) as { n: number }).n;
+      const acts = (ctx.db.prepare(`SELECT COUNT(*) AS n FROM activities WHERE ${live}`).get(id) as { n: number }).n;
       detail = `${tasks} tasks, ${acts} activities still linked`;
     }
   })();

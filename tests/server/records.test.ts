@@ -442,6 +442,29 @@ test('a soft-deleted project keeps its task links so a restore brings it back wh
   assert.equal((await app.call('GET', `/api/records/tasks/${t.body.id}`, { token: rivera.token })).body.project_id, p.body.id);
 });
 
+test('deleting a shared project counts only the shared, live entries under it in the unit’s access log', async () => {
+  const make = async (token: string, table: string, body: Record<string, unknown>) => {
+    const made = await app.call('POST', `/api/records/${table}`, { token, body });
+    assert.equal(made.status, 201, JSON.stringify(made.body));
+    return made.body.id as string;
+  };
+  const detail = (id: string) => (app.ctx.db.prepare("SELECT detail FROM audit_log WHERE action = 'delete' AND entity = 'projects' AND entity_id = ?").get(id) as { detail: string }).detail;
+  const shared = await make(nguyen.token, 'projects', { name: 'Shared project with linked work', visibility: 'unit', unit_id: 'G8' });
+  await make(nguyen.token, 'tasks', { title: 'Shared linked task', visibility: 'unit', unit_id: 'G8', project_id: shared });
+  const gone = await make(nguyen.token, 'tasks', { title: 'Deleted linked task', visibility: 'unit', unit_id: 'G8', project_id: shared });
+  assert.equal((await app.call('DELETE', `/api/records/tasks/${gone}`, { token: nguyen.token })).status, 200);
+  const own = await make(rivera.token, 'activities', { title: 'Private linked activity', date: '2026-08-11', project_id: shared });
+  assert.equal((await app.call('DELETE', `/api/records/projects/${shared}`, { token: nguyen.token })).status, 200);
+  assert.equal(detail(shared), '1 tasks, 0 activities still linked');
+  assert.equal((app.ctx.db.prepare('SELECT project_id FROM activities WHERE id = ?').get(own) as { project_id: string }).project_id, shared, 'the link itself stays, for a restore');
+
+  // A private project is no unit's to read about: its owner's own entries are counted as they are.
+  const mine = await make(rivera.token, 'projects', { name: 'Private project with linked work' });
+  await make(rivera.token, 'activities', { title: 'Private activity under my own project', date: '2026-08-12', project_id: mine });
+  assert.equal((await app.call('DELETE', `/api/records/projects/${mine}`, { token: rivera.token })).status, 200);
+  assert.equal(detail(mine), '0 tasks, 1 activities still linked');
+});
+
 test('import quota counts only rows that create records', async () => {
   const existing = await app.call('POST', '/api/records/activities', { token: rivera.token, body: { title: 'Quota update target', date: '2026-08-09' } });
   const original = app.ctx.config.limits.maxRecordsPerUser;
