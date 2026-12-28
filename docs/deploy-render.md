@@ -94,11 +94,11 @@ Vantage replaces it in two places:
   instead. The page says the site is being updated, checks `/api/health` every few seconds and reopens the address once
   it answers. Nothing to set up. It covers the app's address only: the public page and the two consoles do not
   register one, however often someone has opened them.
-- **Everyone else** (a first visit to the app, and any visit to the public page or a console) has no service worker. Cloudflare shows the same
-  page if you add the worker in `deploy/cloudflare/updating-worker.js`. In the Cloudflare dashboard: **Workers & Pages →
-  Create → Create Worker**, name it `vantage-updating`, paste the file, **Deploy**. Then open the worker and, under
-  **Settings → Domains & Routes → Add → Route**, add one route for each address in use, each with its failure mode set
-  to **Fail open**:
+- **Everyone else** (a first visit to the app, and any visit to the public page or a console) has no service worker.
+  Cloudflare shows the same page if you add the worker in `deploy/cloudflare/updating-worker.js`. In the Cloudflare
+  dashboard: **Workers & Pages → Create → Create Worker**, name it `vantage-updating`, paste the file, **Deploy**.
+  Then open the worker and, under **Settings → Domains & Routes → Add → Route**, add one route for each address in
+  use, each with its failure mode set to **Fail open**:
 
   | Route | Covers |
   | --- | --- |
