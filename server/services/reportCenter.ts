@@ -17,7 +17,7 @@
 
 // The parts live in reportCenter/, one concern to a file. These are the names other modules use.
 
-export { words, personName, namesOf } from './reportCenter/helpers.ts';
+export { LIMIT_WORDS, SCAN_READ, scanned, words, personName, namesOf } from './reportCenter/helpers.ts';
 export { resolveTarget } from './reportCenter/target.ts';
 export type { ReportTarget, Period } from './reportCenter/target.ts';
 export { addMonths, standing, requirementStandings } from './reportCenter/standings.ts';

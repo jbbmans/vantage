@@ -296,6 +296,47 @@ test('duty: approved points only, anonymized duty named by nobody, and names onl
   assert.doesNotMatch(JSON.stringify(listed), /Rivera/);
 });
 
+test('duty and training at the read cap: a section says a read was cut only when something was left out', async () => {
+  const db = app.ctx.db;
+  const at = new Date().toISOString();
+  const read = async (section: string) => (await analytics(op.token, 'G8', section)).body as AnalyticsResponse;
+  const cuts = (r: AnalyticsResponse) => r.notes.filter((n) => /50,000/.test(n));
+  const now = (r: AnalyticsResponse, key: string) => bucketOf(visualOf(r, r.section === 'duty' ? 'duty_now' : 'training_now'), key).value!;
+  const duty = db.prepare(`INSERT INTO duties (id, user_id, unit_id, duty_type_id, date, start_time, end_date, end_time, hours, days, submitted_at, created_at, updated_at)
+                           VALUES (?, ?, 'FISCAL', 'duty-od', ?, '08:00', ?, '16:00', 8, 1, ?, ?, ?)`);
+  const stand = (n: number, from: number, day: string) => db.transaction(() => { for (let i = from; i < from + n; i++) duty.run(`cap-${i}`, marine.id, day, day, at, at, at); })();
+  const course = db.prepare("INSERT INTO trainings (id, user_id, unit_id, visibility, title, date, status, hours, type, created_at, updated_at) VALUES (?, ?, 'FISCAL', 'unit', 'Other course', ?, 'completed', 1, 'training', ?, ?)");
+  const attend = (n: number, from: number) => db.transaction(() => { for (let i = from; i < from + n; i++) course.run(`cap-${i}`, marine.id, dayAfter(D, -1), at, at); })();
+  try {
+    // Duties awaiting review: up to the cap in the window, then up to it among those awaiting, then one past both.
+    const before = await read('duty');
+    stand(50_000 - now(before, 'recorded'), 0, dayAfter(D, -1));
+    stand(now(before, 'recorded') - now(before, 'waiting'), 60_000, dayAfter(FROM, -30));
+    const full = await read('duty');
+    assert.deepEqual([now(full, 'recorded'), now(full, 'waiting')], [50_000, 50_000]);
+    assert.deepEqual(cuts(full), [], 'every duty was read, so nothing is said');
+    stand(1, 50_000, dayAfter(D, -1));
+    const cut = await read('duty');
+    assert.deepEqual([now(cut, 'recorded'), now(cut, 'waiting')], [50_000, 50_000], 'the figures are what their lists can show');
+    assert.equal(cuts(cut).length, 2, cut.notes.join('\n'));
+    assert.match(cuts(cut)[0], /duties in the window/);
+    assert.match(cuts(cut)[1], /duties waiting longest/);
+
+    attend(50_000 - now(await read('training'), 'courses'), 0);
+    const courses = await read('training');
+    assert.equal(now(courses, 'courses'), 50_000);
+    assert.deepEqual(cuts(courses), [], 'every course was read');
+    attend(1, 50_000);
+    const over = await read('training');
+    assert.equal(now(over, 'courses'), 50_000);
+    assert.equal(cuts(over).length, 1);
+    assert.match(cuts(over)[0], /courses in the window/);
+  } finally {
+    db.prepare("DELETE FROM duties WHERE id LIKE 'cap-%'").run();
+    db.prepare("DELETE FROM trainings WHERE id LIKE 'cap-%'").run();
+  }
+});
+
 test('training: the standing as the training report has it, and listed only to who opens member records', async () => {
   const lead = (await analytics(ftl.token, 'G8', 'training')).body as AnalyticsResponse;
   const now = visualOf(lead, 'training_now');
