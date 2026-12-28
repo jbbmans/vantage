@@ -24,6 +24,8 @@ export const entrySchema = z.discriminatedUnion('kind', [
     /** Money as typed. Parsed to cents on the server; never stored as a float. */
     amount: z.union([z.string().max(40), z.number()]).nullish(),
     value_text: optionalText(500),
+    /** What was typed beside a figure: where it was read, or what it is. Without a figure the words are the value. */
+    text: optionalText(2000),
     not_shown: z.boolean().nullish(),
     system: optionalText(60),
     reference: optionalText(160),

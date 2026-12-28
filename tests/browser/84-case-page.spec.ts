@@ -387,6 +387,38 @@ test('a finding changed after a try that never heard back shows what was saved, 
   expect(await wordsOf(page, id, 'finding')).toEqual(['The award is on hold.', 'The award is on hold until the vendor answers.']);
 });
 
+/** Opens the form that records a value, on a document's Extended view, with one kind of value chosen. */
+async function recordValue(page: Page, which: string) {
+  await page.getByRole('button', { name: 'Record a value' }).click();
+  const form = page.getByRole('region', { name: 'Add to the history' });
+  await form.getByLabel('Which value').click();
+  await page.getByRole('option', { name: which, exact: true }).click();
+  return { form, add: form.getByRole('button', { name: 'Add', exact: true }), saw: form.getByLabel('What you saw') };
+}
+
+test('a value recorded with an amount keeps what was typed under “What you saw”', async ({ page }) => {
+  const id = await procedureCase(page, unique('SAW-'));
+  const history = await openHistory(page, id);
+  const { form, add, saw } = await recordValue(page, 'Current award amount');
+  await form.getByLabel('Amount').fill('1,200.00');
+  await saw.fill('Read on mod P00002, line 0003.');
+  await add.click();
+  await expect(form).toHaveCount(0);
+  await expect(history.filter({ hasText: '$1,200.00' })).toContainText('“Read on mod P00002, line 0003.”');
+
+  // Something else has no name of its own: the sentence is kept whole and said once, with a figure beside it or without.
+  const long = 'The vendor letter dated 3 December gives a restocking charge for the two crates that came back, and says the charge is not on any invoice sent so far.';
+  const other = await recordValue(page, 'Something else');
+  await other.form.getByLabel('Amount').fill('75.00');
+  await other.saw.fill(long);
+  await other.add.click();
+  await expect(history.filter({ hasText: '$75.00' })).toContainText(`recorded observation: $75.00 (DAI)“${long}”`);
+  const words = await recordValue(page, 'Something else');
+  await words.saw.fill('The mod is not signed.');
+  await words.add.click();
+  await expect(history.filter({ hasText: 'The mod is not signed.' })).toContainText('recorded observation: The mod is not signed. (DAI)');
+});
+
 test.describe('Correct sends the value and then the reason', () => {
   /** The Correct dialog open on a $4,300.00 entry, and what each request it sends is. */
   async function correcting(page: Page, prefix: string) {

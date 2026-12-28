@@ -494,7 +494,8 @@ function factsFor(item: ItemRow, events: ReturnType<typeof eventsFor>, userId: s
     const date = zonedDateOf(timezone, e.occurred_at);
     const source = { kind: e.kind, event_id: e.id };
     const push = (text: string) => facts.push({ text, date, source });
-    if (e.kind === 'observation') push(`Recorded ${String(body.label || humanKey(body.field)).toLowerCase()}: ${body.display}${body.system ? ` (${body.system})` : ''}`);
+    // A value under no field of the procedure is named only by the words typed beside it.
+    if (e.kind === 'observation') push(`Recorded ${String(body.label || humanKey(body.field)).toLowerCase()}: ${body.display}${body.system ? ` (${body.system})` : ''}${body.field === 'other' && body.text ? `, ${body.text}` : ''}`);
     else if (e.kind === 'calculation') push(`Calculated ${midSentence(String(body.title || 'the candidate figure'))}: ${body.display}`);
     else if (e.kind === 'decision') {
       const choice = procedure?.steps.find((s) => s.decision?.key === body.decision)?.decision?.choices.find((c) => c.key === body.choice)?.label;

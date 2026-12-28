@@ -24,11 +24,14 @@ export function EntryComposer({ itemId, procedure, onDone }: { itemId: string; p
   const [key, setKey] = useState(newKey);
   const fieldOptions = useMemo(() => [{ value: 'other', label: 'Something else' }, ...(procedure?.steps.flatMap((s) => (s.fields || []).filter((f) => !f.options)) || []).map((f) => ({ value: f.key, label: f.label }))], [procedure]);
 
+  const figure = amount.trim();
   const submit = async () => {
     setBusy(true);
     try {
       const body = kind === 'observation'
-        ? { kind, field, label: field === 'other' ? text.slice(0, 120) || 'Observation' : null, amount: amount || null, value_text: amount ? null : text || null, system: 'DAI' }
+        // With a figure, the words go beside it; without one, they are the value. "Something else" has no name to show, and
+        // the words are not one: cut to fit a label, they would be said twice.
+        ? { kind, field, label: field === 'other' ? 'Observation' : null, ...(figure ? { amount: figure, text } : { value_text: text }), system: 'DAI' }
         : { kind, text };
       await api.recordEntry(itemId, body, key);
       toast.success('Added to the history.');
@@ -67,7 +70,7 @@ export function EntryComposer({ itemId, procedure, onDone }: { itemId: string; p
       </Field>
       <div className="mt-3 flex justify-end gap-2">
         <Button variant="ghost" onClick={() => setOpen(false)}>Cancel</Button>
-        <Button variant="primary" loading={busy} disabled={kind === 'observation' ? !amount && !text.trim() : !text.trim()} onClick={submit}><Check className="h-4 w-4" />Add</Button>
+        <Button variant="primary" loading={busy} disabled={kind === 'observation' ? !figure && !text.trim() : !text.trim()} onClick={submit}><Check className="h-4 w-4" />Add</Button>
       </div>
     </section>
   );

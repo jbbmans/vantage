@@ -144,6 +144,19 @@ test('a correction supersedes an entry without erasing it, and calculations use 
   assert.equal(original.superseded, true);
 });
 
+test('the words typed beside a figure stay with it in the history, and in a draft where they are what names it', async () => {
+  const id = await umtCase();
+  await post(avery.token, `/api/work/items/${id}/claim`, {});
+  const award = await entry(avery.token, id, { kind: 'observation', field: 'current_award', amount: '1,200.00', text: 'Read on mod P00002, line 0003.', system: 'DAI' });
+  assert.equal(JSON.parse(award.body.event.body).text, 'Read on mod P00002, line 0003.');
+  await entry(avery.token, id, { kind: 'observation', field: 'other', label: 'Observation', amount: '75.00', text: 'Restocking charge on the vendor letter.', system: 'DAI' });
+  const draft = await post(avery.token, '/api/record/drafts/from-work', { work_item_id: id });
+  assert.deepEqual(draft.body.facts.map((f: any) => f.text), [
+    'Recorded current award amount: $1,200.00 (DAI)',
+    'Recorded observation: $75.00 (DAI), Restocking charge on the vendor letter.',
+  ]);
+});
+
 test('the history is append-only at the database', async () => {
   const id = await umtCase();
   const { db } = app.ctx;
