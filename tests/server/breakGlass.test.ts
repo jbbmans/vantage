@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { startApp, PASSWORD } from './helpers.ts';
 import { recoverOperator, RecoveryRefused } from '../../server/services/breakGlass.ts';
+import { issueToken, peekToken } from '../../server/auth/tokens.ts';
 
 // register: recovery-script-useless-in-exclusive-modes
 
@@ -27,12 +28,43 @@ test('where passwords are accepted, recovery gives a temporary password and lift
   } finally { await app.close(); }
 });
 
+test('recovery ends the reset links sent before it, and one asked for afterwards works', async () => {
+  const app = await startApp();
+  try {
+    const op = await app.setupOperator();
+    const link = () => issueToken(app.ctx, 'reset', { userId: op.id, email: 'bolger@example.mil', ttlMinutes: 30 }).token;
+    const reset = (token: string) => app.call('POST', '/api/auth/reset', { body: { token, password: 'a-new-strong-passphrase-77' } });
+    const earlier = link();
+    const { password } = await recoverOperator(app.ctx, 'bolger');
+    assert.equal((await reset(earlier)).status, 400, 'a link sent before the recovery sets nothing');
+    assert.equal((await app.login('bolger', password!)).status, 200, 'the temporary password still signs in');
+    assert.equal((await reset(link())).status, 200, 'a link asked for after it still resets');
+  } finally { await app.close(); }
+});
+
+test('a recovery that cannot be recorded changes nothing', async () => {
+  const app = await startApp();
+  try {
+    const op = await app.setupOperator();
+    const earlier = issueToken(app.ctx, 'reset', { userId: op.id, email: 'bolger@example.mil', ttlMinutes: 30 }).token;
+    app.ctx.db.exec("CREATE TEMP TRIGGER refuse_recovery BEFORE INSERT ON audit_log WHEN NEW.action = 'operator_recovery' BEGIN SELECT RAISE(ABORT, 'synthetic write failure'); END");
+    await assert.rejects(recoverOperator(app.ctx, 'bolger'), /synthetic write failure/);
+    assert.equal(state(app, op.id).must_change_password, 0);
+    assert.equal((await app.call('GET', '/api/me', { token: op.token })).status, 200, 'the session stands');
+    assert.ok(peekToken(app.ctx, 'reset', earlier), 'and so does the link');
+    assert.equal((await app.login('bolger')).status, 200, 'the password is the one it was');
+    app.ctx.db.exec('DROP TRIGGER refuse_recovery');
+    assert.equal((await recoverOperator(app.ctx, 'bolger')).method, 'password');
+  } finally { await app.close(); }
+});
+
 test('where a CAC is the only way in, recovery sets no password: it links the card and says to sign in with it', async () => {
   const app = await startApp({ CAC_MODE: 'proxy', CAC_PROXY_SECRET: SECRET, CAC_EXCLUSIVE: 'true' });
   try {
     const op = await app.setupOperator();
     const hashBefore = (app.ctx.db.prepare('SELECT password_hash FROM users WHERE id = ?').get(op.id) as { password_hash: string }).password_hash;
     lock(app, op.id);
+    const { token: earlier } = issueToken(app.ctx, 'reset', { userId: op.id, email: 'bolger@example.mil', ttlMinutes: 30 });
     await assert.rejects(recoverOperator(app.ctx, 'bolger'), /has no card linked.*--edipi/, 'a password would be refused here, so none is offered');
     await assert.rejects(recoverOperator(app.ctx, 'bolger', { edipi: '12345' }), /exactly ten digits/);
     const r = await recoverOperator(app.ctx, 'bolger', { edipi: '1234567890' });
@@ -41,6 +73,7 @@ test('where a CAC is the only way in, recovery sets no password: it links the ca
     const now = state(app, op.id);
     assert.deepEqual([now.active, now.locked_until, now.edipi, now.must_change_password], [1, null, '1234567890', 0]);
     assert.equal((app.ctx.db.prepare('SELECT password_hash FROM users WHERE id = ?').get(op.id) as { password_hash: string }).password_hash, hashBefore, 'no password was set');
+    assert.equal(peekToken(app.ctx, 'reset', earlier), null, 'a reset link sent before it is over here as well');
     assert.equal((await app.call('POST', '/api/auth/login', { body: { username: 'bolger', password: PASSWORD } })).body.code, 'cac_required');
     assert.match((app.ctx.db.prepare("SELECT detail FROM audit_log WHERE action = 'operator_recovery'").get() as { detail: string }).detail, /card sign-in, EDIPI ending 7890 linked/);
     // Already linked: nothing more is needed.
