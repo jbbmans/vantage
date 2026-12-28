@@ -414,6 +414,68 @@ test('an entry from work can be typed in again right after Save draft, and saved
   await expect(save, 'the next press saves it').toBeDisabled();
 });
 
+test('opening another draft in the list asks first when the one being worded has changes nobody saved', async ({ page }) => {
+  await registerAs(page, unique('twodrafts'));
+  const H = { 'x-vantage-client': '1' };
+  const titles = [unique('Synthetic double payment '), unique('Synthetic aged obligation ')];
+  for (const title of titles) {
+    const made = await page.request.post('/api/work/items', { headers: H, data: { visibility: 'private', title } });
+    expect(made.ok(), await made.text()).toBeTruthy();
+    const { id } = await made.json();
+    expect((await page.request.post(`/api/work/items/${id}/entries`, { headers: H, data: { kind: 'finding', text: `Read the file of ${title}.` } })).ok()).toBeTruthy();
+    expect((await page.request.post('/api/record/drafts/from-work', { headers: H, data: { work_item_id: id } })).ok()).toBeTruthy();
+  }
+  await page.goto('/record/drafts');
+  const row = (i: number) => page.getByRole('button', { name: titles[i], exact: true });
+  const title = page.getByLabel('Title', { exact: true });
+  const wording = page.getByLabel('Wording');
+  const asked = page.getByRole('dialog', { name: 'Keep what you wrote?' });
+
+  // Nothing typed, one press goes from one to the other.
+  await row(0).click();
+  await expect(title).toHaveValue(titles[0]);
+  await row(1).click();
+  await expect(title).toHaveValue(titles[1]);
+  await row(0).click();
+  await expect(title).toHaveValue(titles[0]);
+
+  await wording.fill('Found a double payment and recovered it.');
+  await row(1).click();
+  await expect(asked, 'the words are not let go of without asking').toBeVisible();
+  await asked.getByRole('button', { name: 'Keep editing' }).click();
+  await expect(asked).toHaveCount(0);
+  await expect(title).toHaveValue(titles[0]);
+  await expect(wording).toHaveValue('Found a double payment and recovered it.');
+  // The draft already open is nowhere else to go.
+  await row(0).click();
+  await expect(asked).toHaveCount(0);
+
+  await row(1).click();
+  await asked.getByRole('button', { name: 'Save draft' }).click();
+  await expect(title, 'saved, the one asked for opens').toHaveValue(titles[1]);
+  await wording.fill('Words to let go of.');
+  await row(0).click();
+  await asked.getByRole('button', { name: 'Discard changes' }).click();
+  await expect(title).toHaveValue(titles[0]);
+  await expect(wording).toHaveValue('Found a double payment and recovered it.');
+  await row(1).click();
+  await expect(title).toHaveValue(titles[1]);
+  await expect(wording).not.toHaveValue('Words to let go of.');
+
+  // Kept over a poor connection, the words are saved and only the keeping fails: there is nothing left to ask about.
+  await wording.fill('Researched it and asked for the documents.');
+  await page.route('**/api/record/drafts/*/save', (route) => route.fulfill({ status: 503, json: { error: 'The server is busy.' } }), { times: 1 });
+  await page.getByRole('button', { name: 'Keep in my record' }).click();
+  await expect(page.getByRole('alert').filter({ hasText: 'The server is busy.' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Save draft' })).toBeDisabled();
+  await row(0).click();
+  await expect(title).toHaveValue(titles[0]);
+  await row(1).click();
+  await expect(wording).toHaveValue('Researched it and asked for the documents.');
+  await page.getByRole('button', { name: 'Keep in my record' }).click();
+  await toast(page, 'Kept in your record as a private entry.');
+});
+
 test('an entry someone saved meanwhile shows its newest version once a one-press tag is refused, and the next press tags it', async ({ page }) => {
   await registerAs(page, unique('tagr'));
   const H = { 'x-vantage-client': '1' };

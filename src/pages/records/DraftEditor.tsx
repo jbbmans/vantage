@@ -1,0 +1,102 @@
+import { useEffect, useRef, useState } from 'react';
+import { Link, useNavigate } from 'react-router-dom';
+import { useQueryClient } from '@tanstack/react-query';
+import { ArrowRight, BookOpenCheck, CheckCircle2, Trash2 } from 'lucide-react';
+import { Badge, Button, Field, Input, Textarea } from '@/components/ui/primitives';
+import { useToast } from '@/components/ui/toast';
+import { DateText } from '@/components/common';
+import { LeaveDialog } from '@/components/FormDrafts';
+import { invalidateDomains } from '@/lib/queries';
+import * as api from '@/lib/api';
+import type { RecordDraft } from '../../../shared/api/record';
+
+/** An entry drawn from work, worded beside the list of drafts (ADR-0030): saved as a draft, or kept in the record. */
+export function DraftEditor({ draft, onUnsaved, leaving, onStay, onLeave, onChanged, onDelete }: {
+  draft: RecordDraft;
+  /** Told whether what is typed here is saved, as that changes and when this closes. */
+  onUnsaved: (unsaved: boolean) => void;
+  /** Another draft was asked for while words here are not saved: this asks what becomes of them. */
+  leaving: boolean; onStay: () => void; onLeave: () => void;
+  onChanged: () => void; onDelete: () => void;
+}) {
+  const toast = useToast();
+  const navigate = useNavigate();
+  const qc = useQueryClient();
+  const [title, setTitle] = useState(draft.title);
+  const [wording, setWording] = useState(draft.wording);
+  const [busy, setBusy] = useState(false);
+  // The draft these words started from. It can change while it is open: more is recorded on the document, or it is worded in
+  // another window. What changed replaces what it came after, never words being typed. Where another window worded by hand
+  // what is being typed here, the start stays, so sending this is refused instead of taking those words' place. Right after
+  // a save the list still holds the draft from before it, which is no start to go back to.
+  const from = useRef(draft);
+  useEffect(() => {
+    const was = from.current;
+    if (draft === was || draft.version < was.version) return;
+    const typedOver = (title !== was.title && title !== draft.title && draft.title !== was.title)
+      || (wording !== was.wording && wording !== draft.wording && draft.wording !== was.wording && draft.wording_source === 'person');
+    if (typedOver) return;
+    from.current = draft;
+    if (title === was.title) setTitle(draft.title);
+    if (wording === was.wording) setWording(draft.wording);
+  }, [draft, title, wording]);
+  // Kept, it is an entry in the record and is changed there (ADR-0030): this is what was kept, to read.
+  const kept = Boolean(draft.activity_id);
+  const dirty = !kept && (title !== draft.title || wording !== draft.wording);
+  useEffect(() => { onUnsaved(dirty); return () => onUnsaved(false); }, [dirty, onUnsaved]);
+
+  // Refused because the draft changed, the page reads what it is now, so the next press can go through without a reload.
+  const refused = (e: unknown) => { toast.error(api.errorText(e)); if (e instanceof api.ApiError && e.status === 409) onChanged(); };
+  const send = async () => { from.current = await api.updateDraft(draft.id, { title, wording, version: from.current.version }); };
+  const save = async () => {
+    setBusy(true);
+    try { await send(); toast.success('Saved.'); onChanged(); return true; }
+    catch (e) { refused(e); return false; }
+    finally { setBusy(false); }
+  };
+  const keep = async () => {
+    setBusy(true);
+    try {
+      // Saved before it is kept, so the list has these words even where keeping them is then refused.
+      if (dirty) { await send(); onChanged(); }
+      const kept = await api.saveDraftToRecord(draft.id);
+      toast.success('Kept in your record as a private entry.', kept?.activity_id ? { label: 'Open it', onClick: () => navigate(`/records/${kept.activity_id}`) } : undefined);
+      invalidateDomains(qc, 'draft', 'activity');
+    } catch (e) { refused(e); }
+    finally { setBusy(false); }
+  };
+
+  return (
+    <section className="card p-4 sm:p-5" aria-labelledby="entry-draft-heading">
+      <h2 id="entry-draft-heading" data-editor-heading tabIndex={-1} className="mb-3 text-base font-semibold text-ink focus:outline-none">Entry from your work</h2>
+      {kept && <p role="note" className="mb-3 rounded-md border border-line bg-surface-2 px-3 py-2 text-xs text-ink-2">This is in your record now. Change the entry there; this draft is what was kept.</p>}
+      <Field label="Title"><Input value={title} readOnly={kept} onChange={(e) => setTitle(e.target.value)} /></Field>
+      <div className="mt-4">
+        <h3 className="text-sm font-semibold text-ink">Facts from your recorded work</h3>
+        <p className="text-xs text-ink-3">Taken from your own entries. These are not edited here; each points to the entry it came from.</p>
+        <ul className="mt-2 space-y-1.5">
+          {draft.facts.map((f) => (
+            <li key={f.source.event_id} className="flex items-start gap-2 text-sm text-ink-2"><CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-good" aria-hidden /><span><span className="mr-2 text-xs text-ink-3"><DateText value={f.date} /></span>{f.text}</span></li>
+          ))}
+        </ul>
+        {draft.work_item_id && <Link to={`/work/items/${draft.work_item_id}`} className="mt-2 inline-flex items-center gap-1 text-xs text-accent hover:underline">Open the work <ArrowRight className="h-3 w-3" /></Link>}
+      </div>
+      <div className="mt-4">
+        <Field label="Wording" hint={draft.wording_source === 'template' && !dirty ? 'Suggested wording assembled from the facts above. Edit it before you use it.' : draft.wording_source === 'ai' ? 'An AI draft. Check every word against the facts.' : 'Your wording.'}>
+          <Textarea rows={5} value={wording} readOnly={kept} onChange={(e) => setWording(e.target.value)} />
+        </Field>
+      </div>
+      <div className="mt-4 flex flex-wrap items-center justify-between gap-2">
+        <Button variant="ghost" onClick={onDelete}><Trash2 className="h-4 w-4" />Delete</Button>
+        <span className="flex flex-wrap gap-2">
+          {kept
+            ? <><Badge tone="good">In your record</Badge><Button asChild><Link to={`/records/${draft.activity_id}`}>Open the entry<ArrowRight className="h-4 w-4" aria-hidden /></Link></Button></>
+            : <><Button loading={busy} disabled={!dirty} onClick={save}>Save draft</Button><Button variant="primary" loading={busy} onClick={keep}><BookOpenCheck className="h-4 w-4" />Keep in my record</Button></>}
+        </span>
+      </div>
+      {/* Refused, the words stay here with the reason, and nothing else opens. */}
+      <LeaveDialog open={leaving} resumed noun="draft" saving={busy} onStay={onStay} onSave={async () => { if (await save()) onLeave(); else onStay(); }} onLeave={onLeave} />
+      <p className="mt-3 text-xs text-ink-3">Nothing is sent to JEPES, a FITREP system or a supervisor. Keeping it adds a private entry to your own record.</p>
+    </section>
+  );
+}
