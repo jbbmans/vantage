@@ -78,6 +78,36 @@ test('a Unit Manager lists a billet, sees it vacant, and assigns it to a member 
   await toast(page, 'Billet restored.');
 });
 
+test('a billet someone else gave the member while the dialog was open is named before this one replaces it', async ({ page, request }) => {
+  await loginAs(page, OPERATOR.username);
+  const last = unique('Overtaken');
+  const reg = await request.post('/api/auth/register', { headers: H, data: { username: last.toLowerCase(), password: PASSWORD, first_name: 'Pat', last_name: last, rank_id: 'LCpl' } });
+  expect(reg.ok(), await reg.text()).toBeTruthy();
+  const { user: { id } } = await (await request.get('/api/me')).json();
+  await joinUnit(page.request, request);
+  const [title, theirs] = [unique('Budget Analyst '), unique('Fiscal Clerk ')];
+  const made = await page.request.post('/api/orgs/G8/billets', { headers: H, data: { title, unit_id: 'G8' } });
+  expect(made.ok(), await made.text()).toBeTruthy();
+  await openConsole(page, 'billets', 'Billets');
+  const line = page.getByRole('list', { name: 'Billet roster' }).getByRole('listitem').filter({ hasText: title });
+  await line.getByRole('button', { name: `Assign ${title}` }).click();
+  const assign = page.getByRole('dialog', { name: `Assign ${title}` });
+  await assign.getByRole('combobox').click();
+  await page.getByRole('option', { name: new RegExp(last) }).click();
+
+  // Another leader gives them a billet of their own words while this dialog is open.
+  const first = await page.request.put(`/api/org/units/G8/members/${id}`, { headers: H, data: { billet: theirs } });
+  expect(first.ok(), await first.text()).toBeTruthy();
+
+  await assign.getByRole('button', { name: 'Assign' }).click();
+  await expect(assign.getByRole('alert')).toContainText(`${theirs} was given to them after you opened this. Press Assign again to replace it.`);
+  await expect(page.locator('ul[aria-label="Billet roster"] > li').filter({ hasText: title }), 'nothing was replaced unseen').toContainText('Vacant');
+
+  await assign.getByRole('button', { name: 'Assign' }).click();
+  await toast(page, `${title} assigned.`);
+  await expect(line).toContainText(last);
+});
+
 test('a Unit Manager starts the duty list, adds training and changes the claim window within its limits', async ({ page }) => {
   await loginAs(page, OPERATOR.username);
   await openConsole(page, 'duty', 'Duty');
