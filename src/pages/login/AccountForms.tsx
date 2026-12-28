@@ -66,11 +66,14 @@ export function HelpForm({ submitHelp, form, set, fieldErrors, securityReport, s
   );
 }
 
-export function ResetForm({ submitReset, tokenInfo, fieldErrors, passwordInput, form, busy }:
-  Pick<LoginState, 'tokenInfo' | 'fieldErrors' | 'form' | 'busy'> & Pick<LoginActions, 'submitReset'> & { passwordInput: React.JSX.Element }) {
+export function ResetForm({ submitReset, noPassword, tokenInfo, fieldErrors, passwordInput, form, busy }:
+  Pick<LoginState, 'tokenInfo' | 'fieldErrors' | 'form' | 'busy'> & Pick<LoginActions, 'submitReset' | 'noPassword'> & { passwordInput: React.JSX.Element }) {
   return (
     <form className="auth-form" onSubmit={(e) => { e.preventDefault(); submitReset(); }}>
-      {tokenInfo && !tokenInfo.valid && <div className="auth-notice error compact">This link is invalid, has expired, or was already used. Request a new one with “Forgot your password?”, or ask your leader to send your sign-in details again.</div>}
+      {/* Where passwords are off there is no link to ask for, and no sign-in details a leader could send. */}
+      {tokenInfo && !tokenInfo.valid && <div className="auth-notice error compact">This link is invalid, has expired, or was already used. {noPassword
+        ? 'Passwords are off here: choose “Back to sign in” for the way to sign in.'
+        : 'Request a new one with “Forgot your password?”, or ask your leader to send your sign-in details again.'}</div>}
       {tokenInfo?.username && <Field label="Username" hint="yours to keep"><Input value={tokenInfo.username} readOnly autoComplete="username" spellCheck={false} className="mono" /></Field>}
       <Field label={tokenInfo?.purpose === 'sign_in' ? 'Password' : 'New password'} hint={`${MIN_PASSWORD_LENGTH}+ characters`} error={fieldErrors.password}>{passwordInput}</Field>
       <PasswordMeter value={form.password} />

@@ -142,7 +142,7 @@ export default function Login({ serverError, onRetry, variant = 'app' }: { serve
             )}
 
             {!gated && mode === 'reset' && (
-              <ResetForm submitReset={submitReset} tokenInfo={tokenInfo} fieldErrors={fieldErrors} passwordInput={passwordInput} form={form} busy={busy} />
+              <ResetForm submitReset={submitReset} noPassword={noPassword} tokenInfo={tokenInfo} fieldErrors={fieldErrors} passwordInput={passwordInput} form={form} busy={busy} />
             )}
           </div>
 

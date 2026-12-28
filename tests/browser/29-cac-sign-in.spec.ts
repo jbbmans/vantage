@@ -29,3 +29,22 @@ test('where a card is one way in, it sits beside the password and the passkey', 
   await expect(page.getByRole('button', { name: 'Sign in with a passkey' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Sign in with your CAC' })).toBeVisible();
 });
+
+test('a spent password link on a CAC-only instance sends the reader to the sign-in there is, not to a link the page does not have', async ({ page }) => {
+  await asInstance(page, { enabled: true, exclusive: true });
+  await page.goto('/reset?token=spent-already');
+  const notice = page.locator('.auth-notice').filter({ hasText: 'This link is invalid, has expired, or was already used.' });
+  await expect(notice).toBeVisible();
+  await expect(notice).not.toContainText('Forgot your password?');
+  await expect(notice).toContainText('choose “Back to sign in”');
+  await page.getByRole('button', { name: 'Back to sign in' }).click();
+  await expect(page.getByRole('button', { name: 'Sign in with your CAC' })).toBeVisible();
+});
+
+test('a spent password link where passwords are used still names the way to a new one', async ({ page }) => {
+  await asInstance(page, { enabled: true, exclusive: false });
+  await page.goto('/reset?token=spent-already');
+  await expect(page.getByText('Request a new one with “Forgot your password?”')).toBeVisible();
+  await page.getByRole('button', { name: 'Back to sign in' }).click();
+  await expect(page.getByRole('button', { name: 'Forgot your password?' })).toBeVisible();
+});
