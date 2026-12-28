@@ -137,7 +137,7 @@ export interface ProjectChoices {
 }
 
 /** One row of a CSV file, as the import dialog screens it: its position in the file, its id if it names one, and what a duplicate is judged by. */
-export interface ImportScreenRow { index: number; id?: string | null; title?: string | null; date?: string | null; dollar_amount?: number | null; quantity?: number | null }
+export interface ImportScreenRow { index: number; id?: string | null; title?: string | null; date?: string | null; start_time?: string | null; dollar_amount?: number | null; quantity?: number | null }
 /**
  * What the server found against the reader's own live activities (screenImport, as the record import screens): the rows
  * that update one of them, with where it stands now, and of the rest, the exact and near duplicates by their index.

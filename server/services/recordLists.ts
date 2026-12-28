@@ -300,15 +300,15 @@ function strengthPage(ctx: AppContext, user: SessionUser, w: Where, q: RecordLis
 
 // Possible duplicates
 
-const DUPLICATE_COLUMNS = 't.id, t.date, t.dollar_amount, t.quantity, t.title, t.created_at';
+const DUPLICATE_COLUMNS = 't.id, t.date, t.start_time, t.dollar_amount, t.quantity, t.title, t.created_at';
 /** The reader's own entries first, then newest first: what a duplicate read keeps when the per-person limit cuts it. */
 const OWN_FIRST = `CASE WHEN t.user_id = ? THEN 0 ELSE 1 END, ${LIST_ORDERS.date.keys.map((k) => `${k.sql} DESC`).join(', ')}`;
 const idsOf = (rows: DupSource[]) => new Set(findDuplicates(rows).flatMap((g) => g.records.map((r) => String(r.id))));
 
 /**
- * The entries that look like another (shared/duplicates.ts findDuplicates: the same day, amount, count and title words,
- * whoever logged them), among every entry the reader may read in the live list, or in their bin: what the page has
- * always counted, whatever its filters. The signature cannot be written in SQL, so the columns it reads are read here, at
+ * The entries that look like another (shared/duplicates.ts findDuplicates: the same day, start time, amount, count and
+ * title words, whoever logged them), among every entry the reader may read in the live list, or in their bin: what the
+ * page has always counted, whatever its filters. The signature cannot be written in SQL, so the columns it reads are read here, at
  * most the per-person record limit of them, the reader's own first; `more` says there were others it did not read.
  */
 function duplicateScreen(ctx: AppContext, user: SessionUser, scope: Scope, deleted: boolean): { ids: Set<string>; more: boolean } {
@@ -489,6 +489,7 @@ export const importScreenBody = z.strictObject({
     id: z.string().max(100).nullish(),
     title: z.string().max(2000).nullish(),
     date: z.string().max(40).nullish(),
+    start_time: z.string().max(8).nullish(),
     dollar_amount: z.number().finite().nullish(),
     quantity: z.number().finite().nullish(),
   })).max(MAX_IMPORT_ROWS),
@@ -507,8 +508,8 @@ export function screenActivityImport(ctx: AppContext, user: SessionUser, rows: I
   const updates = rows.filter((r) => r.id && own.has(r.id)).map((r) => ({ ...own.get(r.id!)!, index: r.index }));
   const fresh = rows.filter((r) => !(r.id && own.has(r.id))).map((r) => ({ ...r, id: r.id ?? undefined }));
   const days = [...new Set(fresh.map((r) => String(r.date || '').slice(0, 10)))];
-  const existing = days.length ? ctx.db.prepare(`SELECT id, title, date, dollar_amount, quantity FROM activities t WHERE t.user_id = ? AND t.deleted_at IS NULL AND substr(COALESCE(t.date, ''), 1, 10) IN (SELECT value FROM json_each(?))`)
-    .all(user.id, JSON.stringify(days)) as Array<{ id: string; title: string | null; date: string | null; dollar_amount: number | null; quantity: number | null }> : [];
+  const existing = days.length ? ctx.db.prepare(`SELECT id, title, date, start_time, dollar_amount, quantity FROM activities t WHERE t.user_id = ? AND t.deleted_at IS NULL AND substr(COALESCE(t.date, ''), 1, 10) IN (SELECT value FROM json_each(?))`)
+    .all(user.id, JSON.stringify(days)) as Array<{ id: string; title: string | null; date: string | null; start_time: string | null; dollar_amount: number | null; quantity: number | null }> : [];
   const screened = screenImport(fresh, existing);
   return {
     updates,

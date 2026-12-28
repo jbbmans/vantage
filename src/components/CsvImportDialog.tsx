@@ -58,7 +58,7 @@ export default function CsvImportDialog({ open, onOpenChange }: { open: boolean;
   // The rows are screened on the server against the reader's own entries, as the import itself judges them: which
   // update an entry by its Vantage ID, and which repeat one. Only what a duplicate is judged by is sent.
   const screenRows = useMemo<ImportScreenRow[] | null>(() => mapped && mapped.records.map((r, index) => ({
-    index, id: r.id ? r.id.slice(0, 100) : null, title: r.title.slice(0, 2000), date: r.date || null, dollar_amount: finite(r.dollar_amount), quantity: finite(r.quantity),
+    index, id: r.id ? r.id.slice(0, 100) : null, title: r.title.slice(0, 2000), date: r.date || null, start_time: r.start_time || null, dollar_amount: finite(r.dollar_amount), quantity: finite(r.quantity),
   })), [mapped]);
   useEffect(() => { if (screenRows?.length) runScreen(screenRows); }, [screenRows, runScreen]);
   // The answer for these rows, not for a mapping since changed.

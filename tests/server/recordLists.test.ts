@@ -493,6 +493,25 @@ test('a CSV import is screened against the reader’s own entries, never another
   assert.equal((await app.call('POST', '/api/record/lists/activities/screen', { token: sgt.token, body: { rows: Array.from({ length: 1001 }, (_, index) => ({ index })) } })).status, 400);
 });
 
+test('a day watch and a night watch of one title on one day are two entries: to a CSV import’s screen, and to the list', async () => {
+  const screen = async (rows: R[]) => {
+    const res = await app.call('POST', '/api/record/lists/activities/screen', { token: a[2].token, body: { rows: rows.map((r, index) => ({ index, title: 'Barracks duty', ...r })) } });
+    assert.equal(res.status, 200, JSON.stringify(res.body));
+    return res.body as { exact: number[]; near: Array<{ index: number; match: { id: string } }> };
+  };
+  assert.deepEqual((await screen([{ date: '2025-12-01', start_time: '08:00' }, { date: '2025-12-01', start_time: '20:00' }])).exact, [], 'told apart by their start, as saving them does');
+  assert.deepEqual((await screen([{ date: '2025-12-01', start_time: '08:00' }, { date: '2025-12-01', start_time: '08:00' }])).exact, [1], 'one watch twice in the file');
+  assert.deepEqual((await screen([{ date: '2025-12-01' }, { date: '2025-12-01' }])).exact, [1], 'with no time, as before');
+
+  // The day watch logged already: the night one is new beside it, and named as looking like it.
+  put('activities', { user_id: a[2].id, unit_id: 'RLA', id: 'act-watch-day', date: '2025-12-01', start_time: '08:00', title: 'Barracks duty', visibility: 'private' });
+  const against = await screen([{ date: '2025-12-01', start_time: '08:00' }, { date: '2025-12-01', start_time: '20:00' }]);
+  assert.deepEqual(against.exact, [0]);
+  assert.deepEqual(against.near.map((n) => [n.index, n.match.id]), [[1, 'act-watch-day']]);
+  put('activities', { user_id: a[2].id, unit_id: 'RLA', id: 'act-watch-night', date: '2025-12-01', start_time: '20:00', title: 'Barracks duty', visibility: 'private' });
+  assert.deepEqual((await get(a[2].token, '/api/record/lists/activities?owner=mine&quality=duplicates')).body.rows.map((r: R) => r.id), [], 'the list does not pair them either');
+});
+
 test('Readiness reads only the reader’s own activities, and a cut of them would say so', async () => {
   const own = await get(sgt.token, '/api/records/activities?owner=mine');
   assert.equal(own.status, 200);

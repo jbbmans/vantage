@@ -728,8 +728,8 @@ const importedWorkFingerprint = (userId: string, fingerprint: string) => `work:i
 function nearDuplicates(ctx: AppContext, userId: string, candidates: Candidate[]): Map<string, string> {
   const out = new Map<string, string>();
   if (!candidates.length) return out;
-  const existing = ctx.db.prepare('SELECT id, title, date, dollar_amount, quantity FROM activities WHERE user_id = ? AND deleted_at IS NULL').all(userId) as Array<{ id: string; title: string; date: string | null; dollar_amount: number | null; quantity: number | null }>;
-  const incoming = candidates.map((c) => ({ ...(c.record as { title?: string; date?: string; quantity?: number; dollar_amount?: number }), ref: c.ref }));
+  const existing = ctx.db.prepare('SELECT id, title, date, start_time, dollar_amount, quantity FROM activities WHERE user_id = ? AND deleted_at IS NULL').all(userId) as Array<{ id: string; title: string; date: string | null; start_time: string | null; dollar_amount: number | null; quantity: number | null }>;
+  const incoming = candidates.map((c) => ({ ...(c.record as { title?: string; date?: string; start_time?: string | null; quantity?: number; dollar_amount?: number }), ref: c.ref }));
   for (const n of screenImport(incoming, existing).near) out.set(n.row.ref, str(n.match.title));
   return out;
 }
