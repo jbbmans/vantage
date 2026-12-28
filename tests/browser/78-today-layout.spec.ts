@@ -108,6 +108,34 @@ test('the history of Today’s layout names its panels, and so does the question
   }
 });
 
+test('a layout put back from its history is the one the editor shows, with nothing left to save', async ({ page }) => {
+  await loginAs(page, OPERATOR.username);
+  try {
+    await page.goto('/console/G8/today');
+    await confirmSudoIfAsked(page);
+    const outcomes = page.getByRole('switch', { name: /^Outcomes you logged/ });
+    const save = page.getByRole('button', { name: 'Save layout' });
+    // One layout saved with the panel shown, then one with it hidden, which is what is taken back.
+    await save.click();
+    await expect(page.getByText('This layout is chosen here.')).toBeVisible();
+    await outcomes.click();
+    await save.click();
+    await expect(save, 'saved, so there is nothing more to save').toBeDisabled();
+    await expect(outcomes).toHaveAttribute('aria-checked', 'false');
+
+    await page.getByRole('button', { name: 'History of today’s layout' }).click();
+    await page.getByRole('table', { name: 'History of today’s layout' }).getByRole('row').nth(1).getByRole('button', { name: /^Put back/ }).click();
+    await page.getByRole('dialog', { name: 'Put back an earlier value' }).getByRole('button', { name: 'Put back' }).click();
+    await confirmSudoIfAsked(page);
+    await toast(page, 'Today’s layout put back.');
+    await expect(outcomes, 'the layout now in force').toHaveAttribute('aria-checked', 'true');
+    await expect(page.getByRole('button', { name: 'Undo changes' })).toHaveCount(0);
+    await expect(save, 'nothing that would take the restore back').toBeDisabled();
+  } finally {
+    await page.request.put('/api/orgs/G8/today-layout', { headers: H, data: { layout: null } });
+  }
+});
+
 test('the unit panel counts what a member shares from Today as soon as it is saved', async ({ page, browser }) => {
   test.setTimeout(150_000);
   await loginAs(page, OPERATOR.username);

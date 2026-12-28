@@ -31,5 +31,6 @@ export function TodayPage({ org }: { org: OrgSummary }) {
     onChanged: () => { void refetch(); void latest.refetch(); },
     subtitle: 'For your members who have not arranged their own Today.',
   };
-  return <TodayLayoutPanel source={source} />;
+  // Each Unit Instance's own, so an arrangement not saved in one is never offered for another.
+  return <TodayLayoutPanel key={org.id} source={source} />;
 }
