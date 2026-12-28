@@ -419,6 +419,11 @@ took, what it did, and whether it is late or failing. **History** opens its save
 on the database: when, on its schedule or by hand (and by whom, for staff who read the trail), how long, and the result
 or why it failed. Each job keeps its newest 50 runs, and its failures and runs by hand from the last 30 days.
 
+A job that runs every six hours or less often (the purge, both anchors, the event and source prunes, and the expiries of
+drafts, notices and team messages) goes by its last saved run: the service looks a minute after a start and each hour,
+and runs it once that long has passed. So it keeps its schedule on a service that is restarted or released every day,
+catches up after a stop, and is called late by that run and not by the last start.
+
 **Run now** (`platform.maintenance`) runs a job once in this process, as its schedule would, and is audited as
 `job_run`. It answers within ten seconds, or says the run goes on and puts it in the history when it ends. It is refused
 while the job runs, and for upkeep during maintenance. The jobs that remove something kept (the purge, the prunes and
@@ -485,7 +490,7 @@ Staff never see inside an organization by holding a platform role. **Vantage Adm
 | Maintenance | on, or past its expected end | |
 | Unit Instances | an active one with no Lead Unit Manager | |
 
-The same page shows the build and when each build first served this database, every migration this build carries with when it ran and under which version, the last 20 backups and the scheduled jobs (runs, failures, the last error). Job tracking lives in the process and starts empty on each start.
+The same page shows the build and when each build first served this database, every migration this build carries with when it ran and under which version, the last 20 backups and the scheduled jobs (runs, failures, the last error). The counts of runs and failures live in the process and start empty on each start; the saved runs stay (**Jobs**).
 
 **Sign-in health** lists each revocation list with its issuer and next update, each trusted CA with its expiry, organization sign-in (with **Check the provider**, which reads the discovery document and keys fresh and is audited), the lockout policy, second-factor coverage and the last day's sign-ins and refusals. All of it is counts and dates; nobody is named.
 

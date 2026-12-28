@@ -89,6 +89,8 @@ const HOST_META = [
   'writer_lease',
   // How far this host's audit forwarding has got (server/services/auditSink.ts).
   'audit_forward_cursor',
+  // When this database's scheduled jobs first ran (server/services/operations.ts).
+  'long_jobs_since',
 ] as const;
 
 /**

@@ -33,7 +33,11 @@ Read on `713fc8a`:
 3. Each job returns its sentence ("3 expired sessions removed.", "No damage found. Statistics refreshed for 41 tables.").
 4. Job state stays per process (ADR-0011 §5): the Jobs page lists what this process runs. The history is every
    process's that shares the database.
-5. `job_runs` is not in the service archive: an import empties it. It is the running service's record, as the sessions
+5. A job that runs every six hours or less often is due by its last saved run, and late by it. Its own timer began again
+   at every start, so on a service released twice a day a daily job never ran. The service looks a minute after a start
+   and each hour, and a look that finds it not due saves no run. A job with no saved run is counted from the first start
+   of the scheduled jobs on that database (`long_jobs_since` in `meta`).
+6. `job_runs` is not in the service archive: an import empties it. It is the running service's record, as the sessions
    are.
 
 ### 2. Run now
@@ -128,7 +132,7 @@ Read on `713fc8a`:
 start one and nothing under a Unit Instance does; a run by hand answers its result, heads the history and is in the
 trail as `job_run`, named only to those who read the trail; Run now refuses a job not run here, one only on its
 schedule, one running and one its rule refuses, writing nothing; a run past the wait is answered as running and saved
-when it ends; a failed run keeps its reason, path-cut for the unnamed; the history keeps its bounds per job; today's
+when it ends; a daily job runs by its last saved run and not by the last start; a failed run keeps its reason, path-cut for the unnamed; the history keeps its bounds per job; today's
 trend equals the trail's entries and sign-ins and the tile's members and storage, for each Unit Instance and no other;
 a stored day reads back as the trail counts it, the first count fills 30 days and two years are kept; a window is 30 or
 90 days; a Unit Instance's counts go with it; each feed keeps to its own trail with no EDIPI and no address; the

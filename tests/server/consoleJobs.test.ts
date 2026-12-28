@@ -1,10 +1,10 @@
-import { test, before, after } from 'node:test';
+import { test, before, after, mock } from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { startApp, enroll, today, type TestApp } from './helpers.ts';
-import { registerJobs } from '../../server/app.ts';
+import { registerJobs, startSchedulers } from '../../server/app.ts';
 import { clearJobs, jobRuns, jobStatus, runJobByHand, trackedJob, JOB_EXCEPTIONS_DAYS, JOB_RUNS_KEPT } from '../../server/services/operations.ts';
 import { countDays, instanceTrend, serviceTrend, shiftDay, BACKFILL_DAYS, COUNTS_KEPT_DAYS } from '../../server/services/dailyCounts.ts';
 import { auditRows } from '../../server/services/auditQuery.ts';
@@ -197,6 +197,61 @@ test('each job keeps its newest runs, and its failures and runs by hand for a wh
   assert.equal(count("SELECT COUNT(*) AS n FROM job_runs WHERE id = 'other-job'"), 1, 'another job is not pruned by this one');
   assert.equal(jobRuns(app.ctx, 'test_many').length, JOB_RUNS_KEPT, 'the history lists the newest runs');
   assert.equal(jobRuns(app.ctx, 'test_many')[0].summary, 'Ran.');
+});
+
+test('a daily job runs when its last saved run is a day old, however recently the service started, and is late by that run', async () => {
+  const { db } = app.ctx;
+  const hoursAgo = (hours: number) => new Date(Date.now() - hours * 3_600_000).toISOString();
+  const anchors = () => count("SELECT COUNT(*) AS n FROM audit_log WHERE action = 'audit_chain_anchored'");
+  const saved = () => count("SELECT COUNT(*) AS n FROM job_runs WHERE job = 'audit_anchor'");
+  const lastRun = (hours: number | null) => {
+    db.prepare("DELETE FROM job_runs WHERE job = 'audit_anchor'").run();
+    if (hours !== null) db.prepare("INSERT INTO job_runs (id, job, by_hand, actor_id, started_at, finished_at, ms, ok, summary) VALUES ('anchor-before', 'audit_anchor', 0, NULL, ?, ?, 1, 1, 'Anchored.')").run(hoursAgo(hours), hoursAgo(hours));
+  };
+  const listed = () => jobStatus(app.ctx).find((j) => j.name === 'audit_anchor')!;
+  /** A new process that stays up this many minutes, with something written in the trail since the last anchor. */
+  const upFor = async (minutes: number) => {
+    audit(app.ctx, { actor_id: op.id, action: 'org_role_granted', entity: 'organization', entity_id: 'G8', detail: 'A change to anchor' });
+    clearJobs(app.ctx);
+    const before = anchors();
+    mock.timers.enable({ apis: ['setTimeout', 'setInterval'] });
+    const stop = startSchedulers(app.ctx);
+    try {
+      mock.timers.tick(minutes * 60_000);
+      // Each run is saved once its work has ended.
+      await new Promise((resolve) => setImmediate(resolve));
+    } finally { stop(); mock.timers.reset(); }
+    return anchors() - before;
+  };
+  try {
+    lastRun(25);
+    assert.equal(await upFor(5), 1, 'a day since the last run: it runs soon after the start');
+    lastRun(2);
+    assert.equal(await upFor(5), 0, 'two hours since the last run: it is not due');
+    assert.equal(saved(), 1, 'a look that finds nothing due saves no run');
+    lastRun(23.9);
+    assert.equal(await upFor(5), 0);
+    // A service restarted every few hours since its first start has no saved run, and still comes to its first.
+    lastRun(null);
+    db.prepare("DELETE FROM meta WHERE key = 'long_jobs_since'").run();
+    assert.equal(await upFor(5), 0, 'the first start of all begins the first day');
+    assert.equal(listed().overdue, false);
+    db.prepare("UPDATE meta SET value = ? WHERE key = 'long_jobs_since'").run(hoursAgo(25));
+    assert.equal(await upFor(5), 1, 'a day after the first start it runs, whatever restarted between');
+
+    lastRun(72);
+    clearJobs(app.ctx);
+    registerJobs(app.ctx);
+    assert.equal(listed().overdue, true, 'three days since the last run is late straight after a start');
+    assert.ok(Date.parse(listed().lastRunAt!) < Date.now() - 71 * 3_600_000, 'and the list says when that was');
+    assert.equal(listed().everyMs, 24 * 3_600_000);
+    lastRun(2);
+    assert.equal(listed().overdue, false);
+  } finally {
+    lastRun(null);
+    clearJobs(app.ctx);
+    registerJobs(app.ctx);
+  }
 });
 
 test('the job run table says what each run is, and a run by hand names a person', () => {

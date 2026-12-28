@@ -67,7 +67,7 @@ import { announcePublicPage, indexNowKey } from './services/indexNow.ts';
 import { applyRuntimeLocks, installTopologyGuard } from './services/deployment.ts';
 import { maintenanceNotice } from './services/maintenance.ts';
 import { armMaintenanceTimer, disarmMaintenanceTimer, sweepScheduledMaintenance } from './services/maintenanceSchedule.ts';
-import { auditMigrations, recordRelease, trackedJob, type ByHand } from './services/operations.ts';
+import { auditMigrations, LONG_INTERVAL_MS, noteJobsStarted, recordRelease, runWhenDue, trackedJob, type ByHand } from './services/operations.ts';
 import { takeScheduledBackup } from './services/scheduledBackup.ts';
 import { tallyNotFound } from './lib/notFoundTally.ts';
 import { auditDrills, auditRestores, auditServerBackups, auditUpgrades, detectReplacement, runLineageJob, writeLineage } from './services/recovery.ts';
@@ -710,12 +710,21 @@ export function registerJobs(ctx: AppContext) {
   return scheduledJobs(ctx).map((j) => trackedJob(ctx, j.name, j.label, j.everyMs, j.run, { byHand: j.byHand ?? null }));
 }
 
+/**
+ * Starts the jobs' timers. One far apart is looked at each hour, and from a minute after a start, and runs when its last
+ * saved run is old enough: so a daily job runs on a service that restarts or is released twice a day, and one that was
+ * stopped for days catches up at once.
+ */
 export function startSchedulers(ctx: AppContext) {
   const timers: NodeJS.Timeout[] = [];
+  noteJobsStarted(ctx);
   for (const j of scheduledJobs(ctx)) {
     const run = trackedJob(ctx, j.name, j.label, j.everyMs, j.run, { byHand: j.byHand ?? null });
-    const t = setInterval(() => { void run(); }, j.everyMs); t.unref?.(); timers.push(t);
-    if (j.firstAfterMs !== undefined) { const first = setTimeout(() => { void run(); }, j.firstAfterMs); first.unref?.(); timers.push(first); }
+    const far = j.everyMs >= LONG_INTERVAL_MS;
+    const tick = far ? () => { void runWhenDue(ctx, j.name); } : () => { void run(); };
+    const firstAfterMs = far ? 60_000 : j.firstAfterMs;
+    const t = setInterval(tick, far ? 60 * 60_000 : j.everyMs); t.unref?.(); timers.push(t);
+    if (firstAfterMs !== undefined) { const first = setTimeout(tick, firstAfterMs); first.unref?.(); timers.push(first); }
   }
   armMaintenanceTimer(ctx);
   if (ctx.config.search.indexNow && !ctx.config.test) {

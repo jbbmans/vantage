@@ -189,6 +189,43 @@ export function trackedJob(ctx: AppContext, name: string, label: string, everyMs
   return async () => { await runJob(ctx, job, fn, null); };
 }
 
+/**
+ * A job this far apart is run by the age of its last saved run, not by a timer of its own: a service restarted or
+ * released more often than that would begin the timer again each time and never come to the job.
+ */
+export const LONG_INTERVAL_MS = 6 * 3_600_000;
+const LONG_JOBS_SINCE = 'long_jobs_since';
+
+/** Notes when this database's scheduled jobs first ran, once: a job with no saved run is counted from then. */
+export function noteJobsStarted(ctx: AppContext) {
+  if (metaGet(ctx.db, LONG_JOBS_SINCE) === null) metaSet(ctx.db, LONG_JOBS_SINCE, now());
+}
+
+/** When a job last ran: in this process, or for one far apart in any process that shares the database. */
+function lastRunOf(ctx: AppContext, state: JobState): string | null {
+  if (state.everyMs < LONG_INTERVAL_MS) return state.lastRunAt;
+  const saved = (ctx.db.prepare('SELECT MAX(started_at) AS at FROM job_runs WHERE job = ?').get(state.name) as { at: string | null }).at;
+  // This process's own run counts too, so a run that could not be saved is not run again at every look.
+  return [saved, state.lastRunAt].filter((at): at is string => at !== null).sort().at(-1) ?? null;
+}
+
+/** The moment a job's next run is counted from: its last run, or without one the start of its schedule. */
+const countedFrom = (ctx: AppContext, state: JobState, last: string | null) =>
+  Date.parse(last ?? (state.everyMs < LONG_INTERVAL_MS ? null : metaGet(ctx.db, LONG_JOBS_SINCE)) ?? state.registeredAt);
+
+/**
+ * Runs a registered job when its interval has passed since its last run, less a minute so an hourly look does not slip an
+ * hour. A look that finds it not due starts nothing and saves nothing. Never throws.
+ */
+export async function runWhenDue(ctx: AppContext, name: string, at = Date.now()): Promise<void> {
+  const job = jobs.get(ctx)?.get(name);
+  if (!job) return;
+  try {
+    if (at - countedFrom(ctx, job.state, lastRunOf(ctx, job.state)) < job.state.everyMs - 60_000) return;
+  } catch (e) { console.warn(`${job.state.label}: its last run could not be read: ${(e as Error).message}`); return; }
+  await runJob(ctx, job, job.fn, null);
+}
+
 const resultOf = (value: unknown) => (typeof value === 'string' && value.trim() ? value.replace(/\s+/g, ' ').trim().slice(0, 300) : null);
 
 /**
@@ -284,9 +321,10 @@ export async function runJobByHand(ctx: AppContext, user: SessionUser, name: str
 export function jobStatus(ctx: AppContext, at = Date.now()): JobStatus[] {
   return [...(jobs.get(ctx)?.values() ?? [])].map(({ state: job }) => {
     // Twice the interval and a minute's grace: a job later than that is not running.
-    const due = Date.parse(job.lastRunAt ?? job.registeredAt) + job.everyMs * 2 + 60_000;
+    const lastRunAt = lastRunOf(ctx, job);
+    const due = countedFrom(ctx, job, lastRunAt) + job.everyMs * 2 + 60_000;
     const overdue = at > due;
-    return { ...job, overdue, status: (job.consecutiveFailures || overdue ? 'warn' : 'ok') as HealthStatus };
+    return { ...job, lastRunAt, overdue, status: (job.consecutiveFailures || overdue ? 'warn' : 'ok') as HealthStatus };
   });
 }
 
