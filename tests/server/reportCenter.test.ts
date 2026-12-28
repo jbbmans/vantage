@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { inflateSync } from 'node:zlib';
 import { startApp, enroll, pdfLayout, today, PASSWORD, type TestApp } from './helpers.ts';
 import { orgOfUnit } from '../../server/authz/scope.ts';
+import { zonedDateOf } from '../../server/lib/clock.ts';
 import { addMonths, standing } from '../../server/services/reportCenter.ts';
 import { renderReportDocumentPdf } from '../../server/lib/pdfReport.ts';
 import { readWorkbook } from '../../server/lib/workbook.ts';
@@ -585,7 +586,8 @@ test('a document that arrived closed in a sheet keeps the day it came in as its 
     return tableOf(doc, 'rows')!.rows.find((r) => r.reference === 'N0001');
   };
   const closedThatMonth = async () => {
-    const month = ago(60).slice(0, 7);
+    // The month on the app's calendar, as the chart files it. The UTC month is already the next one on the last evening of a month.
+    const month = zonedDateOf(app.ctx.config.timezone, ago(60)).slice(0, 7);
     const res = await get(op.token, `/api/org/units/FISCAL/analytics/work/drill?${new URLSearchParams({ period: 'custom', from: dayAfter(day, -90), to: day, visual: 'work_flow', key: month, series: 'closed' })}`);
     return res.status === 404 ? [] : (res.body.records as Array<{ title: string }>).map((r) => r.title);
   };
@@ -606,6 +608,8 @@ test('a document that arrived closed in a sheet keeps the day it came in as its 
   assert.equal(action.status, 201, JSON.stringify(action.body));
   assert.equal(await listed({ from: dayAfter(day, -30), to: dayAfter(day, -10) }), undefined, 'still closed from the day it came in');
   assert.equal(await amountResolved(), resolvedBefore, 'nothing was resolved this month');
+  const errors = (await run(nco.token, { type: 'errors', unit_id: 'FISCAL', state: 'resolved' })).body as ReportDocument;
+  assert.equal(tableOf(errors, 'cases')!.rows.find((r) => r.reference === 'N0001')?.age, 0, 'and the Error report gives it no age');
   app.ctx.db.prepare('UPDATE work_items SET deleted_at = ? WHERE id = ?').run(new Date().toISOString(), id);
 });
 
