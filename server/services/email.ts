@@ -88,6 +88,14 @@ export const MAIL_KINDS: readonly string[] = Object.keys(RETRY_WINDOW_MINUTES);
 const BACKOFF_MINUTES = [2, 10, 30, 60, 120, 240, 480];
 
 /**
+ * How long a relay may keep a message waiting: the person who asked for it waits too. The mailer's own limits are two
+ * minutes to connect and ten of silence. Fifteen seconds to connect and to be greeted is what the other providers get;
+ * after that a relay may be quiet for two minutes, since one that scans a message says nothing until it is done, and
+ * giving up on it early would report a delivered message as failed and have it sent twice.
+ */
+const RELAY_LIMITS = { connectionTimeout: 15_000, greetingTimeout: 15_000, socketTimeout: 120_000 };
+
+/**
  * The relay connection on MCEN (ADR-0040): from SMTP_URL's address and sign-in only, with TLS required. smtps:// starts
  * in TLS; smtp:// must upgrade with STARTTLS or nothing is sent. TLS 1.2 or later, and the relay's certificate checked
  * against Node's bundled roots and NODE_EXTRA_CA_CERTS (the host's own store only under --use-system-ca). These are set
@@ -113,7 +121,16 @@ export function tlsOnlyTransport(smtpUrl: string) {
     ignoreTLS: false,
     opportunisticTLS: false,
     tls: { minVersion: 'TLSv1.2' as const, rejectUnauthorized: true },
+    ...RELAY_LIMITS,
   };
+}
+
+/**
+ * The relay connection outside MCEN: SMTP_URL as written, with the limits above where its own query sets none. A value
+ * that is no relay address goes to the mailer as it is, which refuses it at the start.
+ */
+export function relayTransport(smtpUrl: string) {
+  return /^smtps?:/i.test(smtpUrl) ? nodemailer.createTransport({ url: smtpUrl, ...RELAY_LIMITS }) : nodemailer.createTransport(smtpUrl);
 }
 
 /** Why files do not go by a provider other than the relay, said to the leader sending them. */
@@ -191,7 +208,7 @@ export function createMailer(config: AppConfig, db: Db, onRefused?: (refused: Ma
       }
     };
   } else if (provider === 'smtp' && smtpUrl) {
-    const transporter = nodemailer.createTransport(config.email.requireTls ? tlsOnlyTransport(smtpUrl) : smtpUrl);
+    const transporter = config.email.requireTls ? nodemailer.createTransport(tlsOnlyTransport(smtpUrl)) : relayTransport(smtpUrl);
     transport = async (mail) => {
       if (mail.attachments?.length) {
         const files = filesTransport();

@@ -1032,6 +1032,44 @@ test('an SMTP_URL whose sign-in holds a % that starts no escape stops the start 
   assert.equal(loadConfig({ ...TEST_ENV, VANTAGE_INTAKE_RETAIN_DAYS: '0' } as NodeJS.ProcessEnv).intake.retainDays, 0);
 });
 
+test('a mail relay that accepts the connection and says nothing is given up on in seconds, and one that greets may be quiet while it scans', async (t) => {
+  const { createServer } = await import('node:net');
+  const { createMailer, relayTransport, tlsOnlyTransport } = await import('../../server/services/email.ts');
+  const limits = { connectionTimeout: 15_000, greetingTimeout: 15_000, socketTimeout: 120_000 };
+  const { connectionTimeout, greetingTimeout, socketTimeout } = tlsOnlyTransport('smtp://relay.example.mil:587');
+  assert.deepEqual({ connectionTimeout, greetingTimeout, socketTimeout }, limits);
+  // An address that names no relay still stops the start, as it did: nothing is guessed from it.
+  assert.throws(() => relayTransport('relay.example.com:25'));
+  const held: Array<{ destroy: () => void }> = [];
+  const silent = createServer((sock) => { held.push(sock); sock.on('error', () => {}); });
+  await new Promise<void>((r) => silent.listen(0, '127.0.0.1', () => r()));
+  const url = `smtp://127.0.0.1:${(silent.address() as { port: number }).port}`;
+  const app = await startApp({ VANTAGE_EMAIL_PROVIDER: 'smtp', SMTP_URL: url });
+  try {
+    // Outside MCEN the address's own settings are kept, and win over these limits.
+    assert.deepEqual(relayTransport(`${url}?ignoreTLS=true&greetingTimeout=400&tls.rejectUnauthorized=false`).options, { ...relayTransport(url).options, ignoreTLS: true, greetingTimeout: 400, tls: { rejectUnauthorized: false } });
+    // The clock is wound by hand, so fifteen seconds take none: twenty are allowed, and the library's own limit is thirty.
+    t.mock.timers.enable({ apis: ['setTimeout'] });
+    const turn = () => new Promise<void>((r) => { setImmediate(r); });
+    for (const requireTls of [false, true]) {
+      const mailer = createMailer({ ...app.ctx.config, email: { ...app.ctx.config.email, requireTls } }, app.ctx.db);
+      const before = held.length;
+      let sent: { ok: boolean } | null = null;
+      void mailer.send({ to: 'pat.example@example.mil', subject: 'Invitation', text: 'Join', html: '<p>Join</p>', kind: 'invite' }).then((r) => { sent = r; });
+      while (held.length === before) await turn();
+      for (let second = 0; second < 20 && !sent; second += 1) { for (let i = 0; i < 20; i += 1) await turn(); t.mock.timers.tick(1000); }
+      for (let i = 0; i < 20 && !sent; i += 1) await turn();
+      assert.equal((sent as { ok: boolean } | null)?.ok, false, `given up on within twenty seconds (TLS required: ${requireTls})`);
+    }
+    assert.deepEqual(app.ctx.db.prepare("SELECT status FROM email_log WHERE kind = 'invite'").pluck().all(), ['failed', 'failed']);
+  } finally {
+    t.mock.timers.reset();
+    for (const sock of held) sock.destroy();
+    await app.close();
+    await new Promise<void>((r) => silent.close(() => r()));
+  }
+});
+
 // Database copies and restores (ADR-0040)
 
 test('every copy of the database is its owner’s alone from its first page, the script’s new directory too, and a copy that fails leaves nothing', async () => {

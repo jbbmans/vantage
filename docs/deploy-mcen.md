@@ -71,6 +71,8 @@ Mail to the relay goes only over TLS 1.2 or later, to a certificate that checks:
 (port 465 unless the address names one), and `smtp://` must start TLS (port 587 unless it names one). The
 certificate is checked against Node's bundled roots, not the host's store, so a relay whose certificate an enterprise
 CA signed needs that CA in `NODE_EXTRA_CA_CERTS`.
+The relay gets fifteen seconds to take the connection and fifteen to greet, then may be silent for two minutes while it
+scans a message. Past that the message is given up on and the mail log has it as failed.
 
 On every profile, a numeric setting that is not a whole number written in digits, within its range, stops the start
 and is named. The ranges are wide; how tight a session limit the accredited host sets is the ISSM's to decide.
