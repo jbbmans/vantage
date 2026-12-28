@@ -14,6 +14,8 @@ import type { AccountImport, AccountPlan, PlannedAccount } from '../../shared/ap
 import { isFireTeamLeaderBillet } from '../../shared/teamConsole.ts';
 
 export const MAX_ACCOUNT_ROWS = 500;
+/** How far down a workbook's sheet the roster is read. The limit is on people; blank and title rows only take room. */
+const MAX_SHEET_ROWS = 5_000;
 
 type Field = 'rank' | 'first_name' | 'last_name' | 'command' | 'team' | 'username' | 'email' | 'password' | 'role' | 'billet';
 
@@ -36,12 +38,14 @@ export interface RosterRow { line: number; values: Record<Field, string> }
 
 export function readRoster(buffer: Buffer, filename: string): RosterRow[] {
   let matrix: string[][];
+  let leftOut = false;
   const isWorkbook = /\.xlsx$/i.test(filename) || buffer.subarray(0, 2).toString('latin1') === 'PK';
   try {
     if (isWorkbook) {
-      const sheet = readWorkbook(buffer, { maxRows: MAX_ACCOUNT_ROWS + 20 }).sheets.find((s) => s.rows.some((r) => r.some((c) => key(c) === 'username')));
+      const sheet = readWorkbook(buffer, { maxRows: MAX_SHEET_ROWS }).sheets.find((s) => s.rows.some((r) => r.some((c) => key(c) === 'username')));
       if (!sheet) throw badRequest('No sheet in this workbook has a Username column.');
       matrix = sheet.rows;
+      leftOut = sheet.valuesLeftOut;
     } else {
       const text = buffer.toString('utf8');
       matrix = readDelimited(text, sniffDelimiter(text));
@@ -68,8 +72,10 @@ export function readRoster(buffer: Buffer, filename: string): RosterRow[] {
     for (const field of Object.keys(HEADERS) as Field[]) values[field] = column[field] < 0 ? '' : String(cells[column[field]] ?? '').trim();
     rows.push({ line: i + 1, values });
   }
-  if (!rows.length) throw badRequest('The roster has a header but no people under it.');
   if (rows.length > MAX_ACCOUNT_ROWS) throw badRequest(`Import at most ${MAX_ACCOUNT_ROWS} accounts at a time.`);
+  // Somebody the import never reached would get no account and no mention, so the whole file waits.
+  if (leftOut) throw badRequest(`The import reads the first ${MAX_SHEET_ROWS.toLocaleString('en-US')} rows of a sheet, and this one goes on past them. Remove the empty rows and anything that is not part of the roster, then import it again.`);
+  if (!rows.length) throw badRequest('The roster has a header but no people under it.');
   return rows;
 }
 

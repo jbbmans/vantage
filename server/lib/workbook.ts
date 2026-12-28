@@ -6,7 +6,13 @@ export class WorkbookError extends Error {
   constructor(message: string) { super(message); this.name = 'WorkbookError'; }
 }
 
-export interface Sheet { name: string; rows: string[][]; truncated: boolean }
+export interface Sheet {
+  name: string;
+  rows: string[][];
+  truncated: boolean;
+  /** Whether what lies past the limits holds a value. `truncated` is also set when only empty, formatted rows do. */
+  valuesLeftOut: boolean;
+}
 export interface Workbook {
   sheets: Sheet[];
   notes: string[];
@@ -132,10 +138,36 @@ function parseSheet(xml: string, strings: string[], dateStyleIndexes: Set<number
   const rows: string[][] = [];
   let cells = 0;
   let truncated = false;
+  let valuesLeftOut = false;
+
+  const valueOf = (attrs: string, body: string): string => {
+    const type = /\bt="([^"]+)"/.exec(attrs)?.[1] || 'n';
+    if (type === 'inlineStr') return textOf(body);
+    const v = elements(body, 'v').next().value?.body;
+    if (v == null) return '';
+    if (type === 's') return strings[Number(v)] ?? '';
+    if (type === 'b') return v === '1' ? 'TRUE' : 'FALSE';
+    if (type === 'e' || type === 'str') return decode(v);
+    const style = Number(/\bs="(\d+)"/.exec(attrs)?.[1] ?? -1);
+    const num = Number(v);
+    const asDate = dateStyleIndexes.has(style) && num > 0 ? serialToIso(from1904 ? num + DAYS_TO_1904 : num) : null;
+    return asDate ?? decode(v);
+  };
+  const holdsValue = (rowBody: string) => {
+    for (const { attrs, body } of elements(rowBody, 'c')) if (body && valueOf(attrs, body).trim()) return true;
+    return false;
+  };
 
   for (const rowMatch of elements(xml, 'row')) {
-    if (rows.length >= limits.maxRows) { truncated = true; break; }
+    if (truncated || rows.length >= limits.maxRows) {
+      truncated = true;
+      valuesLeftOut ||= holdsValue(rowMatch.body);
+      if (valuesLeftOut) break;
+      continue;
+    }
     const declared = Number(/\br="(\d+)"/.exec(rowMatch.attrs)?.[1] ?? 0);
+    // A gap is filled only up to the limit, so a row numbered past it would be taken for the one just inside.
+    if (declared > limits.maxRows) valuesLeftOut ||= holdsValue(rowMatch.body);
     while (declared > 0 && rows.length < declared - 1 && rows.length < limits.maxRows) rows.push([]);
     const row: string[] = [];
     for (const { attrs, body } of elements(rowMatch.body, 'c')) {
@@ -143,36 +175,16 @@ function parseSheet(xml: string, strings: string[], dateStyleIndexes: Set<number
       const col = ref ? columnIndex(ref) : row.length;
       if (col < 0 || col >= limits.maxColumns) continue;
       cells += 1;
-      if (cells > limits.maxCells) { truncated = true; break; }
-
-      const type = /\bt="([^"]+)"/.exec(attrs)?.[1] || 'n';
-      const style = Number(/\bs="(\d+)"/.exec(attrs)?.[1] ?? -1);
-      let value: string;
-      if (type === 'inlineStr') {
-        value = textOf(body);
-      } else {
-        const v = elements(body, 'v').next().value?.body;
-        if (v == null) value = '';
-        else if (type === 's') value = strings[Number(v)] ?? '';
-        else if (type === 'b') value = v === '1' ? 'TRUE' : 'FALSE';
-        else if (type === 'e') value = decode(v);
-        else if (type === 'str') value = decode(v);
-        else {
-          const num = Number(v);
-          const asDate = dateStyleIndexes.has(style) && num > 0 ? serialToIso(from1904 ? num + DAYS_TO_1904 : num) : null;
-          value = asDate ?? decode(v);
-        }
-      }
+      if (cells > limits.maxCells) { truncated = true; valuesLeftOut = holdsValue(rowMatch.body); break; }
       while (row.length < col) row.push('');
-      row[col] = value;
+      row[col] = valueOf(attrs, body);
     }
     rows.push(row);
-    if (truncated) break;
   }
 
   // Trailing entirely-empty rows are formatting, not data.
   while (rows.length && rows[rows.length - 1].every((c) => !c)) rows.pop();
-  return { name, rows, truncated };
+  return { name, rows, truncated, valuesLeftOut };
 }
 
 /**
