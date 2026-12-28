@@ -1,5 +1,6 @@
 import { isAbsolute, resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import express from 'express';
 import { parseAllowedDomains } from './lib/recipientDomains.ts';
 import { pdfDraws } from './lib/winAnsi.ts';
 import type { DeploymentProfile, InstanceTopology } from '../shared/api/platform.ts';
@@ -513,6 +514,11 @@ function resolveTrustProxy(raw: string | undefined, production: boolean): boolea
   if (['false', '0', 'no', 'off', 'none'].includes(v)) return false;
   if (['true', 'yes', 'on'].includes(v)) return 1;
   if (/^\d+$/.test(v)) return Number(v);
+  // Express reads the rest, so Express is asked, here: left to createApp it refused a host name only once the database
+  // had been opened and upgraded, in words that name no setting.
+  try { express().set('trust proxy', raw); } catch {
+    throw new Error(`TRUST_PROXY=${raw} is not something Vantage can match a proxy to. Give the proxy's IP address or subnet, not its name, such as 10.20.30.40 or 10.20.30.0/24 (commas between several), one of loopback, linklocal and uniquelocal, or a number of hops.`);
+  }
   return raw;
 }
 

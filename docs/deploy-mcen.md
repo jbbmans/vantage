@@ -14,7 +14,7 @@ not the target.
 - **One process.** It runs Node.js 22.18 or later, either from the image `Dockerfile` builds or as a native
   service (I-02, I-03, I-17).
 - **One database file** on a persistent volume (`VANTAGE_DB`), with attachments inside it (I-04, I-14).
-- **TLS** terminated by the enterprise reverse proxy (`TRUST_PROXY` names it), or by Vantage itself with
+- **TLS** terminated by the enterprise reverse proxy (`TRUST_PROXY` gives its IP address), or by Vantage itself with
   `CAC_MODE=direct` (I-05, I-06).
 
 The browser loads nothing from outside the deployment, and the server opens no outbound connection unless
@@ -30,7 +30,7 @@ VANTAGE_APP_URL=https://<host>     # I-16; the public-site address is the same h
 VANTAGE_DB=/data/vantage.db
 VANTAGE_SECRET=<at least 32 random characters, from the environment's secret store>
 VANTAGE_SETUP_TOKEN=<at least 24 random characters, for first-run setup only>
-TRUST_PROXY=<the address of the enterprise proxy; a hop count trusts only a proxy on a private or loopback address>
+TRUST_PROXY=<the enterprise proxy's IP address or subnet, not its name; a hop count trusts only a proxy on a private or loopback address>
 CAC_MODE=proxy                     # one of the accepted ways to sign in; see below (I-05)
 CAC_PROXY_SECRET=<at least 32 random characters, shared with the gateway that checks the card>
 VANTAGE_AUDIT_SYSLOG=tls://<collector>:6514   # I-08
@@ -78,6 +78,10 @@ and is named. The ranges are wide; how tight a session limit the accredited host
 `VANTAGE_TIMEZONE` is the service's own time zone, used for its daily counts and where a person's own is not known:
 a name such as `America/Chicago`, and `America/New_York` when it is unset. On every profile a name that is not a time
 zone stops the start.
+
+`TRUST_PROXY` takes an IP address, a subnet, several of them with commas between, `loopback`, `linklocal`,
+`uniquelocal` or a number of hops. On every profile anything else, a host name included, stops the start before the
+database is opened.
 
 The Vantage Administrator console cannot turn self-registration or self-service Unit Instances back on.
 
