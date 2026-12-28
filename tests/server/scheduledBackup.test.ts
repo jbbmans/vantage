@@ -102,6 +102,28 @@ test('a copy cut off partway is not a backup: the next look takes one, and what 
   } finally { await app.close(); rmSync(dir, { recursive: true, force: true }); }
 });
 
+test('what a cut-off copy left goes before the room for the next one is measured, so it cannot stop every backup after it', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'vantage-scheduled-'));
+  const backups = join(dir, 'backups');
+  const app = await startApp({ VANTAGE_DB: join(dir, 'vantage.db'), VANTAGE_BACKUP_DIR: backups });
+  const left = join(backups, 'vantage-scheduled-20261218T020000Z.db');
+  // A 1 GB disk that the part of a copy fills: there is room again once it is gone.
+  const disk = () => ({ bavail: (existsSync(left) ? 1 : 500) * 256, bsize: 4096, blocks: 1024 * 256 }) as StatsFs;
+  try {
+    await app.setupOperator();
+    mkdirSync(backups);
+    writeFileSync(left, 'part of a copy');
+    assert.match(await takeScheduledBackup(app.ctx, new Date('2026-12-18T03:00:00Z'), disk), /^Backed up to .*20261218T030000Z\.db, checked and recorded\.$/);
+    assert.equal(existsSync(left), false);
+
+    // One begun within the time limit may still be being written, so it stays, and the run says there is no room.
+    const writing = join(backups, 'vantage-scheduled-20261219T025000Z.db');
+    writeFileSync(writing, 'part of a copy');
+    await assert.rejects(takeScheduledBackup(app.ctx, new Date('2026-12-19T03:00:00Z'), () => ({ bavail: 256, bsize: 4096, blocks: 1024 * 256 }) as StatsFs), /^Error: Not taken: a copy needs about \d+ MB free/);
+    assert.ok(existsSync(writing));
+  } finally { await app.close(); rmSync(dir, { recursive: true, force: true }); }
+});
+
 test('the run book’s example folder is on the disk the blueprint gives the service', () => {
   const read = (file: string) => readFileSync(new URL(`../../${file}`, import.meta.url), 'utf8');
   const disk = /mountPath: (\S+)/.exec(read('render.yaml'))![1];

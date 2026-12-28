@@ -18,20 +18,20 @@ const LIMIT_MS = 30 * 60_000;
  * behind: it never counts as a copy, so the next look takes another, and it is removed. Only once a copy has passed are
  * the oldest beyond VANTAGE_BACKUPS_KEPT removed, so a failing disk never costs the copies already there.
  */
-export function takeScheduledBackup(ctx: AppContext, at = new Date()): Promise<string> {
+export function takeScheduledBackup(ctx: AppContext, at = new Date(), disk?: Parameters<typeof noRoomForBackup>[2]): Promise<string> {
   const plan = ctx.config.operations.scheduledBackups;
   if (!plan) return Promise.resolve('Scheduled backups are off: VANTAGE_BACKUP_DIR is off, or unset where there is no default.');
   const newest = newestScheduledBackup(plan.dir);
   // Due once the newest copy is as old as the schedule, less a few minutes so an hourly look does not slip an hour.
   if (newest && at.getTime() - newest.at < plan.everyHours * 60 * 60_000 - 10 * 60_000) return Promise.resolve(`Not due: the newest scheduled backup is ${newest.name}.`);
+  // First, so what a run that never finished left cannot fill the disk one hour at a time, or be why the next copy has no
+  // room. One begun within the limit is left alone: a stop can leave its process still writing.
+  removeUnfinished(plan.dir, at.getTime() - LIMIT_MS);
   // A full disk stops the live database too, so a copy is taken only with room to spare; otherwise the run fails, says
   // what it needs, and the copies already there stay.
-  const short = noRoomForBackup(ctx.config.databasePath, plan.dir);
+  const short = noRoomForBackup(ctx.config.databasePath, plan.dir, disk);
   if (short) return Promise.reject(new Error(short));
   const dest = join(plan.dir, `vantage-scheduled-${stamp(at)}.db`);
-  // Before the copy, so a run that never finishes cannot fill the disk one hour at a time. One begun within the limit is
-  // left alone: a stop can leave its process still writing.
-  removeUnfinished(plan.dir, at.getTime() - LIMIT_MS);
   return new Promise((done, fail) => {
     execFile(process.execPath, [join(PROJECT_ROOT, 'scripts', 'backup.ts'), dest], {
       cwd: PROJECT_ROOT, env: { ...process.env, VANTAGE_DB: ctx.config.databasePath }, timeout: LIMIT_MS, maxBuffer: 1 << 20,
