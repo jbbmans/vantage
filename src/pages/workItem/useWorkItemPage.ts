@@ -2,10 +2,24 @@ import { useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
 import { useToast } from '@/components/ui/toast';
-import { discussionKey, useIdentity, useWorkItem, invalidateWork } from '@/lib/queries';
+import { discussionKey, useIdentity, useMyRequests, useWorkItem, invalidateWork } from '@/lib/queries';
 import * as api from '@/lib/api';
 import { useForgetVisit, useRememberVisit } from '@/lib/recent';
 import type { Stage } from '../../../shared/caseModel';
+
+/**
+ * Whether the document has a question or review request to the reader still open, or one of theirs that is open or was
+ * answered in the two weeks Notifications lists it for. One that was withdrawn, or that closed with the document's move,
+ * has nothing left to say. Once seen it counts for the rest of the visit, so an answer just sent stays on the page.
+ */
+export function useAskedHere(id: string, wanted: boolean): boolean {
+  const { data } = useMyRequests(wanted);
+  const [seenOn, setSeenOn] = useState<string | null>(null);
+  const here = wanted && [...(data?.asked_of_you ?? []), ...(data?.you_asked ?? [])]
+    .some((r) => r.record_table === 'work_items' && r.record_id === id && r.state !== 'withdrawn' && r.state !== 'closed');
+  if (here && seenOn !== id) setSeenOn(id);
+  return here || seenOn === id;
+}
 
 export function useWorkItemPage() {
   const { id = '' } = useParams();

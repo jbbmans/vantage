@@ -466,3 +466,66 @@ test('the short view shows what a notice brings a person to: the request to whoe
   await expect(discussion(holder)).toHaveCount(0);
   await context.close();
 });
+
+test('the short view shows the note a document was handed over with, and a question on it to whoever is asked and whoever asked', async ({ page, browser }) => {
+  const context = await browser.newContext({ reducedMotion: 'reduce' });
+  const holder = await context.newPage();
+  await registerAs(holder, unique('taker'));
+  await joinUnit(page.request, holder.request);
+  await startShort(holder);
+  const sent = async (by: Page, path: string, data: Record<string, unknown>) => {
+    const res = await by.request.post(`/api/work/items${path}`, { headers: H, data });
+    expect(res.ok(), `${path}: ${await res.text()}`).toBeTruthy();
+    return res.json();
+  };
+  const { user } = await (await holder.request.get('/api/me')).json();
+  const { id } = await sent(page, '', { unit_id: 'G8', title: 'Synthetic case to hand over', reference: unique('GIVE-') });
+  await sent(page, `/${id}/claim`, {});
+  await sent(page, `/${id}/handoff`, { to_user_id: user.id, note: 'Invoice B is on the wrong line.' });
+  const open = async (by: Page) => {
+    // Every visit in this test is a short one, whatever the fixtures chose before it.
+    await by.evaluate(() => sessionStorage.removeItem('document-view-cleared'));
+    await by.goto(`/work/items/${id}`);
+    await expect(by.getByRole('heading', { level: 1, name: 'Synthetic case to hand over' })).toBeVisible();
+    await expect(by.getByRole('switch', { name: /Extended view/ })).not.toBeChecked();
+  };
+  const history = (on: Page) => on.getByRole('heading', { name: 'History', exact: true });
+  const discussion = (on: Page) => on.getByRole('heading', { name: 'Discussion', exact: true });
+  const note = (on: Page) => on.getByText(/handed this to you: “Invoice B is on the wrong line\.”/);
+
+  // The note is one line, with who wrote it, and the page is otherwise as short as it was.
+  await open(holder);
+  await expect(note(holder)).toContainText(OPERATOR.last_name);
+  await expect(history(holder)).toHaveCount(0);
+  await expect(discussion(holder)).toHaveCount(0);
+  // In Extended view the history says it, so it is not said twice.
+  await holder.getByRole('switch', { name: /Extended view/ }).click();
+  await expect(history(holder)).toBeVisible();
+  await expect(note(holder)).toHaveCount(0);
+  await expect(holder.getByText('Invoice B is on the wrong line.')).toHaveCount(1);
+
+  await sent(page, `/${id}/requests`, { kind: 'clarification_request', addressee_id: user.id, body: 'Which mod is invoice B under?' });
+  await open(holder);
+  await expect(holder.getByText('Which mod is invoice B under?')).toBeVisible();
+  await expect(history(holder)).toHaveCount(0);
+  await expect(holder.getByRole('button', { name: 'Show the history, diagnosis and everything else' })).toBeVisible();
+  await holder.getByLabel(/^Your answer/).fill('It is under mod P00002.');
+  await holder.getByRole('button', { name: 'Answer', exact: true }).click();
+  // Answered, it stays for the rest of the visit, with the answer on it.
+  await expect(holder.getByText('Answered', { exact: true })).toBeVisible();
+  await expect(holder.getByText('It is under mod P00002.')).toBeVisible();
+
+  // Whoever asked has the answer on the page its notice opens, and a hand-off to somebody else is not theirs to read there.
+  await open(page);
+  await expect(page.getByText('It is under mod P00002.')).toBeVisible();
+  await expect(note(page)).toHaveCount(0);
+
+  // Put back and taken up again it is no longer held by that hand-off, and with nothing left to answer the page is short.
+  await sent(holder, `/${id}/release`, {});
+  await sent(holder, `/${id}/claim`, {});
+  await open(holder);
+  await expect(holder.getByRole('button', { name: 'Show the history, diagnosis and discussion' })).toBeVisible();
+  await expect(note(holder)).toHaveCount(0);
+  await expect(discussion(holder)).toHaveCount(0);
+  await context.close();
+});

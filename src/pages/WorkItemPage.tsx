@@ -8,7 +8,7 @@ import * as api from '@/lib/api';
 import type { Stage } from '../../shared/caseModel';
 import { PROCEDURES, type CaseEvent, type Procedure } from '../../shared/procedures';
 import type { CaseEventView } from '../../shared/caseView';
-import { useWorkItemPage } from './workItem/useWorkItemPage';
+import { useAskedHere, useWorkItemPage } from './workItem/useWorkItemPage';
 import { CaseHeader } from './workItem/CaseHeader';
 import { SyntheticValues } from './workItem/SyntheticValues';
 import { CaseAside } from './workItem/CaseAside';
@@ -22,7 +22,7 @@ import { EntryComposer } from './workItem/EntryComposer';
 import { HistoryPanel } from './workItem/HistoryPanel';
 import { HandoffDialog } from './workItem/HandoffDialog';
 import { StageDialog, isReturn } from './workItem/StageDialog';
-import { CaseKeyFacts, ShortViewNote, useCaseView } from './workItem/KeyFacts';
+import { CaseKeyFacts, HandoffNote, ShortViewNote, useCaseView } from './workItem/KeyFacts';
 
 /** The case's events in the shape the shared procedure rules read. */
 const toCaseEvents = (events: CaseEventView[]): CaseEvent[] => events.map((e, i) => ({ id: e.id, kind: e.kind, actor_id: e.actor_id, occurred_at: e.occurred_at, supersedes_id: e.supersedes_id, seq: i, body: { ...e.body, step: e.step ?? undefined } }));
@@ -34,6 +34,8 @@ export default function WorkItemPage() {
   // Short by default: what to do next, the sheet row and the work itself. Extended view adds everything else.
   const fromQueue = (useLocation().state as { fromQueue?: boolean } | null)?.fromQueue;
   const [extended, setExtended] = useCaseView();
+  // A question's notice, and its answer's, open this page too: the short view keeps the discussion while there is one to read.
+  const asked = useAskedHere(id, !extended);
 
   if (detail.isPending) {
     return <div className="page space-y-3"><Skeleton className="h-6 w-40" /><Skeleton className="h-12 w-2/3" /><div className="grid gap-4 xl:grid-cols-[1fr_360px]"><Skeleton className="h-96" /><Skeleton className="h-96" /></div></div>;
@@ -115,6 +117,8 @@ export default function WorkItemPage() {
       <CaseHeader project={project} item={item} procedure={procedure} c={c} id={id} closed={closed} holding={holding} holder={holder} busy={busy} run={run}
         setHandoffOpen={setHandoffOpen} stageOpen={stageOpen} setStageOpen={setStageOpen} extended={extended} setExtended={setExtended} />
 
+      {holding && !closed && !told && <HandoffNote c={c} me={me} />}
+
       {item.source_changed_at && (
         <div className="mb-4 flex flex-wrap items-center gap-3 rounded-2xl bg-warn/[.07] px-4 py-3 text-sm ring-1 ring-inset ring-warn/25">
           <RefreshCw className="h-4 w-4 shrink-0 text-warn" aria-hidden />
@@ -169,9 +173,9 @@ export default function WorkItemPage() {
 
           {told && <HistoryPanel itemId={id} events={c.events} people={c.people} procedure={procedure} canCorrect={c.permissions.act && !closed} onDone={refresh} integrity={c.integrity} />}
 
-          {told && <Discussion host={{ kind: 'work', id }} />}
+          {(told || asked) && <Discussion host={{ kind: 'work', id }} />}
 
-          {!extended && <ShortViewNote told={told} setExtended={setExtended} />}
+          {!extended && <ShortViewNote told={told} asked={asked} setExtended={setExtended} />}
         </div>
 
         {showAside && <CaseAside procedure={procedure} progress={progress} activeKey={activeKey} c={c} setFocusStep={setFocusStep} lifecycle={lifecycle} caseEvents={caseEvents}

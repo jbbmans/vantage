@@ -6,7 +6,7 @@ import { personName } from '@/components/work';
 import { cn } from '@/lib/utils';
 import { documentNumber } from '../../../shared/documentName';
 import { NO_VALUE } from '../../../shared/metrics';
-import type { WorkItemDetail } from '../../../shared/caseView';
+import type { CaseView, WorkItemDetail } from '../../../shared/caseView';
 
 const VIEW_KEY = 'vantage.caseView';
 
@@ -38,12 +38,29 @@ export function ExtendedViewSwitch({ extended, setExtended }: { extended: boolea
 
 /**
  * Where the history would be on the short view: one line saying it is one click away, for whoever scrolled down looking for it.
- * With `told` the history and the discussion are on the page already, so it offers only what is left.
+ * With `told` the history and the discussion are on the page already, with `asked` the discussion is, so it offers only
+ * what is left.
  */
-export function ShortViewNote({ told, setExtended }: { told: boolean; setExtended: (on: boolean) => void }) {
+export function ShortViewNote({ told, asked, setExtended }: { told: boolean; asked: boolean; setExtended: (on: boolean) => void }) {
+  const left = told ? 'Show the diagnosis and everything else' : asked ? 'Show the history, diagnosis and everything else' : 'Show the history, diagnosis and discussion';
   return (
     <p className="text-sm text-ink-3">
-      This is the short view. <button type="button" className="link" onClick={() => setExtended(true)}>{told ? 'Show the diagnosis and everything else' : 'Show the history, diagnosis and discussion'}</button>
+      This is the short view. <button type="button" className="link" onClick={() => setExtended(true)}>{left}</button>
+    </p>
+  );
+}
+
+/** What changes who holds a case. The last of these says how its holder came to hold it. */
+const HOLDER_MOVES = new Set(['claimed', 'released', 'handed_off', 'assigned', 'claim_expired']);
+
+/** The note the case was handed to its holder with, and who wrote it: one line, for a view without the history that keeps it. */
+export function HandoffNote({ c, me }: { c: CaseView; me: string | undefined }) {
+  const last = c.events.filter((e) => HOLDER_MOVES.has(e.kind)).at(-1);
+  const note = last?.kind === 'handed_off' && last.subject_id === me ? String(last.body.note ?? '').trim() : '';
+  if (!last || !note) return null;
+  return (
+    <p className="mb-4 break-words text-sm text-ink-2">
+      <span className="font-medium text-ink">{last.actor_id ? personName(c.people[last.actor_id]) : 'Vantage'}</span> handed this to you: “{note}”
     </p>
   );
 }
