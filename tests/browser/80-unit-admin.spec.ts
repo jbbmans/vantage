@@ -1,6 +1,7 @@
 import { test, expect, type Page } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
-import { ensureSetup, confirmSudoIfAsked, loginAs, unique, OPERATOR } from './fixtures';
+import { ensureSetup, confirmSudoIfAsked, joinUnit, loginAs, logout, registerAs, unique, OPERATOR } from './fixtures';
+import { PERMISSIONS, ROLE_TEMPLATE } from '../../shared/permissions';
 
 /**
  * The unit administration pages and the Unit Manager console draw each function with one component (ADR-0081), so the
@@ -91,6 +92,45 @@ test('a role’s position that is emptied, or is not a whole number, is marked a
   await card.getByRole('button', { name: `Delete ${name}` }).click();
   await page.getByRole('alertdialog').or(page.getByRole('dialog')).filter({ hasText: `Delete the ${name} role?` }).getByRole('button', { name: 'Delete' }).click();
   await expect(card).toHaveCount(0);
+});
+
+test('a role’s position at or above the reader’s own is refused at the field, in the range its hint gives', async ({ page, browser }) => {
+  await loginAs(page, OPERATOR.username);
+  const H = { 'x-vantage-client': '1' };
+  const post = async (path: string, data: unknown) => {
+    const r = await page.request.post(path, { headers: H, data });
+    expect(r.ok(), await r.text()).toBeTruthy();
+    return await r.json() as { id: string };
+  };
+  const tag = unique('').toUpperCase();
+  const unit = (await post('/api/org/units', { name: `Order Team ${tag}`, short_name: `Order${tag}`, parent_id: 'G8' })).id;
+  const context = await browser.newContext({ reducedMotion: 'reduce' });
+  const clerk = await context.newPage();
+  try {
+    const username = unique('orderclerk');
+    await registerAs(clerk, username);
+    await joinUnit(page.request, clerk.request, unit);
+    const me = await (await clerk.request.get('/api/me')).json() as { user: { id: string } };
+    const role = await post('/api/org/roles', { unit_id: unit, name: 'Roles clerk', position: 30, permissions: ROLE_TEMPLATE[1].permissions | PERMISSIONS.MANAGE_ROLES });
+    await post(`/api/org/team/${me.user.id}/roles`, { role_id: role.id, unit_id: unit });
+    await logout(clerk);
+    await loginAs(clerk, username);
+    await clerk.goto('/team/roles');
+    await clerk.getByRole('button', { name: 'New role' }).click();
+    const editor = clerk.getByRole('dialog', { name: 'New role' });
+    await editor.getByLabel('Name', { exact: true }).fill('Assistant clerk');
+    await editor.getByText('Position and colour', { exact: true }).click();
+    await expect(editor.getByText('0 to 29', { exact: true })).toBeVisible();
+    const position = editor.getByLabel('Position', { exact: true });
+    await position.fill('30');
+    await editor.getByRole('button', { name: 'Save role' }).click();
+    await expect(editor.getByRole('alert')).toHaveText('Position must be a whole number from 0 to 29.');
+    await expect(position).toBeFocused();
+    await position.fill('29');
+    await editor.getByRole('button', { name: 'Save role' }).click();
+    await expect(editor).toBeHidden();
+    await expect(clerk.getByRole('main').getByRole('article', { name: 'Assistant clerk', exact: true })).toContainText('position 29');
+  } finally { await context.close(); }
 });
 
 test('units are one component: a team made on the Units page is in the console’s tree, and each place names a leader its own way', async ({ page }) => {

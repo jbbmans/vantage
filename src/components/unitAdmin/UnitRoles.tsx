@@ -21,14 +21,15 @@ export interface RoleCandidate { id: string; username?: string; first_name: stri
 
 type RoleDraft = { id?: string; key?: string | null; is_default?: number; name: string; description: string; color: string; position: string; permissions: number; positionError?: string; folded?: boolean };
 /**
- * A role's position as typed. One that cannot be read is said at the field and never saved as 0, which is a position of
- * its own: the bottom of the order, where the role stops reaching the units beneath.
+ * A role's position as typed, from 0 to the `highest` the reader may give. One that cannot be read is said at the field
+ * and never saved as 0, which is a position of its own: the bottom of the order, where the role stops reaching the units
+ * beneath.
  */
-function readPosition(typed: string): { value: number } | { error: string } {
+function readPosition(typed: string, highest: number): { value: number } | { error: string } {
   const read = typedNumber(typed);
   if (!read.ok) return { error: read.error };
   if (read.value == null) return { error: 'Required.' };
-  return Number.isInteger(read.value) && read.value >= 0 && read.value <= 99 ? { value: read.value } : { error: 'Position must be a whole number from 0 to 99.' };
+  return Number.isInteger(read.value) && read.value >= 0 && read.value <= highest ? { value: read.value } : { error: `Position must be a whole number from 0 to ${highest}.` };
 }
 const COLOR = '#6b7a8f';
 const fixed = (r: { is_default?: number; key?: string | null }) => Boolean(r.is_default) || r.key === 'unit-leader';
@@ -70,13 +71,14 @@ export function UnitRolesManager({ roles, unitId, refresh, canCreate, canGrant =
   // Whose roles the reader may give and take back: never the default role or the leader's, and, where the reader's own
   // position is known (a unit's Roles page), only the roles beneath it, as the server holds.
   const mayGrant = (r: ShownRole) => canGrant && !fixed(r) && (position == null || r.position < position);
+  const highest = position == null ? 99 : Math.max(0, position - 1);
   const act = async <T,>(done: string, fn: () => Promise<T>): Promise<T | null> => {
     setBusy(true);
     try { const r = await fn(); toast.success(done); refresh(); return r; } catch (e) { toast.error(api.errorText(e)); return null; } finally { setBusy(false); }
   };
   const save = async () => {
     if (!editing) return;
-    const at = readPosition(editing.position);
+    const at = readPosition(editing.position, highest);
     // The fold opens on a position that is refused, so the field and what is wrong with it are seen.
     if ('error' in at) { setEditing({ ...editing, positionError: at.error, folded: false }); refuse(at.error); return; }
     const body = { unit_id: unitId, name: editing.name, description: editing.description || null, color: editing.color || null, position: at.value, permissions: editing.permissions };
@@ -142,7 +144,7 @@ export function UnitRolesManager({ roles, unitId, refresh, canCreate, canGrant =
               <summary className="cursor-pointer text-sm font-medium text-ink">Position and colour</summary>
               <p className="mt-1 text-xs text-ink-3">A role manages the roles below its position. Leave it as it is unless the order is wrong.</p>
               <div className="mt-2 flex flex-wrap gap-3">
-              <Field label="Position" hint={position == null ? '0 to 99' : `0 to ${Math.max(0, position - 1)}`} error={editing.positionError}><NumberInput min={0} max={99} className="w-20" value={editing.position} onChange={(e) => setEditing({ ...editing, position: e.target.value, positionError: undefined })} /></Field>
+              <Field label="Position" hint={`0 to ${highest}`} error={editing.positionError}><NumberInput min={0} max={99} className="w-20" value={editing.position} onChange={(e) => setEditing({ ...editing, position: e.target.value, positionError: undefined })} /></Field>
               <Field label="Color"><input type="color" className="h-9 w-12 cursor-pointer rounded-md border border-line bg-surface" value={editing.color} onChange={(e) => setEditing({ ...editing, color: e.target.value })} aria-label="Role color" /></Field>
               </div>
             </details>
