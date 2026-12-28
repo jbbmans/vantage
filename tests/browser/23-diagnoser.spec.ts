@@ -54,3 +54,42 @@ test('reading it yourself first hides the reading until you commit to one, then 
   await expect(reading.getByRole('status')).toContainText('Your read matches the reference: UDOU');
   await expect(figures).toContainText('You have read 2 balances on this device and matched the reference on 1.');
 });
+
+test('a figure that cannot be read is refused at its own field, and gives no reading and no document until it is corrected', async ({ page, request }) => {
+  await ensureSetup(request);
+  await loginAs(page, OPERATOR.username);
+  await page.goto('/reference?tab=diagnose');
+  const figures = page.locator('section[aria-label="The figures"]');
+  const reading = page.locator('section[aria-label="The reading"]');
+  const obligation = figures.getByLabel('Obligation', { exact: true });
+  await figures.getByLabel('Commitment', { exact: true }).fill('50,000.00');
+  await obligation.fill('50,000.00');
+  await figures.getByLabel('Delivered', { exact: true }).fill('30,000.00');
+  await figures.getByLabel('Paid', { exact: true }).fill('30,000.00');
+  const reference = `M67854-26-RC-${Date.now().toString().slice(-5)}`;
+  await page.getByLabel('Document number').fill(reference);
+
+  // Read as not shown, this figure would leave the whole commitment open and name another condition.
+  await obligation.fill('50,000.005');
+  await expect(obligation).toHaveAttribute('aria-invalid', 'true');
+  await expect(obligation).toHaveAccessibleDescription(/Use at most two decimal places\./);
+  await expect(figures.getByRole('alert'), 'said once, at the field').toHaveText(['Use at most two decimal places.']);
+  await expect(reading).toContainText('Correct Obligation to see the reading.');
+  await expect(reading).not.toContainText('OCMT');
+  await expect(page.getByRole('button', { name: /Open the document/ })).toHaveCount(0);
+  // Nor is it something to read for yourself: that reading would count.
+  const first = figures.getByRole('switch', { name: /Read it yourself first/ });
+  await first.click();
+  await expect(reading.getByText('Your read first')).toHaveCount(0);
+  await first.click();
+
+  await obligation.fill('50,000.00');
+  await expect(obligation).not.toHaveAttribute('aria-invalid', 'true');
+  await expect(reading).toContainText('UDOU');
+  await expect(page.getByLabel('Document number'), 'what was typed for the document is kept').toHaveValue(reference);
+  await page.getByRole('button', { name: /Open the document/ }).click();
+  await expect(page).toHaveURL(/\/work\/items\//);
+  const detail = await (await page.request.get(`/api/work/items/${page.url().split('/').pop()}`)).json();
+  const recorded = detail.case.events.filter((e: { body: { field?: string } }) => e.body.field === 'obligation_amount');
+  expect(recorded.map((e: { body: { display: string } }) => e.body.display)).toEqual(['$50,000.00']);
+});
