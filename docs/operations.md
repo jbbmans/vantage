@@ -24,9 +24,9 @@ saying whether the live database passes the same check: if it does, the copy was
 disk; if it does not, the database itself is damaged and the last good backup is the way back. A live database at a
 newer schema than this build's is said to be one, for the build that runs it to back up. A trail that does not verify,
 including audit entries with no chain key or head to check them against and a trail that cannot be read through,
-does not remove a fresh copy: the copy holds
-exactly what the live database holds, so it is kept, the script warns, and the record says the trail is broken. Look
-at **Audit integrity** before relying on it, since a restore refuses such a trail. A sound copy gets its
+does not remove a fresh copy: the copy holds exactly what the live database holds, so it is kept, the script warns,
+and the record says the trail is broken. In the Vantage Administrator console look at **Overview → Audit chain** before
+relying on it, since a restore refuses such a trail. A sound copy gets its
 SHA-256 beside it as `<copy>.sha256`, in the form `sha256sum -c` reads, and the record keeps it; a download carries it
 as its `Content-Digest` header. Check any backup later, before moving it or before relying on it:
 

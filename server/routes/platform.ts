@@ -1068,7 +1068,7 @@ platformRouter.get('/backup', requirePlatform('platform.data'), wrap(async (req,
       try { copy.pragma('journal_mode = DELETE'); } finally { copy.close(); }
     } catch { /* a copy SQLite cannot switch is one the check below names */ }
     // Checked before it leaves (ADR-0041): a copy that is not sound is never sent or recorded. Its trail is the live
-    // database's, so a fault there is recorded with the copy and answered on the Audit integrity page. It runs on a thread
+    // database's, so a fault there is recorded with the copy and answered by Audit chain on the Overview. It runs on a thread
     // of its own: reading a large copy through would hold every other request meanwhile.
     const check = await checkBackupOffThread(dest, { config: ctx.config });
     const broken = fileFaults(check);

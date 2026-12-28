@@ -28,6 +28,13 @@ test('the run books find backups, migrations and access requests on the console 
   assert.ok(read('src/admin/AdminApp.tsx').includes("path: 'orgs', label: 'Unit Instances'"));
   assert.doesNotMatch(operations, /console → Organizations/, 'the console calls the section Unit Instances');
 
+  // Whether the trail verifies is on the Overview, in its Audit chain panel.
+  assert.ok(read('src/admin/home.tsx').includes('<Panel title="Audit chain"'));
+  for (const [name, text] of [['operations', operations], ['deploy-mcen', mcen]]) {
+    assert.doesNotMatch(text, /Audit integrity/, `${name}: no page or panel is called that`);
+    assert.match(text.replace(/\s+/g, ' '), /look at \*\*Overview → Audit chain\*\*/, name);
+  }
+
   // What an upgrade copy is for is said of the upgrade copies, not of the scheduled backups.
   const said = operations.indexOf('These copies are for undoing an upgrade');
   assert.ok(said > operations.indexOf('`VANTAGE_UPGRADE_COPIES_KEPT`') && said < operations.indexOf('### Scheduled backups'));
