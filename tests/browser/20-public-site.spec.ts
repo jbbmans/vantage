@@ -35,6 +35,38 @@ test.describe('the public site', () => {
     expect(dom.toLowerCase(), '"readiness" should at least appear somewhere on the page').toContain('readiness');
   });
 
+  test('the phone menu closes on the section it goes to and on Escape, and all of it can be reached on a short screen', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto('/display', { waitUntil: 'networkidle' });
+    // At the page's own address its links go to a section of the page already open, as they do for a visitor at the root.
+    await page.evaluate(() => window.history.replaceState(null, '', '/'));
+    const menu = page.locator('.ps-nav-menu summary');
+    const sheet = page.locator('.ps-nav-sheet');
+    await menu.click();
+    await expect(sheet).toBeVisible();
+    await sheet.getByRole('link', { name: 'What it is', exact: true }).click();
+    await expect(page).toHaveURL(/\/#about$/);
+    await expect(sheet, 'the menu still covers the section it went to').toBeHidden();
+    await expect(page.getByRole('heading', { name: 'What Vantage is', level: 2 })).toBeInViewport();
+
+    await menu.click();
+    await page.keyboard.press('Tab');
+    await expect(sheet.getByRole('link').first()).toBeFocused();
+    await page.keyboard.press('Escape');
+    await expect(sheet).toBeHidden();
+    await expect(menu).toBeFocused();
+
+    for (const size of [{ width: 640, height: 400 }, { width: 844, height: 390 }, { width: 360, height: 560 }]) {
+      await page.setViewportSize(size);
+      await menu.click();
+      const last = sheet.getByRole('link').last();
+      await last.scrollIntoViewIfNeeded();
+      await expect(last, `the last link at ${size.width} by ${size.height}`).toBeInViewport({ ratio: 1 });
+      await page.keyboard.press('Escape');
+      await expect(sheet).toBeHidden();
+    }
+  });
+
   test('says how a person gets access, through their command, and offers no way to sign up', async ({ page }) => {
     await page.goto('/display', { waitUntil: 'networkidle' });
     const access = page.locator('#access');
