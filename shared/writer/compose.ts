@@ -56,10 +56,11 @@ export interface Held { key: string; area: string; text: string; reason: string;
 /** Why an entry the writer may use is not in the text. */
 export const NO_ROOM = 'Did not fit';
 export const TOO_LITTLE = 'Says too little to stand as a sentence';
+export const ALIKE = 'Reads like a sentence already in the text';
 
 /**
  * Where one entry of the period went, for the studio's list of sources: in a sentence, counted in its area's summary,
- * left out for room or for saying too little, left out by the Marine, or held by a rule.
+ * left out for room, for saying too little or for reading like another, left out by the Marine, or held by a rule.
  */
 export interface SourceEntry {
   key: string;
@@ -77,7 +78,7 @@ export interface SourceEntry {
   of?: number;
   /** Left for want of room: the score of the sentence that waits, which says how near it came. */
   score?: number;
-  /** Why it is not written, where the writer decided: no room, too little to say, or the rule that holds it. */
+  /** Why it is not written, where the writer decided: no room, too little to say, said already, or the rule that holds it. */
   reason?: string;
   basis?: Held['basis'];
   cite?: string;
@@ -142,6 +143,8 @@ export interface Sentence {
   versions?: Array<{ id: VersionId; label: string; text: string; current: boolean }>;
   /** Whether the version written is one the Marine chose, which also keeps the statement in the text. */
   worded?: boolean;
+  /** Left out for reading like a sentence of the text, whatever the room: that sentence's key. */
+  alike?: string;
 }
 
 export interface WrittenNarrative {
@@ -569,8 +572,9 @@ function entriesOf(every: Fact[], w: Went): SourceEntry[] {
     const sum = w.summed.get(f.key);
     if (sum) return { ...base, status: 'summed', sentence: sum, kind: 'summary' };
     const next = waiting.get(f.key);
-    // A sentence the writer would not use as filler is one that says too little; the rest had no room.
-    return { ...base, status: 'left', ...(next ? { sentence: next.key, kind: next.kind, of: next.covers.length, score: next.score } : {}), reason: next && next.score < 1 ? TOO_LITTLE : NO_ROOM };
+    // A sentence the writer would not use as filler says too little, and one like another is said once; the rest had no room.
+    const reason = next && next.score < 1 ? TOO_LITTLE : next?.alike ? ALIKE : NO_ROOM;
+    return { ...base, status: 'left', ...(next ? { sentence: next.key, kind: next.kind, of: next.covers.length, score: next.score } : {}), reason };
   });
 }
 
@@ -673,7 +677,10 @@ export function writeNarrative(entries: EntryInput[], opts: WriterOptions): Writ
   const left = cands
     .filter((c) => c.kind !== 'summary' && !chosen.some((x) => x.c.key === c.key) && c.covers.some((k) => !coveredKeys.has(k)))
     .sort((a, b) => byRank(a.weighed, b.weighed))
-    .map((c) => toSentence(c, false, false));
+    .map((c): Sentence => {
+      const like = chosen.find((x) => similar(x.c, c));
+      return { ...toSentence(c, false, false), ...(like ? { alike: like.c.key } : {}) };
+    });
 
   const omitted = facts.filter((f) => !coveredKeys.has(f.key)).length;
   const areaRows = areas

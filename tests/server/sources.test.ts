@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { composeNarrative } from '../../shared/narrative.ts';
 import { narrativeConfig } from '../../shared/evaluation.ts';
-import { NO_ROOM, TOO_LITTLE } from '../../shared/writer/compose.ts';
+import { ALIKE, NO_ROOM, TOO_LITTLE } from '../../shared/writer/compose.ts';
 import { leaveOut } from '../../src/lib/groupings.ts';
 import { seededRecord } from './rankingExamples.ts';
 import { startApp } from './helpers.ts';
@@ -159,7 +159,7 @@ test('across seeded records every entry has one answer, and the answers agree wi
           for (const e of w.entries) {
             assert.equal(e.status === 'written', said.has(e.key), `${e.key} ${e.status}`);
             if (e.status === 'written') assert.ok(w.sentences.some((s) => s.key === e.sentence && s.covers.includes(e.key) && s.covers.length === e.of));
-            if (e.status === 'left') assert.ok(e.reason === NO_ROOM || e.reason === TOO_LITTLE);
+            if (e.status === 'left') assert.ok([NO_ROOM, TOO_LITTLE, ALIKE].includes(e.reason!));
           }
           assert.equal(w.entries.filter((e) => e.status === 'left' || e.status === 'summed').length, w.omitted);
           rows += w.entries.length;
@@ -195,4 +195,16 @@ test('the report carries the list, each entry with its id', async () => {
     const without = await read(`&exclude=${ids.c}`);
     assert.deepEqual(without.find((e) => e.id === ids.c), { ...without.find((e) => e.id === ids.c), status: 'excluded', via: ids.c });
   } finally { await app.close(); }
+});
+
+test('a sentence left out because the text already says nearly the same is told so, not that it did not fit', () => {
+  const brief = (id: string, who: string, date: string) => ({ id, title: `Briefed the ${who} on Q1 obligations`, result: '98% obligated', eval_area: M, date });
+  const pair = [brief('co', 'CO', '2026-11-08'), brief('xo', 'XO', '2026-11-15')];
+  const w = write(pair);
+  assert.ok(w.text.length < 500, 'there is room for both');
+  const left = w.entries.filter((e) => e.status === 'left');
+  assert.deepEqual(left.map((e) => e.reason), [ALIKE]);
+  assert.ok(!w.review.findings.some((f) => f.id === 'left'), 'nor does the review say it did not fit');
+  // Keeping both is the Marine's word that they are two pieces of work, and both are written.
+  assert.deepEqual(write(pair, { pin: ['co', 'xo'] }).entries.map((e) => e.status), ['written', 'written']);
 });

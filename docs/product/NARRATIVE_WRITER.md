@@ -167,9 +167,9 @@ The studio lists every entry of the period and where it went, so nothing is deci
 returns the list as `entries` (`entriesOf` in `shared/writer/compose.ts`), in the order the entries were given.
 
 - **One answer for each entry.** In a sentence: on its own, in a compiled total, or in a group, with the sentence and
-  how many entries it speaks for. Counted in its area's summary. Left: for want of room, or because it says too little
-  to stand as a sentence (the writer never uses such a line as filler). Left out by the Marine: on its own, or with a
-  total or a group that was left out. Held by a rule, with the rule in its own words and its source: required annual
+  how many entries it speaks for. Counted in its area's summary. Left: for want of room, because it says too little
+  to stand as a sentence (the writer never uses such a line as filler), or because it reads like a sentence already in
+  the text. Left out by the Marine: on its own, or with a total or a group that was left out. Held by a rule, with the rule in its own words and its source: required annual
   training, an award for an earlier period, the same work logged twice, or a block of its own on the MRO worksheet.
 - **What can be done from the list.** Leave an entry out; put one back (the list names the key that does it, so an
   entry that went with its total comes back with it); keep one the writer left or a rule holds, which is the Marine's

@@ -170,7 +170,8 @@ export function reviewWriting(n: Written, ctx: ReviewContext): Review {
   if (inferred.length) findings.push({ id: 'inferred', tone: 'consider', basis: 'data', title: `${inferred.length} ${inferred.length === 1 ? 'entry has' : 'entries have'} no area`, detail: 'The writer placed them by what they say. Tag them so they land where you mean them to.', sources: inferred.flatMap((f) => f.sources), action: { kind: 'tag' } });
 
   // An outcome left out is worth a look; work with none ranks below it anyway (score.ts).
-  const strongLeft = n.left.filter((s) => s.tier >= 1);
+  // One that reads like a sentence of the text was not left for want of room, and Compact would not bring it in.
+  const strongLeft = n.left.filter((s) => s.tier >= 1 && !s.alike);
   if (strongLeft.length) findings.push({ id: 'left', tone: 'consider', basis: 'data', title: `${strongLeft.length} ${strongLeft.length === 1 ? 'entry with an outcome' : 'entries with an outcome'} did not fit`, detail: 'Pin the ones that matter most, leave out a weaker one, or switch to Compact.' });
   if (n.fits && n.length && n.length < n.limit * 0.5) findings.push({ id: 'room', tone: 'consider', basis: 'data', title: `Room for ${n.limit - n.length} more characters`, detail: 'Log more of the work, with outcomes, and the writer will use the space.' });
 
