@@ -454,7 +454,7 @@ export const HELP: HelpSection[] = [
         id: 'metrics-config',
         q: 'We are not a comptroller shop. Can we change what is measured?',
         a: [
-          'Yes. The Unit Manager console renames the money metric, defines the value types and which of them roll into a headline total, and sets the activity categories and unit suggestions.',
+          'Yes, for every Unit Instance on the service at once. A Vantage Administrator renames the money metric, defines the value types and which of them roll into a headline total, and sets the activity categories and unit suggestions, on Metrics in the Vantage Administrator console. Anyone else asks for a change under Help → Support.',
           'Records keep whatever key they were saved with, so retiring a type never rewrites history.',
         ],
         also: ['dollars', 'customise', 'categories', 'configure'],

@@ -1,7 +1,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { MANUAL, textsOf, wordsOf } from '../../shared/manual/index.ts';
+import { PROJECT_ROOT } from '../../server/config.ts';
 import { PROVENANCE } from '../../shared/procedureTypes.ts';
 
 // Help and the manual send a reader to a place by its name, so the name has to be the one on the screen. A page renamed
@@ -81,4 +83,13 @@ test('Help and the manual name every source a diagnosis weighs, by its name and 
       after = at;
     }
   }
+});
+
+test('Help sends a question about what is measured to the console that sets it', () => {
+  const read = (file: string) => readFileSync(join(PROJECT_ROOT, 'src', file), 'utf8');
+  assert.match(read('admin/AdminApp.tsx'), /label: 'Metrics'.*hidden: !can\('platform\.settings'\)/);
+  assert.doesNotMatch(read('console/ConsoleApp.tsx'), /label: 'Metrics'/);
+  const answer = ALL_ANSWERS.find((a) => a.id === 'metrics-config')!.a.join(' ');
+  assert.match(answer, /on Metrics in the Vantage Administrator console/);
+  assert.doesNotMatch(answer, /Unit Manager console/);
 });
