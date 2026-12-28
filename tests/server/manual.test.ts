@@ -128,6 +128,27 @@ test('finding and claiming a document names the queue’s filters, and the messa
   assert.ok(messages.includes(own), `the document’s page: "${own}"`);
 });
 
+test('starting a correspondence thread names the fields New thread has, and says who reads a shared thread', () => {
+  const source = (file: string) => readFileSync(join(PROJECT_ROOT, 'src', 'pages', file), 'utf8');
+  const w = workflowsOf().find(({ workflow }) => workflow.id === 'start-thread')!.workflow;
+  const compose = source('correspondence/ComposeThread.tsx');
+  const thread = source('correspondence/ThreadDetail.tsx');
+  const named = w.steps.slice(1).flatMap((s) => runsOf(s.text).filter((r) => r.strong).map((r) => r.text));
+  assert.ok(named.length > 0);
+  for (const name of named) assert.ok(compose.includes(`label="${name}"`) || compose.includes(`>${name}</Button>`), `"${name}" is a field or a button of New thread`);
+
+  // Every member of the unit reads a shared thread, whatever their role carries.
+  assert.doesNotMatch(w.permissions, /View shared records/);
+  assert.match(w.permissions, /every member of that unit/);
+
+  // A saved email is imported from an open thread, so neither the manual nor the empty list offers it anywhere else.
+  assert.ok(thread.includes('Import .eml</Button>') && !compose.includes('.eml'));
+  assert.ok(!w.needs.some((n) => n.includes('.eml')), 'starting a thread takes no file');
+  assert.match(w.result, /\*\*Import \.eml\*\*/);
+  const page = source('Correspondence.tsx');
+  assert.match(page, /title="No correspondence yet"\s+description="[^"]*Open it to import the \.eml file\./);
+});
+
 test('loading the personnel feed names what is on its page, and says who an extract separates as the page does', () => {
   const page = readFileSync(join(PROJECT_ROOT, 'src', 'components', 'GovernanceConsole.tsx'), 'utf8');
   const w = workflowsOf().find(({ workflow }) => workflow.id === 'personnel-feed')!.workflow;

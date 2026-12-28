@@ -138,7 +138,7 @@ export default function Correspondence({ embedded }: { embedded?: boolean } = {}
                 <EmptyState
                   icon={Mail}
                   title="No correspondence yet"
-                  description="Start a thread for a request you are sending, or import an .eml file you already have."
+                  description="Start a thread for a request you are sending, or for an email you already have. Open it to import the .eml file."
                   action={<Button variant="primary" onClick={() => setComposing(true)}><MailPlus className="h-4 w-4" />New thread</Button>}
                 />
               )}
