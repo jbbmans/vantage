@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync, readFileSync, statSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import {
   ACRONYMS, ACRONYM_INDEX, MANUAL, READER_LABELS, SCREENS, SCREEN_INDEX, WORKFLOW_PARTS,
@@ -353,7 +353,6 @@ test('the chapter on documents names the three buttons that move one, as its hea
   assert.ok(cases.paragraphs.some((p) => names.every((name) => boldIn(p).includes(name))), `a paragraph names ${names.join(', ')}`);
 });
 
-const srcOf = (file: string) => readFileSync(join(PROJECT_ROOT, 'src', file), 'utf8');
 /** The part of a page from one phrase to the next, so a control of the same name elsewhere on it is not taken for this one. */
 const partOf = (source: string, from: string, to: string) => {
   const start = source.indexOf(from);
@@ -365,14 +364,14 @@ const partOf = (source: string, from: string, to: string) => {
 test('helping a person sign in names the button each confirmation has, and asks a second staff member before Carry out', () => {
   const w = workflowOf('admin-sign-in-help');
   const steps = w.steps.map((s) => s.text);
-  const copy = partOf(srcOf('admin/accounts/useAccounts.ts'), 'ACTION_COPY', 'APPROVAL_STATUS');
+  const copy = partOf(screenFile('admin/accounts/useAccounts.ts'), 'ACTION_COPY', 'APPROVAL_STATUS');
   const confirms = steps.find((t) => t.startsWith('Read the confirmation')) ?? '';
   for (const kind of ['unlock', 'logout', "'temporary-password'", "'reset-mfa'", "'sign-in'"]) {
     const [, label] = partOf(copy, `  ${kind}: {`, '},').match(/confirm: '([^']+)'/)!;
     assert.ok(boldIn(confirms).includes(label), `the step on the confirmation names "${label}"`);
   }
   // Only the CAC change, and a change that waits for approval, has a field for the reason.
-  const page = srcOf('admin/people.tsx');
+  const page = screenFile('admin/people.tsx');
   const card = partOf(page, 'title={`CAC link for', '</Dialog>');
   assert.ok(card.includes('label="Why"') && card.includes('>Save</Button>'));
   assert.ok(steps.some((t) => boldIn(t).includes('CAC link') && boldIn(t).includes('Why') && boldIn(t).includes('Save')));
@@ -387,19 +386,19 @@ test('enrolling a formation makes every choice before Create join code, which ma
   const steps = workflowOf('create-join-code').steps.map((s) => s.text);
   const makes = steps.findIndex((t) => t.includes('**Create join code**'));
   const chooses = steps.findIndex((t) => ['Role on arrival', 'Uses', 'Works for'].every((name) => boldIn(t).includes(name)));
-  assert.match(srcOf('components/unitAdmin/JoinCodes.tsx'), /onClick=\{create\}[^>]*>(<[^>]+>)?Create join code</, 'the button makes the code without asking');
+  assert.match(screenFile('components/unitAdmin/JoinCodes.tsx'), /onClick=\{create\}[^>]*>(<[^>]+>)?Create join code</, 'the button makes the code without asking');
   assert.ok(chooses >= 0 && makes > chooses, steps.join(' '));
 });
 
 test('granting a Unit Instance role names the fields of its dialog, and no other', () => {
-  const dialog = partOf(srcOf('console/sections.tsx'), 'title="Grant a Unit Instance role"', '</Dialog>');
+  const dialog = partOf(screenFile('console/sections.tsx'), 'title="Grant a Unit Instance role"', '</Dialog>');
   const fields = [...dialog.matchAll(/ label="([^"]+)"/g)].map((m) => m[1]);
   const step = workflowOf('grant-instance-role').steps.map((s) => boldIn(s.text)).find((names) => names.includes('Person'))!;
   assert.deepEqual(step, fields);
 });
 
 test('changing an assignment says how to find the roster’s button, which shows no word', () => {
-  assert.match(srcOf('pages/team/Roster.tsx'), /aria-label=\{`Change \$\{p\.last_name\}’s billet`\}[^>]*><PenLine /);
+  assert.match(screenFile('pages/team/Roster.tsx'), /aria-label=\{`Change \$\{p\.last_name\}’s billet`\}[^>]*><PenLine /);
   const step = workflowOf('change-assignment').steps.find((s) => s.text.includes('beside the Marine'))!;
   assert.match(step.text, /shows a pen/);
   assert.deepEqual(boldIn(step.text), [], 'no name in bold that the row does not show');
@@ -407,14 +406,14 @@ test('changing an assignment says how to find the roster’s button, which shows
 
 test('setting up a Unit Instance names every field its forms require, and the button on the row it starts from', () => {
   const duty = workflowOf('duty-config').steps.flatMap((s) => boldIn(s.text));
-  const version = partOf(srcOf('console/config/DutyScoring.tsx'), 'title="New scoring version"', '</Dialog>');
+  const version = partOf(screenFile('console/config/DutyScoring.tsx'), 'title="New scoring version"', '</Dialog>');
   const required = [...version.matchAll(/<Field label="([^"]+)" required/g)].map((m) => m[1]);
   assert.deepEqual(required, ['Takes effect', 'Why it changes']);
   for (const name of required) assert.ok(duty.includes(name), `the scoring steps name "${name}"`);
 
   const guidance = workflowOf('case-guidance');
   const told = guidance.steps.flatMap((s) => boldIn(s.text));
-  const form = partOf(srcOf('components/CaseGuidance.tsx'), 'export function GuidanceDialog', '</Dialog>');
+  const form = partOf(screenFile('components/CaseGuidance.tsx'), 'export function GuidanceDialog', '</Dialog>');
   const [, validated, approved] = form.match(/<Field label=\{draft\.authority === 'validated_sme_workflow' \? '([^']+)' : '([^']+)'\} required>/)!;
   for (const name of [...[...form.matchAll(/<Field label="([^"]+)" required/g)].map((m) => m[1]), validated, approved]) assert.ok(told.includes(name), `the guidance steps name "${name}"`);
   assert.match(form, /<Field label="Effective" hint/, 'the day it starts is not required');
@@ -424,8 +423,8 @@ test('setting up a Unit Instance names every field its forms require, and the bu
 });
 
 test('creating a unit gives each button the page it stands on', () => {
-  assert.match(srcOf('console/config/UnitsAndTeams.tsx'), /kind: 'set'/);
-  assert.match(srcOf('pages/team/Units.tsx'), /kind: 'transfer'/);
+  assert.match(screenFile('console/config/UnitsAndTeams.tsx'), /kind: 'set'/);
+  assert.match(screenFile('pages/team/Units.tsx'), /kind: 'transfer'/);
   const steps = workflowOf('manage-units').steps.map((s) => s.text);
   const leads = steps.filter((t) => t.includes('**Set leader**'));
   const hands = steps.filter((t) => t.includes('**Transfer**'));
@@ -435,7 +434,7 @@ test('creating a unit gives each button the page it stands on', () => {
 });
 
 test('the Work and reports steps name its panels and fields as the page draws them', () => {
-  const page = srcOf('console/config/WorkAndReports.tsx');
+  const page = screenFile('console/config/WorkAndReports.tsx');
   const drawn = [...page.matchAll(/<(?:Panel title|Field label)="([^"]+)"|<Switch[^>]* label="([^"]+)"/g)].map((m) => m[1] ?? m[2]);
   for (const s of workflowOf('work-settings').steps.slice(1, -1)) {
     for (const name of boldIn(s.text)) assert.ok(drawn.includes(name), `"${name}" is a panel or a field of the page, of ${drawn.join(', ')}`);
@@ -443,20 +442,20 @@ test('the Work and reports steps name its panels and fields as the page draws th
 });
 
 test('putting a value back says which column holds it, as the button restores what stood before the change', () => {
-  assert.match(srcOf('components/SettingHistory.tsx'), /Put back<span className="sr-only"> [^<]*describeValue\(c\.setting, c\.before\)/);
+  assert.match(screenFile('components/SettingHistory.tsx'), /Put back<span className="sr-only"> [^<]*describeValue\(c\.setting, c\.before\)/);
   const first = workflowOf('put-back').steps.find((s) => s.text.includes('**Put back**'))!;
   assert.ok(boldIn(first.text).includes('Before'), first.text);
 });
 
 test('the Vantage access switch is described as taking effect when it is turned, with nothing to save', () => {
-  assert.match(srcOf('console/sections.tsx'), /onChange=\{\(v\) => void setVantageAccess\(/);
+  assert.match(screenFile('console/sections.tsx'), /onChange=\{\(v\) => void setVantageAccess\(/);
   const steps = workflowOf('support-access-setting').steps.map((s) => s.text);
   assert.deepEqual(steps.filter((t) => /\bSave\b/.test(t)), []);
   assert.ok(steps.some((t) => t.includes('as soon as you turn it')), steps.join(' '));
 });
 
 test('creating a role names the fold that holds Position and Color, and both pictures of Roles say what they show', () => {
-  const page = srcOf('components/unitAdmin/UnitRoles.tsx');
+  const page = screenFile('components/unitAdmin/UnitRoles.tsx');
   const [, fold] = page.match(/<summary [^>]*>([^<]+)<\/summary>/)!;
   const folded = [...partOf(page, `>${fold}</summary>`, '</details>').matchAll(/<Field label="([^"]+)"/g)].map((m) => m[1]);
   assert.deepEqual(folded, ['Position', 'Color']);
@@ -502,7 +501,7 @@ test('the manual says who reads the audit trail, who answers a Vantage access re
 });
 
 test('the manual gives the Vantage Administrator console to everyone who holds a Vantage role, as the menu does', () => {
-  assert.match(srcOf('lib/useNav.ts'), /when\.staff && !identity\?\.platform\?\.roles\.length/);
+  assert.match(screenFile('lib/useNav.ts'), /when\.staff && !identity\?\.platform\?\.roles\.length/);
   const shows = [
     ...MANUAL.flatMap((c) => c.sections).flatMap((s) => s.table?.rows ?? []).filter((r) => r.some((cell) => /Vantage Administrator console$/.test(cell))).map((r) => r.at(-1)!).filter((cell) => cell !== 'Running the service.'),
     workflowOf('service-overview').permissions,
@@ -517,19 +516,19 @@ test('the manual gives the Vantage Administrator console to everyone who holds a
 });
 
 test('checking the service names the panels of the console’s home, and no other', () => {
-  const tiles = [...partOf(srcOf('admin/home.tsx'), 'const tiles: HomeTile[]', '];').matchAll(/ title: '([^']+)'/g)].map((m) => m[1]);
+  const tiles = [...partOf(screenFile('admin/home.tsx'), 'const tiles: HomeTile[]', '];').matchAll(/ title: '([^']+)'/g)].map((m) => m[1]);
   const step = workflowOf('service-overview').steps.find((s) => boldIn(s.text).includes('Health'))!;
   for (const name of boldIn(step.text)) assert.ok(tiles.includes(name), `"${name}" is a panel of the console’s home, of ${tiles.join(', ')}`);
 });
 
 test('setting a retention schedule names the button for a first schedule and for one that exists', () => {
-  const [, exists, first] = srcOf('components/GovernanceConsole.tsx').match(/\{s \? '([^']+)' : '([^']+)'\}<\/Button>/)!;
+  const [, exists, first] = screenFile('components/GovernanceConsole.tsx').match(/\{s \? '([^']+)' : '([^']+)'\}<\/Button>/)!;
   const step = workflowOf('run-retention').steps.map((s) => boldIn(s.text)).find((names) => names.includes('Keep for'))!;
   assert.ok(step.includes(first) && step.includes(exists), `${step.join(', ')}: "${first}" and "${exists}"`);
 });
 
 test('denying a Vantage access request offers a note, and asks for no reason', () => {
-  const dialog = partOf(srcOf('console/sections.tsx'), "'Deny this request?'", '</Dialog>');
+  const dialog = partOf(screenFile('console/sections.tsx'), "'Deny this request?'", '</Dialog>');
   assert.match(dialog, /<Field label="Note" hint="optional;/);
   const step = workflowOf('approve-support').steps.find((s) => boldIn(s.text).includes('Deny'))!;
   assert.ok(boldIn(step.text).includes('Note'), step.text);
@@ -537,8 +536,54 @@ test('denying a Vantage access request offers a note, and asks for no reason', (
 });
 
 test('the access log is said to show what its table shows, which has no column for the unit', () => {
-  assert.match(srcOf('components/unitAdmin/AccessLog.tsx'), /^ +oneUnit$/m, 'the page leaves the unit column out');
+  assert.match(screenFile('components/unitAdmin/AccessLog.tsx'), /^ +oneUnit$/m, 'the page leaves the unit column out');
   assert.doesNotMatch(workflowOf('read-access-log').result, /the unit/);
+});
+
+/**
+ * Names in the manual that no file holds whole, because the page builds them, each with the code that does. A name goes
+ * here only when it cannot be written as one: a name the screens no longer show is corrected in the manual instead.
+ */
+const BUILT: Record<string, [file: string, code: RegExp]> = {
+  ...Object.fromEntries(['Add task', 'Add project', 'Add training', 'Add award'].map((name) => [name, ['components/RecordDialog.tsx', /`Add \$\{noun\.toLowerCase\(\)\}`/]])),
+  'Activity updated': ['components/recordDialog/useRecordDialog.ts', /`\$\{noun\} \$\{draft\.id \? 'updated' : 'added'\}\.`/],
+  'It is on your assigned list now': ['pages/workbench/useQueue.ts', /\. It is on your assigned list now\.`/],
+  'Change all': ['pages/team/Roster.tsx', />Change \{chosen\.length === 1 \? 'one' : `all \$\{/],
+  'Keep the first 100': ['pages/workbench/QueueControls.tsx', />Keep the first \{BULK_WORK_LIMIT\}</],
+  'Export JEPES input PDF': ['pages/Reports.tsx', />Export \{meta\.inputName\} PDF</],
+  'Export FITREP input PDF': ['pages/Reports.tsx', />Export \{meta\.inputName\} PDF</],
+  'History sealed': ['pages/workItem/IntegrityBadge.tsx', /`History sealed · \$\{/],
+};
+/** Parts of every screen that carry no label, which the chapter on the interface names to describe them. */
+const PARTS = ['The menu', 'The top bar', 'The page'];
+
+test('every name the manual puts in bold is one the app shows', () => {
+  const sources = ['src', 'shared'].flatMap((dir) => readdirSync(join(PROJECT_ROOT, dir), { recursive: dir === 'src', withFileTypes: true })
+    .filter((f) => f.isFile() && /\.tsx?$/.test(f.name)).map((f) => join(f.parentPath, f.name)));
+  // Help, the tutorials and the list of changes write about the screens as the manual does, so they prove nothing.
+  const app = sources.filter((f) => !/src\/config\/(?:help|tutorials|changes)\.ts$/.test(f.replaceAll('\\', '/')));
+  assert.equal(sources.length - app.length, 3);
+  const plain = (text: string) => text.replace(/\\?[’‘']/g, "'");
+  const code = plain(app.map((f) => readFileSync(f, 'utf8')).join('\n'));
+  // A label begins where a string or an element's text does and ends with it, or before a value or a full stop. A phrase
+  // from the middle of a sentence, or from a comment, is not a name on the screen.
+  const shown = (name: string) => {
+    for (let i = code.indexOf(name); i >= 0; i = code.indexOf(name, i + 1)) {
+      if (/[>"'`}]\s*$/.test(code.slice(Math.max(0, i - 24), i)) && /^(?:[<"'`{.:,?]|\s*[<$({·])/.test(code.slice(i + name.length, i + name.length + 24))) return true;
+    }
+    return false;
+  };
+  const names = new Map<string, string>();
+  for (const c of MANUAL) for (const text of textsOf(c)) for (const name of boldIn(text)) if (!name.includes(' → ')) names.set(name.replace(/[.:]$/, ''), c.id);
+  assert.ok(names.size > 500, `${names.size} names`);
+  // The check itself: a name nothing shows, and a phrase found only inside a sentence, are both refused.
+  assert.ok(shown('Create join code') && !shown('Create a muster code') && !shown('claim lapses'));
+  const unknown = [...names].filter(([name]) => !(name in BUILT) && !PARTS.includes(name) && !shown(plain(name))).map(([name, chapter]) => `${chapter}: ${name}`);
+  assert.deepEqual(unknown, [], 'a bold name is what its screen shows');
+  for (const [name, [file, built]] of Object.entries(BUILT)) {
+    assert.ok(names.has(name), `the manual still names "${name}"`);
+    assert.match(screenFile(file), built, `${file} builds "${name}"`);
+  }
 });
 
 test('every picture the manual shows is taken, the size of the screen it was taken on, and every picture taken is shown', () => {
