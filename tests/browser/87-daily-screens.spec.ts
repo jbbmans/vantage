@@ -100,6 +100,8 @@ test('a report dropped on the queue opens the import already reading it, and a s
   const dialog = page.getByRole('dialog');
   const read = dialog.getByRole('note', { name: 'How this sheet was read' });
   await expect(read).toContainText(`The work is for ${home}.`);
+  // Nobody pressed anything to get here, so focus is not moved to the start of the step as it is after a press.
+  await expect(dialog.getByRole('group', { name: 'Here is exactly what will happen' })).not.toBeFocused();
   await expect(page.getByText('Drop the report to import it')).toHaveCount(0);
   await readFor(page, OPERATOR.unit_short_name);
   await expect(read).toContainText(`The work is for ${OPERATOR.unit_short_name}.`);

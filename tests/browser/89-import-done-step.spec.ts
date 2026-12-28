@@ -144,3 +144,76 @@ test('an import sent again unchanged after its answer was lost is made once', as
   expect(sent[1].key).toBe(sent[0].key);
   expect(await jobsOf(page, sent[0].source)).toHaveLength(1);
 });
+
+/** Opens the import with a sheet it has questions about, on the step that asks which row holds the headings. */
+async function sheetStepOf(page: Page, lines: string[]) {
+  await page.goto('/work/queue');
+  await page.getByRole('button', { name: 'Import work' }).first().click();
+  const dialog = page.getByRole('dialog');
+  // The first step is where the dialog put focus when it opened, not at its own start.
+  await expect(dialog).toBeVisible();
+  expect(await page.evaluate(() => document.activeElement?.getAttribute('role'))).not.toBe('group');
+  await page.getByLabel('Spreadsheet to import').setInputFiles({ name: 'questions.csv', mimeType: 'text/csv', buffer: Buffer.from(lines.join('\n')) });
+  await expect(dialog.getByRole('heading', { name: 'Which sheet, and where do the headings sit?' })).toBeVisible();
+  return dialog;
+}
+
+test('one press of Enter moves the import one step, and focus goes to the start of each', async ({ page }) => {
+  const asked: string[] = [];
+  page.on('request', (r) => { const path = new URL(r.url()).pathname; if (r.method() === 'POST' && path.startsWith('/api/work/imports')) asked.push(path); });
+  // No column says what the work is, so this sheet takes the sheet and column steps.
+  const dialog = await sheetStepOf(page, ['Document,Office', `${unique('STEP').toUpperCase()}-1,Travel desk`]);
+  const start = (name: string) => dialog.getByRole('group', { name });
+  const read = page.evaluate(() => document.activeElement?.getAttribute('aria-label'));
+
+  await dialog.getByRole('button', { name: 'Next' }).focus();
+  await page.keyboard.press('Enter');
+  await page.keyboard.press('Enter');
+  await expect(dialog.getByRole('heading', { name: 'What does each column mean?' })).toBeVisible();
+  expect(asked, 'the second press previews nothing').toEqual([]);
+  await expect(start('What does each column mean?')).toBeFocused();
+  expect(await read, 'the step the file opened').toBe('Which sheet, and where do the headings sit?');
+
+  // A preview that is refused stays on its step, and focus stays on the button to press again.
+  await page.route('**/api/work/imports/preview', (route) => route.abort('connectionreset'), { times: 1 });
+  const preview = dialog.getByRole('button', { name: 'Preview' });
+  await preview.focus();
+  await page.keyboard.press('Enter');
+  await expect.poll(() => asked.length).toBe(1);
+  await expect(preview).toBeEnabled();
+  await expect(preview).toBeFocused();
+
+  await page.keyboard.press('Enter');
+  await expect(start('Here is exactly what will happen')).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(dialog.getByRole('button', { name: 'Import 1 row' })).toBeVisible();
+  expect(asked, 'the press after the preview imports nothing').toEqual(['/api/work/imports/preview', '/api/work/imports/preview']);
+
+  // So does an import that is refused.
+  await page.route('**/api/work/imports', (route) => route.abort('connectionreset'), { times: 1 });
+  const go = dialog.getByRole('button', { name: 'Import 1 row' });
+  await go.focus();
+  await page.keyboard.press('Enter');
+  await expect.poll(() => asked.length).toBe(3);
+  await expect(go).not.toHaveAttribute('aria-busy', 'true');
+  await expect(go).toBeFocused();
+
+  await dialog.getByRole('button', { name: 'Back' }).focus();
+  await page.keyboard.press('Enter');
+  await expect(start('What does each column mean?')).toBeFocused();
+});
+
+test('a step of the import opens at its top, however far down the one before was read', async ({ page }) => {
+  // A 1366 by 768 screen at twice its size, where the preview is longer than the dialog as well.
+  await page.setViewportSize({ width: 683, height: 384 });
+  const names = Array.from({ length: 29 }, (_, i) => `Field ${i + 1}`);
+  const tag = unique('LONGSTEP').toUpperCase();
+  const dialog = await sheetStepOf(page, [['Document', ...names].join(','), ...Array.from({ length: 12 }, (_, i) => [i % 2 ? `${tag}-${i}` : '1.23457E+14', ...names.map((n) => `${n} value`)].join(','))]);
+  await dialog.getByRole('button', { name: 'Next' }).click();
+  await dialog.getByRole('combobox', { name: 'What Field 29 means' }).scrollIntoViewIfNeeded();
+  await dialog.getByRole('button', { name: 'Preview' }).click();
+  await expect(dialog.getByRole('button', { name: 'Import 6 rows' })).toBeVisible();
+  await expect(dialog.getByText('New', { exact: true })).toBeInViewport({ ratio: 1 });
+  await dialog.getByRole('button', { name: 'Back' }).click();
+  await expect(dialog.getByLabel('Which column identifies each row')).toBeInViewport({ ratio: 1 });
+});

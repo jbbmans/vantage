@@ -421,3 +421,41 @@ test('a Marine without the unit’s shared records has no error reports, and is 
   await expect(page.getByRole('heading', { level: 1, name: 'Error reports' })).toBeVisible();
   await expect(page.getByText(/No unit to show|not available for this unit/)).toBeVisible();
 });
+
+/** A report chosen for a team of its own, so no earlier report of the series sets it up, and read: the sheet step. */
+async function readForNewTeam(page: Page) {
+  await loginAs(page, OPERATOR.username);
+  const short = unique('ES').toUpperCase();
+  const made = await page.request.post('/api/org/units', { headers: { 'x-vantage-client': '1' }, data: { name: `Step Team ${short}`, short_name: short, parent_id: 'G8' } });
+  expect(made.ok(), await made.text()).toBeTruthy();
+  await page.goto(`/work/error-reports?unit=${encodeURIComponent(((await made.json()) as { id: string }).id)}`);
+  await page.getByRole('button', { name: 'File the first report' }).click();
+  const dialog = page.getByRole('dialog', { name: 'File an error report' });
+  const report = dialog.getByRole('combobox', { name: 'Report' });
+  if (!/^ULO/.test((await report.textContent()) || '')) {
+    await report.click();
+    await page.getByRole('option', { name: /^ULO/ }).click();
+  }
+  await dialog.getByLabel('Error report to file').setInputFiles({ name: `ULO ${short}.csv`, mimeType: 'text/csv', buffer: Buffer.from(LAST_WEEK) });
+  await expect(page.getByRole('dialog', { name: 'Which sheet, and where do the headings sit?' })).toBeVisible();
+  return page.getByRole('dialog');
+}
+
+test('one press of Enter moves a filing one step, and focus goes to the start of each', async ({ page }) => {
+  const asked: string[] = [];
+  page.on('request', (r) => { const path = new URL(r.url()).pathname; if (r.method() === 'POST' && path.startsWith('/api/error-reports')) asked.push(path); });
+  const dialog = await readForNewTeam(page);
+  const start = (name: string) => dialog.getByRole('group', { name });
+  await dialog.getByRole('button', { name: 'Next' }).focus();
+  await page.keyboard.press('Enter');
+  await page.keyboard.press('Enter');
+  await expect(dialog.getByRole('heading', { name: 'What does each column hold?' })).toBeVisible();
+  expect(asked, 'the second press previews nothing').toEqual([]);
+  await expect(start('What does each column hold?')).toBeFocused();
+  await dialog.getByRole('button', { name: 'Preview' }).focus();
+  await page.keyboard.press('Enter');
+  await expect(start('Here is what will be filed')).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(dialog.getByRole('button', { name: 'File 3 rows' })).toBeVisible();
+  expect(asked, 'the press after the preview files nothing').toEqual(['/api/error-reports/preview']);
+});

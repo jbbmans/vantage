@@ -5,6 +5,7 @@ import { useToast } from '@/components/ui/toast';
 import { can, useIdentity } from '@/lib/queries';
 import { PERMISSIONS } from '../../../shared/permissions';
 import * as api from '@/lib/api';
+import { useStepStart } from './useStepStart';
 import type { ImportJobResult, PreviewResult, SourceFileRow, SourceInspection } from '../../../shared/api/work';
 
 export type Step = 'file' | 'sheet' | 'mapping' | 'preview' | 'done';
@@ -31,6 +32,7 @@ export function useImportWizard(initialFile?: File | null) {
   const fileInput = useRef<HTMLInputElement>(null);
   const inHand = useRef<File | null>(null);
   const [step, setStep] = useState<Step>('file');
+  const { start, staysRef } = useStepStart(step);
   const [busy, setBusy] = useState(false);
   const [source, setSource] = useState<SourceFileRow | null>(null);
   const [inspection, setInspection] = useState<SourceInspection | null>(null);
@@ -79,7 +81,8 @@ export function useImportWizard(initialFile?: File | null) {
     } catch (e) { toast.error(api.errorText(e)); }
     finally { setBusy(false); }
   };
-  const pick = async (file: File) => {
+  const pick = async (file: File, opening = false) => {
+    staysRef.current = opening;
     setBusy(true);
     try {
       const uploaded = await api.uploadSource(file, { unitId: unitId || null, visibility: unitId ? 'unit' : 'private' });
@@ -106,9 +109,9 @@ export function useImportWizard(initialFile?: File | null) {
     } catch (e) { toast.error(api.errorText(e)); }
     finally { setBusy(false); }
   };
-  // A file dropped on the queue is read as the wizard opens, once.
+  // A file dropped on the queue is read as the wizard opens, once, and the step it reaches does not move focus.
   const dropped = useRef(initialFile ?? null);
-  useEffect(() => { const file = dropped.current; dropped.current = null; if (file) void pick(file); });
+  useEffect(() => { const file = dropped.current; dropped.current = null; if (file) void pick(file, true); });
   // An upload belongs to whoever it was read for, so changing that reads the same file again rather than asking for it twice.
   const again = () => { if (inHand.current) void pick(inHand.current); };
 
@@ -176,7 +179,7 @@ export function useImportWizard(initialFile?: File | null) {
   };
 
   return {
-    identity, fileInput, step, setStep, busy, source, inspection, setSheetName, headerRow, setHeaderRow, keyColumn, setKeyColumn, keyColumn2, setKeyColumn2,
+    identity, fileInput, start, step, setStep, busy, source, inspection, setSheetName, headerRow, setHeaderRow, keyColumn, setKeyColumn, keyColumn2, setKeyColumn2,
     mapping, setMapping, preview, job, postable, unitId, setUnitId, procedure, setProcedure, sheet, headers, headerError, takeSample, pick, toMapping, runPreview, run, readAlone, again,
   };
 }
