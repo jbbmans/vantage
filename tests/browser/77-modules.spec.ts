@@ -73,6 +73,46 @@ test('a Unit Manager turns Correspondence off for the Unit Instance, and its mem
   }
 });
 
+test('the arrow keys move along a module’s choices and save nothing until one is pressed, and the one pressed keeps focus', async ({ page }) => {
+  await loginAs(page, OPERATOR.username);
+  try {
+    await page.goto('/console/G8/modules');
+    await confirmSudoIfAsked(page);
+    const correspondence = page.getByRole('tablist', { name: 'Correspondence' });
+    const follow = correspondence.getByRole('tab', { name: 'Follow (On)' });
+    const off = correspondence.getByRole('tab', { name: 'Off' });
+    await expect(follow).toHaveAttribute('aria-selected', 'true');
+    // The first save is held, so what the switch does while it works can be read.
+    const saves = { sent: 0, go: () => {} };
+    await page.route(/\/api\/orgs\/G8\/modules$/, async (route) => {
+      if (route.request().method() !== 'PUT') return route.continue();
+      saves.sent += 1;
+      await new Promise<void>((go) => { saves.go = go; });
+      await route.continue();
+    });
+    await follow.focus();
+    await page.keyboard.press('ArrowRight');
+    await page.keyboard.press('ArrowRight');
+    await expect(off, 'past On, to Off').toBeFocused();
+    await expect(follow, 'nothing is chosen on the way').toHaveAttribute('aria-selected', 'true');
+    await page.waitForTimeout(300);
+    expect(saves.sent, 'and nothing is saved').toBe(0);
+    await page.keyboard.press('Enter');
+    await expect.poll(() => saves.sent).toBe(1);
+    await expect(off, 'while it saves').toBeFocused();
+    await expect(off).toHaveAttribute('aria-disabled', 'true');
+    await page.keyboard.press('Enter');
+    saves.go();
+    await toast(page, 'Correspondence saved.');
+    await expect(off).toHaveAttribute('aria-selected', 'true');
+    await expect(off, 'once it is saved').toBeFocused();
+    expect(saves.sent, 'a second press while it saves sends nothing').toBe(1);
+  } finally {
+    await page.unrouteAll({ behavior: 'ignoreErrors' });
+    await page.request.put('/api/orgs/G8/modules', { headers: H, data: { modules: {} } });
+  }
+});
+
 test('a Vantage Administrator puts the menu in another order and turns a module off for everyone who follows the service', async ({ page, browser }) => {
   test.setTimeout(150_000);
   await loginAs(page, OPERATOR.username);

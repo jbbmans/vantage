@@ -117,7 +117,14 @@ test('a Unit Manager brands the Unit Instance; a member follows it, chooses thei
     await expect.poll(() => root(member, 'data-accent'), { message: 'their own choice comes first' }).toBe('violet');
     await member.getByRole('button', { name: /^Follow your Unit Instance/ }).click();
     await expect.poll(() => root(member, 'data-accent'), { message: 'and Follow goes back to the Unit Instance’s' }).toBe('forest');
-    await member.getByRole('tablist', { name: 'Text size' }).getByRole('tab', { name: 'Standard' }).click();
+    // The arrow keys only move along the sizes; the page keeps the size it has until one is pressed.
+    const sizes = member.getByRole('tablist', { name: 'Text size' });
+    await sizes.getByRole('tab', { name: 'Follow (Large)' }).focus();
+    await member.keyboard.press('ArrowRight');
+    await expect(sizes.getByRole('tab', { name: 'Standard' })).toBeFocused();
+    await expect(sizes.getByRole('tab', { name: 'Follow (Large)' })).toHaveAttribute('aria-selected', 'true');
+    expect(await root(member, 'data-text-size')).toBe('large');
+    await member.keyboard.press('Enter');
     await expect.poll(() => root(member, 'data-text-size')).toBe(null);
 
     await page.getByRole('button', { name: 'Remove' }).click();
