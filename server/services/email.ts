@@ -16,6 +16,8 @@ export interface Mail {
   to: string; subject: string; text: string; html: string; kind: string; userId?: string | null; replyTo?: string | null; orgId?: string | null;
   /** Who caused the message (the leader inviting, the Marine changing their address); none for the service's own. */
   actorId?: string | null;
+  /** When the link in the message stops working: a copy waiting to be tried again is given up then. */
+  linkExpiresAt?: string;
   /** Files sent with a team message. Only a mailer whose attachmentRefusal() is null carries them. */
   attachments?: readonly MailAttachment[];
 }
@@ -77,8 +79,11 @@ export interface Mailer {
   outbox: Mail[];
 }
 
-/** How long a message is worth retrying: a reset link is dead after 30 minutes, so its email is too. */
-const RETRY_WINDOW_MINUTES: Record<string, number> = { reset: 30, test: 60, digest: 12 * 60, email_change: 24 * 60, invite: 48 * 60, team_message: 48 * 60, sign_in: 72 * 60 };
+/**
+ * How long a message is worth retrying: a reset link is dead after 30 minutes, so its email is too. A message that
+ * says when its link stops working (linkExpiresAt) is never kept past then, however long the first attempt took.
+ */
+const RETRY_WINDOW_MINUTES: Record<string, number> = { reset: 30, test: 60, digest: 12 * 60, email_change: 60, invite: 48 * 60, team_message: 48 * 60, sign_in: 72 * 60 };
 export const MAIL_KINDS: readonly string[] = Object.keys(RETRY_WINDOW_MINUTES);
 const BACKOFF_MINUTES = [2, 10, 30, 60, 120, 240, 480];
 
@@ -205,9 +210,10 @@ export function createMailer(config: AppConfig, db: Db, onRefused?: (refused: Ma
       const logId = log(mail, 'queued', result.error);
       const minutes = RETRY_WINDOW_MINUTES[mail.kind] ?? 24 * 60;
       const at = Date.now();
+      const until = Math.min(at + minutes * 60_000, mail.linkExpiresAt ? Date.parse(mail.linkExpiresAt) : Infinity);
       db.prepare('INSERT INTO email_queue (id, log_id, to_address, kind, payload, attempts, last_error, next_attempt_at, expires_at, created_at) VALUES (?, ?, ?, ?, ?, 1, ?, ?, ?, ?)')
         .run(newId(), logId, mail.to, mail.kind, encryptSecret(config.secret, JSON.stringify({ subject: mail.subject, text: mail.text, html: mail.html, replyTo: replyTo(mail) ?? null, userId: mail.userId ?? null, actorId: mail.actorId ?? null })),
-          result.error?.slice(0, 500) ?? null, new Date(at + BACKOFF_MINUTES[0] * 60_000).toISOString(), new Date(at + minutes * 60_000).toISOString(), now());
+          result.error?.slice(0, 500) ?? null, new Date(at + BACKOFF_MINUTES[0] * 60_000).toISOString(), new Date(until).toISOString(), now());
       return { ok: true, queued: true, logId };
     };
   } else if (provider === 'memory') {

@@ -447,10 +447,10 @@ authRouter.post('/forgot', wrap(async (req, res) => {
     audit(ctx, { actor_id: row.id, action: 'password_reset_requested', subject_id: row.id, ip });
     if (!refused) {
       revokeTokens(ctx, 'reset', row.id);
-      const { token } = issueToken(ctx, 'reset', { userId: row.id, email: row.email, ttlMinutes: 30, payload: { ip } });
+      const { token, expiresAt } = issueToken(ctx, 'reset', { userId: row.id, email: row.email, ttlMinutes: 30, payload: { ip } });
       const url = `${ctx.config.urls.app}/reset?token=${encodeURIComponent(token)}`;
       const mail = resetMessage({ firstName: row.first_name, username: row.username, url, origin: ctx.config.urls.app });
-      void ctx.mailer.send({ to: row.email, subject: mail.subject, text: mail.text, html: mail.html, kind: 'reset', userId: row.id }).catch(() => undefined);
+      void ctx.mailer.send({ to: row.email, subject: mail.subject, text: mail.text, html: mail.html, kind: 'reset', userId: row.id, linkExpiresAt: expiresAt }).catch(() => undefined);
     }
   }
   res.json({ ok: true, emailEnabled: ctx.mailer.enabled } satisfies ForgotPassword);

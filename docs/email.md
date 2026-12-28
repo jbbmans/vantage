@@ -21,7 +21,7 @@ Vantage can deliver its own mail. For each recipient it looks up the receiving d
 4. Press **Check everything** again until all three read *Published*, then **Send test** to an address you can open. In the message's original headers, look for `dkim=pass` and `dmarc=pass`.
 5. After a week of clean delivery, change the DMARC record to `p=reject`.
 
-A receiver that answers "try again later" (greylisting, a busy server) is retried automatically on a backoff for up to two days, or 30 minutes for a reset link, which is dead after that anyway. The queued copy is encrypted and deleted when it is delivered or given up. A refusal is final and its exact reason is shown on the Email tab and in `email_log`.
+A receiver that answers "try again later" (greylisting, a busy server) is retried automatically on a backoff for up to two days. A message whose link stops working sooner is retried only until it does: 30 minutes for a reset link, an hour for an address confirmation. Sign-in details are retried for the three days their link works, the weekly digest for 12 hours and a console test for an hour. The queued copy is encrypted and deleted when it is delivered or given up. A refusal is final and its exact reason is shown on the Email tab and in `email_log`.
 
 ### What the host has to allow
 

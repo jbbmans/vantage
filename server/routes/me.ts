@@ -548,10 +548,10 @@ meRouter.post('/email/verify', requireSudo, wrap(async (req, res) => {
   // An address outside the allowed domains is the field's problem, said on the field, before any link exists.
   const refused = ctx.mailer.checkRecipient({ to: email, subject: EMAIL_CHANGE_SUBJECT, kind: 'email_change', userId: req.user.id, actorId: req.user.id });
   if (refused) throw badRequest(refused.error!, { fieldErrors: { email: refused.error! } });
-  const { token } = issueToken(ctx, 'email_change', { userId: req.user.id, email, ttlMinutes: 60 });
+  const { token, expiresAt } = issueToken(ctx, 'email_change', { userId: req.user.id, email, ttlMinutes: 60 });
   const url = `${ctx.config.urls.app}/settings?verify=${encodeURIComponent(token)}`;
   const mail = emailChangeMessage({ username: req.user.username, email, url, origin: ctx.config.urls.app });
-  const result = await ctx.mailer.send({ to: email, subject: mail.subject, text: mail.text, html: mail.html, kind: 'email_change', userId: req.user.id, actorId: req.user.id });
+  const result = await ctx.mailer.send({ to: email, subject: mail.subject, text: mail.text, html: mail.html, kind: 'email_change', userId: req.user.id, actorId: req.user.id, linkExpiresAt: expiresAt });
   if (!result.ok) {
     const message = notSentMessage(result, 'The confirmation');
     // An address its own mail server would not take is the field's problem, as one outside the list is.

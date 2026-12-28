@@ -7,10 +7,11 @@ export type TokenKind = 'reset' | 'invite' | 'login_mfa' | 'email_change';
 export function issueToken(ctx: AppContext, kind: TokenKind, { userId = null, email = null, payload = {}, ttlMinutes, createdBy = null }: { userId?: string | null; email?: string | null; payload?: Record<string, unknown>; ttlMinutes: number; createdBy?: string | null }) {
   const token = randomToken(32);
   const id = newId();
+  const expiresAt = new Date(Date.now() + ttlMinutes * 60_000).toISOString();
   ctx.db.prepare(
     `INSERT INTO tokens (id, kind, token_hash, user_id, email, payload, expires_at, created_by, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
-  ).run(id, kind, sha256(`${kind}:${token}`), userId, email, JSON.stringify(payload), new Date(Date.now() + ttlMinutes * 60_000).toISOString(), createdBy, now());
-  return { id, token };
+  ).run(id, kind, sha256(`${kind}:${token}`), userId, email, JSON.stringify(payload), expiresAt, createdBy, now());
+  return { id, token, expiresAt };
 }
 
 export interface TokenRow { id: string; kind: TokenKind; user_id: string | null; email: string | null; payload: Record<string, unknown>; expires_at: string; created_by: string | null }
