@@ -17,7 +17,7 @@ export function AvailableWork({ holding }: { holding: boolean }) {
   if (holding && !rows.length) return null;
   return (
     <Panel title="Open to claim" subtitle="Unassigned work in your units, soonest due first" padded={false}
-      action={<Link to="/work/queue?claimed=nobody" className="text-xs text-accent hover:underline">All open work</Link>}>
+      action={<Link to="/work/queue?claimed=nobody" className="text-xs text-accent hover:underline">All open to claim</Link>}>
       {!holding && rows.length > 0 && <p className="border-b border-line px-4 py-3 text-sm text-ink-2">You are not holding anything. Claiming one of these puts it on your list at once.</p>}
       {list.isPending ? <Skeleton className="m-4 h-16" /> : rows.length ? (
         <ul className="divide-y divide-line">{rows.map((r) => (

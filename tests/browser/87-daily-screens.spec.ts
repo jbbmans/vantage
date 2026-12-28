@@ -274,6 +274,21 @@ test('Today claims open work, closes plain work and checks a task off on the row
   await expect(needs.getByText(task)).toHaveCount(0);
 });
 
+test('on Today, the link on the Open to claim panel is named for the view of the queue it opens', async ({ page }) => {
+  // Due long ago and held by nobody, so the panel has something to show whatever other tests have left.
+  const made = await page.request.post('/api/work/items', { headers: H, data: { unit_id: 'G8', title: 'Synthetic link check', reference: unique('LINK-'), due_date: '2001-01-01' } });
+  expect(made.ok(), await made.text()).toBeTruthy();
+
+  await page.goto('/');
+  const link = page.locator('a[href="/work/queue?claimed=nobody"]').filter({ hasText: /^All / });
+  await expect(link).toBeVisible();
+  const words = (await link.innerText()).toLowerCase();
+  await link.click();
+  const view = page.getByRole('group', { name: 'Whose work' }).locator('button[aria-pressed="true"]');
+  await expect(view).toHaveText('Open to claim');
+  expect(words).toContain((await view.innerText()).toLowerCase());
+});
+
 test('each one-click move on Today is one click to take back: Undo releases the claim, reopens the case and unchecks the task', async ({ page }) => {
   const reference = unique('UNDO-');
   const task = unique('File the trip report ');
