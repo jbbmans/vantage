@@ -2,10 +2,10 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { ArrowLeft, Copy, Paperclip, Trash2, RotateCcw, ExternalLink, Lock, Users, Pencil, Sparkles, CopyPlus, ArrowRightLeft } from 'lucide-react';
-import { Button, Badge, Panel, EmptyState, Skeleton, Segmented, Tooltip } from '@/components/ui/primitives';
+import { Button, Badge, Panel, Skeleton, Segmented, Tooltip } from '@/components/ui/primitives';
 import { ConfirmDialog } from '@/components/ui/Dialog';
 import { useToast } from '@/components/ui/toast';
-import { QueryFailure } from '@/components/QueryFailure';
+import { PageFailure, QueryFailure } from '@/components/QueryFailure';
 import RecordDialog from '@/components/RecordDialog';
 import { ActivityFields, toActivityDraft, type ActivityDraft } from '@/components/ActivityForm';
 import { AiAction, AiResult } from '@/components/AiPanel';
@@ -43,7 +43,7 @@ export default function RecordDetail() {
   // asking for it while it goes to where it is now, rather than fetching it again and flashing "not available".
   const [movedAway, setMovedAway] = useState<string | null>(null);
   const gone = movedAway === id;
-  const { data: a, isPending, error } = useQuery({ queryKey: keys.record('activities', id), queryFn: () => api.getRecord('activities', id), retry: false, enabled: !gone });
+  const { data: a, isPending, error, refetch } = useQuery({ queryKey: keys.record('activities', id), queryFn: () => api.getRecord('activities', id), retry: false, enabled: !gone });
   const { data: files, isPending: filesPending, error: filesError, refetch: refetchFiles } = useQuery({ queryKey: ['attachments', 'activities', id], queryFn: () => api.attachments('activities', id), enabled: Boolean(a) && Boolean(identity?.instance.attachmentsEnabled) });
   // Withheld from this record's Unit Instance (ADR-0014): files attached stay readable; nothing new is added.
   const filesWithheld = Boolean(identity?.instance.attachmentsEnabled) && files?.enabled === false;
@@ -80,7 +80,7 @@ export default function RecordDetail() {
   const canMove = Boolean(a && mine && !a.deleted_at && !a.frozen_at && !isDrawnFromWork(a.fingerprint));
 
   if (isPending) return <div className="page space-y-3"><Skeleton className="h-8 w-40" /><Skeleton className="h-40" /><Skeleton className="h-64" /></div>;
-  if (readFailed({ data: a, error }) || !a) return <div className="page"><div className="card"><EmptyState title="That entry is not available" description={api.errorText(error) || 'It may have been deleted, or it is private to another Marine.'} action={<Button onClick={() => navigate('/records')}>Back to records</Button>} /></div></div>;
+  if (readFailed({ data: a, error }) || !a) return <PageFailure error={error} onRetry={() => refetch()} what="This entry" missing="That entry is not available" why="It may have been deleted, or it is private to another Marine." back={<Button onClick={() => navigate('/records')}>Back to records</Button>} />;
 
   const upload = async (file: File) => {
     setUploading(true);

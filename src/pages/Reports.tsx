@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Link, useSearchParams } from 'react-router-dom';
 import { AlertTriangle, FileDown, Download, Sparkles, Printer, ShieldCheck } from 'lucide-react';
-import { Button, Select, Panel, Segmented, Skeleton, EmptyState, Stat } from '@/components/ui/primitives';
+import { Button, Select, Panel, Segmented, Skeleton, Stat } from '@/components/ui/primitives';
 import { useToast } from '@/components/ui/toast';
 import { ConfirmDialog } from '@/components/ui/Dialog';
 import { AiAction, AiResult, ModelPicker } from '@/components/AiPanel';
@@ -94,7 +94,7 @@ export default function Reports({ embedded }: { embedded?: boolean } = {}) {
   const q = { ...periodQuery({ period, from, to, custom }), style: picked || undefined, track: track || undefined, limit, user_id: subjectId || undefined, unit_id: unitParam || undefined };
   // Reading a Marine's or a unit's report is audited and rebuilt from every entry in the period, so it is read when asked
   // for, not again on every focus; an edit to a record invalidates it.
-  const { data: report, isPending, error } = useQuery({ queryKey: keys.report(q), queryFn: () => api.report(q), enabled: !months, ...AUDITED_READ });
+  const { data: report, isPending, error, refetch } = useQuery({ queryKey: keys.report(q), queryFn: () => api.report(q), enabled: !months, ...AUDITED_READ });
   const { data: delta, error: deltaError, refetch: refetchDelta } = useQuery({ queryKey: keys.delta(q), queryFn: () => api.reportDelta(q), enabled: view === 'delta', ...AUDITED_READ });
   const metricParams = useMemo(
     () => ({ ...metricsPeriod({ period, from, to, custom }), user_id: subjectId || undefined, unit_id: unitParam || undefined, scope: subjectId || unitParam ? undefined : 'me' }),
@@ -159,7 +159,7 @@ export default function Reports({ embedded }: { embedded?: boolean } = {}) {
         <Segmented className="sm:ml-auto" label="View" value={view} onChange={pick} options={[{ value: 'narrative', label: 'Narrative' }, { value: 'bullets', label: 'Bullets' }, { value: 'delta', label: 'Period over period' }, { value: 'analysis', label: 'Full analysis', 'data-tutorial': 'analysis-full' }, ...(own ? [{ value: 'month' as const, label: 'By month' }] : [])]} />
       </div>
 
-      {months ? <MarineStatisticsView picker={false} /> : isPending ? <Skeleton className="h-72" /> : readFailed({ data: report, error }) || !report ? <div className="card"><EmptyState title="Could not build the report" description={api.errorText(error)} /></div> : (
+      {months ? <MarineStatisticsView picker={false} /> : isPending ? <Skeleton className="h-72" /> : readFailed({ data: report, error }) || !report ? <QueryFailure error={error} what="This report" onRetry={() => refetch()} /> : (
         <>
           {drawnFrom.length > 0 && (
             <p className="mb-4 flex items-center gap-2 rounded-md border border-line bg-surface-2 px-3 py-2 text-xs text-ink-2">

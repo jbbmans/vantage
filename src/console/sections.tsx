@@ -6,7 +6,7 @@ import { Badge, Button, EmptyState, Field, Input, Panel, Select, Skeleton, Switc
 import { ConfirmDialog, Dialog } from '@/components/ui/Dialog';
 import { useToast } from '@/components/ui/toast';
 import { withSudo } from '@/components/SudoDialog';
-import { Failed } from '@/components/Failed';
+import { Failed, PartFailed } from '@/components/Failed';
 import { useAct, usePendingAct } from '@/lib/useAct';
 import { Table } from '@/components/common';
 import { PersonPicker, type PersonSearch } from '@/components/PersonPicker';
@@ -246,13 +246,13 @@ export function People({ org }: { org: OrgSummary }) {
 
 /** "Why can they?": every grant behind a member's authority in the organization's units. */
 export function WhyDialog({ orgId, member, onClose }: { orgId: string; member: { id: string; first_name: string; last_name: string; rank_abbr?: string | null } | null; onClose: () => void }) {
-  const { data, isPending, error } = useQuery({
+  const { data, isPending, error, refetch } = useQuery({
     queryKey: ['org', orgId, 'why', member?.id], queryFn: () => withSudo(() => api.orgWhy(orgId, member!.id)), enabled: Boolean(member), retry: false,
   });
   return (
     <Dialog open={Boolean(member)} onOpenChange={(o) => { if (!o) onClose(); }} size="lg" title={member ? `Why can ${personName({ ...member, rank_abbr: member.rank_abbr ?? null })} do what they can?` : ''}
       description="Every grant behind their authority, unit by unit: the role and where it was granted, authority reaching down the chain, unit leadership, Unit Instance administration and Vantage access, each with its end date.">
-      {isPending ? <Skeleton className="h-40" /> : readFailed({ data, error }) ? <p className="text-sm text-bad">{api.errorText(error)}</p> : (
+      {isPending ? <Skeleton className="h-40" /> : readFailed({ data, error }) ? <PartFailed error={error} retry={() => refetch()} /> : (
         <div className="space-y-3">
           {data!.orgRoles.length > 0 && <p className="text-sm text-ink-2">Unit Instance roles: {data!.orgRoles.map((r) => `${r.label}${r.expires_at ? ` until ${new Date(r.expires_at).toLocaleDateString()}` : ''}`).join(', ')}.</p>}
           <WhyList units={data!.units} />

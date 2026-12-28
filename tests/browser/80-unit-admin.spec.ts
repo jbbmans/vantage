@@ -284,5 +284,13 @@ test('granting a role on a Marine’s page says that they stay signed in, and th
   const said = page.getByRole('status').filter({ hasText: 'Role granted' }).first();
   expect(await said.innerText()).not.toContain('sessions');
   expect((await member.request.get('/api/me')).status()).toBe(200);
+
+  // What explains their authority follows both ways.
+  const why = page.locator('section, .card').filter({ has: page.getByRole('heading', { name: 'Why can they?' }) }).last();
+  const granted = why.getByRole('listitem').filter({ hasText: 'NCO' });
+  await expect(granted).toHaveCount(1);
+  await page.getByRole('listitem').filter({ has: page.getByText('NCO', { exact: true }) }).getByRole('button', { name: 'Remove' }).click();
+  await expect(page.getByRole('status').filter({ hasText: 'Role removed.' }).first()).toBeVisible();
+  await expect(granted, 'a role taken away explains nothing any more').toHaveCount(0);
   await context.close();
 });

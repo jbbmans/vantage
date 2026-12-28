@@ -3,6 +3,7 @@ import { useQuery } from '@tanstack/react-query';
 import { useSearchParams } from 'react-router-dom';
 import { ArrowLeft, Printer } from 'lucide-react';
 import { Button, EmptyState, Skeleton } from '@/components/ui/primitives';
+import { isWithdrawn } from '@/lib/loadState';
 import ReportDocumentView from '@/components/ReportDocumentView';
 import * as api from '@/lib/api';
 import { REPORT_PARAM_KEYS, printsWide } from '../../shared/reportCatalog';
@@ -19,7 +20,7 @@ export default function PrintReport() {
     return out;
   }, [search]);
   const autoprint = search.get('autoprint') === '1';
-  const { data: doc, error, isPending } = useQuery({ queryKey: ['report-center', 'print', params], queryFn: () => api.runReport(params, 'print'), staleTime: Infinity, gcTime: 0, refetchOnWindowFocus: false });
+  const { data: doc, error, isPending, refetch } = useQuery({ queryKey: ['report-center', 'print', params], queryFn: () => api.runReport(params, 'print'), staleTime: Infinity, gcTime: 0, refetchOnWindowFocus: false });
   const printed = useRef(false);
   useEffect(() => {
     if (doc) document.title = `${doc.title}: ${doc.about} · Vantage`;
@@ -37,7 +38,7 @@ export default function PrintReport() {
       </div>
       <main id="main" className="report-print-sheet">
         {isPending ? <div aria-busy="true"><h1 className="sr-only">Preparing the report</h1><Skeleton className="h-10 w-72" /><Skeleton className="mt-4 h-64" /></div>
-          : error || !doc ? <><h1 className="sr-only">Report not available</h1><EmptyState title="Could not prepare the report" description={api.errorText(error)} /></>
+          : error || !doc ? <><h1 className="sr-only">Report not available</h1><EmptyState title="Could not prepare the report" description={api.errorText(error)} action={isWithdrawn(error) ? undefined : <Button onClick={() => refetch()}>Try again</Button>} /></>
             : <ReportDocumentView doc={doc} variant="print" />}
       </main>
     </div>

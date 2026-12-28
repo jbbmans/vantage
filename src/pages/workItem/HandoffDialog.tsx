@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Users } from 'lucide-react';
 import { Button, Field, Select, Textarea } from '@/components/ui/primitives';
+import { PartFailed } from '@/components/Failed';
 import { Dialog } from '@/components/ui/Dialog';
 import { useToast } from '@/components/ui/toast';
 import * as api from '@/lib/api';
@@ -30,12 +31,7 @@ export function HandoffDialog({ itemId, version, assigning, onRefused, onClose, 
           <Select value={to} onValueChange={setTo} disabled={unread} placeholder={candidates.isPending ? 'Loading…' : candidates.data?.length === 0 ? 'Nobody else can pick this up' : 'Choose a teammate'}
             options={(candidates.data || []).map((p) => ({ value: p.id, label: [p.rank, p.name].filter(Boolean).join(' ') }))} />
         </Field>
-        {unread && (
-          <div className="flex flex-wrap items-center gap-2">
-            <p role="alert" className="min-w-0 flex-1 text-sm text-bad">{api.errorText(candidates.error)}</p>
-            <Button size="sm" onClick={() => void candidates.refetch()}>Try again</Button>
-          </div>
-        )}
+        {unread && <PartFailed error={candidates.error} retry={() => void candidates.refetch()} />}
         <Field label="What they need to know" hint="optional"><Textarea rows={3} value={note} onChange={(e) => setNote(e.target.value)} placeholder="Award and invoices recorded. Funding decision next." /></Field>
       </div>
     </Dialog>

@@ -2,6 +2,7 @@ import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { Dialog } from '@/components/ui/Dialog';
 import { Button, Field, Input, Select, Textarea, Badge, useRefusal } from '@/components/ui/primitives';
+import { PartFailed } from '@/components/Failed';
 import { useToast } from '@/components/ui/toast';
 import { DateText, DescriptionList, onText } from '@/components/common';
 import { LeaveDialog, useAskToClose } from '@/components/FormDrafts';
@@ -203,7 +204,7 @@ function DutyForm({ mode, open, onOpenChange, onSaved }: { mode: DutyMode; open:
       footer={<><Button variant="ghost" onClick={closing.ask} disabled={saving}>Cancel</Button><Button variant="primary" onClick={save} loading={saving} disabled={options.isLoading}>{returned ? 'Save and send back' : mode.kind === 'edit' ? 'Save changes' : mode.kind === 'move' ? 'Move to Duty' : 'Record duty'}</Button></>}>
       <form ref={form} className="space-y-4" onSubmit={(e) => { e.preventDefault(); save(); }}>
         {mode.kind === 'edit' && returned && mode.row.review_reason && <WhyReturned row={mode.row} />}
-        {options.isError && !fixedPlace && <p role="alert" className="rounded-md border border-warn/30 bg-warn/5 px-3 py-2 text-sm text-ink-2">{api.errorText(options.error)}</p>}
+        {options.isError && !fixedPlace && <PartFailed error={options.error} retry={() => void options.refetch()} />}
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           {fixedUnit ? <Field label="Unit" hint={notTheirs && unit ? 'only its Marine moves it' : undefined}><Input value={unit?.name ?? 'As recorded'} disabled /></Field> : (
             <Field label="Unit" required error={errors.unit_id}>

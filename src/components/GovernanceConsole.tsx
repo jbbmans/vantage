@@ -55,7 +55,7 @@ export function PersonnelConsole({ orgId }: { orgId: string }) {
   };
 
   if (stats.isPending) return <Skeleton className="h-64" />;
-  if (readFailed(stats) || !stats.data) return <div className="card"><EmptyState icon={ShieldAlert} title="Could not load the roster" description={api.errorText(stats.error)} /></div>;
+  if (readFailed(stats) || !stats.data) return <div className="card"><EmptyState icon={ShieldAlert} title="Could not load the roster" description={api.errorText(stats.error)} action={<Button onClick={() => stats.refetch()}>Retry</Button>} /></div>;
 
   const s = stats.data;
   return (
@@ -209,7 +209,7 @@ export function RetentionConsole({ orgId }: { orgId: string }) {
   const { data, draft, setDraft, preview, setPreview, confirmRun, setConfirmRun, busy, refresh, run } = useRetention(orgId);
 
   if (data.isPending) return <Skeleton className="h-64" />;
-  if (readFailed(data) || !data.data) return <div className="card"><EmptyState icon={ShieldAlert} title="Could not load retention" description={api.errorText(data.error)} /></div>;
+  if (readFailed(data) || !data.data) return <div className="card"><EmptyState icon={ShieldAlert} title="Could not load retention" description={api.errorText(data.error)} action={<Button onClick={() => data.refetch()}>Retry</Button>} /></div>;
 
   const { schedules, retainableTypes, holdableTypes, holds, history } = data.data;
   const byType = new Map(schedules.map((s) => [s.record_type, s]));
@@ -355,7 +355,7 @@ export function PrivacyConsole({ demo = false, orgId }: { demo?: boolean; orgId?
     finally { setExporting(false); }
   };
   if (inv.isPending) return <Skeleton className="h-64" />;
-  if (readFailed(inv) || !inv.data) return <div className="card"><EmptyState icon={ShieldAlert} title="Could not build the inventory" description={api.errorText(inv.error)} /></div>;
+  if (readFailed(inv) || !inv.data) return <div className="card"><EmptyState icon={ShieldAlert} title="Could not build the inventory" description={api.errorText(inv.error)} action={<Button onClick={() => inv.refetch()}>Retry</Button>} /></div>;
   const data = inv.data;
 
   return (

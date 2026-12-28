@@ -9,7 +9,7 @@ import { ConfirmDialog, Dialog } from '@/components/ui/Dialog';
 import { useToast } from '@/components/ui/toast';
 import { withSudo } from '@/components/SudoDialog';
 import { useAdmin } from './useAdmin';
-import { Failed } from '@/components/Failed';
+import { Failed, PartFailed } from '@/components/Failed';
 import { Table } from '@/components/common';
 import { keys, signOutEverywhere } from '@/lib/queries';
 import { usePlatformCan } from './people';
@@ -223,7 +223,7 @@ function AuditAnchors() {
   };
   return (
     <Panel title="Audit chain anchors" subtitle="The head of the chain, written into it each day and copied off this host with every entry">
-      {isPending ? <Skeleton className="h-24" /> : readFailed({ data, error }) || !data ? <p className="text-sm text-bad">{api.errorText(error)}</p> : (
+      {isPending ? <Skeleton className="h-24" /> : readFailed({ data, error }) || !data ? <PartFailed error={error} retry={() => refetch()} /> : (
         <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
           <div className="space-y-3 text-sm">
             <p><Badge tone={data.audit.ok ? 'good' : 'bad'}>{data.audit.ok ? 'Intact' : 'Broken'}</Badge> <span className="fig text-ink-2">{data.audit.count} entries</span></p>

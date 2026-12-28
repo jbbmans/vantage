@@ -311,21 +311,32 @@ test('what was found about an upgrade, and a job’s open history, stay when the
   expect(await page.locator('[data-was]').count(), 'the page was drawn afresh').toBe(before);
 });
 
-test('a page that cannot be read again stays as it was', async ({ page, request }) => {
+test('a page that cannot be read again stays as it was', async ({ page, browser, request }) => {
   await ensureSetup(request);
   await loginAs(page, OPERATOR.username);
+  const H = { 'x-vantage-client': '1' };
+  const other = await browser.newContext();
+  const joined = await other.request.post('/api/auth/register', { headers: H, data: { username: unique('rivera'), password: PASSWORD, first_name: 'Alex', last_name: 'Rivera', rank_id: 'LCpl' } });
+  expect(joined.ok(), await joined.text()).toBeTruthy();
+  const marine = (await (await other.request.get('/api/me')).json()).user.id as string;
+  await joinUnit(page.request, other.request);
+  const entry = unique('Synthetic shared entry ');
+  const shared = await other.request.post('/api/records/activities', { headers: H, data: { title: entry, date: '2026-08-01', visibility: 'unit', unit_id: 'G8' } });
+  expect(shared.ok(), await shared.text()).toBeTruthy();
+  await other.close();
   await page.clock.install();
   const pages: Array<[string, string, string]> = [
     ['/', 'Outcomes you logged', '/api/metrics'],
     ['/record', 'Assigned to you', '/api/record/summary'],
     ['/profile', 'Recent record', '/api/record/career'],
     ['/notifications?tab=asked', 'Asked of you', '/api/me/requests'],
+    [`/team/${marine}?tab=activities`, entry, `/api/org/team/${marine}`],
     ['/admin/accounts', 'Accounts', '/api/platform/accounts'],
   ];
   for (const [address, name, read] of pages) {
     await page.goto(address);
     if (address.startsWith('/admin')) await confirmSudoIfAsked(page);
-    const heading = page.getByRole('heading', { name });
+    const heading = address.startsWith('/team/') ? page.getByRole('main').getByText(name) : page.getByRole('heading', { name });
     await expect(heading).toBeVisible();
     await page.waitForLoadState('networkidle');
     // Marked on the page itself: one drawn afresh in its place would carry no mark.

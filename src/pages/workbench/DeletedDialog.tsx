@@ -3,6 +3,7 @@ import { useQuery } from '@tanstack/react-query';
 import { RotateCcw } from 'lucide-react';
 import { Dialog } from '@/components/ui/Dialog';
 import { Button, Skeleton } from '@/components/ui/primitives';
+import { PartFailed } from '@/components/Failed';
 import { useToast } from '@/components/ui/toast';
 import { DateText } from '@/components/common';
 import * as api from '@/lib/api';
@@ -35,7 +36,7 @@ export function DeletedDialog({ onClose, onRestored }: { onClose: () => void; on
         <Button variant="ghost" onClick={onClose}>Close</Button>
         {items.length > 1 && <Button loading={busy} onClick={() => restore(items.map((i) => i.id))}><RotateCcw className="h-4 w-4" />{total > items.length ? 'Restore these' : 'Restore all'} {items.length}</Button>}
       </>}>
-      {list.isPending ? <Skeleton className="h-24" /> : readFailed(list) ? <p className="text-sm text-bad">{api.errorText(list.error)}</p> : items.length === 0 ? (
+      {list.isPending ? <Skeleton className="h-24" /> : readFailed(list) ? <PartFailed error={list.error} retry={() => void list.refetch()} /> : items.length === 0 ? (
         <p className="text-sm text-ink-3">Nothing has been deleted in the last 30 days.</p>
       ) : (
         <>

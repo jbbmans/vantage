@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { Plus } from 'lucide-react';
 import { Button, Panel, Skeleton } from '@/components/ui/primitives';
+import { PartFailed } from '@/components/Failed';
 import { withSudo } from '@/components/SudoDialog';
 import { useToast } from '@/components/ui/toast';
 import { GuidanceDialog, GuidanceList, RetireDialog, bodyOf, draftFor, type GuidanceDraft } from '@/components/CaseGuidance';
@@ -29,7 +30,7 @@ export function OfficialGuidance({ canEdit }: { canEdit: boolean }) {
     try { await withSudo(fn); toast.success(label); refresh(); return true; } catch (e) { toast.error(api.errorText(e)); return false; }
   };
   if (q.isPending) return <Skeleton className="h-64" />;
-  if (readFailed(q) || !q.data) return <Panel title="Official guidance"><p className="text-sm text-bad">{api.errorText(q.error)}</p></Panel>;
+  if (readFailed(q) || !q.data) return <Panel title="Official guidance"><PartFailed error={q.error} retry={() => q.refetch()} /></Panel>;
   const live = q.data.entries.filter((g) => !g.retired_at);
   const retired = q.data.entries.filter((g) => g.retired_at);
   return (

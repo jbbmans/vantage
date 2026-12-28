@@ -33,7 +33,7 @@ export function useAttachmentsPanel(table: api.Store, id: string, canEdit: boole
   const [removing, setRemoving] = useState<string | null>(null);
 
   // What is already attached stays readable when attachments are turned off, so the list is read either way.
-  const { data: files, error, isPending } = useQuery({ queryKey: ['attachments', table, id], queryFn: () => api.attachments(table, id), enabled: Boolean(id), retry: false });
+  const { data: files, error, isPending, refetch } = useQuery({ queryKey: ['attachments', table, id], queryFn: () => api.attachments(table, id), enabled: Boolean(id), retry: false });
 
   const rows = files?.attachments ?? [];
   const allowed = files?.allowedTypes ?? [];
@@ -162,7 +162,7 @@ export function useAttachmentsPanel(table: api.Store, id: string, canEdit: boole
   };
 
   return {
-    on, evidence, me, root, addButton, quickInput, busy, draft, setDraft, errors, setErrors, editing, setEditing, editErrors, removing, files, error, isPending,
+    on, evidence, me, root, addButton, quickInput, busy, draft, setDraft, errors, setErrors, editing, setEditing, editErrors, removing, files, error, refetch, isPending,
     rows, allowed, maxMb, withheld, full, adding, noun, working, quickAdd, openForm, closeForm, submit, startEdit, closeEdit, saveEdit, askRemove, keep, remove,
   };
 }

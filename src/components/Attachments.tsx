@@ -1,5 +1,6 @@
 import { Paperclip } from 'lucide-react';
 import { Panel, Button, Field, Input, Select, Badge, Skeleton } from '@/components/ui/primitives';
+import { PartFailed } from '@/components/Failed';
 import * as api from '@/lib/api';
 import { formatStamp } from '@/lib/utils';
 import { readFailed } from '@/lib/loadState';
@@ -50,7 +51,7 @@ export function Attachments(props: {
 
 function AttachmentsPanel({ table, id, canEdit, onChanged }: { table: api.Store; id: string; canEdit: boolean; onChanged?: () => void }) {
   const {
-    on, evidence, me, root, addButton, quickInput, busy, draft, setDraft, errors, setErrors, editing, setEditing, editErrors, removing, files, error, isPending,
+    on, evidence, me, root, addButton, quickInput, busy, draft, setDraft, errors, setErrors, editing, setEditing, editErrors, removing, files, error, refetch, isPending,
     rows, allowed, maxMb, withheld, full, adding, noun, working, quickAdd, openForm, closeForm, submit, startEdit, closeEdit, saveEdit, askRemove, keep, remove,
   } = useAttachmentsPanel(table, id, canEdit, onChanged);
 
@@ -97,7 +98,7 @@ function AttachmentsPanel({ table, id, canEdit, onChanged }: { table: api.Store;
           </div>
         )}
 
-        {readFailed({ data: files, error }) ? <p className="text-sm text-ink-3" role="alert">{api.errorText(error)}</p>
+        {readFailed({ data: files, error }) ? <PartFailed error={error} what="These files" retry={() => refetch()} />
           : isPending ? <Skeleton className="h-10" />
             : !rows.length ? (draft ? null : <p className="text-sm text-ink-3">{empty}</p>)
               : (

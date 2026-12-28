@@ -20,7 +20,7 @@ import { isWithdrawn, readFailed } from '@/lib/loadState';
 import { DEFAULT_PERIOD, formatDollars, formatNumber } from '../../shared/metrics';
 import { trackMeta, mapAreaToTrack } from '../../shared/evaluationTracks';
 import { humanize, fullName } from '@/lib/utils';
-import { QueryFailure } from '@/components/QueryFailure';
+import { PageFailure, QueryFailure } from '@/components/QueryFailure';
 import { PersonnelPanel } from '@/components/PersonnelRecord';
 import MarineStatisticsView from '@/components/MarineStatistics';
 import { endOfDay } from '@/lib/tenancy';
@@ -48,12 +48,14 @@ export default function MemberDetail() {
 
   // The page paints once the personnel record is in; their records fill their tabs when they arrive.
   if (personnel.isPending) return <div className="page space-y-3"><Skeleton className="h-10 w-72" /><Skeleton className="h-64" /></div>;
-  if (readFailed(personnel) || !record || !person) return <div className="page"><div className="card"><EmptyState title="Cannot open this Marine" description={api.errorText(personnel.error)} action={<Button onClick={() => navigate('/team')}>Back to Personnel</Button>} /></div></div>;
+  if (readFailed(personnel) || !record || !person) return <PageFailure error={personnel.error} onRetry={() => personnel.refetch()} what="This Marine’s page" missing="Cannot open this Marine" back={<Button onClick={() => navigate('/team')}>Back to Personnel</Button>} />;
   // Their records, when this reader may open them; otherwise the Personnel tab alone.
-  const records = record.canOpenRecords && !error ? data ?? null : null;
+  const unread = readFailed({ data, error });
+  const records = record.canOpenRecords && !unread ? data ?? null : null;
   const recordsLoading = record.canOpenRecords && isPending;
-  // A read that failed is not a limit on what this reader may open: the page says so and offers it again.
-  const recordsFailed = record.canOpenRecords && Boolean(error) && !isWithdrawn(error);
+  // A read that failed is not a limit on what this reader may open: the page says so and offers it again. One that fails
+  // behind records already on the page leaves them there.
+  const recordsFailed = record.canOpenRecords && unread && !isWithdrawn(error);
   const shownTab = records || recordsLoading || tab === 'personnel' ? tab : 'personnel';
   // A list longer than the page lists is cut to its newest, and says so.
   const cut = (listed: number, total: number, what: string) => (total > listed ? <p className="mb-2 text-xs text-ink-3">Showing the newest {listed} of {total} {what}.</p> : null);
@@ -70,7 +72,7 @@ export default function MemberDetail() {
 
   const download = async () => { try { const name = await api.downloadFile(api.reportPdfUrl({ user_id: id, unit_id: unitId, period: DEFAULT_PERIOD, limit: 12 }), 'vantage-report.pdf'); toast.success(`Downloaded ${name}.`); } catch (e) { toast.error(api.errorText(e)); } };
   const grant = async (roleId: string, unit: string) => { try { await api.grantRole(id, { role_id: roleId, unit_id: unit, expires_at: endOfDay(until) }); refetch(); why.refetch(); qc.invalidateQueries({ queryKey: keys.team }); toast.success(until ? `Role granted until ${new Date(`${until}T12:00:00`).toLocaleDateString()}.` : 'Role granted.'); } catch (e) { toast.error(api.errorText(e)); } };
-  const revoke = async (roleId: string) => { try { await api.revokeRole(id, roleId); refetch(); qc.invalidateQueries({ queryKey: keys.team }); toast.success('Role removed.'); } catch (e) { toast.error(api.errorText(e)); } };
+  const revoke = async (roleId: string) => { try { await api.revokeRole(id, roleId); refetch(); why.refetch(); qc.invalidateQueries({ queryKey: keys.team }); toast.success('Role removed.'); } catch (e) { toast.error(api.errorText(e)); } };
   // What the personnel feed sets is not sent, so a correction to the rest is never refused for it.
   const saveProfile = async () => { setProfileErrors({}); try { const body = Object.fromEntries(Object.entries({ first_name: profile.first_name, last_name: profile.last_name, middle_initial: profile.middle_initial || null, rank_id: profile.rank_id || null, mos: profile.mos || null, eas: profile.eas || null }).filter(([k]) => !sourced.has(k))); await api.updateMemberProfile(id, body); reload(); toast.success('Profile updated.'); closeProfile(); } catch (e) { setProfileErrors((e instanceof api.ApiError && e.fieldErrors) || {}); refuseProfile(api.errorText(e)); } };
   const pendingAck = records ? records.counselings.filter((c) => c.stage === 'final' && !c.acknowledged_at && counselorWritten(c)).length : 0;

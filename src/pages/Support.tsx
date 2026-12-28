@@ -4,7 +4,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { ArrowLeft, Lock, Send } from 'lucide-react';
 import { PageHeader, Panel, Button, Field, Input, Select, Textarea, Badge, EmptyState, Skeleton, Tabs, Switch, type Tone } from '@/components/ui/primitives';
 import { useToast } from '@/components/ui/toast';
-import { QueryFailure } from '@/components/QueryFailure';
+import { PageFailure, QueryFailure } from '@/components/QueryFailure';
 import { Table, useParam } from '@/components/common';
 import { useIdentity } from '@/lib/queries';
 import * as api from '@/lib/api';
@@ -97,7 +97,7 @@ function TicketView({ id }: { id: string }) {
   const { data, isPending, error, refetch } = useQuery({ queryKey: ['support', 'ticket', id], queryFn: () => api.supportTicket(id) });
   const [reply, setReply] = useState(''); const [internal, setInternal] = useState(false); const [busy, setBusy] = useState(false);
   if (isPending) return <div className="page page-narrow"><Skeleton className="h-64" /></div>;
-  if (!data) return <div className="page page-narrow"><div className="card"><EmptyState title="This request is not available" description={api.errorText(error)} action={<Link className="link" to="/support">All requests</Link>} /></div></div>;
+  if (readFailed({ data, error }) || !data) return <PageFailure className="page page-narrow" error={error} onRetry={() => refetch()} what="This request" missing="This request is not available" back={<Link className="link" to="/support">All requests</Link>} />;
 
   const ticket = data.ticket;
   const works: boolean = data.works;

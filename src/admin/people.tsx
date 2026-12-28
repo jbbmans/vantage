@@ -4,7 +4,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { Building2, Copy, KeyRound, LogOut, Plus, ScrollText, Search, Send, ShieldAlert, ShieldCheck, Unlock, UserMinus, UserPlus, Users } from 'lucide-react';
 import { Badge, Button, EmptyState, Field, Input, Panel, Select, Skeleton, Textarea } from '@/components/ui/primitives';
 import { ConfirmDialog, Dialog } from '@/components/ui/Dialog';
-import { Failed } from '@/components/Failed';
+import { Failed, PartFailed } from '@/components/Failed';
 import { Table } from '@/components/common';
 import { useIdentity } from '@/lib/queries';
 import { treeOf } from '@/lib/unitTree';
@@ -165,7 +165,7 @@ export function AskAccess({ org, onClose }: { org: { id: string; name: string } 
 export function Accounts() {
   const can = usePlatformCan();
   const {
-    me, act, toast, q, setQ, filter, setFilter, data, isPending, error, approvals, confirm, setConfirm, temp, setTemp, card, setCard,
+    me, act, toast, q, setQ, filter, setFilter, data, isPending, error, refetch, approvals, confirm, setConfirm, temp, setTemp, card, setCard,
     asking, setAsking, deciding, setDeciding, carrying, setCarrying, refresh, saveCard, run, ask, decide, carryOut, sending,
   } = useAccounts(can);
   const list = approvals.data?.approvals ?? [];
@@ -198,6 +198,7 @@ export function Accounts() {
 
   return (
     <>
+      {readFailed(approvals) && <PartFailed className="mb-4" error={approvals.error} what="The approvals waiting for a second person" retry={() => void approvals.refetch()} />}
       {list.length > 0 && (
         <Panel className="mb-4" title="Approvals" subtitle={`A temporary password, a second-factor reset or a CAC change on an account that holds authority waits for a second member of Vantage staff. The one who asked makes it, once, within ${approvals.data?.hours ?? 24} hours.`}>
           <div className="-mx-4 -mt-1">
@@ -213,7 +214,7 @@ export function Accounts() {
         <span className="text-xs text-ink-3">{data ? `${data.accounts.length} shown${data.accounts.length === 200 ? ' (first 200)' : ''}` : ''}</span>
       </div>
       <div className="card" style={{ overflow: 'hidden' }}>
-        {isPending ? <Skeleton className="h-64" /> : readFailed({ data, error }) ? <EmptyState title="Could not load accounts" description={api.errorText(error)} /> : (
+        {isPending ? <Skeleton className="h-64" /> : readFailed({ data, error }) ? <EmptyState title="Could not load accounts" description={api.errorText(error)} action={<Button onClick={() => refetch()}>Retry</Button>} /> : (
           <Table label="Accounts" minWidth={980} head={<><th>Account</th><th className="w-48">Unit Instances</th><th className="w-32">Second factor</th><th className="w-28">Last sign-in</th><th className="w-24">Status</th><th className="w-72"></th></>}>
             {(data?.accounts ?? []).map((u) => {
               const self = u.id === me;

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { CheckCircle2, ExternalLink, History, PenLine, Send, Undo2, Stamp } from 'lucide-react';
 import { Badge, Button, EmptyState, Field, Input, Select, Skeleton, Textarea, useRefusal } from '@/components/ui/primitives';
+import { PartFailed } from '@/components/Failed';
 import { ConfirmDialog, Dialog } from '@/components/ui/Dialog';
 import { useToast } from '@/components/ui/toast';
 import RecordDialog, { missing, type SaveAction } from '@/components/RecordDialog';
@@ -230,12 +231,12 @@ export function AmendDialog({ row, open, onOpenChange, onAmended }: { row: Couns
 
 export function CounselingHistory({ row, className }: { row: Counseling; className?: string }) {
   const amended = row.stage === 'final' && row.revision > 1;
-  const { data, isPending, error } = useCounselingRevisions(row.id, amended);
+  const { data, isPending, error, refetch } = useCounselingRevisions(row.id, amended);
   if (!amended) return null;
   return (
     <section aria-labelledby={`history-${row.id}`} className={className}>
       <h3 id={`history-${row.id}`} className="eyebrow mb-1.5 flex items-center gap-1.5"><History className="h-3.5 w-3.5" aria-hidden />Amendment history</h3>
-      {isPending ? <Skeleton className="h-12" /> : readFailed({ data, error }) || !data ? <p className="text-xs text-ink-3">{api.errorText(error)}</p> : (
+      {isPending ? <Skeleton className="h-12" /> : readFailed({ data, error }) || !data ? <PartFailed error={error} retry={() => refetch()} /> : (
         <ol className="divide-y divide-line rounded-md border border-line">
           <li className="px-3 py-2 text-xs text-ink-2">Revision {data.revision} is what it says now.</li>
           {data.revisions.map((r) => (
@@ -365,10 +366,10 @@ export function CounselingWorksheet({ doc, variant = 'screen', onAddEdipi }: { d
 }
 
 export function CounselingPreview({ row }: { row: Counseling }) {
-  const { data, error, isPending } = useWorksheet(row.id, row.version);
+  const { data, error, isPending, refetch } = useWorksheet(row.id, row.version);
   const [adding, setAdding] = useState(false);
   if (isPending) return <div aria-busy="true"><Skeleton className="h-64" /></div>;
-  if (readFailed({ data, error }) || !data) return <EmptyState title="Could not prepare the worksheet" description={api.errorText(error)} />;
+  if (readFailed({ data, error }) || !data) return <EmptyState title="Could not prepare the worksheet" description={api.errorText(error)} action={<Button size="sm" onClick={() => refetch()}>Try again</Button>} />;
   // The reader's own EDIPI box is empty: they type it here, and it saves to their profile (ADR-0033).
   const missing = data.edipi.yours !== null && !data.edipi[data.edipi.yours];
   return (

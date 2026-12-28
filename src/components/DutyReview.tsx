@@ -3,6 +3,7 @@ import { Check, CornerUpLeft, History, MessageSquareText, RotateCcw, Send, Slide
 import { LeaveDialog, useAskToClose } from '@/components/FormDrafts';
 import { ConfirmDialog, Dialog } from '@/components/ui/Dialog';
 import { Button, Field, Input, Textarea } from '@/components/ui/primitives';
+import { PartFailed } from '@/components/Failed';
 import { useToast } from '@/components/ui/toast';
 import { useDutyReviews, useReviewDuty } from '@/lib/queries';
 import * as api from '@/lib/api';
@@ -192,9 +193,9 @@ function outcome(e: DutyReviewEntry): string | null {
 
 export function DutyReviewHistory({ id, className }: { id: string; className?: string }) {
   const uid = useId();
-  const { data, error } = useDutyReviews(id);
+  const { data, error, refetch } = useDutyReviews(id);
   const reviews = data?.reviews ?? [];
-  if (readFailed({ data, error })) return <p role="alert" className={className ? `${className} text-xs text-ink-3` : 'text-xs text-ink-3'}>Its review history could not be read: {api.errorText(error)}</p>;
+  if (readFailed({ data, error })) return <PartFailed error={error} what="Its review history" retry={() => refetch()} className={className} />;
   if (!reviews.length) return null;
   return (
     <section aria-labelledby={`${uid}-history`} className={className}>

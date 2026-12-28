@@ -200,11 +200,16 @@ export function Panel({ title, subtitle, action, children, className, bodyClassN
   );
 }
 
-export function EmptyState({ icon: Icon, title, description, action, className }: { icon?: React.ComponentType<{ className?: string }>; title: string; description?: React.ReactNode; action?: React.ReactNode; className?: string }) {
+export function EmptyState({ icon: Icon, title, description, action, className, page = false }: {
+  icon?: React.ComponentType<{ className?: string }>; title: string; description?: React.ReactNode; action?: React.ReactNode; className?: string;
+  /** All that the page holds, so its title is the page's heading. */
+  page?: boolean;
+}) {
+  const Title = page ? 'h1' : 'p';
   return (
     <div className={cn('flex flex-col items-center justify-center px-4 py-12 text-center', className)}>
       {Icon && <div className="mb-4 flex h-11 w-11 items-center justify-center rounded-lg bg-surface-2 text-ink-3 shadow-[inset_0_0_0_1px_rgb(var(--line))]"><Icon className="h-[18px] w-[18px]" /></div>}
-      <p className="text-lg font-semibold tracking-[-0.015em] text-ink">{title}</p>
+      <Title className="text-lg font-semibold tracking-[-0.015em] text-ink">{title}</Title>
       {description && <p className="mt-1.5 max-w-sm text-base leading-relaxed text-ink-3">{description}</p>}
       {action && <div className="mt-4 flex flex-wrap justify-center gap-2">{action}</div>}
     </div>

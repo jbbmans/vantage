@@ -3,6 +3,7 @@ import { useQuery } from '@tanstack/react-query';
 import { Dialog } from './ui/Dialog';
 import { ScrollRegion } from './common';
 import { Badge, Button, Field, Select, Textarea } from './ui/primitives';
+import { PartFailed } from '@/components/Failed';
 import * as api from '@/lib/api';
 import { BULK_WORK_LIMIT, type BulkWorkAction, type BulkWorkInput, type BulkWorkResponse } from '../../shared/bulkWork';
 
@@ -90,7 +91,7 @@ export default function BulkWorkDialog({ items, onClose, onApplied }: {
         {action === 'assign' && <>
           <Field label="Assign to"><Select value={target} disabled={busy || candidates.isPending} placeholder={candidates.isPending ? 'Loading eligible Marines…' : 'Choose a Marine'}
             onValueChange={(value) => { setTarget(value); changed(); }} options={(candidates.data ?? []).map((person) => ({ value: person.id, label: `${person.rank || ''} ${person.name}`.trim() }))} /></Field>
-          {candidates.isError && <p role="alert" className="text-sm text-bad">{api.errorText(candidates.error)}</p>}
+          {candidates.isError && <PartFailed error={candidates.error} retry={() => void candidates.refetch()} />}
           {!candidates.isPending && !candidates.isError && !candidates.data?.length && <p className="text-sm text-ink-2">No eligible recipients were found for this selection. Claim or release only the work you are authorized to change.</p>}
           <Field label="Handoff note" hint="optional"><Textarea aria-label="Bulk handoff note" value={note} disabled={busy} maxLength={1000} rows={3} onChange={(event) => { setNote(event.target.value); changed(); }} placeholder="What the next Marine needs to know" /></Field>
         </>}

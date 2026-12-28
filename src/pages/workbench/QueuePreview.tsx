@@ -1,10 +1,10 @@
 import { ExternalLink } from 'lucide-react';
 import { Badge, Button, Skeleton } from '@/components/ui/primitives';
+import { PartFailed } from '@/components/Failed';
 import { Dialog } from '@/components/ui/Dialog';
 import { DateText } from '@/components/common';
 import { StageBadge, personName } from '@/components/work';
 import { useIdentity, useWorkItem } from '@/lib/queries';
-import * as api from '@/lib/api';
 import { readFailed } from '@/lib/loadState';
 import { todayIso } from '@/lib/utils';
 import { documentName, documentNumber } from '../../../shared/documentName';
@@ -24,7 +24,7 @@ export function QueuePreview({ id, onClose, onOpen }: { id: string; onClose: () 
     <Dialog open onOpenChange={(o) => { if (!o) onClose(); }} variant="drawer" size="lg"
       title={item ? documentName(item) : 'Document'} description={item && documentNumber(item) ? item.title : undefined}
       footer={<><Button variant="ghost" onClick={onClose}>Close</Button><Button variant="primary" onClick={() => onOpen(id)}><ExternalLink className="h-4 w-4" aria-hidden />Open the document</Button></>}>
-      {detail.isPending ? <Skeleton className="h-48" /> : readFailed(detail) || !d || !item ? <p role="alert" className="text-sm text-bad">{api.errorText(detail.error)}</p> : (
+      {detail.isPending ? <Skeleton className="h-48" /> : readFailed(detail) || !d || !item ? <PartFailed error={detail.error} retry={() => void detail.refetch()} /> : (
         <div className="space-y-4">
           <dl className="flex flex-wrap items-center gap-x-5 gap-y-2 text-sm">
             <div><dt className="sr-only">Stage</dt><dd><StageBadge stage={d.case.stage} waiting={d.case.waiting?.category} /></dd></div>

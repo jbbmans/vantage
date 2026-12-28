@@ -147,7 +147,8 @@ test('a Unit Manager is not told a billet is vacant, or the roster agrees, when 
   await secondRead(page, {
     read: '/api/orgs/G8/personnel/divergence', open: console('personnel'), button: 'Retry', failed: 'Could not load',
     never: ['Every account is linked.', 'Every linked account is on the roster.', 'Everyone on the roster has an account.'],
-    right: () => page.getByText(`${last}, Pat (@${last.toLowerCase()})`),
+    // Its count, not its names: the list stops at a hundred, and the suite makes more accounts than that.
+    right: () => page.getByText(/^Accounts with no EDIPI [\d,]+$/),
   });
   await secondRead(page, {
     read: /^\/api\/orgs\/G8\/members\?.*unit=/, failed: 'The members could not load', never: ['Choose a member'],
@@ -253,6 +254,153 @@ test('a panel in the app whose own read failed says so, and never that there is 
     read: '/api/record/drafts', failed: 'This draft could not load', never: ['No drafts'],
     open: () => page.goto(`/record/drafts?open=${draft.id}`), right: () => page.getByLabel('Wording'),
   });
+});
+
+test('a page about one thing says it could not load and offers it again, and calls it not available only when it is', async ({ page, browser }) => {
+  test.setTimeout(120_000);
+  await loginAs(page, OPERATOR.username);
+  const make = async (path: string, data: Record<string, unknown>) => {
+    const res = await page.request.post(path, { headers: H, data });
+    expect(res.ok(), await res.text()).toBeTruthy();
+    return (await res.json()) as { id: string; user_id: string };
+  };
+  const heading = (name: string | RegExp) => () => page.getByRole('heading', { level: 1, name });
+
+  const title = unique('Trained two Marines ');
+  const entry = await make('/api/records/activities', { title, date: '2026-01-05', visibility: 'private' });
+  await secondRead(page, {
+    read: `/api/records/activities/${entry.id}`, failed: 'This entry could not load', never: ['That entry is not available'],
+    open: () => page.goto(`/records/${entry.id}`), right: heading(title),
+  });
+  const task = unique('File the travel voucher ');
+  const { id: taskId } = await make('/api/records/tasks', { title: task, visibility: 'private' });
+  await secondRead(page, {
+    read: `/api/records/tasks/${taskId}`, failed: 'That task could not load', never: ['That task is not available'],
+    open: () => page.goto(`/records/tasks/${taskId}`), right: heading(task),
+  });
+  const subject = unique('The export stopped ');
+  await make('/api/support/tickets', { subject, body: 'It stopped half way.', category: 'bug', unit_id: null });
+  const { tickets } = (await (await page.request.get('/api/support/tickets')).json()) as { tickets: Array<{ id: string; subject: string }> };
+  const ticket = tickets.find((t) => t.subject === subject)!;
+  await secondRead(page, {
+    read: `/api/support/tickets/${ticket.id}`, failed: 'This request could not load', never: ['This request is not available'],
+    open: () => page.goto(`/support/${ticket.id}`), right: heading(subject),
+  });
+  const report = await make('/api/studio/reports', { title: unique('First quarter '), period_start: '2026-01-01', period_end: '2026-03-31' });
+  await secondRead(page, {
+    read: `/api/studio/reports/${report.id}`, failed: 'This report could not load', never: ['Cannot open this report'],
+    open: () => page.goto(`/reports?open=${report.id}`), right: () => page.getByRole('button', { name: 'Choose', exact: true }),
+  });
+
+  const context = await browser.newContext({ reducedMotion: 'reduce' });
+  try {
+    const member = await context.newPage();
+    await registerAs(member, unique('onepage'));
+    await joinUnit(page.request, member.request);
+    const { user: { id } } = await (await member.request.get('/api/me')).json();
+    await secondRead(page, {
+      read: `/api/org/team/${id}/personnel`, failed: 'This Marine’s page could not load', never: ['Cannot open this Marine'],
+      open: () => page.goto(`/team/${id}`), right: heading(/Marine/),
+    });
+    await secondRead(page, {
+      read: `/api/org/team/${id}/why`, failed: 'Synthetic failure.', never: [],
+      open: () => page.goto(`/team/${id}?tab=roles`), right: () => page.getByRole('listitem').filter({ hasText: 'granted in G8' }),
+    });
+  } finally {
+    await context.close();
+  }
+
+  // One that is really not there is still said to be, with the way back and nothing to try again.
+  await page.goto('/records/no-such-entry');
+  await expect(page.getByRole('main').getByRole('heading', { level: 1 })).toHaveText('That entry is not available');
+  await expect(page.getByRole('button', { name: 'Back to records' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Try again' })).toHaveCount(0);
+});
+
+test('a dialog or panel that could not load is asked for again where it stands', async ({ page }) => {
+  test.setTimeout(120_000);
+  await loginAs(page, OPERATOR.username);
+  const failed = 'Synthetic failure.';
+  const reference = unique('AGAIN-');
+  const made = await page.request.post('/api/work/items', { headers: H, data: { unit_id: 'G8', title: 'Synthetic second read', reference } });
+  expect(made.ok(), await made.text()).toBeTruthy();
+  const { id } = (await made.json()) as { id: string };
+  const queue = async () => {
+    await page.goto('/work/queue');
+    await page.getByLabel('Search the queue').fill(reference);
+    await expect(page.getByText('1 document in this view.')).toBeVisible();
+  };
+
+  await secondRead(page, {
+    read: `/api/work/items/${id}`, failed, never: [],
+    open: async () => { await queue(); await page.getByRole('button', { name: `Preview ${reference}` }).click(); },
+    right: () => page.getByRole('dialog', { name: reference }),
+  });
+  await secondRead(page, {
+    read: '/api/work/clearable', failed, never: [],
+    open: async () => { await page.goto('/work/queue'); await page.getByRole('button', { name: 'Clear queue', exact: true }).click(); },
+    right: () => page.getByRole('dialog', { name: /^Delete all [\d,]+ documents? in the queue\?$/ }),
+  });
+  await secondRead(page, {
+    read: '/api/work/deleted', failed, never: [/^Nothing/],
+    open: async () => { await page.goto('/work/queue'); await page.getByRole('button', { name: 'Deleted', exact: true }).click(); },
+    right: () => page.getByRole('dialog', { name: 'Deleted work' }).getByText(/^Nothing|Restore/).first(),
+  });
+  await secondRead(page, {
+    read: '/api/record/duty/options', failed, never: [],
+    open: async () => { await page.goto('/record/duty'); await page.getByRole('button', { name: 'Record duty' }).first().click(); },
+    right: () => page.getByRole('dialog', { name: 'Record duty' }).getByLabel('Unit'),
+  });
+  await secondRead(page, {
+    read: '/api/reports', failed: 'This report could not load', never: [],
+    open: () => page.goto('/reports/analysis?view=narrative'), right: () => page.getByRole('heading', { name: 'Billet accomplishments' }),
+  });
+  await secondRead(page, {
+    read: '/api/report-center/run', failed: 'Could not prepare the report', never: [],
+    open: () => page.goto(`/reports/print?${new URLSearchParams({ type: 'activity', subject: 'self', period: 'all' })}`),
+    right: () => page.getByRole('heading', { level: 1, name: 'Activity' }),
+  });
+});
+
+test('fitness reports that could not load are asked for again, on the Marine’s own page and on Readiness', async ({ page, browser }) => {
+  await registerAs(page, unique('fitrep'), { rank_id: 'SSgt' });
+  const { user: { id } } = await (await page.request.get('/api/me')).json();
+  await secondRead(page, {
+    read: '/api/me/fitness-reports', failed: 'Synthetic failure.', never: [],
+    open: () => page.goto('/career/readiness'), right: () => page.getByRole('button', { name: 'Add a report' }),
+  });
+  const context = await browser.newContext({ reducedMotion: 'reduce' });
+  try {
+    const lead = await context.newPage();
+    await loginAs(lead, OPERATOR.username);
+    await joinUnit(lead.request, page.request);
+    await secondRead(lead, {
+      read: `/api/me/readiness/${id}/fitness-reports`, failed: 'Synthetic failure.', never: ['The Marine shares no fitness reports.'],
+      open: () => lead.goto(`/team/${id}?tab=overview`), right: () => lead.getByText('The Marine shares no fitness reports.'),
+    });
+  } finally {
+    await context.close();
+  }
+});
+
+test('both consoles offer a failed read again where it stands', async ({ page }) => {
+  test.setTimeout(120_000);
+  await loginAs(page, OPERATOR.username);
+  const at = (path: string) => async () => { await page.goto(path); await confirmSudoIfAsked(page); };
+  const inPanel = 'Synthetic failure.';
+  for (const [path, read, failed, right, button] of [
+    ['/console/G8/personnel', '/api/orgs/G8/personnel', 'Could not load the roster', 'Load a roster extract', 'Retry'],
+    ['/console/G8/retention', '/api/orgs/G8/retention', 'Could not load retention', 'Retention schedules', 'Retry'],
+    ['/console/G8/privacy', '/api/orgs/G8/privacy/inventory', 'Could not build the inventory', 'Unclassified columns', 'Retry'],
+    ['/admin/email', '/api/platform/email', 'Could not load email settings', /^(Send a test|Send(ing)? from your own domain)$/, 'Retry'],
+    ['/admin/usage', '/api/platform/usage', 'Could not read usage', 'Three different times', 'Retry'],
+    ['/admin/accounts', '/api/platform/accounts', 'Could not load accounts', OPERATOR.username, 'Retry'],
+    ['/admin/audit', '/api/platform/integrity', inPanel, 'Current head', 'Try again'],
+    ['/admin/courses', '/api/platform/course-sources', inPanel, 'In use', 'Try again'],
+    ['/admin/guidance', '/api/platform/case-guidance', inPanel, 'On file', 'Try again'],
+  ] as const) {
+    await secondRead(page, { read, failed, button, never: [], open: at(path), right: () => page.getByRole('main').getByText(right).first() });
+  }
 });
 
 test('a thread closed to its reader on a later read is taken off the screen', async ({ page }) => {

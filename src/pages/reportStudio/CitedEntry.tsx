@@ -1,10 +1,11 @@
 import { useQuery } from '@tanstack/react-query';
 import { AlertTriangle, ExternalLink } from 'lucide-react';
 import { Button, EmptyState, Skeleton } from '@/components/ui/primitives';
+import { QueryFailure } from '@/components/QueryFailure';
 import { Dialog } from '@/components/ui/Dialog';
 import { DateText, DescriptionList } from '@/components/common';
 import { keys, useMetrics } from '@/lib/queries';
-import { readFailed } from '@/lib/loadState';
+import { readFailed, isWithdrawn } from '@/lib/loadState';
 import * as api from '@/lib/api';
 import { formatDollarsExact, formatNumber } from '../../../shared/metrics';
 import { valueTypeLabel } from '../../../shared/constants';
@@ -19,7 +20,7 @@ type CitedFields = Pick<BaseRecord, 'updated_at' | 'version'>
 /** A cited entry as it stands now, opened beside the writing so checking a fact never loses a word. */
 export function CitedEntry({ source, citedVersion, onClose }: { source: SourceSnapshot | null; citedVersion?: number; onClose: () => void }) {
   const cfg = useMetrics();
-  const { data: r, isPending, error } = useQuery<CitedFields>({
+  const { data: r, isPending, error, refetch } = useQuery<CitedFields>({
     queryKey: source ? keys.record(source.table, source.id) : ['record', 'none'],
     queryFn: () => api.getRecord(source!.table, source!.id),
     enabled: Boolean(source),
@@ -36,7 +37,7 @@ export function CitedEntry({ source, citedVersion, onClose }: { source: SourceSn
         <Button variant="primary" onClick={onClose}>Back to writing</Button>
       </>}
     >
-      {isPending ? <Skeleton className="h-48" /> : readFailed({ data: r, error }) || !r ? (
+      {isPending ? <Skeleton className="h-48" /> : !r && error && !isWithdrawn(error) ? <QueryFailure className="" error={error} what="This entry" onRetry={() => refetch()} /> : readFailed({ data: r, error }) || !r ? (
         <EmptyState title="That entry is not available" description={api.errorText(error) || 'It may have been deleted since you cited it.'} />
       ) : (
         <>

@@ -45,6 +45,7 @@ export default function WorkItemPage() {
     const status = (detail.error as { status?: number } | null)?.status;
     return (
       <div className="page"><div className="card"><EmptyState
+        page
         icon={status === 403 ? Lock : Info}
         title={status === 403 ? 'This work is not yours to open' : status === 404 ? 'This document is not here' : 'This document could not load'}
         description={status === 403 ? 'It belongs to a unit you are not in, or it was never shared with you.' : api.errorText(detail.error)}
