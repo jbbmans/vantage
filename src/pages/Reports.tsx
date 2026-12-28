@@ -18,6 +18,7 @@ import { usePeriodParam } from '@/lib/usePeriodParam';
 import { metricsPeriod, periodQuery } from '@/lib/periodParams';
 import { trackMeta, type Track } from '../../shared/evaluationTracks';
 import { copyToClipboard } from '@/lib/utils';
+import { readFailed } from '@/lib/loadState';
 import ReportAnalysis from './ReportAnalysis';
 import NarrativeStudio, { choicesToParams, editStateOf, keyPart, useNarrativeChoices } from '@/components/NarrativeStudio';
 import { usePlace } from '@/lib/place';
@@ -157,7 +158,7 @@ export default function Reports({ embedded }: { embedded?: boolean } = {}) {
         <Segmented className="sm:ml-auto" label="View" value={view} onChange={pick} options={[{ value: 'narrative', label: 'Narrative' }, { value: 'bullets', label: 'Bullets' }, { value: 'delta', label: 'Period over period' }, { value: 'analysis', label: 'Full analysis', 'data-tutorial': 'analysis-full' }, ...(own ? [{ value: 'month' as const, label: 'By month' }] : [])]} />
       </div>
 
-      {months ? <MarineStatisticsView picker={false} /> : isPending ? <Skeleton className="h-72" /> : error || !report ? <div className="card"><EmptyState title="Could not build the report" description={api.errorText(error)} /></div> : (
+      {months ? <MarineStatisticsView picker={false} /> : isPending ? <Skeleton className="h-72" /> : readFailed({ data: report, error }) || !report ? <div className="card"><EmptyState title="Could not build the report" description={api.errorText(error)} /></div> : (
         <>
           {drawnFrom.length > 0 && (
             <p className="mb-4 flex items-center gap-2 rounded-md border border-line bg-surface-2 px-3 py-2 text-xs text-ink-2">

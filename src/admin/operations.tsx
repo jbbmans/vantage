@@ -107,7 +107,7 @@ export function InstanceOperationsPage() {
   const setOpenId = (id: string | null) => setParams((p) => { const next = new URLSearchParams(p); if (id) next.set('open', id); else next.delete('open'); return next; }, { replace: true });
   const [reviewing, setReviewing] = useState<UpgradeRecord | null>(null);
   if (isPending) return <Skeleton className="h-64" />;
-  if (readFailed({ data, error }) || !data) return <Failed error={error} retry={() => refetch()} />;
+  if (error || !data) return <Failed error={error} retry={() => refetch()} />;
   const { service, instances, summary, canReview } = data;
   const names = new Map(instances.map((i) => [i.id, i.name]));
   const q = query.trim().toLowerCase();

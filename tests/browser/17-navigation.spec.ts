@@ -1,5 +1,5 @@
 import { test, expect, type Locator, type Page } from '@playwright/test';
-import { ensureSetup, confirmSudoIfAsked, joinUnit, loginAs, registerAs, unique, OPERATOR, PASSWORD } from './fixtures';
+import { ensureSetup, confirmSudoIfAsked, joinUnit, loginAs, quickLog, registerAs, unique, OPERATOR, PASSWORD } from './fixtures';
 
 // A group's page labels, without the "G X" hint the rail shows beside a hovered page, or the count beside one
 // (Drafts counts what is waiting on you).
@@ -276,14 +276,16 @@ test('a page that cannot be read again stays as it was', async ({ page, request 
     ['/record', 'Assigned to you', '/api/record/summary'],
     ['/profile', 'Recent record', '/api/record/career'],
     ['/notifications?tab=asked', 'Asked of you', '/api/me/requests'],
+    ['/admin/accounts', 'Accounts', '/api/platform/accounts'],
   ];
   for (const [address, name, read] of pages) {
     await page.goto(address);
+    if (address.startsWith('/admin')) await confirmSudoIfAsked(page);
     const heading = page.getByRole('heading', { name });
     await expect(heading).toBeVisible();
     await page.waitForLoadState('networkidle');
     // Marked on the page itself: one drawn afresh in its place would carry no mark.
-    await page.getByRole('main').evaluate((main) => { for (const el of main.querySelectorAll('h1, h2, h3, p, dt, li')) el.setAttribute('data-was', ''); });
+    await page.getByRole('main').evaluate((main) => { for (const el of main.querySelectorAll('h1, h2, h3, p, dt, li, td')) el.setAttribute('data-was', ''); });
     const before = await page.locator('[data-was]').count();
     await awayThroughARestart(page, read);
     await expect(heading, address).toBeVisible();
@@ -331,4 +333,69 @@ test('a page stays in recent visits when it fails to load, and leaves it once it
     await expect(page.getByText(refused)).toBeVisible();
     await expect.poll(visited, `${address} answered ${status}`).not.toContain(address);
   }
+});
+
+test('a form drawn on the page itself stays open, the cursor in it, when what it is drawn from cannot be read again', async ({ page, request }) => {
+  await ensureSetup(request);
+  await loginAs(page, OPERATOR.username);
+  await page.clock.install();
+  const send = async (path: string, data: Record<string, unknown> | Buffer, headers = {}) => {
+    const answer = await page.request.post(path, { headers: { 'x-vantage-client': '1', ...headers }, data });
+    expect(answer.ok(), await answer.text()).toBeTruthy();
+    return answer.json();
+  };
+  /** Types in a field and marks it, so that the same words in a form drawn afresh are not taken for it. */
+  const typed = async (field: Locator, text: string) => { await field.fill(text); await field.evaluate((el) => el.setAttribute('data-typed-in', '')); };
+  const stays = async (what: string, text: string) => {
+    const field = page.locator('[data-typed-in]');
+    await expect(field, what).toHaveValue(text);
+    await expect(field, what).toBeFocused();
+  };
+
+  // A file's details, on a training's evidence.
+  const course = unique('Corporals Course ');
+  const { id } = await send('/api/records/trainings', { title: course, type: 'pme', status: 'completed', date: '2026-08-01', visibility: 'private', unit_id: null });
+  await send(`/api/records/trainings/${id}/attachments`, Buffer.from('%PDF-1.7\n% synthetic\ntrailer<<>>\n%%EOF\n'), { 'content-type': 'application/pdf', 'x-vantage-filename': 'certificate.pdf', 'x-vantage-evidence-kind': 'certificate' });
+  await page.goto('/career/training');
+  await page.getByRole('button', { name: course }).first().click();
+  await page.getByRole('button', { name: 'Edit details of certificate.pdf' }).click();
+  await typed(page.getByRole('group', { name: 'Details of certificate.pdf' }).getByLabel('Description'), 'Half written');
+  await awayThroughARestart(page, `/api/records/trainings/${id}/attachments`);
+  await stays('the details of a file', 'Half written');
+
+  // An anchor being checked against the platform's trail.
+  await page.goto('/admin/audit');
+  await confirmSudoIfAsked(page);
+  await typed(page.getByRole('form', { name: 'Check a kept anchor' }).getByLabel('Entry number'), '12');
+  await awayThroughARestart(page, '/api/platform/integrity');
+  await stays('the anchor being checked', '12');
+
+  // A narrative being worded. Coming back does not read it again, and something logged over the page does.
+  await send('/api/records/activities', { title: 'Reconciled 31 ULOs in DAI', quantity: 31, unit_label: 'ULOs', date: '2026-08-02', visibility: 'private' });
+  await page.goto('/reports/analysis?period=all');
+  await page.getByRole('button', { name: 'Edit text' }).click();
+  await typed(page.getByRole('textbox', { name: 'Narrative text' }), '-Reconciled 31 ULOs in DAI.');
+  const report = (url: URL) => url.pathname === '/api/reports';
+  const logs = async (text: string, status: number) => {
+    const read = page.waitForResponse((r) => report(new URL(r.url())) && r.status() === status);
+    await page.getByRole('heading', { level: 1 }).click();
+    await (await quickLog(page, text)).getByRole('button', { name: 'Save activity' }).click();
+    await read;
+  };
+  await page.route(report, (route) => route.fulfill(updating));
+  await logs('Cleared 12 OCMTs in DAI', 502);
+  await page.unroute(report);
+  await logs('Cleared 3 OCMTs in DAI', 200);
+  await expect(page.locator('[data-typed-in]'), 'the narrative').toHaveValue('-Reconciled 31 ULOs in DAI.');
+});
+
+test('Check again on Unit Instance operations says when it could not', async ({ page, request }) => {
+  await ensureSetup(request);
+  await loginAs(page, OPERATOR.username);
+  await page.goto('/admin/instances');
+  await confirmSudoIfAsked(page);
+  await expect(page.getByRole('heading', { name: 'The service they run on' })).toBeVisible();
+  await page.route('**/api/platform/instances/operations', (route) => route.fulfill(updating));
+  await page.getByRole('button', { name: 'Check again' }).click();
+  await expect(page.getByText('Vantage is being updated')).toBeVisible();
 });

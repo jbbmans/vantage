@@ -210,7 +210,7 @@ function AuditAnchors() {
   };
   return (
     <Panel title="Audit chain anchors" subtitle="The head of the chain, written into it each day and copied off this host with every entry">
-      {isPending ? <Skeleton className="h-24" /> : error || !data ? <p className="text-sm text-bad">{api.errorText(error)}</p> : (
+      {isPending ? <Skeleton className="h-24" /> : readFailed({ data, error }) || !data ? <p className="text-sm text-bad">{api.errorText(error)}</p> : (
         <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
           <div className="space-y-3 text-sm">
             <p><Badge tone={data.audit.ok ? 'good' : 'bad'}>{data.audit.ok ? 'Intact' : 'Broken'}</Badge> <span className="fig text-ink-2">{data.audit.count} entries</span></p>

@@ -4,6 +4,7 @@ import { Button, EmptyState, Skeleton } from '@/components/ui/primitives';
 import { Dialog } from '@/components/ui/Dialog';
 import { DateText, DescriptionList } from '@/components/common';
 import { keys } from '@/lib/queries';
+import { readFailed } from '@/lib/loadState';
 import * as api from '@/lib/api';
 import { formatDollars, formatNumber } from '../../../shared/metrics';
 import type { SourceSnapshot } from '../../../shared/api/misc';
@@ -33,7 +34,7 @@ export function CitedEntry({ source, citedVersion, onClose }: { source: SourceSn
         <Button variant="primary" onClick={onClose}>Back to writing</Button>
       </>}
     >
-      {isPending ? <Skeleton className="h-48" /> : error || !r ? (
+      {isPending ? <Skeleton className="h-48" /> : readFailed({ data: r, error }) || !r ? (
         <EmptyState title="That entry is not available" description={api.errorText(error) || 'It may have been deleted since you cited it.'} />
       ) : (
         <>

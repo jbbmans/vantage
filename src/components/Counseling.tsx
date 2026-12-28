@@ -228,7 +228,7 @@ export function CounselingHistory({ row, className }: { row: Counseling; classNa
   return (
     <section aria-labelledby={`history-${row.id}`} className={className}>
       <h3 id={`history-${row.id}`} className="eyebrow mb-1.5 flex items-center gap-1.5"><History className="h-3.5 w-3.5" aria-hidden />Amendment history</h3>
-      {isPending ? <Skeleton className="h-12" /> : error || !data ? <p className="text-xs text-ink-3">{api.errorText(error)}</p> : (
+      {isPending ? <Skeleton className="h-12" /> : readFailed({ data, error }) || !data ? <p className="text-xs text-ink-3">{api.errorText(error)}</p> : (
         <ol className="divide-y divide-line rounded-md border border-line">
           <li className="px-3 py-2 text-xs text-ink-2">Revision {data.revision} is what it says now.</li>
           {data.revisions.map((r) => (

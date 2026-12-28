@@ -249,7 +249,7 @@ export function WhyDialog({ orgId, member, onClose }: { orgId: string; member: {
   return (
     <Dialog open={Boolean(member)} onOpenChange={(o) => { if (!o) onClose(); }} size="lg" title={member ? `Why can ${personName({ ...member, rank_abbr: member.rank_abbr ?? null })} do what they can?` : ''}
       description="Every grant behind their authority, unit by unit: the role and where it was granted, authority reaching down the chain, unit leadership, Unit Instance administration and Vantage access, each with its end date.">
-      {isPending ? <Skeleton className="h-40" /> : error ? <p className="text-sm text-bad">{api.errorText(error)}</p> : (
+      {isPending ? <Skeleton className="h-40" /> : readFailed({ data, error }) ? <p className="text-sm text-bad">{api.errorText(error)}</p> : (
         <div className="space-y-3">
           {data!.orgRoles.length > 0 && <p className="text-sm text-ink-2">Unit Instance roles: {data!.orgRoles.map((r) => `${r.label}${r.expires_at ? ` until ${new Date(r.expires_at).toLocaleDateString()}` : ''}`).join(', ')}.</p>}
           <WhyList units={data!.units} />

@@ -208,7 +208,7 @@ export function Accounts() {
         <span className="text-xs text-ink-3">{data ? `${data.accounts.length} shown${data.accounts.length === 200 ? ' (first 200)' : ''}` : ''}</span>
       </div>
       <div className="card" style={{ overflow: 'hidden' }}>
-        {isPending ? <Skeleton className="h-64" /> : error ? <EmptyState title="Could not load accounts" description={api.errorText(error)} /> : (
+        {isPending ? <Skeleton className="h-64" /> : readFailed({ data, error }) ? <EmptyState title="Could not load accounts" description={api.errorText(error)} /> : (
           <Table label="Accounts" minWidth={980} head={<><th>Account</th><th className="w-48">Unit Instances</th><th className="w-32">Second factor</th><th className="w-28">Last sign-in</th><th className="w-24">Status</th><th className="w-72"></th></>}>
             {(data?.accounts ?? []).map((u) => {
               const self = u.id === me;

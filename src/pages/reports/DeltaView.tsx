@@ -2,6 +2,7 @@ import type { UseQueryResult } from '@tanstack/react-query';
 import { Copy } from 'lucide-react';
 import { Button, Panel, Skeleton } from '@/components/ui/primitives';
 import { QueryFailure } from '@/components/QueryFailure';
+import { readFailed } from '@/lib/loadState';
 import { comparisonToText, type Comparison, type Movement } from '../../../shared/delta';
 import { formatDollars, formatNumber } from '../../../shared/metrics';
 import type { trackMeta } from '../../../shared/evaluationTracks';
@@ -11,7 +12,7 @@ export function DeltaView({ delta, deltaError, refetchDelta, meta, copy }: {
   delta: Comparison | undefined; deltaError: Error | null; refetchDelta: UseQueryResult<Comparison>['refetch']; meta: ReturnType<typeof trackMeta>;
   copy: (text: string, what: string) => Promise<void>;
 }) {
-  return deltaError ? <QueryFailure error={deltaError} onRetry={() => refetchDelta()} what="The comparison" /> : !delta ? <Skeleton className="h-64" /> : (
+  return readFailed({ data: delta, error: deltaError }) ? <QueryFailure error={deltaError} onRetry={() => refetchDelta()} what="The comparison" /> : !delta ? <Skeleton className="h-64" /> : (
     <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
       <Panel className="lg:col-span-2" title={`${delta.label.current} vs ${delta.label.prior}`} action={<Button size="sm" variant="ghost" onClick={() => copy(comparisonToText(delta, meta.inputName), 'Comparison')}><Copy className="h-3.5 w-3.5" />Copy</Button>}>
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">

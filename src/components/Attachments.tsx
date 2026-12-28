@@ -2,6 +2,7 @@ import { Paperclip } from 'lucide-react';
 import { Panel, Button, Field, Input, Select, Badge, Skeleton } from '@/components/ui/primitives';
 import * as api from '@/lib/api';
 import { formatStamp } from '@/lib/utils';
+import { readFailed } from '@/lib/loadState';
 import {
   ATTACHMENT_EXTENSIONS, ATTACHMENT_LIMITS, ATTACHMENT_TYPE_NAMES, EVIDENCE_KINDS, EVIDENCE_KIND_LABELS, SCAN_STATUS_LABELS, formatFileSize,
   type EvidenceKind, type ScanStatus,
@@ -96,7 +97,7 @@ function AttachmentsPanel({ table, id, canEdit, onChanged }: { table: api.Store;
           </div>
         )}
 
-        {error ? <p className="text-sm text-ink-3" role="alert">{api.errorText(error)}</p>
+        {readFailed({ data: files, error }) ? <p className="text-sm text-ink-3" role="alert">{api.errorText(error)}</p>
           : isPending ? <Skeleton className="h-10" />
             : !rows.length ? (draft ? null : <p className="text-sm text-ink-3">{empty}</p>)
               : (

@@ -8,6 +8,7 @@ import { Table } from '@/components/common';
 import { StatusBadge } from '@/components/InstanceOperations';
 import * as api from '@/lib/api';
 import { formatStamp, timeAgo } from '@/lib/utils';
+import { readFailed } from '@/lib/loadState';
 import { useAdmin } from './useAdmin';
 import { Failed, every } from './operations';
 import type { JobRun, JobStatus, RunAnswer, SavedRun } from '../../shared/api/platform';
@@ -72,7 +73,7 @@ function JobHistory({ job }: { job: JobStatus }) {
   const { data, isPending, error, refetch } = useAdmin(`job-runs:${job.name}`, () => api.platformJobRuns(job.name));
   return (
     <Panel title={`History: ${job.label}`} subtitle="Every process’s saved runs, newest first">
-      {isPending ? <Skeleton className="h-32" /> : error || !data ? <Failed error={error} retry={() => refetch()} /> : <RunHistory runs={data.runs} label={`${job.label} runs`} />}
+      {isPending ? <Skeleton className="h-32" /> : readFailed({ data, error }) || !data ? <Failed error={error} retry={() => refetch()} /> : <RunHistory runs={data.runs} label={`${job.label} runs`} />}
     </Panel>
   );
 }
