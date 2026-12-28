@@ -198,6 +198,9 @@ export const PASSIVE = /\b(?:was|were|been|being|is|are)\s+(?!able\b)[a-z]+(?:ed
 
 /** The Marine as "I", not the "I" of a command: "I MEF", "I MHG", "I Marine Expeditionary Force". */
 export const FIRST_I = String.raw`\bI\b(?!\s+(?:MEF|MHG|MIG|MSB|Marine Expeditionary Force)\b)`;
+/** What is numbered in Roman: "Phase I", "Level I-B". With its capital, the "I" after it is never the Marine. */
+export const NUMBERED = ['Phase', 'Level', 'Tier', 'Part', 'Class', 'Stage', 'Block', 'Annex', 'Appendix', 'Volume', 'Book', 'Chapter', 'Echelon', 'Type', 'Mod', 'Course', 'Section', 'Spiral', 'Title'];
+export const NOT_AFTER_NUMBERED = String.raw`(?<!\b(?:${NUMBERED.join('|')})\s)`;
 /** "A tracker of mine", "the design was mine": the Marine's own. "Mine detection" and "1 mine" are the thing in the ground. */
 export const FIRST_MINE = String.raw`\b(?:of|is|are|was|were)\s+mine\b(?=\s*(?:$|[^\w\s-])|\s+(?:for|in|on|at|to|by|from|with|and|but|that|which|as)\b)`;
 /** First person, which evaluation writing leaves out. */
@@ -381,7 +384,7 @@ export const ACRONYMS = new Set([
   ...Object.keys(GLOSSARY), 'MOS', 'JEPES', 'FITREP', 'USMC', 'MCO', 'MARADMIN', 'CO', 'XO', 'IG', 'DLA', 'IAPS', 'MOL', 'MCTIMS', 'PMCS', 'MTVR',
   'JLTV', 'HMMWV', 'ITX', 'CFT', 'PFT', 'SAPR', 'OPSEC', 'PII', 'BRS', 'TSP', 'EAS', 'SNM', 'MRO', 'RS', 'RO', 'FLS', 'SER', 'NCOIC', 'SNCOIC', 'OIC',
   'S-1', 'S-2', 'S-3', 'S-4', 'S-6', 'G-1', 'G-3', 'G-4', 'G-6', 'G-8', 'HQ', 'HQMC', 'MEF', 'MEU', 'MLG', 'MAW', 'DIV', 'BN', 'CMC', 'DOD', 'DON', 'IT',
-  'OCMT', 'ODO', 'UDO', 'NULO', 'DOU', 'GTCC', 'DFAS', 'CAC', 'PCS', 'TAD', 'TDY', 'LES', 'BAH', 'BAS', 'LOA', 'ADVANA',
+  'OCMT', 'ODO', 'UDO', 'NULO', 'DOU', 'GTCC', 'DFAS', 'CAC', 'PCS', 'TAD', 'TDY', 'LES', 'BAH', 'BAS', 'LOA', 'ADVANA', 'MHG', 'MIG', 'MSB',
 ]);
 
 /** Number words a bullet writes as numerals ("twelve MIPRs" → "12 MIPRs"). "zero" stays: it reads as the point. */

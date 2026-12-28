@@ -1,6 +1,6 @@
 import {
   requiredAnnualTraining, AREA_FOR_KIND, CLICHE, FILLER, FIRST_I, FIRST_MINE, FIRST_PERSON, IN_PROGRESS, KEEP_CASE, MEASURE_UNIT, NOMINAL_OPENERS, NOUN_FOLLOWERS, PASSIVE,
-  PEOPLE_UNIT, PERSONAL_NOUNS, PRAISE_ADVERBS, PRIOR_AWARD, ACRONYMS, NOT_VERBS, NUMBER_WORDS, RESULT_LEADS, RS_JUDGMENT, SUPERLATIVE, VAGUE, VERB_FORMS,
+  NOT_AFTER_NUMBERED, NUMBERED, PEOPLE_UNIT, PERSONAL_NOUNS, PRAISE_ADVERBS, PRIOR_AWARD, ACRONYMS, NOT_VERBS, NUMBER_WORDS, RESULT_LEADS, RS_JUDGMENT, SUPERLATIVE, VAGUE, VERB_FORMS,
   WEAK_OPENERS, BILLET_OPENERS, DUTY_LEMMAS, NOT_A_MEASURE, isMeasured, isPrediction, type VerbEntry,
 } from './lexicon.ts';
 import { ATTRIBUTE_AREA, attributesOf, type Attribute } from './attributes.ts';
@@ -109,8 +109,15 @@ function dropFiller(s: string): { text: string; changed: boolean } {
 const UNTITLED_VERB: Record<string, string> = { reconciled: 'Reconciled', obligated: 'Obligated', saved: 'Recovered', reviewed: 'Reviewed', impact: 'Processed' };
 
 /** A first person the cleanup could not take out ("the squad leader said I was…"). "Phase I", "Level I" and "I MEF" are not. */
-const FIRST_PERSON_LEFT = new RegExp(String.raw`${FIRST_MINE}|\b(?:me|my|we|our|us|myself)\b|(?<!\b(?:Phase|Level|Tier|Part|Class|Stage|Block|Annex|Appendix|Volume|Book|Chapter|Echelon|Type|Mod|Course|Section|Spiral|Title)\s)${FIRST_I}(?!-)`);
+const FIRST_PERSON_LEFT = new RegExp(String.raw`${FIRST_MINE}|\b(?:me|my|we|our|us|myself)\b|${NOT_AFTER_NUMBERED}${FIRST_I}(?!-)`);
 const firstPersonLeft = (text: string) => FIRST_PERSON_LEFT.test(text);
+
+/** What a Marine says of their own work after "I": "the class I taught", "the course I then ran". "Phase I of the move" goes on otherwise. */
+const saidOfOneself = (word = '') => {
+  const w = word.toLowerCase().replace(/[^a-z]/g, '');
+  return VERB_FORMS.get(w)?.form === 'past' || (/^[a-z]{3,}ed$/.test(w) && !NOT_VERBS.has(w)) || /^(?:was|am|had|have|did|could|would|will|can|also|then|[a-z]+ly)$/.test(w);
+};
+const NUMERAL = /^[IVX]+(?:-[A-Z])?$/;
 
 /**
  * Text as a Marine typed it, made fit to read: shouting capitals set in sentence case (acronyms kept), a second
@@ -121,15 +128,19 @@ export function tidy(text: string, opts: { numerals?: boolean } = {}): { text: s
   let out = text.replace(/\p{Extended_Pictographic}|\uFE0F/gu, '').replace(/!+/g, '').replace(/\s+/g, ' ').trim();
   const letters = out.replace(/[^A-Za-z]/g, '');
   if (letters.length >= 8 && letters.replace(/[^A-Z]/g, '').length / letters.length > 0.8 && out.split(' ').length >= 2) {
-    out = out.split(' ').map((w, i) => {
+    out = out.split(' ').map((w, i, words) => {
       const bare = w.replace(/[^A-Za-z0-9-]/g, '');
       const plural = /S$/.test(bare) && ACRONYMS.has(bare.slice(0, -1));
       // "PHASE II", "III MEF", and the Marine speaking, whose "I" is taken out or held further on.
-      if (ACRONYMS.has(bare) || /\d/.test(bare) || /^[IVX]+$/.test(bare)) return w;
+      if (ACRONYMS.has(bare) || /\d/.test(bare) || NUMERAL.test(bare)) return w;
       if (plural) return w.replace(bare, `${bare.slice(0, -1)}s`);
       const low = w.toLowerCase();
-      return i === 0 ? low.charAt(0).toUpperCase() + low.slice(1) : low;
-    }).join(' ');
+      const capital = low.charAt(0).toUpperCase() + low.slice(1);
+      // "PHASE I OF THE MOVE" is "Phase I", a name with its number. "THE CLASS I TAUGHT" is the Marine speaking.
+      const number = (words[i + 1] ?? '').replace(/[^A-Za-z-]/g, '');
+      const numbered = NUMBERED.includes(capital) && NUMERAL.test(number) && !(number === 'I' && saidOfOneself(words[i + 2]));
+      return i === 0 || numbered ? capital : low;
+    }).join(' ').replace(/\b([IVX]+) marine expeditionary (force|brigade|unit)\b/g, (_m, n: string, of: string) => `${n} Marine Expeditionary ${of.charAt(0).toUpperCase()}${of.slice(1)}`);
   }
   // "Built the tracker. Also trained the section on it." is one accomplishment told twice; it reads as one sentence. So
   // is "Zero returned. CO was pleased." A title's abbreviation ("Lt. Col.") is not the end of a sentence.

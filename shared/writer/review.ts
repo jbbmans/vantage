@@ -1,4 +1,4 @@
-import { FIRST_I, FIRST_MINE, GLOSSARY, IN_PROGRESS, PRIOR_AWARD, VERB_FORMS } from './lexicon.ts';
+import { FIRST_I, FIRST_MINE, GLOSSARY, IN_PROGRESS, NOT_AFTER_NUMBERED, PRIOR_AWARD, VERB_FORMS } from './lexicon.ts';
 import { nameOf, readEntry, type AreaKind, type AreaNames, type Fact } from './facts.ts';
 import type { Held, Sentence } from './compose.ts';
 import { strengthOf } from './strength.ts';
@@ -188,7 +188,7 @@ export function reviewWriting(n: Written, ctx: ReviewContext): Review {
 
 const SPECIAL = /[^\x20-\x7e\n]/;
 // "I", "my", "we" and the rest, as typed; not the "I" of "Phase I", "Level I-B" or "I MEF".
-const FIRST_PERSON_TYPED = new RegExp(String.raw`(?<!\b(?:Phase|Level|Tier|Part|Class|Stage|Block|Annex|Appendix|Volume|Book|Chapter|Echelon|Type|Mod|Course|Section|Spiral|Title)\s)(?:${FIRST_I}|\b(?:[Mm]e|[Mm]y|[Ww]e|[Oo]ur|us|[Mm]yself)\b)(?!-)|${FIRST_MINE}`);
+const FIRST_PERSON_TYPED = new RegExp(String.raw`${NOT_AFTER_NUMBERED}(?:${FIRST_I}|\b(?:[Mm]e|[Mm]y|[Ww]e|[Oo]ur|us|[Mm]yself)\b)(?!-)|${FIRST_MINE}`);
 
 /** What an edit is reviewed with: the track's areas and how the text names them, and the command's value types. */
 export interface EditContext { areas: readonly string[]; labels: Record<string, string>; headers?: Record<string, string>; names: AreaNames; track: 'jepes' | 'fitrep'; metrics?: MetricsConfig }

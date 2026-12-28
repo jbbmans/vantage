@@ -385,9 +385,25 @@ test('typing as it comes: capitals, a second sentence, symbols, number words, th
   const { tidy } = await import('../../shared/writer/facts.ts');
   assert.equal(tidy('RECONCILED 40 ULOS IN DAI').text, 'Reconciled 40 ULOs in DAI');
   // A Roman numeral keeps its capitals, and so does the Marine speaking, which the writer then takes out or holds.
-  assert.equal(tidy('COMPLETED PHASE II OF THE MOVE TO III MEF').text, 'Completed phase II of the move to III MEF');
-  assert.equal(tidy('LED PHASE IV PLANNING FOR I MEF').text, 'Led phase IV planning for I MEF');
+  assert.equal(tidy('COMPLETED PHASE II OF THE MOVE TO III MEF').text, 'Completed Phase II of the move to III MEF');
+  assert.equal(tidy('LED PHASE IV PLANNING FOR I MEF').text, 'Led Phase IV planning for I MEF');
+  assert.equal(tidy('PASSED THE LEVEL I-B INSPECTION IN THE FIRST PHASE').text, 'Passed the Level I-B inspection in the first phase');
   assert.equal(tidy('YESTERDAY I BRIEFED THE CO').text, 'Yesterday I briefed the CO');
+  // The "I" that numbers a name is not the Marine, so the entry is written as it would be from ordinary case.
+  const heldFor = (title: string) => writeNarrative([{ id: 'one', title, eval_area: M, date: '2026-09-01' }], opts({ format: 'bullets' }));
+  for (const [title, written] of [
+    ['COMPLETED PHASE I OF THE MOVE', 'Completed Phase I of the move'],
+    ['BRIEFED THE I MARINE EXPEDITIONARY FORCE STAFF', 'Briefed the I Marine Expeditionary Force staff'],
+    ['DELIVERED THE REPORT TO I MHG', 'Delivered the report to I MHG'],
+    ['PASSED THE LEVEL I INSPECTION', 'Passed the Level I inspection'],
+  ]) {
+    const draft = heldFor(title);
+    assert.deepEqual([draft.held.map((h) => h.reason), draft.text.includes(`-${written}`)], [[], true], `${title}: ${draft.text}`);
+    assert.ok(!reviewEdit(`-${written}.`, { sentences: [], facts: [], limit: 1000 }, configFor('jepes')).findings.some((f) => f.id === 'first'), `${written}: not taken for first person when it is edited`);
+  }
+  for (const title of ['CLEARED THE BACKLOG AND THE CO SAID I MET THE DEADLINE', 'IMPROVED THE CLASS I TAUGHT', 'REWROTE THE COURSE I THEN RAN FOR 12 MARINES', 'UPDATED THE SECTION I PERSONALLY MANAGED']) {
+    assert.match(heldFor(title).held[0]?.reason ?? '', /^Still says “I” or “me”/, `${title}: the Marine speaking is still held`);
+  }
   assert.equal(tidy('Built the tracker. Also trained the section on it.').text, 'Built the tracker; also trained the section on it.');
   assert.equal(tidy('Deobligated $2.5M in expired funds!!! 🚚').text, 'Deobligated $2.5M in expired funds');
   assert.equal(tidy('processed twelve MIPRs for the G-8', { numerals: true }).text, 'processed 12 MIPRs for the G-8');
