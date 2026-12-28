@@ -601,7 +601,9 @@ export function recordAction(
         throw conflict('This work follows a procedure. Verify the original condition cleared, then resolve it from the document.', 'verification_required');
       }
       const fromStage = (row as WorkItemRow & { stage?: string | null }).stage || STATE_TO_STAGE[row.state];
-      ctx.db.prepare(`UPDATE work_items SET state = 'resolved', stage = 'resolved', waiting_category = NULL, waiting_since = NULL, resolved_at = ?, version = version + 1, updated_at = ? WHERE id = ?`).run(at, at, itemId);
+      // From a page that still shows it open, the case may be resolved already: when it was, and its dollars' month, stay.
+      const resolvedAt = row.state === 'resolved' ? row.resolved_at ?? at : at;
+      ctx.db.prepare(`UPDATE work_items SET state = 'resolved', stage = 'resolved', waiting_category = NULL, waiting_since = NULL, resolved_at = ?, version = version + 1, updated_at = ? WHERE id = ?`).run(resolvedAt, at, itemId);
       if (fromStage !== 'resolved') caseClosed(ctx, user, row as never, 'resolved');
       if (fromStage !== 'resolved') {
         appendEvent(ctx, { item: row, actorId: user.id, kind: 'stage_changed', body: { from: fromStage, to: 'resolved', reason: null } });

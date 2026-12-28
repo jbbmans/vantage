@@ -411,6 +411,28 @@ test('setting a closed case’s state again by an edit tells its holder nothing 
   assert.equal(caseRow(id).resolved_at, resolvedAt, 'when it was resolved does not move');
 });
 
+test('an action that closes a case already resolved is recorded, and does not move when it was resolved', async () => {
+  const made = await post(op.token, '/api/work/items', { unit_id: 'G8', title: 'Synthetic case resolved from another page', reference: `SYN-${crypto.randomUUID()}` });
+  const id = made.body.id as string;
+  assert.equal((await post(avery.token, `/api/work/items/${id}/claim`, {})).status, 200);
+  assert.equal((await post(op.token, `/api/work/items/${id}/stage`, { stage: 'resolved', version: caseRow(id).version })).status, 200);
+  const lastMonth = '2026-06-30T15:00:00.000Z';
+  app.ctx.db.prepare('UPDATE work_items SET resolved_at = ? WHERE id = ?').run(lastMonth, id);
+  // Avery's page still shows it open.
+  const act = () => post(avery.token, `/api/work/items/${id}/actions`, { note: 'Matched the synthetic invoice.', resolve: true });
+  const late = await act();
+  assert.equal(late.status, 201, JSON.stringify(late.body));
+  assert.equal((app.ctx.db.prepare('SELECT COUNT(*) AS n FROM work_actions WHERE work_item_id = ?').get(id) as { n: number }).n, 1, 'what was done is recorded');
+  assert.equal(caseRow(id).resolved_at, lastMonth, 'its dollars stay in the month it was resolved');
+
+  // One reopened, or marked not applicable, is resolved when the action resolves it.
+  for (const stage of ['researching', 'not_applicable']) {
+    assert.equal((await post(op.token, `/api/work/items/${id}/stage`, { stage, reason: 'Checked again.', version: caseRow(id).version })).status, 200);
+    assert.equal((await act()).status, 201);
+    assert.ok(caseRow(id).resolved_at > lastMonth, stage);
+  }
+});
+
 // ---------------------------------------------------------------------------------------------------------------------
 // The 2-Way UMT as validated (0.3.0): the answers to docs/domain/SME_QUESTIONS.md, enforced where they are rules.
 
