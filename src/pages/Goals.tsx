@@ -212,18 +212,26 @@ function WhatCounted({ goal, onClose }: { goal: any; onClose: () => void }) {
       ) : (
         <>
           <ul className="divide-y divide-line">
-            {rows.map((r) => (
-              <li key={`${r.table}-${r.id}`}>
-                <Link to={r.table === 'activities' ? `/records/${r.id}` : '/career/training'} onClick={onClose} className="flex items-center gap-3 px-1 py-2.5 transition-colors hover:bg-surface-2">
+            {rows.map((r) => {
+              // An activity opens at its record and a course of one's own as that course. Another Marine's course has no page here.
+              const to = r.table === 'activities' ? `/records/${r.id}` : r.own ? `/career/training?open=${encodeURIComponent(r.id)}` : null;
+              const body = (
+                <>
                   <span className="min-w-0 flex-1">
                     <span className="block truncate text-sm text-ink">{r.title}</span>
                     <span className="block text-xs text-ink-3"><DateText value={r.date} /></span>
                   </span>
                   <span className="fig shrink-0 text-sm font-medium text-ink">{money ? formatDollars(r.value) : `${formatNumber(r.value)} ${r.unit}`}</span>
-                  <ArrowRight className="h-3.5 w-3.5 shrink-0 text-ink-3" />
-                </Link>
-              </li>
-            ))}
+                  {to && <ArrowRight className="h-3.5 w-3.5 shrink-0 text-ink-3" aria-hidden />}
+                </>
+              );
+              return (
+                <li key={`${r.table}-${r.id}`}>
+                  {to ? <Link to={to} onClick={onClose} className="flex items-center gap-3 px-1 py-2.5 transition-colors hover:bg-surface-2">{body}</Link>
+                    : <div className="flex items-center gap-3 px-1 py-2.5">{body}</div>}
+                </li>
+              );
+            })}
           </ul>
           <p className="fig mt-3 text-right text-sm text-ink-2">
             {rows.length} {rows.length === 1 ? 'outcome' : 'outcomes'}, {money ? formatDollars(sum) : formatNumber(sum)} in total

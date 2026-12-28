@@ -623,13 +623,14 @@ test('the timeline: the person’s own records of every kind, newest first, wind
     assert.equal(item.table, storedKinds.find((k) => k.key === item.kind)!.store!.table, `${item.kind} comes from its own store`);
     assert.equal(rowOf(item.table, item.id)!.user_id, lopez.id);
     assert.equal(item.from_work, false);
-    assert.ok(item.href.includes(encodeURIComponent(item.id)) || item.table === 'goals', item.href);
+    assert.ok(item.href.includes(encodeURIComponent(item.id)), item.href);
   }
   assert.equal(timeline.items.find((i) => i.kind === 'activity')!.href, `/records/${items.activity}`);
   assert.equal(timeline.items.find((i) => i.kind === 'award')!.href, `/career/awards?open=${items.award}`);
   assert.equal(timeline.items.find((i) => i.kind === 'pme')!.href, `/career/training?open=${items.pme}`);
   assert.equal(timeline.items.find((i) => i.kind === 'counseling')!.href, `/career/counseling?open=${items.counseling}`);
   assert.equal(timeline.items.find((i) => i.kind === 'duty')!.href, `/record/duty?open=${items.duty}`);
+  assert.equal(timeline.items.find((i) => i.kind === 'goal')!.href, `/records/goals/${items.goal}`);
   assert.equal(timeline.items.find((i) => i.kind === 'award')!.date, '2026-05-20', 'an award is dated when it was presented');
   const dates = timeline.items.map((i) => i.date);
   assert.deepEqual(dates, [...dates].sort().reverse(), 'newest first');

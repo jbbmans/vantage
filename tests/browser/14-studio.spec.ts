@@ -1,4 +1,4 @@
-import { test, expect, request as playwrightRequest } from '@playwright/test';
+import { test, expect, request as playwrightRequest, type Page } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
 import { ensureSetup, joinUnit, loginAs, logout, registerAs, unique, OPERATOR, PASSWORD } from './fixtures';
 
@@ -367,6 +367,38 @@ test('a typed goal tracks itself and opens into what counted', async ({ page }) 
   await expect(dialog.getByText('First goal contribution')).toBeVisible();
   await expect(dialog.getByText('Second goal contribution')).toBeVisible();
   await expect(dialog.getByText(/2 outcomes, 10 in total/)).toBeVisible();
+});
+
+test('a course that counted toward a goal opens as that course, and another Marine’s is listed without a link', async ({ page, browser }) => {
+  // The operator reads the unit's records, so a goal that measures the unit lists a member's course to them as well.
+  const context = await browser.newContext();
+  const member = await context.newPage();
+  try {
+    await registerAs(member, unique('coursed'));
+    await joinUnit(page.request, member.request);
+    const tag = unique('Fiscal law ');
+    const course = async (by: Page, title: string) => {
+      const res = await by.request.post('/api/records/trainings', { headers: H, data: { title, type: 'course', status: 'completed', date: today(), hours: 3, visibility: 'unit', unit_id: 'G8' } });
+      expect(res.ok(), await res.text()).toBeTruthy();
+      return (await res.json()).id as string;
+    };
+    const own = await course(page, `${tag} basics`);
+    await course(member, `${tag} advanced`);
+    const goal = unique('Hours in the classroom ');
+    const made = await page.request.post('/api/records/goals', { headers: H, data: {
+      title: goal, status: 'active', visibility: 'unit', unit_id: 'G8', period_start: today(), period_end: today(),
+      metric_id: 'duration:hours', direction: 'increase', baseline_value: 0, target_value: 500, unit_label: 'hours', measure_scope: 'unit',
+    } });
+    expect(made.ok(), await made.text()).toBeTruthy();
+    await page.goto('/goals');
+    await page.getByRole('article').filter({ hasText: goal }).getByRole('button', { name: 'What counted?' }).click();
+    const dialog = page.getByRole('dialog', { name: /What counted toward/ });
+    await expect(dialog.getByText(`${tag} advanced`)).toBeVisible();
+    await expect(dialog.getByRole('link', { name: new RegExp(`${tag} advanced`) }), 'another Marine’s course opens nowhere').toHaveCount(0);
+    await dialog.getByRole('link', { name: new RegExp(`${tag} basics`) }).click();
+    await expect(page).toHaveURL(new RegExp(`/career/training\\?open=${own}$`));
+    await expect(page.getByRole('dialog', { name: `${tag} basics` })).toBeVisible();
+  } finally { await context.close(); }
 });
 
 test('a goal to reduce a number starts where it stands, neither met nor behind, until work is logged', async ({ page }) => {

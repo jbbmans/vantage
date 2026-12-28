@@ -86,7 +86,7 @@ export function MetricCard({ total, prior, params, tone = 'headline' }: MetricCa
  * The outcomes behind one figure. A smaller figure (one month of a chart, one category) narrows `params` to it (month,
  * category), and `figure` is that figure, so the list is checked against what was on screen. The server sends the first
  * of a long list and says how many there are. An outcome is opened where it can be: an activity at its record, a
- * training of one's own at one's training; another Marine's training is listed without a link, since no page here
+ * training of one's own as that training; another Marine's training is listed without a link, since no page here
  * opens it.
  */
 export function ContributorsDialog({ total, params, onClose, figure, title }: {
@@ -100,7 +100,7 @@ export function ContributorsDialog({ total, params, onClose, figure, title }: {
   const count = query.data?.count ?? 0;
   const sum = query.data?.value ?? 0;
   const shown = figure ?? { value: total.value, outcomes: total.outcomes, label: `${params.from || 'the start'} to ${params.to || 'today'}` };
-  const linkFor = (r: MetricContributor) => (r.table === 'activities' ? `/records/${r.id}` : r.user_id === identity?.user.id ? '/career/training' : null);
+  const linkFor = (r: MetricContributor) => (r.table === 'activities' ? `/records/${r.id}` : r.user_id === identity?.user.id ? `/career/training?open=${encodeURIComponent(r.id)}` : null);
   return (
     <Dialog
       open

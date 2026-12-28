@@ -231,7 +231,7 @@ export function goalContributors(ctx: AppContext, goal: GoalRow, reader?: { scop
     const source = sources.get(`${from}:${id}`);
     if (reader && !source) continue;
     if (source) listed[from].add(source);
-    rows.set(m.outcomeId, { table, id, date: source?.date || m.date, title: source?.title || '', value: m.value, unit: m.unit });
+    rows.set(m.outcomeId, { table, id, date: source?.date || m.date, title: source?.title || '', value: m.value, unit: m.unit, own: Boolean(reader && source?.user_id === reader.userId) });
   }
   if (reader) for (const table of ['activities', 'trainings'] as const) auditListedRecords(ctx, reader.userId, table, [...listed[table]], reader.ip);
   return [...rows.values()].sort((a, b) => b.date.localeCompare(a.date));

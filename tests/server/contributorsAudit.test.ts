@@ -66,13 +66,14 @@ test('opening the entries behind a goal is logged for each Marine whose entries 
   const list = await get(op.token, whole);
   assert.equal(list.status, 200, JSON.stringify(list.body));
   assert.equal(list.body.length, 3);
-  assert.deepEqual(Object.keys(list.body[0]).sort(), ['date', 'id', 'table', 'title', 'unit', 'value'], 'the list itself is as it was');
+  assert.deepEqual(Object.keys(list.body[0]).sort(), ['date', 'id', 'own', 'table', 'title', 'unit', 'value'], 'a row says nothing about whose it is but whether it is the reader’s own');
+  assert.equal(list.body.filter((r: { own: boolean }) => r.own).length, 1, 'only the leader’s own entry is marked as theirs');
   assert.deepEqual(listedSince(from, op.id), inOrder([['activities', alvarez.id, 'G8'], ['activities', brooks.id, 'G8']]), 'the leader’s own entry is not a read of anybody else’s');
 
   // A goal set for one Marine: they open their own, which is no read of another's; a Marine who may not is shown none.
   const theirs = await set({ assignee_id: alvarez.id });
   const own = lastSeq();
-  assert.equal((await get(alvarez.token, theirs)).body.length, 1);
+  assert.deepEqual((await get(alvarez.token, theirs)).body.map((r: { own: boolean }) => r.own), [true]);
   assert.deepEqual((await get(brooks.token, theirs)).body, []);
   assert.deepEqual([listedSince(own, alvarez.id), listedSince(own, brooks.id)], [[], []]);
 });
