@@ -23,6 +23,9 @@ export const FIELD_OPTIONS = [
   { value: 'ignore', label: 'Ignore this column' },
 ];
 
+/** What a column can mean, in the words the choice above uses. */
+export const meaning = (field: string) => FIELD_OPTIONS.find((o) => o.value === field)?.label ?? field;
+
 const PROCEDURE_OPTIONS = [
   { value: 'none', label: 'None: import the rows as plain work' },
   { value: 'auto', label: 'Choose per row from its figures and text' },

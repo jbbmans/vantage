@@ -81,6 +81,27 @@ test('the same file imported again changes nothing', async ({ page }) => {
   expect(secondJob.unchanged_rows).toBe(firstJob.inserted_rows + firstJob.unchanged_rows);
 });
 
+test('the preview names what changed in the words the columns were given', async ({ page }) => {
+  const reference = unique('WB-NAMES-');
+  const book = (due: string, type: string, title: string, office: string) => Buffer.from(['Document,Description,Due,Amount,Type,title,Office', `${reference},Clear a long-standing obligation,${due},1118.38,${type},${title},${office}`].join('\n'));
+  const choose = async (buffer: Buffer) => {
+    await page.goto('/work/queue');
+    await page.getByRole('button', { name: 'Import work' }).first().click();
+    await page.getByLabel('Spreadsheet to import').setInputFiles({ name: 'names.csv', mimeType: 'text/csv', buffer });
+  };
+  const dialog = page.getByRole('dialog');
+  await choose(book('2026-06-30', 'saved', 'First look', 'Comptroller'));
+  await dialog.getByRole('button', { name: /Import 1 row/ }).click();
+  await expect(dialog.getByText(/1 new, 0 updated/)).toBeVisible();
+
+  await choose(book('2026-07-31', 'deobligated', 'Second look', 'Supply'));
+  await dialog.getByText('What changed on the 1 updated rows').click();
+  const row = dialog.getByRole('listitem').filter({ hasText: reference });
+  // A column that was only kept goes by its heading, even one spelled like a field.
+  await expect(row).toContainText('Due date, Kind of value, title, Office');
+  await expect(row).not.toContainText('due_date');
+});
+
 test('a row is claimed, worked and recorded, and the outcome reaches the dashboard once', async ({ page }) => {
   await page.goto('/work/queue');
   const row = page.getByRole('row').filter({ hasText: 'WB-100' }).first();

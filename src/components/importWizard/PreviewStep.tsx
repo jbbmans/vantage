@@ -3,8 +3,11 @@ import { cn } from '@/lib/utils';
 import { PROCEDURES } from '../../../shared/procedures';
 import type { PreviewResult } from '../../../shared/api/work';
 import { RowsToCheck } from './RowsToCheck';
+import { meaning } from './MappingStep';
 
-export function PreviewStep({ preview }: { preview: PreviewResult }) {
+export function PreviewStep({ preview, mapping }: { preview: PreviewResult; mapping: Record<string, string> }) {
+  // A changed field goes by what the mapping step calls it, a changed column by its own heading, even one spelled like a field.
+  const changed = (name: string) => (mapping[name] && mapping[name] !== name ? name : meaning(name));
   return (
     <div className="space-y-4">
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
@@ -67,7 +70,7 @@ export function PreviewStep({ preview }: { preview: PreviewResult }) {
             {preview.will_update.slice(0, 50).map((r) => (
               <li key={r.existing_id} className="border-b border-line py-1">
                 <span className="fig font-medium text-ink">{r.natural_key}</span>
-                <span className="ml-2 text-ink-3">{r.changes.join(', ') || 'no value'}</span>
+                <span className="ml-2 text-ink-3">{r.changes.map(changed).join(', ') || 'no value'}</span>
               </li>
             ))}
           </ul>

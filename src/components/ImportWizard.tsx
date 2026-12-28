@@ -58,7 +58,7 @@ export default function ImportWizard({ onClose, onImported, file }: { onClose: (
 
       {/* A file read without asking skipped the step that says whether it was scanned, so that is said here. */}
       {step === 'preview' && preview && readAlone && <><div className="mb-3"><ScanNotice source={source} /></div><ReadAlone headers={headers} mapping={mapping} keyColumn={keyColumn} forWhom={forWhom} change={() => setStep('sheet')} changeWho={() => setStep('file')} /></>}
-      {step === 'preview' && preview && <PreviewStep preview={preview} />}
+      {step === 'preview' && preview && <PreviewStep preview={preview} mapping={mapping} />}
 
       {step === 'done' && job && <DoneStep job={job} />}
 

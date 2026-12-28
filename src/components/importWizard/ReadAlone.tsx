@@ -1,6 +1,4 @@
-import { FIELD_OPTIONS } from './MappingStep';
-
-const meaning = (field: string) => FIELD_OPTIONS.find((o) => o.value === field)?.label ?? field;
+import { meaning } from './MappingStep';
 
 /**
  * Shown above the preview when Vantage read the file without asking: what it took each column to mean, where a person
