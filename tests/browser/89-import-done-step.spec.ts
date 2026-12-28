@@ -88,3 +88,59 @@ test('an import that did not finish stays on the preview and says so, with no ma
   await expect(dialog.getByRole('button', { name: 'Import 1 row' })).toBeEnabled();
   await expect(dialog.getByRole('heading', { name: 'Imported' })).toHaveCount(0);
 });
+
+/** The import jobs whose file this is, newest first. */
+async function jobsOf(page: Page, sourceId: string) {
+  const res = await page.request.get('/api/work/imports');
+  expect(res.ok(), await res.text()).toBeTruthy();
+  return (await res.json() as Array<{ source_file_id: string; status: string }>).filter((j) => j.source_file_id === sourceId);
+}
+
+/** The first import reaches the server and finishes there, and its answer is lost on the way back. */
+async function loseFirstAnswer(page: Page) {
+  const sent: Array<{ key: string; source: string }> = [];
+  await page.route('**/api/work/imports', async (route) => {
+    const request = route.request();
+    if (request.method() !== 'POST') return route.fallback();
+    sent.push({ key: (await request.allHeaders())['idempotency-key'], source: (request.postDataJSON() as { source_file_id: string }).source_file_id });
+    if (sent.length > 1) return route.fallback();
+    await route.fetch();
+    return route.abort('connectionreset');
+  });
+  return sent;
+}
+
+test('an import changed after its answer was lost is run as it now stands, not answered with the one before', async ({ page }) => {
+  const sent = await loseFirstAnswer(page);
+  const reference = `${unique('LOST').toUpperCase()}-1`;
+  const dialog = await previewOf(page, ['Document,Description,Office', `${reference},Clear an aged obligation,Travel desk`]);
+  await dialog.getByRole('button', { name: 'Import 1 row' }).click();
+  await expect.poll(() => sent.length).toBe(1);
+  await expect(dialog.getByRole('button', { name: 'Import 1 row' })).toBeEnabled();
+
+  // The rows are in, though nobody was told. A column is now read another way.
+  await dialog.getByRole('button', { name: 'Back' }).click();
+  await dialog.getByRole('combobox', { name: 'What Office means' }).click();
+  await page.getByRole('option', { name: 'Of what' }).click();
+  await dialog.getByRole('button', { name: 'Preview' }).click();
+  await dialog.getByRole('button', { name: 'Import 1 row' }).click();
+  await expect(dialog.getByRole('heading', { name: 'Imported' })).toBeVisible();
+  await expect(dialog.getByText(/0 new, 1 updated/)).toBeVisible();
+  expect(await jobsOf(page, sent[0].source)).toHaveLength(2);
+  const found = await (await page.request.get(`/api/work/items?q=${encodeURIComponent(reference)}`)).json() as { items: Array<{ unit_label: string | null }> };
+  expect(found.items.map((r) => r.unit_label)).toEqual(['Travel desk']);
+});
+
+test('an import sent again unchanged after its answer was lost is made once', async ({ page }) => {
+  const sent = await loseFirstAnswer(page);
+  const dialog = await previewOf(page, ['Document,Description', `${unique('ONCE').toUpperCase()}-1,Clear an aged obligation`]);
+  const go = dialog.getByRole('button', { name: 'Import 1 row' });
+  await go.click();
+  await expect.poll(() => sent.length).toBe(1);
+  await expect(go).toBeEnabled();
+  await go.click();
+  await expect(dialog.getByRole('heading', { name: 'Imported' })).toBeVisible();
+  await expect(dialog.getByText(/1 new, 0 updated/)).toBeVisible();
+  expect(sent[1].key).toBe(sent[0].key);
+  expect(await jobsOf(page, sent[0].source)).toHaveLength(1);
+});

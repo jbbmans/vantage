@@ -48,7 +48,9 @@ export function useImportWizard(initialFile?: File | null) {
   const postable = (identity?.memberships || []).filter((m) => can(identity, PERMISSIONS.CREATE_SHARED_WORK, m.unit_id));
   const [unitId, setUnitId] = useState(postable.some((m) => m.unit_id === identity?.homeUnitId) ? identity!.homeUnitId! : '');
   const [procedure, setProcedure] = useState('none');
-  const [runKey] = useState(() => `import-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`);
+  // What Import last sent, and the identifier it went under. The server answers an identifier it has finished with the
+  // import it made then, so a plan sent again unchanged keeps its own and a changed plan takes a new one.
+  const sent = useRef({ plan: '', key: '' });
   const openedAt = useRef(0);
   const stepRef = useRef<Step>('file');
   const finished = useRef(false);
@@ -157,7 +159,10 @@ export function useImportWizard(initialFile?: File | null) {
   const run = async () => {
     setBusy(true);
     try {
-      const result = await api.runImport(plan(), runKey);
+      const going = plan();
+      const asText = JSON.stringify(going);
+      if (sent.current.plan !== asText) sent.current = { plan: asText, key: `import-${Date.now()}-${Math.random().toString(36).slice(2, 8)}` };
+      const result = await api.runImport(going, sent.current.key);
       // Only a finished import reaches the last step, which says what came in. Any other stays here, to be run again.
       if (result.status !== 'completed') throw new Error('This import did not finish, so nothing was imported. Select Import to run it again.');
       finished.current = true;
