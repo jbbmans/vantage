@@ -84,9 +84,9 @@ source would trip on every comment edit and miss what actually changed.
    out stops the start before any migration, at the old schema. The newest `VANTAGE_UPGRADE_COPIES_KEPT` copies of each
    database stay (default 3, 1 to 20), the one just made always among them; older ones the service made of that
    database are removed and nothing else in the directory is touched. They go once the new copy has passed its check. The
-   exception is a disk too short for the new copy: the start then removes older copies of that database first, the oldest
-   first and only as many as it needs, never the newest and never one a failed start named, because a start that stops
-   there leaves the service down. When all of them together would not be enough, none is removed and the start stops.
+   exception is a disk too short for the new copy: the start then removes older copies of that database first, only as
+   many as it needs: any without a `.sha256`, which a stopped start left half written, then the oldest, never the newest
+   finished one and never one a failed start named, because a start that stops there leaves the service down. When all of them together would not be enough, none is removed and the start stops.
    A failed upgrade records the database as the
    start left it (`left`: its id, schema, newest audit entry, row count outside `meta`, and a SHA-256 of every row of
    every table, its settings included but for the upgrade history the failed start writes after it). A start after it

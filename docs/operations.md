@@ -175,9 +175,10 @@ trail and its `.sha256`) without upgrading it, then put it back with this build'
 (a restore does not upgrade what it puts in place) and start the previous build.
 
 - `VANTAGE_UPGRADE_COPY_DIR`: where the copies go. Default: the database's own directory. Give it room for one more
-  database. A start with too little first removes this database's older copies there, the oldest first and only as many
-  as the new copy needs, never the newest and never one a failed start named; when that would not be enough it removes
-  none, stops and says how much it needs.
+  database. A start with too little first removes this database's older copies there, only as many as the new copy
+  needs: first any that a stopped start left half written (it has no `.sha256`), then the oldest, never the newest
+  finished one and never one a failed start named. When that would not be enough it removes none, stops and says how
+  much it needs.
 - `VANTAGE_UPGRADE_COPIES_KEPT`: how many of each database's copies stay there, newest first (default 3, 1 to 20).
   The copy just made always stays. Older ones the service made of the same database are removed once it has passed its
   check, or before it when the disk is too short for it (above); nothing else in the directory is touched.
