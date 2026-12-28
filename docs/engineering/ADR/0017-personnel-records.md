@@ -130,6 +130,10 @@ own billet title and choose their own primary unit, as before.
 
 - **Supervisor:** another active member of the same Unit Instance whom the actor can see; never the Marine; no loop
   however far up it would close (`supervisor_cycle`). A record shows the nearest ten supervisors.
+- **Two leaders at once:** the form sends what it showed for each field it changes (`was`). When the record says
+  something else by then, the change is refused whole (409 `assignment_changed`) with what it says now, and the form
+  names both before it is saved again. Changes to different fields merge, and a field that already holds what is asked
+  for is no conflict. A caller that sends no `was`, as the bulk change does, is not compared.
 - **Ending a responsibility:** whoever manages the Marine in its unit, or anywhere in its Unit Instance when it names
   no unit or the Marine has since moved to another team. The record says, per responsibility, whether the reader may
   end it.

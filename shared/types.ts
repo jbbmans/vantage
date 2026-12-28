@@ -215,6 +215,12 @@ export interface PersonnelAssignment {
   canManage: boolean;
 }
 
+/** What an assignment says now, for the fields someone else changed after a form on it was opened (409 `assignment_changed`). */
+export interface AssignmentPresent {
+  billet?: string | null; billet_id?: string | null; assignment_start?: string | null; assignment_end?: string | null;
+  supervisor?: PersonnelPersonRef | null; checked_in_on?: string | null;
+}
+
 export interface PersonnelResponsibility {
   id: string; title: string; unit_id: string | null; unit_label: string | null; starts_on: string | null; ends_on: string | null;
   created_at: string; ended_at: string | null; end_reason: string | null; assigned_by: PersonnelPersonRef | null;

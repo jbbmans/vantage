@@ -12,7 +12,7 @@ import { isoDate } from '../../shared/schemas.ts';
 import { ORG_ROLES, type OrgRole } from '../../shared/permissions.ts';
 import { timeframeProblems, type TimeframedTable } from '../../shared/timeframe.ts';
 import type {
-  AccountStatus, PersonnelAssignment, PersonnelBulkResponse, PersonnelEvent, PersonnelInstance, PersonnelPersonRef, PersonnelRecordResponse,
+  AccountStatus, AssignmentPresent, PersonnelAssignment, PersonnelBulkResponse, PersonnelEvent, PersonnelInstance, PersonnelPersonRef, PersonnelRecordResponse,
   PersonnelResponsibility, PersonnelRosterResponse, PersonnelRosterRow,
 } from '../../shared/types.ts';
 import type { SupervisorCandidates } from '../../shared/api/org.ts';
@@ -471,8 +471,26 @@ export const assignmentSchema = z.object({
   supervisor_id: z.string().max(64).nullish(),
   checked_in_on: day.optional(),
   reason: z.string().trim().max(200).nullish(),
+  /** What the form showed for the fields it changes, when it says: one that has moved since is refused, not replaced. */
+  was: z.object({
+    billet: z.string().max(200).nullable(), billet_id: z.string().max(64).nullable(), assignment_start: day, assignment_end: day,
+    supervisor_id: z.string().max(64).nullable(), checked_in_on: day,
+  }).partial().optional(),
 });
 export type AssignmentChange = z.infer<typeof assignmentSchema>;
+
+type AssignmentValues = Record<keyof NonNullable<AssignmentChange['was']>, string | null>;
+/** What is compared as one: a billet is its title and its place on the unit's list together. */
+const COMPARED: ReadonlyArray<ReadonlyArray<keyof AssignmentValues>> = [['billet', 'billet_id'], ['assignment_start'], ['assignment_end'], ['supervisor_id'], ['checked_in_on']];
+/**
+ * The fields this change sets that someone else changed after its form was opened (ADR-0017 §5): the second of two
+ * leaders is told what the first set and decides again, rather than replacing it unseen. A field that already holds
+ * what is asked for is no conflict, so a request sent again after a lost answer goes through.
+ */
+function movedSince(was: Partial<AssignmentValues>, current: AssignmentValues, wanted: { [K in keyof AssignmentValues]: string | null | undefined }): Array<keyof AssignmentValues> {
+  const differs = (said: string | null | undefined, f: keyof AssignmentValues) => said !== undefined && (said || null) !== (current[f] || null);
+  return COMPARED.filter((group) => group.some((f) => differs(wanted[f], f)) && group.some((f) => wanted[f] !== undefined && differs(was[f], f))).flat();
+}
 
 /** Fields only someone else may change: one's own billet and primary unit stay one's own to correct. */
 const OTHERS_ONLY = ['billet_id', 'assignment_start', 'assignment_end', 'supervisor_id', 'checked_in_on'] as const;
@@ -523,6 +541,22 @@ export function changeAssignment(ctx: AppContext, c: ChangeContext, unitId: stri
   const mark = personnelMark(ctx);
   const since = now();
   ctx.db.transaction(() => {
+    const rec = orgId && (supervisor !== undefined || body.checked_in_on !== undefined)
+      ? ctx.db.prepare('SELECT supervisor_id, checked_in_on FROM personnel_records WHERE org_id = ? AND user_id = ?').get(orgId, userId) as { supervisor_id: string | null; checked_in_on: string | null } | undefined
+      : undefined;
+    if (body.was) {
+      const fields = movedSince(body.was, { ...current, supervisor_id: rec?.supervisor_id ?? null, checked_in_on: rec?.checked_in_on ?? null },
+        { billet, billet_id: billetId, assignment_start: body.assignment_start, assignment_end: body.assignment_end, supervisor_id: supervisor, checked_in_on: body.checked_in_on });
+      if (fields.length) {
+        const present: AssignmentPresent = {};
+        for (const f of fields) {
+          if (f === 'supervisor_id') present.supervisor = peopleById(ctx, [rec?.supervisor_id]).get(rec?.supervisor_id ?? '') ?? null;
+          else if (f === 'checked_in_on') present.checked_in_on = rec?.checked_in_on ?? null;
+          else present[f] = current[f];
+        }
+        throw conflict('Someone changed this assignment after you opened it, so nothing was saved. Open it again to see what it says now.', 'assignment_changed', { current: present });
+      }
+    }
     const sets: string[] = []; const vals: unknown[] = [];
     const put = (column: string, value: unknown, was: unknown) => { if (value !== undefined && value !== was) { sets.push(`${column} = ?`); vals.push(value); changed.push(column); } };
     put('billet', billet, current.billet);
@@ -540,7 +574,6 @@ export function changeAssignment(ctx: AppContext, c: ChangeContext, unitId: stri
     }
     if (body.primary && !current.is_primary) { setPrimaryUnit(ctx, userId, unitId); changed.push('primary'); }
     if (orgId && (supervisor !== undefined || body.checked_in_on !== undefined)) {
-      const rec = ctx.db.prepare('SELECT supervisor_id, checked_in_on FROM personnel_records WHERE org_id = ? AND user_id = ?').get(orgId, userId) as { supervisor_id: string | null; checked_in_on: string | null } | undefined;
       const next = {
         supervisor_id: supervisor === undefined ? rec?.supervisor_id ?? null : supervisor,
         checked_in_on: body.checked_in_on === undefined ? rec?.checked_in_on ?? null : body.checked_in_on,

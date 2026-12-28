@@ -8,7 +8,8 @@ import { lostFrom, type Lost } from '@/components/FormDrafts';
 import type { AssignmentTarget } from '@/components/PersonnelRecord';
 import { fullName } from '@/lib/utils';
 import type { AssignmentDraftPayload } from '../../../shared/drafts';
-import type { PersonnelPersonRef } from '../../../shared/types';
+import type { AssignmentPresent, PersonnelPersonRef } from '../../../shared/types';
+import { movedFields, seenBefore, withPresent, type MovedField } from './movedFields';
 import { savedSentence } from './savedSentence';
 
 const DRIFT_WORDS: Record<string, string> = { billet: 'billet', billet_id: 'billet', assignment_start: 'assignment start', assignment_end: 'assignment end', supervisor_id: 'supervisor', checked_in_on: 'check-in date', primary: 'primary unit' };
@@ -32,6 +33,9 @@ export function useAssignmentDialog(target: AssignmentTarget | null, onClose: ()
   const [discarding, setDiscarding] = useState(false);
   const [inPlace, setInPlace] = useState(false);
   const [baseline, setBaseline] = useState('');
+  // The assignment the form is compared with: as it was when the form opened, then as a refusal says it is now.
+  const [base, setBase] = useState<AssignmentTarget | null>(null);
+  const [moved, setMoved] = useState<MovedField[]>([]);
   const fill = (t: AssignmentTarget, changes: AssignmentDraftPayload['changes'] = {}, supervisorLabel?: string | null) => {
     const a = t.assignment;
     const has = (f: string) => Object.prototype.hasOwnProperty.call(changes, f);
@@ -52,6 +56,7 @@ export function useAssignmentDialog(target: AssignmentTarget | null, onClose: ()
     const saved = target.saved;
     const p = saved?.payload as unknown as AssignmentDraftPayload | undefined;
     fill(target, p?.changes, p?.supervisor_label);
+    setBase(target); setMoved([]);
     savedRef.current = saved ? { id: saved.id, version: saved.version } : null;
     setErrors({}); setLost(null); setLeaving(false); setInPlace(false);
   }, [target]);
@@ -60,22 +65,22 @@ export function useAssignmentDialog(target: AssignmentTarget | null, onClose: ()
   // and the unit's own can share a title, so then the billet is chosen by name and where it belongs, starting from the
   // one the Marine holds, and a save that changes only a date never swaps one for the other.
   const matches = options.filter((b) => b.title.trim().toLowerCase() === billet.trim().toLowerCase());
-  const listed = matches.find((b) => b.id === (picked ?? target?.assignment.billet_id)) ?? matches[0];
+  const listed = matches.find((b) => b.id === (picked ?? base?.assignment.billet_id)) ?? matches[0];
   const resumed = Boolean(target?.saved);
   // A draft its author may no longer send is theirs to read and discard.
   const blocked = Boolean(target?.saved?.blocked);
   const dirty = JSON.stringify([billet, picked, start, end, supervisor?.id ?? null, checkedIn, reason]) !== baseline;
-  /** What this form changes, against the assignment as the page read it when the form opened. */
+  /** What this form changes, against the assignment as this person last saw it. */
   const changes = (): Record<string, unknown> => {
-    if (!target) return {};
-    const a = target.assignment;
+    if (!base) return {};
+    const a = base.assignment;
     const payload: Record<string, unknown> = {};
     const text = billet.trim();
     if (listed) { if (listed.id !== a.billet_id) payload.billet_id = listed.id; } else if (text !== (a.billet || '')) payload.billet = text || null;
     if ((start || null) !== a.assignment_start) payload.assignment_start = start || null;
     if ((end || null) !== a.assignment_end) payload.assignment_end = end || null;
-    if ((supervisor?.id ?? null) !== (target.supervisor?.id ?? null)) payload.supervisor_id = supervisor?.id ?? null;
-    if ((checkedIn || null) !== target.checked_in_on) payload.checked_in_on = checkedIn || null;
+    if ((supervisor?.id ?? null) !== (base.supervisor?.id ?? null)) payload.supervisor_id = supervisor?.id ?? null;
+    if ((checkedIn || null) !== base.checked_in_on) payload.checked_in_on = checkedIn || null;
     return payload;
   };
   // Drafts, the menu count and the record overview count it (ADR-0030).
@@ -122,7 +127,7 @@ export function useAssignmentDialog(target: AssignmentTarget | null, onClose: ()
     close();
   };
   const save = async (withDraft = true) => {
-    if (!target) return;
+    if (!target || !base) return;
     const a = target.assignment;
     const payload = changes();
     if (!Object.keys(payload).length) {
@@ -132,16 +137,24 @@ export function useAssignmentDialog(target: AssignmentTarget | null, onClose: ()
     }
     if (reason.trim()) payload.reason = reason.trim();
     const ref = withDraft ? savedRef.current : null;
-    setBusy('save'); setErrors({});
+    setBusy('save'); setErrors({}); setMoved([]);
     try {
-      const r = await api.updateMembership(a.unit_id, target.userId, payload, ref);
+      const r = await api.updateMembership(a.unit_id, target.userId, { ...payload, was: seenBefore(base, payload) }, ref);
       toast.success(savedSentence(r.changed, target.name));
       if (ref) { savedRef.current = null; draftsChanged(ref.id); }
       onSaved(); close();
     } catch (e) {
       const l = ref ? lostFrom(e) : null;
       if (l) setLost(l);
-      else {
+      else if (e instanceof api.ApiError && e.code === 'assignment_changed' && e.extra.current) {
+        const now = e.extra.current as AssignmentPresent;
+        setMoved(movedFields(base, now, { billet, listed, start, end, supervisor, checkedIn }));
+        // Compared with what it says now from here on, so saving again is this person's choice. The page behind the form
+        // still shows what it said before.
+        if (listed) setPicked(listed.id);
+        setBase(withPresent(base, now));
+        onSaved();
+      } else {
         if (e instanceof api.ApiError && e.fieldErrors) setErrors(e.fieldErrors);
         toast.error(api.errorText(e));
       }
@@ -159,6 +172,6 @@ export function useAssignmentDialog(target: AssignmentTarget | null, onClose: ()
   return {
     toast, listId, billet, setBillet, setPicked, start, setStart, end, setEnd, supervisor, setSupervisor, checkedIn, setCheckedIn, reason, setReason, errors, busy,
     savedRef, lost, setLost, leaving, setLeaving, discarding, setDiscarding, inPlace, setInPlace, fill, options, matches, listed, resumed, blocked, close, askToClose,
-    saveDraft, discardDraft, save, drift,
+    saveDraft, discardDraft, save, drift, base, moved,
   };
 }

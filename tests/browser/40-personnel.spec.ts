@@ -632,3 +632,38 @@ test('a Marine’s page lists an entry as it is after a leader corrected it, and
   await expect(page.getByRole('tab', { name: /^Activities/ })).toContainText('0');
   await expect(row).toHaveCount(0);
 });
+
+test('a leader whose form is older than another leader’s change is told both choices before one replaces the other', async ({ page, browser }) => {
+  test.setTimeout(90_000);
+  await loginAs(page, OPERATOR.username);
+  const last = `Mills${unique('')}`;
+  const [ortiz, vance] = [`Ortiz${unique('')}`, `Vance${unique('')}`];
+  const marine = await marineInG8(page, browser, last);
+  const first = await marineInG8(page, browser, ortiz);
+  await marineInG8(page, browser, vance);
+  await page.goto('/team/roster?unit=G8');
+  const row = page.getByRole('row').filter({ hasText: last });
+  await row.getByRole('button', { name: `Change ${last}’s billet` }).click();
+  const dialog = page.getByRole('dialog', { name: /billet and assignment/ });
+  await expect(dialog.getByRole('combobox', { name: 'Supervisor' })).toHaveValue('');
+
+  // While the form is open, someone else names a supervisor and a check-in day.
+  const theirs = await page.request.put(`/api/org/units/G8/members/${marine.id}`, { headers: H, data: { supervisor_id: first.id, checked_in_on: '2026-10-01' } });
+  expect(theirs.ok(), await theirs.text()).toBeTruthy();
+
+  await dialog.getByRole('combobox', { name: 'Supervisor' }).fill(vance);
+  await dialog.getByRole('option', { name: new RegExp(vance) }).click();
+  await dialog.getByRole('button', { name: 'Save', exact: true }).click();
+  const told = dialog.getByRole('alert');
+  await expect(told).toContainText(`Supervisor: their record now says LCpl Sam ${ortiz}, and you entered LCpl Sam ${vance}.`);
+  await expect(told, 'only the field both changed').not.toContainText('Checked in');
+  await expect(dialog.getByLabel('Supervisor')).toHaveValue(new RegExp(vance));
+  // The roster behind the form has caught up with the other change.
+  await expect(page.locator('tr').filter({ hasText: last })).toContainText(ortiz);
+  expect(serious((await new AxeBuilder({ page }).include('[role="dialog"]').analyze()).violations), 'the form with both choices').toEqual([]);
+
+  await dialog.getByRole('button', { name: 'Save', exact: true }).click();
+  await toast(page, 'Supervisor saved');
+  await expect(row).toContainText(vance);
+  await expect(row, 'the other change is kept').toContainText('In 01 Oct 26');
+});
