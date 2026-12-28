@@ -220,7 +220,9 @@ test('the New activity form saves an award-like title as an award or keeps it, a
   await expect(page.getByText('Must be a number.')).toBeVisible();
   await expect(form).toBeVisible();
   expect((await list(page, 'trainings')).length).toBe(0);
+  // Nothing typed here is saved anywhere, so leaving asks first.
   await form.getByRole('button', { name: 'Cancel' }).click();
+  await page.getByRole('dialog', { name: 'Keep what you wrote?' }).getByRole('button', { name: 'Discard changes' }).click();
   await expect(form).toBeHidden();
 
   await page.getByRole('button', { name: 'New activity' }).click();
