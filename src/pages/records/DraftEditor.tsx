@@ -33,13 +33,17 @@ export function DraftEditor({ draft, onUnsaved, leaving, onStay, onLeave, onAway
   // The draft these words started from. It can change while it is open: more is recorded on the document, or it is worded in
   // another window. What changed replaces what it came after, never words being typed. Where another window worded by hand
   // what is being typed here, the start stays, so sending this is refused instead of taking those words' place. Right after
-  // a save the list still holds the draft from before it, which is no start to go back to.
+  // a save the list still holds the draft from before it, which is no start to go back to. A save can work and its answer
+  // never arrive, so words sent without one are this window's own when they come back in the list.
   const from = useRef(draft);
+  const unanswered = useRef<Array<Pick<RecordDraft, 'title' | 'wording'>>>([]);
+  const [saved, setSaved] = useState(draft);
   useEffect(() => {
     const was = from.current;
     if (draft === was || draft.version < was.version) return;
-    const typedOver = (title !== was.title && title !== draft.title && draft.title !== was.title)
-      || (wording !== was.wording && wording !== draft.wording && draft.wording !== was.wording && draft.wording_source === 'person');
+    const own = (field: 'title' | 'wording') => unanswered.current.some((words) => words[field] === draft[field]);
+    const typedOver = (title !== was.title && title !== draft.title && draft.title !== was.title && !own('title'))
+      || (wording !== was.wording && wording !== draft.wording && draft.wording !== was.wording && draft.wording_source === 'person' && !own('wording'));
     if (typedOver) return;
     from.current = draft;
     if (title === was.title) setTitle(draft.title);
@@ -47,16 +51,28 @@ export function DraftEditor({ draft, onUnsaved, leaving, onStay, onLeave, onAway
   }, [draft, title, wording]);
   // Kept, it is an entry in the record and is changed there (ADR-0030): this is what was kept, to read.
   const kept = Boolean(draft.activity_id);
-  const dirty = !kept && (title !== draft.title || wording !== draft.wording);
+  const stored = saved.version > draft.version ? saved : draft;
+  const dirty = !kept && (title !== stored.title || wording !== stored.wording);
   useEffect(() => { onUnsaved(dirty); return () => onUnsaved(false); }, [dirty, onUnsaved]);
 
-  // Refused because the draft changed, the page reads what it is now, so the next press can go through without a reload.
+  // Refused because the draft changed, or not answered at all, the page reads what it is now, so the next press can go
+  // through without a reload.
+  const noAnswer = (e: unknown) => !(e instanceof api.ApiError) || e.status === 0 || e.status >= 500;
   const refused = (e: unknown) => {
     setErrors((e instanceof api.ApiError && e.fieldErrors) || {});
     refuse(api.errorText(e));
-    if (e instanceof api.ApiError && e.status === 409) onChanged();
+    if (noAnswer(e) || (e as api.ApiError).status === 409) onChanged();
   };
-  const send = async () => { from.current = await api.updateDraft(draft.id, { title, wording, version: from.current.version }); };
+  const send = async () => {
+    try {
+      from.current = await api.updateDraft(draft.id, { title, wording, version: from.current.version });
+      unanswered.current = [];
+      setSaved(from.current);
+    } catch (e) {
+      if (noAnswer(e)) unanswered.current.push({ title, wording });
+      throw e;
+    }
+  };
   const save = async () => {
     setBusy(true); setErrors({});
     try { await send(); toast.success('Saved.'); onChanged(); return true; }
@@ -91,7 +107,7 @@ export function DraftEditor({ draft, onUnsaved, leaving, onStay, onLeave, onAway
         {draft.work_item_id && <Link to={`/work/items/${draft.work_item_id}`} onClick={(e) => onAway(e, `/work/items/${draft.work_item_id}`)} className="mt-2 inline-flex items-center gap-1 text-xs text-accent hover:underline">Open the work <ArrowRight className="h-3 w-3" /></Link>}
       </div>
       <div className="mt-4">
-        <Field label="Wording" error={errors.wording} hint={draft.wording_source === 'template' && !dirty ? 'Suggested wording assembled from the facts above. Edit it before you use it.' : draft.wording_source === 'ai' ? 'An AI draft. Check every word against the facts.' : 'Your wording.'}>
+        <Field label="Wording" error={errors.wording} hint={stored.wording_source === 'template' && !dirty ? 'Suggested wording assembled from the facts above. Edit it before you use it.' : stored.wording_source === 'ai' ? 'An AI draft. Check every word against the facts.' : 'Your wording.'}>
           <Textarea rows={5} value={wording} readOnly={kept} onChange={(e) => setWording(e.target.value)} />
         </Field>
       </div>

@@ -411,6 +411,7 @@ test('an entry from work can be typed in again right after Save draft, and saved
   const save = page.getByRole('button', { name: 'Save draft' });
   await save.click();
   await toast(page, 'Saved.');
+  await expect(save, 'what is saved is not waiting to be, whatever the list still says').toBeDisabled();
   await wording.fill('Found a double payment and recovered it.');
   const listed = page.waitForResponse((r) => new URL(r.url()).pathname === '/api/record/drafts' && r.request().method() === 'GET');
   arrive();
@@ -432,6 +433,54 @@ test('an entry from work can be typed in again right after Save draft, and saved
   await expect(wording).toHaveValue('Found a double payment, recovered it and closed the line.');
   await save.click();
   await expect(save, 'the next press saves it').toBeDisabled();
+});
+
+test('an entry from work that was saved without the answer arriving can be typed in and saved again', async ({ page }) => {
+  await registerAs(page, unique('lostanswer'));
+  const H = { 'x-vantage-client': '1' };
+  const made = await page.request.post('/api/work/items', { headers: H, data: { visibility: 'private', title: 'Synthetic aged obligation', reference: unique('DRAFT-') } });
+  expect(made.ok(), await made.text()).toBeTruthy();
+  const { id } = await made.json();
+  expect((await page.request.post(`/api/work/items/${id}/entries`, { headers: H, data: { kind: 'finding', text: 'The line was paid twice.' } })).ok()).toBeTruthy();
+  await page.goto(`/work/items/${id}`);
+  await page.getByRole('button', { name: 'Prepare a private draft from my work' }).click();
+  const wording = page.getByLabel('Wording');
+  const save = page.getByRole('button', { name: 'Save draft' });
+  // The server stores it, and the connection goes before its answer is here.
+  const loseTheAnswer = () => page.route('**/api/record/drafts/*', async (route) => { await route.fetch(); await route.abort('connectionreset'); }, { times: 1 });
+  const answered = () => page.waitForResponse((r) => r.request().method() === 'PUT').then((r) => r.status());
+
+  // The connection is back at once: the page reads what was stored, and the next press saves.
+  await loseTheAnswer();
+  await wording.fill('Found a double payment.');
+  const read = page.waitForResponse((r) => new URL(r.url()).pathname === '/api/record/drafts' && r.request().method() === 'GET');
+  await save.click();
+  await expect(page.getByRole('alert').filter({ hasText: 'Cannot reach the Vantage server.' })).toBeVisible();
+  await read;
+  await wording.fill('Found a double payment and recovered it.');
+  let status = answered();
+  await save.click();
+  expect(await status).toBe(200);
+  await expect(save).toBeDisabled();
+
+  // It is not back until later: the first press is refused, reads what was stored, and the next one saves.
+  await loseTheAnswer();
+  await page.route('**/api/record/drafts', (route) => route.abort('connectionreset'));
+  await wording.fill('Found a double payment, recovered it and closed the line.');
+  await save.click();
+  await expect(page.getByRole('alert').filter({ hasText: 'Cannot reach the Vantage server.' })).toBeVisible();
+  await page.unroute('**/api/record/drafts');
+  await wording.fill('Found a double payment, recovered it, closed the line and told the vendor.');
+  const reread = page.waitForResponse((r) => new URL(r.url()).pathname === '/api/record/drafts' && r.request().method() === 'GET');
+  await save.click();
+  await reread;
+  await expect(wording, 'what was typed since is still there').toHaveValue('Found a double payment, recovered it, closed the line and told the vendor.');
+  status = answered();
+  await save.click();
+  expect(await status, 'the words the server has are this window’s own').toBe(200);
+  await expect(save).toBeDisabled();
+  const [kept] = await (await page.request.get('/api/record/drafts', { headers: H })).json() as { wording: string }[];
+  expect(kept.wording).toBe('Found a double payment, recovered it, closed the line and told the vendor.');
 });
 
 test('opening another draft in the list asks first when the one being worded has changes nobody saved', async ({ page }) => {
