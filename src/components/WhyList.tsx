@@ -1,12 +1,9 @@
 import { Badge } from '@/components/ui/primitives';
-import { humanize } from '@/lib/utils';
 import type { UnitExplanation } from '@/lib/tenancy';
+import { PERMISSION_LIST } from '../../shared/permissions';
 
-const PERMISSION_LABEL: Record<string, string> = {
-  ADMINISTRATOR: 'Everything', VIEW_UNIT: 'See the unit', VIEW_RECORDS: 'Read shared records', VIEW_MEMBER_DETAIL: 'Read member detail', MANAGE_RECORDS: 'Correct shared records',
-  CREATE_SHARED_WORK: 'Post unit work', CREATE_SHARED_GOALS: 'Set unit goals', MANAGE_MEMBERS: 'Manage members', MANAGE_ROLES: 'Manage roles', MANAGE_UNITS: 'Manage units',
-  VIEW_AUDIT: 'Read the access log', EXPORT_DATA: 'Export', COUNSEL: 'Counsel', CLAIM_WORK: 'Claim work', EDIT_WORK: 'Edit work', RESOLVE_WORK: 'Resolve work', REASSIGN_WORK: 'Reassign work', VIEW_SUPPORT: 'Work support tickets',
-};
+/** Each permission by the name it has where a role is made. */
+const PERMISSION_LABEL = new Map(PERMISSION_LIST.map((p) => [p.key, p.label]));
 const SOURCE_TONE = { role: 'neutral', inherited: 'info', owner: 'accent', org: 'warn', vantage: 'bad' } as const;
 const SOURCE_LABEL = { role: 'Role', inherited: 'Chain of command', owner: 'Leadership', org: 'Unit Instance', vantage: 'Vantage access' } as const;
 
@@ -24,7 +21,7 @@ export default function WhyList({ units }: { units: UnitExplanation[] }) {
           <ul className="mt-2 space-y-1.5">{u.sources.map((s, i) => (
             <li key={i} className="text-xs">
               <Badge tone={SOURCE_TONE[s.kind]}>{SOURCE_LABEL[s.kind]}</Badge> <span className="text-ink">{s.label}</span>{s.expiresAt ? <span className="text-ink-3"> · until {new Date(s.expiresAt).toLocaleDateString()}</span> : null}
-              <span className="mt-0.5 block text-ink-3">{s.permissions.map((p) => PERMISSION_LABEL[p] ?? humanize(p)).join(' · ')}</span>
+              <span className="mt-0.5 block text-ink-3">{s.permissions.map((p) => PERMISSION_LABEL.get(p)).join(' · ')}</span>
             </li>
           ))}</ul>
         </div>

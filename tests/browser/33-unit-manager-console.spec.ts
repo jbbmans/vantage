@@ -364,3 +364,14 @@ test('closing the grant dialog lets go of the person chosen, so Grant waits for 
     await expect(grant).toBeHidden();
   }
 });
+
+test('“Why can they?” names each permission as the page that makes roles does', async ({ page, request }) => {
+  await ensureSetup(request);
+  await loginAs(page, OPERATOR.username);
+  await page.goto('/console/G8/people');
+  await confirmSudoIfAsked(page);
+  await page.getByRole('button', { name: `Why can they? ${OPERATOR.username}` }).click();
+  const why = page.getByRole('dialog');
+  await expect(why.getByRole('listitem').filter({ hasText: 'Leadership' }).first()).toContainText('Full unit authority');
+  await expect(why).not.toContainText('Everything');
+});

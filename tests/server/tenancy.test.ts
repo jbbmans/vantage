@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { startApp, enroll, type TestApp } from './helpers.ts';
 import { sweepExpiries } from '../../server/services/access.ts';
 import { parseRoster, planSync, applySync } from '../../server/services/personnel.ts';
+import { PERMISSIONS } from '../../shared/permissions.ts';
 
 /**
  * One central service, organizations as tenants, three tiers of authority (ADR-0006): an organization sees only
@@ -199,6 +200,24 @@ test('“why can they?” names every grant behind a person’s authority', asyn
   assert.equal((await get(g1lead.token, `/api/orgs/G8/members/${nguyen.id}/why`)).status, 404);
   nguyen.token = await login('nguyen');
   assert.equal((await get(nguyen.token, `/api/org/team/${nguyen.id}/why`)).status, 200, 'anyone can ask about themselves');
+});
+
+test('“why can they?” names approving one’s own duty beside full unit authority, which does not carry it', async () => {
+  // Leads the unit, and holds a role somebody else granted that names it. Both reach the team beneath as one grant.
+  const chief = await app.register('whychief');
+  await enroll(app, op.token, 'G8', chief.id);
+  assert.equal((await post(op.token, '/api/org/units', { name: 'Accounts Cell', code: 'G8WHY', parent_id: 'G8' })).status, 201);
+  const made = await post(op.token, '/api/org/roles', { unit_id: 'G8', name: 'Duty self-approval', position: 5, permissions: PERMISSIONS.VIEW_UNIT | PERMISSIONS.APPROVE_OWN_DUTY });
+  assert.equal(made.status, 201, JSON.stringify(made.body));
+  app.ctx.db.prepare("INSERT INTO member_roles (user_id, role_id, unit_id, granted_by, created_at) VALUES (?, 'G8:unit-leader', 'G8', ?, ?)").run(chief.id, op.id, new Date().toISOString());
+  const why = async () => (await get(op.token, `/api/orgs/G8/members/${chief.id}/why`)).body.units as Array<{ unitId: string; permissions: string[]; sources: Array<{ kind: string; permissions: string[] }> }>;
+  const beneath = async () => (await why()).find((u) => u.unitId === 'G8WHY')!;
+  assert.deepEqual((await beneath()).permissions, ['ADMINISTRATOR'], 'full unit authority alone is one line, not every permission in it');
+
+  assert.equal((await post(op.token, `/api/org/team/${chief.id}/roles`, { role_id: made.body.id, unit_id: 'G8' })).status, 200);
+  const team = await beneath();
+  assert.deepEqual(team.permissions, ['ADMINISTRATOR', 'APPROVE_OWN_DUTY']);
+  assert.deepEqual(team.sources.map((s) => [s.kind, s.permissions]), [['inherited', ['ADMINISTRATOR', 'APPROVE_OWN_DUTY']]]);
 });
 
 test('one organization’s roster speaks only for its own people', async () => {
