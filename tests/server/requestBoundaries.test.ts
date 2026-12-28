@@ -4,7 +4,9 @@ import { gzipSync } from 'node:zlib';
 import express, { type NextFunction, type Request, type Response } from 'express';
 import { z } from 'zod';
 import { startApp, type TestApp } from './helpers.ts';
+import { createApp } from '../../server/app.ts';
 import { archiveBody } from '../../server/routes/platform.ts';
+import { SERVICE_ARCHIVE_MAX_MB } from '../../shared/dataTransfer.ts';
 import { fieldErrors } from '../../shared/schemas.ts';
 import { entrySchema, stageChangeSchema } from '../../shared/caseSchemas.ts';
 
@@ -39,6 +41,28 @@ test('a service archive larger than the import takes is refused with the size it
     assert.match(body.error, /at most 1 MB/);
     assert.equal((await send('{')).status, 400, 'any other fault in the body is answered as before');
   } finally { server.close(); }
+
+  // The import's own limit. The parser goes by the size a request states, so the whole app is asked with a stated size
+  // and a few bytes, not with half a gigabyte.
+  let stated = 0;
+  const whole = express();
+  whole.use((req: Request, _res: Response, next: NextFunction) => { req.headers['content-length'] = String(stated); next(); });
+  whole.use(createApp(app.ctx));
+  const real = whole.listen(0, '127.0.0.1');
+  await new Promise((up) => real.once('listening', up));
+  const importOf = async (bytes: number) => {
+    stated = bytes;
+    const answer = await fetch(`http://127.0.0.1:${(real.address() as { port: number }).port}/api/platform/import`, { method: 'POST', headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' }, body: '{}' });
+    return { status: answer.status, body: await answer.json() as { code?: string; error: string } };
+  };
+  try {
+    const limit = SERVICE_ARCHIVE_MAX_MB * 1024 * 1024;
+    const over = await importOf(limit + 1);
+    assert.equal(over.status, 413, over.body.error);
+    assert.equal(over.body.code, 'too_large');
+    assert.ok(over.body.error.includes(`at most ${SERVICE_ARCHIVE_MAX_MB} MB`), `the import states the limit the console and the run book give: ${over.body.error}`);
+    assert.equal((await importOf(limit)).status, 400, 'a file of exactly that size is read, and found shorter than it was said to be');
+  } finally { real.close(); }
 });
 
 test('ordinary requests retain size limits and useful 400/415 errors; valid gzip still works', async () => {
