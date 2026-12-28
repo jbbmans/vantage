@@ -2,6 +2,9 @@ import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import type { CrlValidity } from '../../shared/api/platform.ts';
 
+/** The files in the directory that are taken for lists. */
+const CRL_NAME = /\.(crl|pem|der)$/i;
+
 /**
  * The certificate revocation lists a direct-mode server checks every card against. DoD CAs publish their CRLs as
  * DER files; a site may also mirror them as PEM. Both are read, and the TLS layer refuses a card whose serial is
@@ -11,7 +14,7 @@ export function readCrls(dir: string): Array<string | Buffer> {
   const out: Array<string | Buffer> = [];
   for (const name of readdirSync(dir)) {
     const path = join(dir, name);
-    if (!statSync(path).isFile() || !/\.(crl|pem|der)$/i.test(name)) continue;
+    if (!statSync(path).isFile() || !CRL_NAME.test(name)) continue;
     const bytes = readFileSync(path);
     const text = bytes.toString('latin1');
     if (text.includes(PEM_BEGIN)) {
@@ -41,11 +44,13 @@ function pemBlocks(text: string): string[] {
   return blocks;
 }
 
-/** The newest modification time in the directory, to notice when a refresh job has replaced the CRLs. */
-export function crlStamp(dir: string): number {
-  let newest = 0;
-  for (const name of readdirSync(dir)) newest = Math.max(newest, statSync(join(dir, name)).mtimeMs);
-  return newest;
+/**
+ * What the lists in the directory are now: each one's name, time and size, to notice when a refresh job has replaced,
+ * added or removed any of them. A job may keep the time a list was published, so the newest time alone is not enough.
+ */
+export function crlStamp(dir: string): string {
+  return readdirSync(dir).filter((name) => CRL_NAME.test(name)).sort()
+    .map((name) => { const { mtimeMs, size } = statSync(join(dir, name)); return `${name}:${mtimeMs}:${size}`; }).join('\n');
 }
 
 /**
@@ -66,7 +71,7 @@ export function crlInventory(dir: string): CrlValidity[] {
     const path = join(dir, name);
     try {
       const stat = statSync(path);
-      if (!stat.isFile() || !/\.(crl|pem|der)$/i.test(name)) continue;
+      if (!stat.isFile() || !CRL_NAME.test(name)) continue;
       const stamp = `${stat.mtimeMs}:${stat.size}`;
       const cached = inventoryCache.get(path);
       if (cached?.stamp === stamp) { out.push(...cached.entries); continue; }
