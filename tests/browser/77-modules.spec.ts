@@ -123,7 +123,7 @@ test('a link to one record opens it while its module is off, and closing it, or 
   };
   expect((await page.request.post('/api/orgs/G8/duty-types/standard', { headers: H })).ok()).toBeTruthy();
   const { types } = await (await member.request.get('/api/record/duty/options')).json() as { types: Array<{ id: string }> };
-  await record(member, 'awards', { name: `${tag} award`, type: 'loa', status: 'presented', date: instanceDay(3), visibility: 'private' });
+  const award = await record(member, 'awards', { name: `${tag} award`, type: 'loa', status: 'presented', date: instanceDay(3), visibility: 'private' });
   const training = await record(member, 'trainings', { title: `${tag} course`, type: 'pme', status: 'completed', date: instanceDay(3), visibility: 'private' });
   const counseling = await record(member, 'counselings', { type: 'monthly', date: instanceDay(3), summary: `${tag} counseling`, visibility: 'private' });
   const duty = await record(member, 'duties', { duty_type_id: types[0].id, unit_id: 'G8', title: `${tag} duty`, date: instanceDay(3), start_time: '0800', end_date: instanceDay(3), end_time: '1600', visibility: 'unit' });
@@ -176,12 +176,21 @@ test('a link to one record opens it while its module is off, and closing it, or 
     await member.goto(`/record/duty?open=${duty}`);
     await member.getByRole('dialog', { name: `${tag} duty` }).getByRole('button', { name: 'Edit', exact: true }).click();
     await expect(member.getByRole('dialog', { name: 'Change duty' })).toBeVisible();
+    // And an award can still be moved to where it belongs.
+    await member.goto(`/career/awards?open=${award}`);
+    await opened.getByRole('button', { name: 'Move to…', exact: true }).click();
+    await expect(member.getByRole('dialog', { name: 'Move to another record type' })).toBeVisible();
 
+    const failed = member.getByRole('region', { name: 'The record this link opens' });
     for (const id of [notTheirs, 'no-such-award']) {
       await member.goto(`/career/awards?open=${id}`);
+      await expect(failed, 'it says the record could not be opened').toBeVisible();
       await onlyTheCard('awards', 'New award');
       await expect(member.getByRole('dialog')).toHaveCount(0);
       await expect(member.getByText(`${tag} other award`)).toHaveCount(0);
+      await failed.getByRole('button', { name: 'Dismiss' }).click();
+      await expect(failed).toHaveCount(0);
+      await onlyTheCard('awards', 'New award');
     }
     await member.goto('/career/awards');
     await onlyTheCard('awards', 'New award');

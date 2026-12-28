@@ -73,8 +73,11 @@ test('a list replaced, added or removed is noticed whatever its own time says, a
     assert.equal(crlStamp(dir), first, 'an untouched directory is the same twice');
 
     put('ca-a.crl', 'list a, second and longer', '2026-12-05T00:00:00Z');
+    const longer = crlStamp(dir);
+    assert.notEqual(longer, first, 'the older list was replaced by one still older than the other');
+    put('ca-a.crl', 'list a, third with length', '2026-12-04T00:00:00Z');
     const replaced = crlStamp(dir);
-    assert.notEqual(replaced, first, 'the older list was replaced by one still older than the other');
+    assert.notEqual(replaced, longer, 'a list of the same length with an older time replaced it');
     put('ca-c.pem', 'list c, first', '2026-12-02T00:00:00Z');
     const added = crlStamp(dir);
     assert.notEqual(added, replaced, 'a list was added');

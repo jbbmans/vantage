@@ -331,6 +331,8 @@ export function clearQueue(rows: number): Scenario {
         const op = await app.setupOperator();
         sharedDocuments(app.ctx.db, op.id, seatPeople(app.ctx.db, 'G8', 100, 'clear'), rows);
         let gone = 0;
+        // One read first, so the session's own statements are not in the figure whatever the seeding took.
+        await ok(app.call('GET', '/api/work/items?limit=1', { token: op.token }));
         // Measured once: a second run would find the queue empty.
         const result = await measure(app, async () => { gone = (await ok(app.call('POST', '/api/work/items/delete', { token: op.token, body: { all: true } }))).deleted.length; });
         const left = (await ok(app.call('GET', '/api/work/items?limit=1', { token: op.token }))).total;

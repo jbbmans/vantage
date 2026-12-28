@@ -185,8 +185,10 @@ test('the run book names the fields the health address answers with, when email 
   const { db, config } = app.ctx;
   const log = db.prepare("INSERT INTO email_log (id, to_address, kind, subject, status, created_at) VALUES (?, 'marine@example.mil', 'reset', 'Reset', ?, ?)");
   const at = new Date().toISOString();
-  for (const [id, status] of [['doc-1', 'sent'], ['doc-2', 'sent'], ['doc-3', 'failed']]) log.run(id, status, at);
   const email = (over: Partial<typeof app.ctx>) => healthReport({ ...app.ctx, ...over }).checks.find((c) => c.id === 'email')?.status;
+  for (const [id, status] of [['doc-1', 'sent'], ['doc-2', 'sent']]) log.run(id, status, at);
+  assert.equal(email({ mailer: { ...app.ctx.mailer, enabled: true } }), 'ok', 'two sent and none failed');
+  log.run('doc-3', 'failed', at);
   assert.equal(email({ mailer: { ...app.ctx.mailer, enabled: true } }), 'warn');
   assert.equal(email({ mailer: { ...app.ctx.mailer, enabled: false }, config: { ...config, email: { ...config.email, provider: 'resend' } } }), 'warn');
   db.prepare("DELETE FROM email_log WHERE id LIKE 'doc-%'").run();

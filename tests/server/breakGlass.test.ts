@@ -85,6 +85,7 @@ test('where the provider is the only way in, recovery sets no password and makes
   const app = await startApp({ VANTAGE_OIDC_ISSUER: 'http://127.0.0.1:9', VANTAGE_OIDC_CLIENT_ID: 'vantage-test', VANTAGE_OIDC_CLIENT_SECRET: 'provider-secret', VANTAGE_OIDC_TRUST_EMAIL: 'true', VANTAGE_OIDC_EXCLUSIVE: 'true' });
   try {
     const op = await app.setupOperator();
+    const { token: earlier } = issueToken(app.ctx, 'reset', { userId: op.id, email: 'bolger@example.mil', ttlMinutes: 30 });
     app.ctx.db.prepare('UPDATE users SET email = NULL WHERE id = ?').run(op.id);
     lock(app, op.id);
     await assert.rejects(recoverOperator(app.ctx, 'bolger'), /nothing ties bolger to a sign-in there.*--email/);
@@ -92,6 +93,7 @@ test('where the provider is the only way in, recovery sets no password and makes
     assert.deepEqual([r.method, r.password], ['oidc', null]);
     const now = state(app, op.id);
     assert.deepEqual([now.active, now.locked_until, now.email], [1, null, 'bolger@example.mil']);
+    assert.equal(peekToken(app.ctx, 'reset', earlier), null, 'a reset link sent before it is over here too');
     assert.equal((app.ctx.db.prepare("SELECT detail FROM audit_log WHERE action = 'operator_recovery'").get() as { detail: string }).detail, 'shell recovery: provider sign-in');
   } finally { await app.close(); }
 });
