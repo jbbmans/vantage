@@ -2,7 +2,7 @@ import express, { Router } from 'express';
 import { z } from 'zod';
 import QRCode from 'qrcode';
 import { wrap, parse, clientIp } from '../lib/http.ts';
-import { badRequest, forbidden, notFound, HttpError } from '../lib/errors.ts';
+import { badRequest, forbidden, notFound } from '../lib/errors.ts';
 import { requireAuth, requireSudo } from '../auth/middleware.ts';
 import { scopeFor, unitsWith, PERMISSIONS, detailUnitsFor, orgOfUnit } from '../authz/scope.ts';
 import { profileSchema, passwordField, readinessSchema, prefsSchema, emailField, formEdipiSchema, fitnessReportSchema, type Prefs } from '../../shared/schemas.ts';
@@ -369,12 +369,11 @@ meRouter.post('/passkeys', requireSudo, wrap(async (req, res) => {
   const { response, name } = req.body || {};
   if (!response || typeof response !== 'object') throw badRequest('A passkey response is required.');
   const epoch = (req.ctx.db.prepare('SELECT auth_epoch FROM users WHERE id = ?').get(req.user.id) as { auth_epoch: number }).auth_epoch;
-  // After the response is checked, the session that asked must still be live, under the same epoch, and still confirmed (ADR-0035).
-  const stillAllowed = () => { assertConfirmedProof(req.ctx, req.sessionId, req.user.id, epoch); };
-  let saved;
-  try { saved = await completeRegistration(req.ctx, req.user.id, response, String(name || 'Passkey'), stillAllowed); }
-  catch (error) { if (error instanceof HttpError) throw error; throw badRequest((error as Error).message); }
-  audit(req.ctx, { actor_id: req.user.id, action: 'passkey_added', detail: saved.name, ip: clientIp(req) });
+  const saved = await completeRegistration(req.ctx, req.user.id, response, String(name || 'Passkey'), {
+    // After the response is checked, the session that asked must still be live, under the same epoch, and still confirmed (ADR-0035).
+    stillAllowed: () => { assertConfirmedProof(req.ctx, req.sessionId, req.user.id, epoch); },
+    added: (kept) => { audit(req.ctx, { actor_id: req.user.id, action: 'passkey_added', detail: kept, ip: clientIp(req) }); },
+  });
   res.status(201).json({ ok: true, passkey: saved, passkeys: listPasskeys(req.ctx, req.user.id) } satisfies PasskeyAdded);
 }));
 meRouter.delete('/passkeys/:id', requireSudo, wrap((req, res) => {

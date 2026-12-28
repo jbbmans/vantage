@@ -308,6 +308,28 @@ test('with roster provisioning, a Marine on the roster with no account gets one 
     assert.equal(waiting.callback!.headers.get('location'), '/login?sso_error=maintenance');
     assert.equal(app.ctx.db.prepare("SELECT 1 FROM users WHERE edipi = '1234567892'").get(), undefined);
     app.ctx.runtime.maintenance = false;
+    // An account is made, or tied to the provider's identity, with its audit entry or not at all. Left without one, the
+    // next sign-in would find the account already tied and the trail would never say how it came to be.
+    app.ctx.db.prepare("UPDATE users SET edipi = '1234567893' WHERE username = 'bolger'").run();
+    const refused = async (action: string, claims: Record<string, unknown>) => {
+      app.ctx.db.exec(`CREATE TEMP TRIGGER refuse_entry BEFORE INSERT ON audit_log WHEN NEW.action = '${action}' BEGIN SELECT RAISE(ABORT, 'synthetic write failure'); END`);
+      const answer = await signIn(app, idp, claimsFor(idp.issuer, claims));
+      app.ctx.db.exec('DROP TRIGGER refuse_entry');
+      return answer.callback!.status;
+    };
+    const entries = (action: string) => (app.ctx.db.prepare('SELECT COUNT(*) AS n FROM audit_log WHERE action = ?').get(action) as { n: number }).n;
+    const ana = { sub: 'ana', email: 'ana.rivera@example.mil', edipi: '1234567892' };
+    const made = entries('oidc_provisioned');
+    assert.equal(await refused('oidc_provisioned', ana), 500);
+    assert.equal(app.ctx.db.prepare("SELECT 1 FROM users WHERE edipi = '1234567892'").get(), undefined);
+    assert.equal((await signIn(app, idp, claimsFor(idp.issuer, ana))).callback!.headers.get('location'), '/');
+    assert.equal(entries('oidc_provisioned'), made + 1);
+    const evan = { edipi: '1234567893' };
+    assert.equal(await refused('oidc_linked', evan), 500);
+    assert.equal((app.ctx.db.prepare("SELECT oidc_subject FROM users WHERE username = 'bolger'").get() as { oidc_subject: string | null }).oidc_subject, null);
+    assert.equal((await app.login('bolger')).status, 200, 'and no other way in was ended');
+    assert.equal((await signIn(app, idp, claimsFor(idp.issuer, evan))).callback!.headers.get('location'), '/');
+    assert.equal(entries('oidc_linked'), 1);
   } finally { await app.close(); await idp.close(); }
 });
 

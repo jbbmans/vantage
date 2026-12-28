@@ -216,6 +216,59 @@ test('changing a password, one’s own or for somebody else, is kept whole or no
   } finally { await app.close(); }
 });
 
+test('an account, an invitation taken, a confirmation and a sign-in are each kept with their audit entry or not at all', async () => {
+  const app = await startApp();
+  try {
+    const { db } = app.ctx;
+    const refuse = (action: string) => db.exec(`CREATE TEMP TRIGGER refuse_entry BEFORE INSERT ON audit_log WHEN NEW.action = '${action}' BEGIN SELECT RAISE(ABORT, 'synthetic write failure'); END`);
+    const allow = () => db.exec('DROP TRIGGER refuse_entry');
+    const people = () => (db.prepare('SELECT COUNT(*) AS n FROM users').get() as { n: number }).n;
+    const sessions = (userId: string) => (db.prepare('SELECT COUNT(*) AS n FROM sessions WHERE user_id = ?').get(userId) as { n: number }).n;
+
+    refuse('setup');
+    await assert.rejects(app.setupOperator(), /setup failed: 500/);
+    assert.equal(people(), 0, 'a set-up that was not recorded leaves Vantage to be set up');
+    allow();
+    const op = await app.setupOperator();
+
+    const account = { password: PASSWORD, first_name: 'Ana', last_name: 'Reyes', rank_id: 'LCpl' };
+    const register = () => app.call('POST', '/api/auth/register', { body: { ...account, username: 'reyes' } });
+    refuse('self_register');
+    assert.equal((await register()).status, 500);
+    allow();
+    assert.equal((await register()).status, 200, 'the username was not taken by the account nobody recorded');
+
+    const { token } = issueToken(app.ctx, 'invite', { ttlMinutes: 30, createdBy: op.id, payload: { unit_id: 'G8' } });
+    const accept = () => app.call('POST', '/api/auth/invite/accept', { body: { ...account, username: 'invited', token } });
+    refuse('invite_accepted');
+    assert.equal((await accept()).status, 500);
+    assert.ok(peekToken(app.ctx, 'invite', token), 'the invitation is not spent');
+    allow();
+    assert.equal((await accept()).status, 200);
+
+    const marine = db.prepare("SELECT id FROM users WHERE username = 'reyes'").get() as { id: string };
+    const open = sessions(marine.id);
+    db.prepare('UPDATE users SET failed_sign_ins = 2 WHERE id = ?').run(marine.id);
+    refuse('login');
+    assert.equal((await app.login('reyes')).status, 500);
+    assert.equal(sessions(marine.id), open, 'no session stands that the trail does not name');
+    assert.equal((db.prepare('SELECT failed_sign_ins AS n FROM users WHERE id = ?').get(marine.id) as { n: number }).n, 2, 'and the wrong passwords before it still count');
+    allow();
+    const signedIn = await app.login('reyes');
+    assert.equal(signedIn.status, 200);
+
+    db.prepare('UPDATE sessions SET sudo_until = NULL WHERE user_id = ?').run(marine.id);
+    const confirm = () => app.call('POST', '/api/auth/sudo', { token: signedIn.body.token, body: { password: PASSWORD } });
+    const confirmed = () => (db.prepare('SELECT COUNT(*) AS n FROM sessions WHERE user_id = ? AND sudo_until IS NOT NULL').get(marine.id) as { n: number }).n;
+    refuse('password_step_up');
+    assert.equal((await confirm()).status, 500);
+    assert.equal(confirmed(), 0, 'nothing sensitive opens on a confirmation that was not recorded');
+    allow();
+    assert.equal((await confirm()).status, 200);
+    assert.equal(confirmed(), 1);
+  } finally { await app.close(); }
+});
+
 test('a slow scheduled job skips overlapping ticks and can run again after completion or failure', async () => {
   const app = await startApp();
   try {

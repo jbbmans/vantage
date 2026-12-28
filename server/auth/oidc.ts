@@ -261,13 +261,16 @@ function cardStillOpens(ctx: AppContext, userId: string, asserted: string): bool
   return Boolean(held) && held !== asserted;
 }
 
+export interface OidcAccount { userId: string; linked: boolean; provisioned: boolean; ended?: LinkEnded }
+
 /**
  * The account a verified sign-in belongs to. An account linked before is found by issuer and subject, which a
  * provider never reassigns. The first time, it is linked by the configured claim: the email address (the provider is
  * the organization's own tenant, which owns its addresses) or the EDIPI; with roster provisioning on, a Marine on the
- * roster who has no account yet gets one.
+ * roster who has no account yet gets one. `recorded` writes the entry of an account linked or made, kept with it or
+ * neither is.
  */
-export function resolveOidcAccount(ctx: AppContext, claims: OidcClaims): { userId: string; linked: boolean; provisioned: boolean; ended?: LinkEnded } {
+export function resolveOidcAccount(ctx: AppContext, claims: OidcClaims, recorded: (account: OidcAccount) => void): OidcAccount {
   const { db } = ctx;
   const cfg = ctx.config.oidc;
   const known = db.prepare('SELECT id, active FROM users WHERE oidc_issuer = ? AND oidc_subject = ?').get(claims.iss, claims.sub) as { id: string; active: number } | undefined;
@@ -289,7 +292,7 @@ export function resolveOidcAccount(ctx: AppContext, claims: OidcClaims): { userI
     // An account already tied to another identity is not re-tied by a matching address.
     if (candidate.oidc_subject) throw new OidcError('That Vantage account is already linked to a different sign-in. Ask your administrator.', 'oidc_conflict');
     const id = candidate.id;
-    const ended = db.transaction(() => {
+    return db.transaction((): OidcAccount => {
       // Tied only if nobody tied it in the meantime: two first sign-ins for one address cannot both take it.
       if (by === 'email' && cardStillOpens(ctx, id, edipi)) {
         throw new OidcError('That Vantage account also signs in with a card, and your organization did not send the same DoD ID. Sign in with your card, or ask your administrator.', 'oidc_card_bound');
@@ -297,9 +300,10 @@ export function resolveOidcAccount(ctx: AppContext, claims: OidcClaims): { userI
       if (!db.prepare('UPDATE users SET oidc_issuer = ?, oidc_subject = ?, updated_at = ? WHERE id = ? AND oidc_subject IS NULL').run(claims.iss, claims.sub, now(), id).changes) {
         throw new OidcError('That Vantage account is already linked to a different sign-in. Ask your administrator.', 'oidc_conflict');
       }
-      return endOtherWaysIn(ctx, id, by);
+      const account = { userId: id, linked: true, provisioned: false, ended: endOtherWaysIn(ctx, id, by) };
+      recorded(account);
+      return account;
     }).immediate();
-    return { userId: id, linked: true, provisioned: false, ended };
   }
   if (cfg.autoProvisionFromRoster && /^\d{10}$/.test(edipi)) {
     // During maintenance nobody new is made from the roster, as with a card or registration (ADR-0011).
@@ -311,16 +315,20 @@ export function resolveOidcAccount(ctx: AppContext, claims: OidcClaims): { userI
       // An address another account already holds is left off rather than refusing the person.
       const email = emailOf(claims);
       const freeEmail = email && !db.prepare('SELECT 1 FROM users WHERE email = ?').get(email) ? email : null;
-      try {
-        db.prepare(`INSERT INTO users (id, username, email, password_hash, first_name, last_name, middle_initial, rank_id, mos, eas, edipi, identity_source, identity_synced_at, oidc_issuer, oidc_subject, active, created_at, updated_at)
-                    VALUES (?, ?, ?, '', ?, ?, ?, ?, ?, ?, ?, 'roster', ?, ?, ?, 1, ?, ?)`)
-          .run(id, `edipi-${edipi}`, freeEmail, roster.first_name, roster.last_name, roster.middle_initial, roster.rank_id, roster.mos, roster.eas, edipi, at, claims.iss, claims.sub, at, at);
-      } catch (e) {
-        if (String((e as Error).message).includes('UNIQUE')) throw new OidcError('An account for that person could not be created because one with the same name already exists. Ask your administrator.', 'oidc_conflict');
-        throw e;
-      }
-      seatFromRoster(ctx, id, roster);
-      return { userId: id, linked: true, provisioned: true };
+      return db.transaction((): OidcAccount => {
+        try {
+          db.prepare(`INSERT INTO users (id, username, email, password_hash, first_name, last_name, middle_initial, rank_id, mos, eas, edipi, identity_source, identity_synced_at, oidc_issuer, oidc_subject, active, created_at, updated_at)
+                      VALUES (?, ?, ?, '', ?, ?, ?, ?, ?, ?, ?, 'roster', ?, ?, ?, 1, ?, ?)`)
+            .run(id, `edipi-${edipi}`, freeEmail, roster.first_name, roster.last_name, roster.middle_initial, roster.rank_id, roster.mos, roster.eas, edipi, at, claims.iss, claims.sub, at, at);
+        } catch (e) {
+          if (String((e as Error).message).includes('UNIQUE')) throw new OidcError('An account for that person could not be created because one with the same name already exists. Ask your administrator.', 'oidc_conflict');
+          throw e;
+        }
+        seatFromRoster(ctx, id, roster);
+        const account = { userId: id, linked: true, provisioned: true };
+        recorded(account);
+        return account;
+      }).immediate();
     }
   }
   throw new OidcError('No Vantage account is linked to that sign-in. Ask your administrator to add you, then sign in again.', 'oidc_unlinked');

@@ -82,10 +82,16 @@ function openSession(req: Request, res: Response, user: { id: string; auth_epoch
     }
   }
   assertStaffSignInFactor(ctx, user.id, method, action);
-  clearFailures(ctx, user.id);
-  const { token, id, expires } = createSession(ctx, user.id, { ip: clientIp(req), userAgent: req.get('user-agent'), method, sudo: opts.sudo ?? true, epoch: user.auth_epoch });
-  // The session by the id its list shows, so its end can be matched to it; the detail stays the method, which sign-in health counts.
-  audit(ctx, { actor_id: user.id, action, entity: 'sessions', entity_id: sessionRef(id), ip: clientIp(req), detail: method });
+  // The session and its entry are kept together or not at all, whichever handler opens it: most have waited on a proof,
+  // so no transaction stands around them.
+  const { token, expires } = ctx.db.transaction(() => {
+    const opened = createSession(ctx, user.id, { ip: clientIp(req), userAgent: req.get('user-agent'), method, sudo: opts.sudo ?? true, epoch: user.auth_epoch });
+    // The session by the id its list shows, so its end can be matched to it; the detail stays the method, which sign-in health counts.
+    audit(ctx, { actor_id: user.id, action, entity: 'sessions', entity_id: sessionRef(opened.id), ip: clientIp(req), detail: method });
+    // Last, because the locks it lifts in memory would not come back with a rollback.
+    clearFailures(ctx, user.id);
+    return opened;
+  }).immediate();
   res.cookie(SESSION_COOKIE, token, cookieOptions(req));
   setSignedInMarker(req, res, token);
   return { token, expires };
@@ -215,8 +221,8 @@ authRouter.post('/setup', wrap(async (req, res) => {
     claimUnit(ctx, unitId, id, 'unit_created');
     ctx.db.prepare("INSERT INTO org_roles (org_id, user_id, role, granted_by, created_at) SELECT org_id, ?, 'owner', NULL, ? FROM units WHERE id = ?").run(id, now(), unitId);
     ctx.db.prepare('UPDATE organizations SET created_by = ? WHERE id = (SELECT org_id FROM units WHERE id = ?)').run(id, unitId);
-  })();
-  audit(ctx, { actor_id: id, action: 'setup', entity: 'platform', unit_id: unitId, ip });
+    audit(ctx, { actor_id: id, action: 'setup', entity: 'platform', unit_id: unitId, ip });
+  }).immediate();
   const user = ctx.db.prepare('SELECT * FROM users WHERE id = ?').get(id) as UserRow;
   return finishSignIn(req, res, user, 'password', 'setup');
 }));
@@ -244,13 +250,15 @@ authRouter.post('/register', wrap(async (req, res) => {
   if (body.email && ctx.db.prepare('SELECT 1 FROM users WHERE email = ? COLLATE NOCASE').get(body.email)) throw badRequest('That email is already in use.', { fieldErrors: { email: 'Already in use.' } });
   const id = newId();
   try {
-    ctx.db.prepare(`INSERT INTO users (id, username, email, password_hash, first_name, last_name, middle_initial, rank_id, mos, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
-      .run(id, body.username, body.email || null, hash, body.first_name, body.last_name, body.middle_initial || null, body.rank_id || null, body.mos || null, now(), now());
+    ctx.db.transaction(() => {
+      ctx.db.prepare(`INSERT INTO users (id, username, email, password_hash, first_name, last_name, middle_initial, rank_id, mos, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+        .run(id, body.username, body.email || null, hash, body.first_name, body.last_name, body.middle_initial || null, body.rank_id || null, body.mos || null, now(), now());
+      audit(ctx, { actor_id: id, action: 'self_register', entity: 'user', entity_id: id, subject_id: id, ip });
+    }).immediate();
   } catch (error) {
     if (String((error as Error).message).includes('UNIQUE')) throw badRequest('That username is unavailable.', { fieldErrors: { username: 'That username is unavailable.' } });
     throw error;
   }
-  audit(ctx, { actor_id: id, action: 'self_register', entity: 'user', entity_id: id, subject_id: id, ip });
   const user = ctx.db.prepare('SELECT * FROM users WHERE id = ?').get(id) as UserRow;
   return finishSignIn(req, res, user, 'password', 'register');
 }));
@@ -405,14 +413,19 @@ authRouter.post('/sudo', requireAuth, wrap(async (req, res) => {
     throw forbidden('Current password is incorrect.', 'bad_password');
   }
   const rehash = await rehashIfOld(ctx, req.user.id, password, row.password_hash);
-  // Granted only to a session still live under the epoch the password was checked in (ADR-0035): a reset or a sign-out
-  // everywhere while it hashed confirms nothing.
-  const until = grantSudo(ctx, req.sessionId, row.auth_epoch);
-  clearFailures(ctx, req.user.id);
-  rehash();
+  const until = ctx.db.transaction(() => {
+    // Granted only to a session still live under the epoch the password was checked in (ADR-0035): a reset or a sign-out
+    // everywhere while it hashed confirms nothing.
+    const at = grantSudo(ctx, req.sessionId, row.auth_epoch);
+    rehash();
+    // In the trail as the card's is (ADR-0040), or not granted. A wrong password is counted toward the lockout, which is
+    // audited, not here.
+    audit(ctx, { actor_id: req.user.id, action: 'password_step_up', entity: 'sessions', entity_id: sessionRef(req.sessionId), subject_id: req.user.id, ip: clientIp(req), detail: `until ${at}` });
+    // Last, because the locks it lifts in memory would not come back with a rollback.
+    clearFailures(ctx, req.user.id);
+    return at;
+  }).immediate();
   record(ctx, 'security.step_up', { granted: true, method: 'password' }, { id: req.user.id });
-  // In the trail as the card's is (ADR-0040). A wrong password is counted toward the lockout, which is audited, not here.
-  audit(ctx, { actor_id: req.user.id, action: 'password_step_up', entity: 'sessions', entity_id: sessionRef(req.sessionId), subject_id: req.user.id, ip: clientIp(req), detail: `until ${until}` });
   res.json({ ok: true, until } satisfies StepUp);
 }));
 
@@ -561,12 +574,12 @@ authRouter.post('/invite/accept', wrap(async (req, res) => {
           ctx.db.prepare('INSERT OR IGNORE INTO member_roles (user_id, role_id, unit_id, granted_by, created_at) VALUES (?, ?, ?, ?, ?)').run(id, roleId, unitId, pending.created_by, now());
         }
       }
-    })();
+      audit(ctx, { actor_id: id, action: 'invite_accepted', entity: 'user', entity_id: id, subject_id: id, unit_id: unitId, ip });
+    }).immediate();
   } catch (error) {
     if (String((error as Error).message).includes('UNIQUE')) throw badRequest('That username or email is already in use.', { fieldErrors: { username: 'Unavailable.' } });
     throw error;
   }
-  audit(ctx, { actor_id: id, action: 'invite_accepted', entity: 'user', entity_id: id, subject_id: id, unit_id: pending.payload.unit_id ? String(pending.payload.unit_id) : null, ip });
   const row = ctx.db.prepare('SELECT * FROM users WHERE id = ?').get(id) as UserRow;
   return finishSignIn(req, res, row, 'password', 'invite_login');
 }));
@@ -679,13 +692,12 @@ authRouter.get('/oidc/callback', wrap(async (req, res) => {
   const settle = () => { if (browser && !browserHasPending(ctx, browser)) res.clearCookie(name, options); };
   try {
     const done = await completeSignIn(ctx, { code: q.code, state: q.state, error: q.error, error_description: q.error_description }, { browser, face: oidcFace(res) });
-    const account = resolveOidcAccount(ctx, done.claims);
-    if (account.linked) {
-      const e = account.ended;
+    const account = resolveOidcAccount(ctx, done.claims, (linked) => {
+      const e = linked.ended;
       const ended = e ? [e.password && 'its password', e.passkeys && `${e.passkeys} passkey${e.passkeys === 1 ? '' : 's'}`, e.secondFactor && 'its second factor', e.links && `${e.links} unused link${e.links === 1 ? '' : 's'}`, e.sessions && `${e.sessions} session${e.sessions === 1 ? '' : 's'}`].filter(Boolean) : [];
       const how = e ? `; found by its ${e.by === 'edipi' ? 'EDIPI' : 'address'}, so every other way in ended${ended.length ? `: ${ended.join(', ')}` : ''}` : '';
-      audit(ctx, { actor_id: account.userId, action: account.provisioned ? 'oidc_provisioned' : 'oidc_linked', subject_id: account.userId, ip, detail: `${done.claims.iss} ${done.claims.sub}${how}`.slice(0, 300) });
-    }
+      audit(ctx, { actor_id: linked.userId, action: linked.provisioned ? 'oidc_provisioned' : 'oidc_linked', subject_id: linked.userId, ip, detail: `${done.claims.iss} ${done.claims.sub}${how}`.slice(0, 300) });
+    });
     const user = ctx.db.prepare('SELECT id, must_change_password, auth_epoch FROM users WHERE id = ? AND active = 1').get(account.userId) as { id: string; must_change_password: number; auth_epoch: number } | undefined;
     if (!user) throw new OidcError('That account is not active.', 'oidc_inactive');
     // The enterprise provider asserting the EDIPI the account carries proves it, as the card does (ADR-0009).
