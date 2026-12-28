@@ -1,6 +1,6 @@
 import { test, expect, type Page } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
-import { ensureSetup, confirmSudoIfAsked, joinUnit, loginAs, registerAs, unique, OPERATOR } from './fixtures';
+import { ensureSetup, confirmSudoIfAsked, instanceDay, joinUnit, loginAs, quickLog, registerAs, unique, OPERATOR } from './fixtures';
 
 /**
  * Today's layout (ADR-0080): a Unit Manager hides a panel and moves another for the Unit Instance's people; a member sees
@@ -73,4 +73,56 @@ test('a Unit Manager lays out Today for the Unit Instance; a member sees it, arr
     await page.request.put('/api/orgs/G8/today-layout', { headers: H, data: { layout: null } });
     await context.close();
   }
+});
+
+test('the unit panel counts what a member shares from Today as soon as it is saved', async ({ page, browser }) => {
+  test.setTimeout(150_000);
+  await loginAs(page, OPERATOR.username);
+  // Below three contributors the panel says "Withheld" before and after, so three others have shared something already.
+  for (const n of [1, 2, 3]) {
+    const other = await browser.newContext();
+    const sharer = await other.newPage();
+    await registerAs(sharer, unique(`sharer${n}`));
+    await joinUnit(page.request, sharer.request);
+    const shared = await sharer.request.post('/api/records/activities', { headers: H, data: { title: 'Reconciled the open commitments', date: instanceDay(1), visibility: 'unit', unit_id: 'G8' } });
+    expect(shared.ok(), await shared.text()).toBeTruthy();
+    await other.close();
+  }
+  const context = await browser.newContext({ reducedMotion: 'reduce' });
+  const member = await context.newPage();
+  try {
+    await registerAs(member, unique('counted'));
+    await joinUnit(page.request, member.request);
+    await member.goto('/');
+    const figure = (label: string) => member.locator('.stat').filter({ has: member.getByText(label, { exact: true }) }).locator('.stat-value');
+    await expect(figure('Contributors')).toHaveText(/^\d+$/);
+    const contributors = Number(await figure('Contributors').textContent());
+
+    const log = await quickLog(member, 'Reconciled 12 ULOs');
+    await log.getByRole('button', { name: 'Organization, system, notes, visibility' }).click();
+    await log.getByRole('radio', { name: /^Share with unit/ }).click();
+    await log.getByRole('button', { name: 'Save activity' }).click();
+    await expect(log).toHaveCount(0);
+    await expect(figure('Contributors'), 'one more person has shared work').toHaveText(String(contributors + 1));
+  } finally { await context.close(); }
+});
+
+test('the unit’s overview lists a goal just shared with the unit, on coming back within the minute it is kept', async ({ page }) => {
+  await loginAs(page, OPERATOR.username);
+  await page.goto('/team');
+  await expect(page.locator('.stat').filter({ has: page.getByText('Unit goals', { exact: true }) })).toBeVisible();
+  const menu = page.getByRole('navigation', { name: 'Primary' });
+  await menu.getByRole('link', { name: 'Training & Development', exact: true }).click();
+  await menu.getByRole('link', { name: 'Goals', exact: true }).click();
+  await page.getByRole('button', { name: 'New goal' }).first().click();
+  const form = page.getByRole('dialog', { name: 'New goal' });
+  const title = unique('Close the aged obligations ');
+  await form.getByLabel('Goal', { exact: true }).fill(title);
+  await form.getByRole('radio', { name: /^Share with unit/ }).click();
+  await form.getByRole('button', { name: 'Add goal' }).click();
+  await expect(form).toHaveCount(0);
+  await expect(page.getByRole('heading', { name: title })).toBeVisible();
+  await menu.getByRole('link', { name: 'Personnel', exact: true }).click();
+  await expect(page.getByRole('main').getByRole('heading', { name: 'Goals', exact: true })).toBeVisible();
+  await expect(page.getByRole('main').getByRole('listitem').filter({ hasText: title })).toBeVisible();
 });
