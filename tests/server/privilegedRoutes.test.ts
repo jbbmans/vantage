@@ -120,7 +120,7 @@ test('each entry names the permission and step-up the source applies', () => {
   assert.deepEqual(selfOnly, ['POST /api/org/join-codes/:code/join']);
 });
 
-test('every audit action listed is catalogued, and every action a route writes itself or through a step it shares is listed', () => {
+test('every audit action listed is catalogued, and every action a route writes itself is listed', () => {
   const unlisted: string[] = [];
   for (const r of PRIVILEGED_ROUTES) {
     assert.ok(r.audit.length || r.note, `${key(r)} writes nothing to the audit trail; say why in its note`);
