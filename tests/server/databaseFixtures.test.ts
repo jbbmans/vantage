@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import Database from 'better-sqlite3';
-import { existsSync, mkdtempSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readdirSync, rmSync, statSync, truncateSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { BUILD_MIGRATIONS, SCHEMA_VERSION, copyFilePrivate, metaGet, metaSet, openDatabase, type Migration } from '../../server/db/index.ts';
@@ -192,6 +192,47 @@ test('only the newest copies of each database are kept, the one just made always
   } finally {
     for (const d of [copies, other.dir, mine.dir]) rmSync(d, { recursive: true, force: true });
   }
+});
+
+test('a disk too short for the copy gives up this database\u2019s older copies first, never the newest nor one a failed start named', () => {
+  const copies = mkdtempSync(join(tmpdir(), 'vantage-copies-'));
+  const v5 = fixture('v5.0.0');
+  const { dir, path } = onDisk(v5);
+  const MB = 1_048_576;
+  const room = statSync(path).size + 2 * MB;
+  const [named, second, third, newest] = ['01', '02', '03', '04'].map((day) => `vantage-before-upgrade-13-to-14-202611${day}T080000000-${copyTagOf(path)}.db`);
+  const others = `vantage-before-upgrade-13-to-14-20261001T080000000-${copyTagOf(join(dir, 'other.db'))}.db`;
+  /** A start of the last build's database with these copies there, on a disk with this much free beside them. */
+  const start = (there: string[], free: number) => {
+    putBack(v5, path);
+    const d = new Database(path);
+    metaSet(d, 'upgrade_history', JSON.stringify([{ id: 'failed-start', at: '2026-11-01T08:00:00.000Z', from: 14, to: SCHEMA_VERSION, status: 'failed', copy: { file: named } }]));
+    d.close();
+    for (const f of readdirSync(copies)) rmSync(join(copies, f));
+    for (const f of there) { writeFileSync(join(copies, f), ''); truncateSync(join(copies, f), room); writeFileSync(join(copies, `${f}.sha256`), ''); }
+    const held = () => readdirSync(copies).reduce((sum, f) => sum + statSync(join(copies, f)).size, 0);
+    const size = held() + free;
+    const disk = () => ({ bsize: 1, bavail: size - held() });
+    openDatabase(path, { upgradeCopy: { dir: copies, keep: 10, disk } }).close();
+  };
+  try {
+    start([others, named, second, third, newest], MB / 2);
+    const left = upgradeCopiesIn(copies, path);
+    assert.deepEqual(left.slice(0, 3), [named, third, newest], 'the oldest that may go went, and no more than the copy needed');
+    assert.equal(left.length, 4, 'the start took its copy');
+    assert.ok(!existsSync(join(copies, `${second}.sha256`)));
+    assert.ok(existsSync(join(copies, others)), 'another database\u2019s copy stays');
+
+    // Nothing may go: refused as before, with every copy still there.
+    assert.throws(() => start([named, newest], MB / 2), /MB free where the copy needs about \d+ MB\..*Nothing was migrated/s);
+    assert.deepEqual(upgradeCopiesIn(copies, path), [named, newest]);
+    // Nor is one given up when all that may go would still leave too little.
+    assert.throws(() => start([second, newest], -4 * MB), /Nothing was migrated/);
+    assert.deepEqual(upgradeCopiesIn(copies, path), [second, newest]);
+    // With room, none goes before the new one is made.
+    start([second, third, newest], room);
+    assert.equal(upgradeCopiesIn(copies, path).length, 4);
+  } finally { for (const d of [copies, dir]) rmSync(d, { recursive: true, force: true }); }
 });
 
 test('a start after a failed upgrade keeps the copy that start took, so restarts never prune away the database as it was', () => {

@@ -87,6 +87,8 @@ export interface UpgradeCopyOptions {
   dir?: string | null;
   /** How many of these copies stay in that directory, newest first (VANTAGE_UPGRADE_COPIES_KEPT). */
   keep?: number;
+  /** Reads the free space where the copies go; a test passes its own. */
+  disk?: (at: string) => { bavail: number; bsize: number };
   /**
    * Checks the copy's audit trail under the service's secret (the start passes checkTrailOf). A copy whose trail does
    * not verify is still kept, since the database's own trail fails the same way, but a restore refuses it, and the start
@@ -172,12 +174,18 @@ export function copyStillKept(copy: UpgradeCopy | null | undefined, dir: string)
   return copy;
 }
 
+/** Removes one of these copies with what is kept beside it. */
+function removeUpgradeCopy(dir: string, file: string) {
+  for (const f of [join(dir, file), checksumFileOf(join(dir, file)), `${join(dir, file)}-journal`]) rmSync(f, { force: true });
+}
+
 /**
  * Before a start upgrades a database from schema `from` to `to`, it checks the database and keeps a copy of it as it is
  * (ADR-0041): `quick_check` on the database, then a copy vacuumed into a private file in the copy directory
  * (copyDatabaseInto), which is checked in turn (sound, at schema `from`, holding every audit entry) and gets its
- * `.sha256`. Only the newest `keep` of these copies stay. Anything that goes wrong throws, before a single migration
- * runs: a database that fails the check is not migrated, and neither is one that cannot be copied.
+ * `.sha256`. Only the newest `keep` of these copies stay; the others go once the new one has passed, or before it when
+ * the disk is too short for it. Anything that goes wrong throws, before a single migration runs: a database that fails
+ * the check is not migrated, and neither is one that cannot be copied.
  */
 export function copyBeforeUpgrade(db: Db, path: string, from: number, to: number, options: UpgradeCopyOptions & { kept?: UpgradeCopy | null; protect?: readonly string[] } = {}): UpgradeCopy {
   const dir = resolve(options.dir || dirname(path));
@@ -192,9 +200,27 @@ export function copyBeforeUpgrade(db: Db, path: string, from: number, to: number
   if (kept) return kept;
   const needed = databaseSize(db).usedBytes;
   try { mkdirSync(dir, { recursive: true, mode: 0o700 }); } catch (error) { refuse(`could not make ${dir} for it: ${(error as Error).message}.`); }
-  let free: number | null;
-  try { const fs = statfsSync(dir); free = Number(fs.bavail) * Number(fs.bsize); } catch { free = null; }
-  if (free !== null && free < needed + (1 << 20)) refuse(`${dir} has ${mb(free)} MB free where the copy needs about ${mb(needed)} MB. Make room there, or set VANTAGE_UPGRADE_COPY_DIR to a directory with room, and start again.`);
+  const read = options.disk ?? ((at: string) => statfsSync(at));
+  const freeNow = (): number | null => { try { const fs = read(dir); return Number(fs.bavail) * Number(fs.bsize); } catch { return null; } };
+  const protect = new Set(options.protect ?? []);
+  let free = freeNow();
+  const short = () => free !== null && free < needed + (1 << 20);
+  if (short()) {
+    // A start that stops here leaves the service down, so older copies of this database make room for the new one: the
+    // oldest first and no more than it takes, never the newest and never one a failed start named. When all of them
+    // together would not be enough, none goes.
+    const spare = upgradeCopiesIn(dir, path).slice(0, -1).filter((f) => !protect.has(f));
+    const held = spare.reduce((sum, f) => sum + (statSync(join(dir, f), { throwIfNoEntry: false })?.size ?? 0), 0);
+    if ((free ?? 0) + held >= needed + (1 << 20)) {
+      for (const old of spare) {
+        if (!short()) break;
+        removeUpgradeCopy(dir, old);
+        console.log(`Removed ${old}, an older copy kept before an upgrade, to make room for the copy this upgrade needs.`);
+        free = freeNow();
+      }
+    }
+  }
+  if (short()) refuse(`${dir} has ${mb(free ?? 0)} MB free where the copy needs about ${mb(needed)} MB. Make room there, or set VANTAGE_UPGRADE_COPY_DIR to a directory with room, and start again.`);
   const dest = join(dir, `vantage-before-upgrade-${from}-to-${to}-${stampNow()}-${copyTagOf(path)}.db`);
   try { copyDatabaseInto(db, dest); } catch (error) { refuse(`could not write it to ${dest}: ${(error as Error).message}. Make room there, or set VANTAGE_UPGRADE_COPY_DIR to a directory with room, and start again.`); }
   let trail: UpgradeCopy['trail'];
@@ -217,11 +243,8 @@ export function copyBeforeUpgrade(db: Db, path: string, from: number, to: number
   writeChecksumFile(dest, sha256);
   // This database's copies only, never the one just made, and never one a failed start since the last upgrade that
   // completed named: one of those is the database as the previous build left it. The newest keep - 1 others stay.
-  const protect = new Set(options.protect ?? []);
   const others = upgradeCopiesIn(dir, path).filter((f) => f !== basename(dest) && !protect.has(f));
-  for (const old of others.slice(0, Math.max(0, others.length - (keep - 1)))) {
-    for (const f of [join(dir, old), checksumFileOf(join(dir, old)), `${join(dir, old)}-journal`]) rmSync(f, { force: true });
-  }
+  for (const old of others.slice(0, Math.max(0, others.length - (keep - 1)))) removeUpgradeCopy(dir, old);
   // Said before a single migration runs. The upgrade still goes ahead: the trail was broken before it, and refusing would
   // stop every later upgrade too, since nothing mends an append-only chain.
   if (trail && !trail.ok) {
