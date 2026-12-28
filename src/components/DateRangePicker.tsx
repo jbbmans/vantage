@@ -1,4 +1,4 @@
-import { useEffect, useId, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { Input, Select } from '@/components/ui/primitives';
 import { PERIOD_OPTIONS } from '../../shared/metrics';
 import { CUSTOM_LABEL, CUSTOM_PERIOD, FIRST_YEAR, LAST_YEAR, customSeed, rangeProblems, type PeriodChoice, type RangeProblem } from '../../shared/dateRange';
@@ -44,8 +44,16 @@ export default function DateRangePicker<P extends string = PeriodChoice>({
 }) {
   const custom = value.period === CUSTOM_PERIOD;
   const [draft, setDraft] = useState({ from: value.from ?? '', to: value.to ?? '' });
-  // The address moved (back, forward, a link): the fields follow it.
-  useEffect(() => { if (custom) setDraft({ from: value.from ?? '', to: value.to ?? '' }); }, [custom, value.from, value.to]);
+  // Ranges handed on that the page has not shown yet, oldest first.
+  const handedOn = useRef<string[]>([]);
+  // The address moved (back, forward, a link): the fields follow it. A range handed on from here is not followed when it
+  // comes back: the fields may hold the next digits by then, and putting the earlier day over them would lose those.
+  useEffect(() => {
+    const at = custom ? handedOn.current.indexOf(`${value.from} ${value.to}`) : -1;
+    if (at >= 0) { handedOn.current.splice(0, at + 1); return; }
+    handedOn.current = [];
+    if (custom) setDraft({ from: value.from ?? '', to: value.to ?? '' });
+  }, [custom, value.from, value.to]);
   const problem = custom ? rangeProblems(draft.from, draft.to, { required: true }) : null;
   // A date field reports each part of a day as it is typed (a year passes through 0002 and 0020 on its way to 2026), so
   // what is wrong with the range is said once the person leaves the field, not at every keystroke.
@@ -65,7 +73,9 @@ export default function DateRangePicker<P extends string = PeriodChoice>({
     const next = { ...draft, [field]: day };
     setDraft(next);
     setTyping(true);
-    if (everyEdit || !rangeProblems(next.from, next.to, { required: true })) onChange({ period: CUSTOM_PERIOD, ...next });
+    if (!everyEdit && rangeProblems(next.from, next.to, { required: true })) return;
+    handedOn.current.push(`${next.from} ${next.to}`);
+    onChange({ period: CUSTOM_PERIOD, ...next });
   };
   const options = [
     ...(presets ?? PERIOD_OPTIONS.filter((p) => includeAll || p.value !== 'all')).map((p) => ({ value: p.value as string, label: p.label })),

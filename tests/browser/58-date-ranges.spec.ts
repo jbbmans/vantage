@@ -340,6 +340,29 @@ test('custom dates are chosen and set by keyboard alone', async ({ page }) => {
   await expect(page).toHaveURL(IN_URL);
 });
 
+test('a pause halfway through the year keeps the digits typed, and the fields still follow the address', async ({ page }) => {
+  await page.goto('/record/activities?period=custom&from=2026-03-11&to=2026-03-20');
+  const from = page.getByLabel('From', { exact: true });
+  await expect(from).toHaveValue('2026-03-11');
+  // The month and the day make a whole day with the year already there, so the page asks for it while the year is typed.
+  const read = page.waitForResponse((r) => r.url().includes(`from=${FROM}`));
+  await from.focus();
+  await page.keyboard.type('010520');
+  await read;
+  await page.waitForLoadState('networkidle');
+  await expect(from).toHaveValue('0020-01-05');
+  await page.keyboard.type('26');
+  await expect(from).toHaveValue(FROM);
+  await expect(page).toHaveURL(new RegExp(`from=${FROM}&to=2026-03-20`));
+
+  // Back, Forward or a link: days the picker did not hand on itself are the ones to show.
+  await page.evaluate(() => {
+    window.history.pushState(null, '', '/record/activities?period=custom&from=2026-02-02&to=2026-03-20');
+    window.dispatchEvent(new PopStateEvent('popstate'));
+  });
+  await expect(from).toHaveValue('2026-02-02');
+});
+
 const TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'];
 const PAGES = ['/record/activities', '/reports/analysis', '/reports/library?type=individual', '/record/duty', '/', '/team/dashboard?unit=G8', '/team/workload', '/record', '/record/timeline'];
 const custom = `period=custom&from=${FROM}&to=${TO}`;
