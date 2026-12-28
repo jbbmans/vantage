@@ -759,7 +759,9 @@ test('in Search, a search that fails says so and can be tried again, and one tha
   await expect(page.locator('#activity-found')).toHaveCount(0);
   await expect(palette.getByRole('status')).toBeEmpty();
   await expect(palette.getByRole('button', { name: 'Try again' })).toHaveCount(0);
-  // A failed search has been answered, so Enter still opens what is listed.
+  // A failed search has been answered, so Enter still opens what is listed, and not what the search before it found.
+  await search.fill('M6700126EX041');
+  await expect(options.first()).toHaveAttribute('id', 'activity-found');
   down = true;
   await search.fill('reports');
   await expect(palette.getByRole('status')).toContainText('Cannot reach the Vantage server.');

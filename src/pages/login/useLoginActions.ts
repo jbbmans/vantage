@@ -32,12 +32,17 @@ export function useLoginActions({
     try { await fn(); } catch (e) { fail(e); } finally { setBusy(false); }
   };
 
+  /** The second step, with nothing in its field: a code refused at an earlier sign-in is not offered again. */
+  const askForCode = (of: string) => {
+    setChallenge(of);
+    setForm((current) => ({ ...current, code: '' }));
+    goTo('mfa');
+  };
   const submitLogin = () => run(async () => {
     const result = await api.login(form.username, form.password);
     if (result.ok) finish();
     else if (result.mfa === 'totp') {
-      setChallenge(result.challenge);
-      goTo('mfa');
+      askForCode(result.challenge);
     }
   });
   const submitMfa = () => run(async () => { await api.loginMfa(challenge, form.code); finish(); });
@@ -63,8 +68,7 @@ export function useLoginActions({
   const submitReset = () => run(async () => {
     const result = await api.resetPassword(params.get('token') || '', form.password);
     if (!result.ok && result.mfa === 'totp') {
-      setChallenge(result.challenge);
-      goTo('mfa');
+      askForCode(result.challenge);
     } else finish();
   });
   const submitInvite = () => run(async () => {

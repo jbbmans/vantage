@@ -89,6 +89,14 @@ test.describe('on a phone', () => {
     await expect(page.getByRole('alert')).toHaveCount(0);
     await page.getByRole('button', { name: 'Use the authenticator app' }).click();
     await expect(six).toBeFocused();
+    // A code refused before going back is not waiting in the field at the next sign-in.
+    await page.getByRole('button', { name: 'Use a recovery code' }).click();
+    await page.keyboard.type('ab12-cd34');
+    await page.keyboard.press('Enter');
+    await expect(page.getByRole('alert')).toContainText('not valid');
+    await page.getByRole('button', { name: 'Back to sign in' }).click();
+    await page.getByRole('button', { name: 'Sign in', exact: true }).click();
+    await expect(six).toHaveValue('');
     await page.getByRole('button', { name: 'Use a recovery code' }).click();
     await page.keyboard.type(recoveryCodes[0]);
     await page.keyboard.press('Enter');
