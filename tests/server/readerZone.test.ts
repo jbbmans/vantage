@@ -1,8 +1,9 @@
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { pdfLayout, startApp, type TestApp } from './helpers.ts';
+import { PASSWORD, pdfLayout, startApp, type TestApp } from './helpers.ts';
 import { requestZone, zoneOf } from '../../server/lib/zone.ts';
 import { isoDay, zonedDay } from '../../server/lib/clock.ts';
+import { readZip } from '../../server/lib/zip.ts';
 import { calendarNow, setCalendarZone } from '../../src/lib/calendar.ts';
 import type { ReportDocument } from '../../shared/reportCatalog.ts';
 import type { DrillResponse } from '../../shared/unitAnalytics.ts';
@@ -125,6 +126,30 @@ test('named periods are counted where the reader is: the report library, the ana
     assert.equal(pdf.status, 200);
     const text = pdfLayout(pdf.buffer!).flatMap((p) => p.runs.map((r) => r.text)).join(' ');
     assert.ok(text.includes(`Prepared ${zonedDay(zone)}`), `${zone}: the file is prepared on the page's today`);
+  }
+});
+
+test('a personal export is named for the reader’s day in every format; the moment it was made stays in UTC', async () => {
+  assert.equal((await app.call('POST', '/api/auth/sudo', { token: op.token, body: { password: PASSWORD } })).status, 200);
+  const download = async (query: string, zone: string) => {
+    const res = await app.call('GET', `/api/me/export?${query}`, { token: op.token, headers: { 'x-vantage-zone': zone }, binary: true });
+    assert.equal(res.status, 200, query);
+    return { name: /filename="([^"]+)"/.exec(res.headers.get('content-disposition') ?? '')?.[1] ?? '', buffer: res.buffer! };
+  };
+  // A calendar day apart at every hour, so one of the two is never the UTC day.
+  for (const zone of ['Pacific/Kiritimati', 'Pacific/Honolulu']) {
+    const day = zonedDay(zone);
+    const json = await download('format=json', zone);
+    assert.ok(json.name.endsWith(`-${day}.json`), `${zone}: ${json.name} is named for ${day}`);
+    assert.ok(Math.abs(Date.parse(JSON.parse(json.buffer.toString('utf8')).exported_at) - Date.now()) < 60_000, 'exported_at is the moment, not the reader’s day');
+    assert.ok((await download('format=json&sections=awards,trainings', zone)).name.endsWith(`-${day}-selected.json`));
+    assert.ok((await download('format=xlsx', zone)).name.endsWith(`-${day}.xlsx`));
+    assert.ok((await download('format=csv&sections=awards', zone)).name.endsWith(`-${day}.csv`));
+    assert.ok((await download('format=csv&sections=profile', zone)).name.endsWith(`-profile-${day}.csv`));
+    const zip = await download('format=zip', zone);
+    assert.ok(zip.name.endsWith(`-${day}.zip`), `${zone}: ${zip.name} is named for ${day}`);
+    const readme = readZip(zip.buffer).get('README.txt')!.toString('utf8');
+    assert.ok(readme.includes(`(${day})`), `${zone}: the README gives the same day as the name`);
   }
 });
 

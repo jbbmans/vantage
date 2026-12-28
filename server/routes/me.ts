@@ -23,6 +23,7 @@ import { auditQuery, auditRows, withoutEdipis, type AuditTrail } from '../servic
 import { EMAIL_CHANGE_SUBJECT, emailChangeMessage } from '../services/mailMessages.ts';
 import { notSentMessage } from '../services/email.ts';
 import { newId, now } from '../lib/ids.ts';
+import { todayOf } from '../lib/zone.ts';
 import { ancestorIds, orgSummaries, viewsFor } from '../services/org.ts';
 import { PERMISSION_LIST } from '../../shared/permissions.ts';
 import { teamConsoleUnits } from '../../shared/teamConsole.ts';
@@ -253,16 +254,17 @@ meRouter.get('/export', requireSudo, wrap(async (req, res) => {
   await sendExport(req, res, {
     authority: 'confirmed',
     draw: async (spool) => {
+      const day = todayOf(ctx, req.user);
       let file: { body: Buffer | string; filename: string; type: string; counts: unknown };
       if (format === 'json') {
         const { _files, ...archive } = buildPersonalExport(ctx, req.user.id, { attachments: false, sections });
         void _files;
-        file = { body: JSON.stringify(archive, null, 2), filename: `vantage-${req.user.username}-${archive.exported_at.slice(0, 10)}${sections ? '-selected' : ''}.json`, type: 'application/json; charset=utf-8', counts: archive.counts };
+        file = { body: JSON.stringify(archive, null, 2), filename: `vantage-${req.user.username}-${day}${sections ? '-selected' : ''}.json`, type: 'application/json; charset=utf-8', counts: archive.counts };
       } else if (format === 'csv') {
-        const { text, filename, counts } = buildPersonalExportCsv(ctx, req.user.id, sections![0]);
+        const { text, filename, counts } = buildPersonalExportCsv(ctx, req.user.id, sections![0], day);
         file = { body: text, filename, type: 'text/csv; charset=utf-8', counts };
       } else {
-        const { buffer, filename, counts } = format === 'xlsx' ? buildPersonalExportWorkbook(ctx, req.user.id, { sections }) : buildPersonalExportZip(ctx, req.user.id, { sections });
+        const { buffer, filename, counts } = format === 'xlsx' ? buildPersonalExportWorkbook(ctx, req.user.id, { sections, day }) : buildPersonalExportZip(ctx, req.user.id, { sections, day });
         file = { body: buffer, filename, type: format === 'xlsx' ? 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' : 'application/zip', counts };
       }
       await spool.write(file.body);

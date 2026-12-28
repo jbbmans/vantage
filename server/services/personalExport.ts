@@ -281,12 +281,13 @@ const CSV_NAMES: Record<string, string> = { career_steps: 'career-steps' };
 
 /**
  * The export as a ZIP: README, vantage-export.json, a CSV per dataset, and the files. Each record type's CSV uses the
- * columns an import reads, so the CSVs come back as well as the JSON does.
+ * columns an import reads, so the CSVs come back as well as the JSON does. `day` is the reader's today (todayOf), which
+ * the file and its README are named for; without one it is the UTC day. exported_at stays the moment itself.
  */
-export function buildPersonalExportZip(ctx: AppContext, userId: string, { sections = null as readonly string[] | null } = {}): { buffer: Buffer; filename: string; counts: Record<string, number> } {
+export function buildPersonalExportZip(ctx: AppContext, userId: string, { sections = null as readonly string[] | null, day = null as string | null } = {}): { buffer: Buffer; filename: string; counts: Record<string, number> } {
   const data = buildPersonalExport(ctx, userId, { sections });
   const { _files, ...archive } = data;
-  const stamp = archive.exported_at.slice(0, 10);
+  const stamp = day ?? archive.exported_at.slice(0, 10);
   const owner = String((archive.profile as Row | undefined)?.username ?? (archive as unknown as { owner: Row }).owner?.username ?? 'export');
   const entries: ZipEntry[] = [];
   const readme = [
@@ -400,10 +401,10 @@ const ownRows = (rows: Row[], userId: string) => rows.filter((r) => !r.user_id |
 const FITNESS_REPORT_HEADERS = ['id', ...FITNESS_REPORT_COLUMNS, 'version', 'created_at', 'updated_at', 'deleted_at'];
 
 /** The export as one workbook: a sheet per record type under the import's columns, the profile, and an About sheet. */
-export function buildPersonalExportWorkbook(ctx: AppContext, userId: string, { sections = null as readonly string[] | null } = {}): { buffer: Buffer; filename: string; counts: Record<string, number> } {
+export function buildPersonalExportWorkbook(ctx: AppContext, userId: string, { sections = null as readonly string[] | null, day = null as string | null } = {}): { buffer: Buffer; filename: string; counts: Record<string, number> } {
   const { _files, ...archive } = buildPersonalExport(ctx, userId, { sections, attachments: false });
   void _files;
-  const stamp = archive.exported_at.slice(0, 10);
+  const stamp = day ?? archive.exported_at.slice(0, 10);
   const owner = String((archive.profile as Row | undefined)?.username ?? (archive as unknown as { owner: Row }).owner?.username ?? 'export');
   const sheets: SheetOut[] = [];
   const grid = (headers: string[], rows: Row[]): SheetOut['rows'] => [headers, ...rows.map((r) => headers.map((h) => cellValue(r[h])))];
@@ -431,12 +432,12 @@ export function buildPersonalExportWorkbook(ctx: AppContext, userId: string, { s
 const cellValue = (v: unknown): string | number | null => (v == null ? null : typeof v === 'number' ? v : typeof v === 'object' ? JSON.stringify(v) : String(v));
 
 /** One category as a CSV, under the import's columns: one record type, or the profile. */
-export function buildPersonalExportCsv(ctx: AppContext, userId: string, key: string): { text: string; filename: string; counts: Record<string, number> } {
+export function buildPersonalExportCsv(ctx: AppContext, userId: string, key: string, day: string | null = null): { text: string; filename: string; counts: Record<string, number> } {
   const category = categoryOf(key);
   if (!category || (!category.table && key !== 'profile')) throw badRequest('A CSV holds one record type. Choose one category, or download a ZIP or a workbook.', { code: 'csv_one_category' });
   const { _files, ...archive } = buildPersonalExport(ctx, userId, { sections: [key], attachments: false });
   void _files;
-  const stamp = archive.exported_at.slice(0, 10);
+  const stamp = day ?? archive.exported_at.slice(0, 10);
   const owner = String((archive as unknown as { owner: Row }).owner?.username ?? 'export');
   if (key === 'profile') return { text: `\uFEFF${rowsToCsv([profileRow(archive)])}`, filename: `vantage-${safeName(owner)}-profile-${stamp}.csv`, counts: { profile: 1 } };
   const t = category.table!;
