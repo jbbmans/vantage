@@ -21,6 +21,7 @@ import {
 import { TABLES, binClause, listRecords, listedRows } from './records.ts';
 import { recordPeriodClause } from './timeframes.ts';
 import { auditListedRecords } from './audit.ts';
+import { placeholderResults } from './outcomes.ts';
 import { trackOf } from './reports.ts';
 
 /**
@@ -116,8 +117,8 @@ function baseWhere(ctx: AppContext, user: SessionUser, scope: Scope, table: Reco
   return { where: ['t.deleted_at IS NULL', readable.clause], params: [...readable.params] };
 }
 
-/** Whitespace as the page's trim() reads it, for an outcome that is only spaces. */
-const BLANK = 'char(32, 9, 10, 11, 12, 13, 160)';
+/** A column held to a list of values, given as one parameter: their JSON. */
+const among = (column: string) => `${column} IN (SELECT value FROM json_each(?))`;
 const OPEN_TASK = "COALESCE(t.status, '') <> 'completed'";
 
 /**
@@ -129,10 +130,10 @@ function areaClause(track: Track, area: string): { sql: string; params: unknown[
   const named = [...new Set([...areasFor('jepes'), ...areasFor('fitrep')])];
   if (area === 'Unassigned') {
     const known = named.filter((n) => mapAreaToTrack(n, track) !== 'Unassigned');
-    return { sql: `(t.eval_area IS NULL OR t.eval_area NOT IN (SELECT value FROM json_each(?)))`, params: [JSON.stringify(known)] };
+    return { sql: `(t.eval_area IS NULL OR NOT ${among('t.eval_area')})`, params: [JSON.stringify(known)] };
   }
   const matching = named.filter((n) => mapAreaToTrack(n, track) === area);
-  return matching.length ? { sql: 't.eval_area IN (SELECT value FROM json_each(?))', params: [JSON.stringify(matching)] } : { sql: '0 = 1', params: [] };
+  return matching.length ? { sql: among('t.eval_area'), params: [JSON.stringify(matching)] } : { sql: '0 = 1', params: [] };
 }
 
 /** LIKE text with its wildcards taken literally, as the work list and correspondence search it. */
@@ -159,10 +160,10 @@ export function recordListWhere(ctx: AppContext, user: SessionUser, scope: Scope
     if (q.owner === 'others') add('t.user_id <> ?', user.id);
     if (q.category) add('t.category = ?', q.category);
     if (q.area) { const area = areaClause(trackOf(ctx, user.id), q.area); add(area.sql, ...area.params); }
-    if (q.quality === 'needs-detail') add(`TRIM(COALESCE(t.result, ''), ${BLANK}) = ''`);
+    if (q.quality === 'needs-detail') add(`(t.result IS NULL OR ${among('t.result')})`, JSON.stringify(placeholderResults(ctx, where.join(' AND '), params).map((r) => r.result)));
     if (q.quality === 'untagged') add("(t.eval_area IS NULL OR t.eval_area IN ('', 'Unassigned'))");
     if (q.quality === 'no-numbers') add('t.quantity IS NULL AND t.dollar_amount IS NULL');
-    if (q.quality === 'duplicates') add('t.id IN (SELECT value FROM json_each(?))', JSON.stringify([...(opts.duplicates ?? [])]));
+    if (q.quality === 'duplicates') add(among('t.id'), JSON.stringify([...(opts.duplicates ?? [])]));
     if (q.q?.trim()) {
       const needle = likeText(q.q);
       const fold = folded(needle);
@@ -347,12 +348,13 @@ function summaryOf(ctx: AppContext, user: SessionUser, scope: Scope, table: Summ
     const sums = ctx.db.prepare(`SELECT COUNT(*) AS count,
         COALESCE(SUM(t.status = 'planned'), 0) AS planned,
         COALESCE(SUM(CASE WHEN t.status <> 'planned' AND (t.dollar_type IS NULL OR t.dollar_type = '' OR t.dollar_type IN (SELECT value FROM json_each(?))) THEN COALESCE(t.dollar_amount, 0) ELSE 0 END), 0) AS dollars,
-        COALESCE(SUM(t.status <> 'planned' AND TRIM(COALESCE(t.result, ''), ${BLANK}) <> ''), 0) AS with_outcome ${from}`).get(JSON.stringify(summableKeys(ctx.runtime.metrics)), ...w.params) as { count: number; planned: number; dollars: number; with_outcome: number };
+        COUNT(CASE WHEN t.status <> 'planned' THEN t.result END) AS with_result ${from}`).get(JSON.stringify(summableKeys(ctx.runtime.metrics)), ...w.params) as { count: number; planned: number; dollars: number; with_result: number };
+    const unsaid = placeholderResults(ctx, `${w.where.join(' AND ')} AND t.status <> 'planned'`, w.params).reduce((n, r) => n + r.n, 0);
     const base = baseWhere(ctx, user, scope, 'activities', q.deleted);
     const held = ctx.db.prepare(`SELECT EXISTS (SELECT 1 FROM activities t WHERE ${base.where.join(' AND ')} AND t.user_id <> ?) AS shared,
         EXISTS (SELECT 1 FROM activities t WHERE ${base.where.join(' AND ')}) AS entries`).get(...base.params, user.id, ...base.params) as { shared: number; entries: number };
     return {
-      count: sums.count, summable_dollars: cents(sums.dollars), with_outcome: sums.with_outcome, duplicates: dup.ids.size, has_shared: held.shared === 1, has_entries: held.entries === 1,
+      count: sums.count, summable_dollars: cents(sums.dollars), with_outcome: sums.with_result - unsaid, duplicates: dup.ids.size, has_shared: held.shared === 1, has_entries: held.entries === 1,
       ...(sums.planned ? { planned: sums.planned } : {}), ...(dup.more ? { duplicates_more: true } : {}),
     } satisfies ActivityListSummary;
   }

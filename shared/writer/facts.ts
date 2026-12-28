@@ -8,6 +8,7 @@ import { isTimeUnit, unitKeyOf } from '../metricEngine.ts';
 import { DEFAULT_METRICS, isSummable, type MetricsConfig } from '../constants.ts';
 import { capitalize, formatNumber } from '../metrics.ts';
 import { unitFor } from './units.ts';
+import { hasOutcome, speaks } from '../outcome.ts';
 
 /** One logged entry, as the writer receives it. */
 export interface EntryInput {
@@ -76,18 +77,9 @@ export interface Fact {
 }
 
 const clean = (s: string) => s.replace(/\s+/g, ' ').trim();
-const PLACEHOLDER_WORDS = /^(?:n\.?\s?\/?\s?a\.?|tbd|tbc|none|nil|null|pending|unknown)$/i;
-/** Letters or digits a plain-character form keeps: a lone dash, an ellipsis, an arrow or a script the writer cannot print say nothing. */
-const speaks = (s: string) => /[a-z0-9]/i.test(s.normalize('NFKD').replace(/[\u0300-\u036f]/g, ''));
-const placeholder = (s: string) => PLACEHOLDER_WORDS.test(s.trim()) || !speaks(s);
-
-/** Whether a typed outcome says anything: "N/A", "TBD" and a lone dash hold the field's place and are no outcome. */
-export const hasOutcome = (result: unknown): boolean => Boolean(outcomeText(result));
-/** A typed outcome as the writer reads it, tidied ("N/A!" is "N/A"), or '' when it holds the field's place. */
-function outcomeText(result: unknown): string {
-  const text = result == null || result === '' ? '' : stripEnd(tidy(clean(String(result))).text);
-  return text && !placeholder(text) ? text : '';
-}
+export { hasOutcome };
+/** A typed outcome as the writer reads it, tidied, or '' when it holds the field's place ("N/A!"). */
+const outcomeText = (result: unknown): string => (hasOutcome(result) ? stripEnd(tidy(clean(String(result))).text) : '');
 const stripEnd = (s: string) => s.replace(/[\s.;,:]+$/, '');
 // A word that opens a phrase is lowercase mid-sentence even before a name: "on SYN-LC-1", "all Marines", "the Basic
 // School". A name, an acronym and "Marines" keep their case.

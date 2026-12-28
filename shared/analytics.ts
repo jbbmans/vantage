@@ -6,6 +6,7 @@ import { DEFAULT_METRICS, isDone, isSummable, categoryNames, valueType, type Met
 import { recordHealth, type HealthIssue } from './health.ts';
 import { anchorDay, inPeriod } from './timeframe.ts';
 import { sumMoney } from './money.ts';
+import { hasOutcome } from './outcome.ts';
 
 export interface AnalysisActivity extends MetricSource {
   id?: string; title?: string | null; date?: string | null; end_date?: string | null; ongoing?: number | boolean | null; system?: string | null; organization?: string | null; status?: string | null;
@@ -83,7 +84,7 @@ const ledgerRow = (a: AnalysisActivity, cfg: MetricsConfig, strengthOf: Map<Anal
 function shares(current: AnalysisActivity[], prior: AnalysisActivity[], keyOf: (a: AnalysisActivity) => string, names: readonly string[], cfg: MetricsConfig): Share[] {
   const cur = new Map<string, { entries: number; value: number; quantity: number; outcomes: number }>();
   const pre = new Map<string, number>();
-  for (const a of current) { const k = keyOf(a); const b = cur.get(k) || { entries: 0, value: 0, quantity: 0, outcomes: 0 }; b.entries += 1; b.value += isSummable(a.dollar_type, cfg) ? Number(a.dollar_amount) || 0 : 0; b.quantity += Number(a.quantity) || 0; b.outcomes += a.result && String(a.result).trim() ? 1 : 0; cur.set(k, b); }
+  for (const a of current) { const k = keyOf(a); const b = cur.get(k) || { entries: 0, value: 0, quantity: 0, outcomes: 0 }; b.entries += 1; b.value += isSummable(a.dollar_type, cfg) ? Number(a.dollar_amount) || 0 : 0; b.quantity += Number(a.quantity) || 0; b.outcomes += hasOutcome(a.result) ? 1 : 0; cur.set(k, b); }
   for (const a of prior) { const k = keyOf(a); pre.set(k, (pre.get(k) || 0) + 1); }
   const keys = [...new Set([...names, ...cur.keys(), ...pre.keys()])];
   return keys.map((name) => { const b = cur.get(name) || { entries: 0, value: 0, quantity: 0, outcomes: 0 }; const p = pre.get(name) || 0; return { name, entries: b.entries, value: r2(b.value), quantity: b.quantity, share: pct(b.entries, current.length), priorEntries: p, movement: movement(b.entries, p), outcomeRate: pct(b.outcomes, b.entries) }; })
@@ -156,7 +157,7 @@ export function buildAnalysis(input: AnalysisInput): Analysis {
   const firstDay = current.map(counted).filter((d): d is string => Boolean(d)).sort()[0];
   const monthly = monthsBetween(period.from > '1970-01-01' || !firstDay ? period.from : firstDay, period.to).map((month) => {
     const rows = current.filter((a) => monthKey(counted(a) ?? '') === month);
-    return { month, label: monthLabel(month), entries: rows.length, value: sumMoney(rows.map((a) => (isSummable(a.dollar_type, cfg) ? a.dollar_amount : 0))), quantity: rows.reduce((n, a) => n + (Number(a.quantity) || 0), 0), withOutcome: rows.filter((a) => a.result && String(a.result).trim()).length };
+    return { month, label: monthLabel(month), entries: rows.length, value: sumMoney(rows.map((a) => (isSummable(a.dollar_type, cfg) ? a.dollar_amount : 0))), quantity: rows.reduce((n, a) => n + (Number(a.quantity) || 0), 0), withOutcome: rows.filter((a) => hasOutcome(a.result)).length };
   });
 
   const byCategory = shares(current, previous, (a) => a.category || 'Other', categoryNames(cfg), cfg);
@@ -196,7 +197,7 @@ export function buildAnalysis(input: AnalysisInput): Analysis {
   const strengths = current.map((a) => strengthOf.get(a) ?? 0);
   const coverage = {
     fields: [
-      field('outcome', 'States an outcome', (a) => Boolean(a.result && String(a.result).trim())),
+      field('outcome', 'States an outcome', (a) => hasOutcome(a.result)),
       field('quantity', 'Carries a quantity', (a) => Number(a.quantity) > 0),
       field('value', `Carries ${label.toLowerCase()}`, (a) => Number(a.dollar_amount) > 0),
       field('area', 'Tagged to an area', (a) => Boolean(a.eval_area && a.eval_area !== 'Unassigned')),

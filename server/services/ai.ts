@@ -17,6 +17,7 @@ import { periodClause } from './timeframes.ts';
 import { rangeProblems } from '../../shared/dateRange.ts';
 import { readableSubtree } from './dashboard.ts';
 import { limitOf } from './limits.ts';
+import { placeholderResults } from './outcomes.ts';
 import type { AiAssistResult, AiModelUsage, AiOperatorStatus, AiStatus } from '../../shared/api/misc.ts';
 import { sqlSumMoney } from '../../shared/money.ts';
 import { setTimeout as delay } from 'node:timers/promises';
@@ -93,16 +94,20 @@ function sharedActivities(ctx: AppContext, userId: string, unitId: string, from:
 
 /** Totals of the shared entries of the units given: the caller decides which units the reader may read. */
 function aggregate(ctx: AppContext, unitIds: readonly string[], from: string, to: string) {
-  const period = periodClause('activities', 'activities', from, to);
-  const base = `FROM activities WHERE unit_id IN (SELECT value FROM json_each(?)) AND visibility = 'unit' AND deleted_at IS NULL AND status <> 'planned' AND ${period.sql}`;
+  const period = periodClause('activities', 't', from, to);
+  const where = `t.unit_id IN (SELECT value FROM json_each(?)) AND t.visibility = 'unit' AND t.deleted_at IS NULL AND t.status <> 'planned' AND ${period.sql}`;
+  const base = `FROM activities t WHERE ${where}`;
   const units = JSON.stringify(unitIds);
   const headline = summableKeys(ctx.runtime.metrics);
   const headlineSum = headline.length
     ? sqlSumMoney(`CASE WHEN dollar_type IN (${headline.map(() => '?').join(',')}) OR dollar_type IS NULL THEN dollar_amount ELSE 0 END`)
     : '0';
+  const unsaid = new Map<string, number>();
+  for (const r of placeholderResults(ctx, where, [units, ...period.params], "COALESCE(t.category, 'Uncategorized')")) unsaid.set(r.by, (unsaid.get(r.by) || 0) + r.n);
   return {
     from, to,
-    categories: ctx.db.prepare(`SELECT COALESCE(category, 'Uncategorized') AS category, COUNT(*) AS entries, COALESCE(SUM(quantity), 0) AS action_amount, ${headlineSum} AS headline_transaction_value, SUM(CASE WHEN NULLIF(trim(result), '') IS NOT NULL THEN 1 ELSE 0 END) AS with_result ${base} GROUP BY 1 ORDER BY entries DESC`).all(...headline, units, ...period.params),
+    categories: (ctx.db.prepare(`SELECT COALESCE(category, 'Uncategorized') AS category, COUNT(*) AS entries, COALESCE(SUM(quantity), 0) AS action_amount, ${headlineSum} AS headline_transaction_value, COUNT(result) AS with_result ${base} GROUP BY 1 ORDER BY entries DESC`).all(...headline, units, ...period.params) as Array<{ category: string; with_result: number }>)
+      .map((c) => ({ ...c, with_result: c.with_result - (unsaid.get(c.category) || 0) })),
     dollar_types: ctx.db.prepare(`SELECT COALESCE(dollar_type, 'unclassified') AS dollar_type, COUNT(*) AS entries, ${sqlSumMoney('dollar_amount')} AS transaction_value ${base} AND dollar_amount IS NOT NULL GROUP BY 1 ORDER BY transaction_value DESC`).all(units, ...period.params),
     contributors: (ctx.db.prepare(`SELECT COUNT(DISTINCT user_id) AS n ${base}`).get(units, ...period.params) as { n: number }).n,
   };

@@ -18,6 +18,7 @@ import type { DateRange } from './types.ts';
 import { inPeriod as covers } from './timeframe.ts';
 import { addMoney } from './money.ts';
 import { unitKeyOf } from './unitKey.ts';
+import { hasOutcome } from './outcome.ts';
 
 export function toDate(value: unknown): Date | null {
   if (!value) return null;
@@ -171,7 +172,7 @@ export function aggregateMetrics(list: MetricSource[] = [], cfg: MetricsConfig =
       buckets.set(name, b);
     }
 
-    if (a.result && String(a.result).trim()) withOutcome += 1;
+    if (hasOutcome(a.result)) withOutcome += 1;
 
     if (a.dollar_amount) {
       const type = a.dollar_type || (cfg.value_types.find((d) => d.summable)?.key || cfg.value_types[0]?.key || 'impact');

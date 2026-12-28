@@ -6,6 +6,7 @@ import { DEFAULT_REPORT_MARKING } from '../../shared/reportMarking.ts';
 import { audit } from './audit.ts';
 import { formatDollars } from '../../shared/metrics.ts';
 import { isSummable } from '../../shared/constants.ts';
+import { hasOutcome } from '../../shared/outcome.ts';
 import { now } from '../lib/ids.ts';
 import { zoneOf } from '../lib/zone.ts';
 import { periodClause } from './timeframes.ts';
@@ -39,7 +40,7 @@ export function composeDigest(ctx: AppContext, user: DigestUser, at = new Date()
   const week = periodClause('activities', 'activities', since, null);
   const acts = db.prepare(`SELECT title, dollar_amount, dollar_type, result FROM activities WHERE user_id = ? AND deleted_at IS NULL AND status <> 'planned' AND ${week.sql} ORDER BY date DESC`).all(user.id, ...week.params) as Array<{ title: string; dollar_amount: number | null; dollar_type: string | null; result: string | null }>;
   const dollars = acts.reduce((n, a) => n + (isSummable(a.dollar_type, ctx.runtime.metrics) ? Number(a.dollar_amount) || 0 : 0), 0);
-  const noOutcome = acts.filter((a) => !a.result).length;
+  const noOutcome = acts.filter((a) => !hasOutcome(a.result)).length;
   const openTasks = `FROM tasks WHERE (user_id = ? OR assignee_id = ?) AND status <> 'completed' AND deleted_at IS NULL`;
   const overdue = db.prepare(`SELECT title, due_date ${openTasks} AND due_date < ? ORDER BY due_date LIMIT 5`).all(user.id, user.id, todayIso) as Array<{ title: string; due_date: string }>;
   const dueSoon = db.prepare(`SELECT title, due_date ${openTasks} AND due_date >= ? AND due_date <= ? ORDER BY due_date LIMIT 5`).all(user.id, user.id, todayIso, soon) as Array<{ title: string; due_date: string }>;

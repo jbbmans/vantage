@@ -1,7 +1,7 @@
 import type { AppContext } from '../context.ts';
 import { PERMISSIONS, can, detailUnitsFor, scopesFor, subtreeIds, membersAcross, unitTree, type Scope } from '../authz/scope.ts';
 import { isDone, isSummable } from '../../shared/constants.ts';
-import { hasOutcome } from '../../shared/writer/facts.ts';
+import { hasOutcome } from '../../shared/outcome.ts';
 import { withTypedProgress } from './goals.ts';
 import { zonedDay } from '../lib/clock.ts';
 import { periodClause } from './timeframes.ts';

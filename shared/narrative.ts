@@ -6,6 +6,7 @@ import { writeNarrative, type CaseWork, type WrittenNarrative } from './writer/c
 import { areaNamesFor, type AreaNames, type EntryInput } from './writer/facts.ts';
 import type { Density, Format } from './writer/realize.ts';
 import { addMoney } from './money.ts';
+import { hasOutcome } from './outcome.ts';
 
 export const DEFAULT_LIMIT = 1000;
 
@@ -76,7 +77,7 @@ export function areaBalance(activities: BulletSource[] = [], areas: readonly str
     const s = summarise(items, metrics);
     return {
       area, label: AREA_LABEL[area] || area, count: items.length, dollars: s.dollars,
-      withOutcome: items.filter((a) => a.result).length, share: activities.length ? items.length / activities.length : 0,
+      withOutcome: items.filter((a) => hasOutcome(a.result)).length, share: activities.length ? items.length / activities.length : 0,
     };
   });
 }

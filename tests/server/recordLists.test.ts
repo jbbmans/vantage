@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { startApp, enroll, type TestApp } from './helpers.ts';
 import { PERMISSIONS } from '../../shared/permissions.ts';
 import { REDACTED } from '../../shared/constants.ts';
+import { hasOutcome } from '../../shared/writer/facts.ts';
 import { aggregateMetrics } from '../../shared/metrics.ts';
 import { findDuplicates } from '../../shared/duplicates.ts';
 import { strength } from '../../shared/bullets.ts';
@@ -117,6 +118,8 @@ before(async () => {
   act(a[1].id, 'RLA', { id: 'act-dup-2', date: '2026-02-02', title: 'The GTCC accounts audited', dollar_amount: 250, quantity: 4, created_at: '2026-02-02T02:00:00.000Z' });
   act(a[2].id, 'RLA', { id: 'act-wild', date: '2026-02-03', title: 'Closed 100%_sure items', result: 'All of them' });
   act(a[2].id, 'RLA', { id: 'act-plain', date: '2026-02-04', title: 'Closed 1000 sure items' });
+  // Outcomes that hold the field's place, and a short one that says something.
+  for (const [i, result] of ['N/A', 'TBD!', '\u2014', 'None denied'].entries()) act(a[i % 3].id, 'RLA', { id: `act-held-${i}`, date: '2026-02-05', title: `Filed ${i + 20} vouchers`, result, category: 'Admin' });
   act(a[0].id, 'RLA', { id: 'act-private', visibility: 'private', date: '2026-03-25', title: 'A private entry' });
   act(sgt.id, 'RLA', { id: 'act-sgt-1', date: '2025-06-01', title: 'Led the audit of 40 files', result: 'Saved $2,000', dollar_amount: 2000, quantity: 40, eval_area: 'Leadership' });
   act(sgt.id, 'RLA', { id: 'act-sgt-2', visibility: 'private', date: '2025-06-02', title: 'Reviewed GTCC accounts', dollar_amount: 100 });
@@ -232,7 +235,9 @@ test('the Activities page’s filters narrow the list on the server as the page 
   await check('category=Finance', (r) => r.category === 'Finance');
   for (const area of [...areasFor(track), 'Unassigned']) await check(`area=${encodeURIComponent(area)}`, (r) => mapAreaToTrack(r.eval_area, track) === area, area);
   await check('area=Basket%20weaving', () => false, 'an area of no track holds nothing');
-  await check('quality=needs-detail', (r) => !r.result || !String(r.result).trim());
+  await check('quality=needs-detail', (r) => !hasOutcome(r.result));
+  await check('quality=needs-detail&owner=mine&category=Admin', (r) => !hasOutcome(r.result) && r.user_id === sgt.id && r.category === 'Admin');
+  await check('quality=needs-detail&owner=others&category=Admin', (r) => !hasOutcome(r.result) && r.user_id !== sgt.id && r.category === 'Admin');
   await check('quality=untagged', (r) => !r.eval_area || r.eval_area === 'Unassigned');
   await check('quality=no-numbers', (r) => r.quantity == null && r.dollar_amount == null);
   const dupIds = new Set(findDuplicates(all).flatMap((g) => g.records.map((r) => r.id)));

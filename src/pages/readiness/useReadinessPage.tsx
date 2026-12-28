@@ -9,6 +9,7 @@ import { estimateJepes, bonusItems, JEPES_READINESS_COLUMNS } from '../../../sha
 import { fitrepEvidence, inPeriod, recommendFitrep, annualEnd, type Recommendation } from '../../../shared/evaluation';
 import { EVAL_REFERENCES } from '../../../shared/evalRefs';
 import { formatNumber } from '../../../shared/metrics';
+import { hasOutcome } from '../../../shared/outcome';
 import { areaBalance } from '../../../shared/narrative';
 import { areaAmong, areasFor, daysUntil } from '../../../shared/evaluationTracks';
 import { usePlace } from '@/lib/place';
@@ -51,7 +52,7 @@ export function useReadinessPage() {
     : !own && ownList.isError ? <p role="alert" className="mb-3 text-xs text-bad">Your entries could not load, so nothing here counts them. {api.errorText(ownList.error)}</p>
       : null;
   // An entry keeps the area name of the track it was logged under; JEPES balance reads each by its JEPES name.
-  const stats = useMemo(() => ({ total: mine.length, withOutcome: mine.filter((a) => a.result).length, thinAreas: areaBalance(mine.map((a) => ({ ...a, eval_area: areaAmong(a.eval_area, areasFor('jepes')) })) as never, areasFor('jepes')).filter((b) => b.count === 0).map((b) => b.area) }), [mine]);
+  const stats = useMemo(() => ({ total: mine.length, withOutcome: mine.filter((a) => hasOutcome(a.result)).length, thinAreas: areaBalance(mine.map((a) => ({ ...a, eval_area: areaAmong(a.eval_area, areasFor('jepes')) })) as never, areasFor('jepes')).filter((b) => b.count === 0).map((b) => b.area) }), [mine]);
   const profile = useMemo(() => ({ ...(readiness || {}), ...Object.fromEntries(Object.entries(form).map(([k, v]) => [k, v === '' ? null : v])) }), [readiness, form]);
   const est = useMemo(() => estimateJepes(profile), [profile]);
   // A what-if is never saved: it is the figures as typed with the changes laid over them, worked the same way.
@@ -67,7 +68,7 @@ export function useReadinessPage() {
   const period = useMemo(() => ({ from: periodFrom, to: staleEnd ? null : form.fitrep_period_end || null }), [periodFrom, staleEnd, form.fitrep_period_end]);
   const evidence = useMemo(() => fitrepEvidence(mine, period), [mine, period]);
   // On the FITREP track the coaching counts the coming report's entries, as evidence strength does.
-  const fitrepStats = useMemo(() => { const inIt = inPeriod(mine, period); return { total: inIt.length, withOutcome: inIt.filter((a) => a.result).length }; }, [mine, period]);
+  const fitrepStats = useMemo(() => { const inIt = inPeriod(mine, period); return { total: inIt.length, withOutcome: inIt.filter((a) => hasOutcome(a.result)).length }; }, [mine, period]);
   const daysToEnd = daysUntil(form.fitrep_period_end || null);
   const annual = useMemo(() => annualEnd(String(readiness?.rank_grade || '')), [readiness?.rank_grade]);
   // Until the entries are in, the steps leave them out rather than coach from an empty list.

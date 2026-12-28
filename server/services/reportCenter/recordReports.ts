@@ -12,6 +12,7 @@ import {
 import { SCAN_READ, scanned, cutNote, r2, words, day, pct, table, namesOf } from './helpers.ts';
 import { type ReportTarget, ownership, type Period, type Built, sourceNote, SPAN_NOTE, plannedNotes } from './target.ts';
 import { addMoney } from '../../../shared/money.ts';
+import { hasOutcome } from '../../../shared/outcome.ts';
 
 /**
  * The individual performance, statistics and activity reports.
@@ -177,7 +178,7 @@ export function buildActivity(ctx: AppContext, t: ReportTarget, q: ReportQuery, 
     const amount = Number(r.dollar_amount) || 0;
     const counts = isSummable(r.dollar_type as string | null, cfg);
     if (counts) value = addMoney(value, amount);
-    if (r.result && String(r.result).trim()) outcomes += 1;
+    if (hasOutcome(r.result)) outcomes += 1;
     const key = (r.category as string) || 'Other';
     const b = byCategory.get(key) || { entries: 0, value: 0, quantity: 0 };
     b.entries += 1; b.value = addMoney(b.value, counts ? amount : 0); b.quantity += Number(r.quantity) || 0;
