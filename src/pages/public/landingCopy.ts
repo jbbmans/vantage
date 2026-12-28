@@ -24,7 +24,7 @@ export const FEATURES: Array<{ art: FeatureArtKind; tone: Tone; group: string; t
   { art: 'balance', tone: 'green', group: 'Financial management', title: 'Balance diagnoser', text: 'Reads commitment, obligation, delivered and paid, and names the open condition.' },
   { art: 'log', tone: 'orange', group: 'Your record', title: 'Quick Log', text: 'Press N and write one sentence. Vantage reads the date, dollars, system and area.' },
   { art: 'eval', tone: 'orange', group: 'Your record', title: 'JEPES and FITREP input', text: 'Drafted from your record: 1,000 characters for JEPES, 1,232 for FITREP.' },
-  { art: 'reports', tone: 'pink', group: 'Leaders', title: 'Report Studio', text: 'Reports kept with their revisions, exported as text, CSV or PDF.' },
+  { art: 'reports', tone: 'pink', group: 'Leaders', title: 'Report Studio', text: 'Reports kept with their revisions, exported as text.' },
 ];
 
 /** The rest, a line each. */

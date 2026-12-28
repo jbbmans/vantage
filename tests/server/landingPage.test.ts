@@ -4,6 +4,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { PROJECT_ROOT } from '../../server/config.ts';
 import { FAQS, OFFICIAL, contactHref, statementParagraphs } from '../../src/config/site.ts';
+import { ALSO, COMPARE, FEATURES, HOW, ROLES } from '../../src/pages/public/landingCopy.ts';
 
 // The public landing page (ADR-0055): an official information page, not a product page. These read the page as it is
 // prerendered, the way a crawler or a reader with scripts off gets it.
@@ -71,4 +72,27 @@ test('the Accessibility page says the films carry captions, and still owns that 
   assert.doesNotMatch(source, /no caption track yet/);
   assert.match(source, /Every video also has English captions/);
   assert.match(source, /no audio description/);
+});
+
+// The Report library takes a report away as a PDF or a spreadsheet; a saved revision leaves by its own route, so what
+// the page says about revisions is held to the formats that route has.
+test('the public page and llms.txt say a report revision is exported only in the formats the application offers', () => {
+  const source = (path: string) => readFileSync(join(PROJECT_ROOT, path), 'utf8');
+  const offered = new Set([...source('server/routes/misc.ts').matchAll(/revisions\/:revision\/export\.(\w+)/g)].map((m) => m[1]));
+  assert.deepEqual([...offered], ['txt'], 'a revision has one export, as text; if it gains another, the page may say so');
+  const named: Array<[string, RegExp]> = [['txt', /\btext\b/i], ['csv', /\bCSV\b/i], ['pdf', /\bPDF\b/i], ['xlsx', /\b(workbook|spreadsheet|XLSX)\b/i], ['json', /\bJSON\b/i]];
+  const tour = source('src/pages/public/ScreensTour.tsx').match(/function ReportPanel\(\)[\s\S]*?\n\}/)![0];
+  const claims: Array<[string, string]> = [
+    ...[...ROLES, ...FEATURES].map((item): [string, string] => ['landingCopy.ts', item.text]),
+    ...[...ALSO, ...HOW, ...COMPARE].map((row): [string, string] => ['landingCopy.ts', row.join(' ')]),
+    ...source('public/llms.txt').split('\n').map((line): [string, string] => ['llms.txt', line]),
+    ...[...tour.matchAll(/\btext="([^"]*)"/g)].map((m): [string, string] => ['the Screens tour', m[1]]),
+    ['the Export list in the Screens tour', `revision ${tour.match(/<b>Export<\/b>\s*(.*)/)![1].replace(/<[^>]*>/g, ' ')}`],
+    ['the picture on the reports card', `revision ${source('src/pages/public/FeatureArt.tsx').match(/\n {2}reports: \([\s\S]*?\n {2}\),/)![0].replace(/<[^>]*>/g, ' ')}`],
+  ];
+  const about = claims.filter(([, text]) => /\brevisions?\b/i.test(text));
+  assert.ok(about.length >= 4, 'the page still speaks of revisions');
+  for (const [where, text] of about) {
+    for (const [format, word] of named) if (!offered.has(format)) assert.doesNotMatch(text, word, `${where} says a revision is exported as ${format}`);
+  }
 });

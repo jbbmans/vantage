@@ -214,10 +214,10 @@ function ReportPanel() {
           <span className="ps-d-rev">Revision 1 · Dec 1<small>First draft</small></span>
           <span className="ps-fill" />
           <b>Export</b>
-          <span className="ps-d-chips"><Tag tone="gray">Text</Tag><Tag tone="gray">CSV</Tag><Tag tone="gray">PDF</Tag></span>
+          <span className="ps-d-chips"><Tag tone="gray">Text</Tag></span>
         </div>
       </div>
-      <Desc title="Report Studio" text="Reports kept with their revisions, exported as text, CSV or PDF." more="Every PDF is tagged for screen readers, keeps its text inside its boxes, and carries its handling marking on every page." />
+      <Desc title="Report Studio" text="Reports kept with their revisions, exported as text." more="Every PDF from the Report library is tagged for screen readers, keeps its text inside its boxes, and carries its handling marking on every page." />
     </>
   );
 }
