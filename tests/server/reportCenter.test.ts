@@ -1,10 +1,12 @@
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { inflateSync } from 'node:zlib';
-import { startApp, enroll, today, PASSWORD, type TestApp } from './helpers.ts';
+import { startApp, enroll, pdfLayout, today, PASSWORD, type TestApp } from './helpers.ts';
 import { orgOfUnit } from '../../server/authz/scope.ts';
 import { addMonths, standing } from '../../server/services/reportCenter.ts';
 import { renderReportDocumentPdf } from '../../server/lib/pdfReport.ts';
+import { readWorkbook } from '../../server/lib/workbook.ts';
+import { parseCsvText } from '../../shared/csv.ts';
 import { REPORT_FORMAT, REPORT_TYPES, REPORT_SPECS, chartBars, chartHeadline, labelledColumn, primaryTable, type ReportDocument } from '../../shared/reportCatalog.ts';
 import { PROCEDURE_LIST } from '../../shared/procedures.ts';
 
@@ -531,4 +533,51 @@ test('a case found not to apply is closed from the day it was, in every period a
   assert.ok(during, 'open on some day of the period');
   assert.equal(during!.age_days, 10, 'its age runs to the day it closed');
   app.ctx.db.prepare('UPDATE work_items SET deleted_at = ? WHERE id = ?').run(at, id);
+});
+
+test('an imported credit, a zero and a blank amount keep their sign, their zero and their blank in the report and every file', async () => {
+  // An instance of its own, so the three rows are every document there is.
+  const alone = await startApp();
+  try {
+    const owner = await alone.setupOperator();
+    const source = await alone.call('POST', '/api/work/sources', {
+      token: owner.token, raw: Buffer.from(['Document,Description,Amount', 'CR-1,Credit on a contract,"(1,234.56)"', 'ZR-2,Nothing left on the line,0', 'BL-3,Amount not known yet,'].join('\n')),
+      headers: { 'content-type': 'text/csv', 'x-filename': 'amounts.csv', 'x-unit-id': 'G8', 'x-visibility': 'unit' },
+    });
+    assert.equal(source.status, 201, JSON.stringify(source.body));
+    const job = await alone.call('POST', '/api/work/imports', { token: owner.token, body: {
+      source_file_id: source.body.id, sheet_name: 'amounts.csv', header_row: 1, key_columns: ['Document'], unit_id: 'G8', visibility: 'unit',
+      mapping: { Document: 'reference', Description: 'title', Amount: 'amount' },
+    } });
+    assert.equal(job.status, 201, JSON.stringify(job.body));
+
+    const params = { type: 'custom', dataset: 'work', subject: 'unit', unit_id: 'G8', columns: 'reference,amount' };
+    const shown = await alone.call('GET', `/api/report-center/run?${new URLSearchParams(params)}`, { token: owner.token });
+    assert.equal(shown.status, 200, JSON.stringify(shown.body));
+    const doc = shown.body as ReportDocument;
+    const amounts = (rows: Array<[unknown, unknown]>) => Object.fromEntries(rows.map(([reference, amount]) => [String(reference), amount]));
+    assert.deepEqual(amounts(tableOf(doc, 'rows')!.rows.map((r) => [r.reference, r.amount])), { 'CR-1': -1234.56, 'ZR-2': 0, 'BL-3': null }, 'on screen');
+    const total = doc.summary.find((f) => f.label === 'Amount, total')!;
+    assert.equal(total.value, -1234.56);
+
+    const download = async (format: string) => {
+      const res = await alone.call('GET', exportUrl({ ...params, format }), { token: owner.token, binary: true });
+      assert.equal(res.status, 200, format);
+      return res.buffer!;
+    };
+    // The first row is the handling line, so the table starts on the second.
+    const csv = parseCsvText((await download('csv')).toString('utf8').split('\r\n').slice(1).join('\r\n'));
+    assert.deepEqual(amounts(csv.rows.map((r) => [r[csv.columns[0]], r[csv.columns[1]]])), { 'CR-1': '-1234.56', 'ZR-2': '0', 'BL-3': '' }, 'in the CSV');
+
+    const book = readWorkbook(await download('xlsx'));
+    const sheet = (name: string) => book.sheets.find((x) => x.name === name)!.rows;
+    assert.deepEqual(amounts(sheet(tableOf(doc, 'rows')!.title).slice(1).map((r) => [r[0], r[1] ?? ''])), { 'CR-1': '-1234.56', 'ZR-2': '0', 'BL-3': '' }, 'in the workbook');
+    assert.deepEqual(sheet('About').find((r) => r[0] === total.label), [total.label, '-1234.56'], 'and its total');
+
+    // The PDF writes the same figures as money: the total, then each document with its amount beside it.
+    const drawn = pdfLayout(await download('pdf')).flatMap((p) => p.runs.map((r) => r.text));
+    const after = (text: string) => drawn[drawn.indexOf(text) + 1];
+    assert.equal(after(total.label.toUpperCase()), '-$1,234.56', 'the total in the PDF');
+    assert.deepEqual(['CR-1', 'ZR-2', 'BL-3'].map(after), ['-$1,234.56', '$0.00', 'None'], 'in the PDF');
+  } finally { await alone.close(); }
 });
