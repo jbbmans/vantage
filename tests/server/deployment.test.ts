@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { PROJECT_ROOT, loadConfig } from '../../server/config.ts';
 import { applyRuntimeLocks, installTopologyGuard, outboundConnections } from '../../server/services/deployment.ts';
@@ -69,6 +69,7 @@ test('MCEN refuses every public-internet service of the legacy site, and names t
     [{ VANTAGE_EMAIL_PROVIDER: 'resend' }, /VANTAGE_EMAIL_PROVIDER=resend/],
     [{ VANTAGE_EMAIL_PROVIDER: 'direct', VANTAGE_EMAIL_FROM: 'Vantage <no-reply@example.mil>' }, /VANTAGE_EMAIL_PROVIDER=direct/],
     [{ VANTAGE_SELF_REGISTRATION: 'true' }, /VANTAGE_SELF_REGISTRATION=true/],
+    [{ VANTAGE_CLOSE_WITHOUT_PROOF: 'true' }, /VANTAGE_CLOSE_WITHOUT_PROOF=true/],
     [{ VANTAGE_CONSENT_BANNER: 'off' }, /VANTAGE_CONSENT_BANNER=off/],
     [{ VANTAGE_SITE_URL: 'https://www.example.mil' }, /VANTAGE_SITE_URL/],
     [{ VANTAGE_PUBLIC_URL: 'https://www.example.mil' }, /VANTAGE_PUBLIC_URL/],
@@ -246,4 +247,25 @@ test('a deployed MCEN instance refuses to start with a weak posture, and names e
   // The suite's own MCEN instances are not deployments, and other profiles are not held to it.
   assert.doesNotThrow(() => loadConfig({ NODE_ENV: 'test', VANTAGE_TEST: '1', VANTAGE_DEPLOYMENT_PROFILE: 'mcen' } as NodeJS.ProcessEnv));
   assert.doesNotThrow(() => prod({ VANTAGE_PUBLIC_URL: 'https://legacy.example.com', VANTAGE_APP_URL: '', VANTAGE_IDLE_MINUTES: '60' }));
+});
+
+test('the minimum configuration the MCEN page gives starts once its placeholders are filled, and the page lists what is refused', () => {
+  const page = readFileSync(join(PROJECT_ROOT, 'docs/deploy-mcen.md'), 'utf8');
+  const block = /## The minimum MCEN configuration\n[\s\S]*?```sh\n([\s\S]*?)```/.exec(page)?.[1];
+  assert.ok(block, 'the page has the block');
+  const filled: Record<string, string> = {
+    VANTAGE_APP_URL: 'https://vantage.example.mil', VANTAGE_SECRET: 's'.repeat(32), VANTAGE_SETUP_TOKEN: 't'.repeat(24), TRUST_PROXY: '10.20.30.40',
+    CAC_PROXY_SECRET: 'p'.repeat(32), VANTAGE_AUDIT_SYSLOG: 'tls://siem.example.mil:6514',
+  };
+  const env: Record<string, string> = {};
+  for (const line of block.split('\n').map((l) => l.replace(/(^|\s+)#.*$/, '')).filter(Boolean)) {
+    const [, name, value] = /^([A-Z0-9_]+)=(.*)$/.exec(line) ?? assert.fail(`not a setting: ${line}`);
+    env[name!] = /<[^>]*>/.test(value!) ? filled[name!] ?? assert.fail(`no value to fill ${name} with`) : value!;
+  }
+  assert.equal(loadConfig(env as NodeJS.ProcessEnv).deployment.profile, 'mcen');
+  // Sign-in is one of several accepted ways: the enterprise provider in place of the card settings starts too.
+  const { CAC_MODE: _mode, CAC_PROXY_SECRET: _secret, ...rest } = env;
+  assert.doesNotThrow(() => loadConfig({ ...rest, VANTAGE_OIDC_ISSUER: 'https://login.example.mil/tenant', VANTAGE_OIDC_CLIENT_ID: 'vantage', VANTAGE_OIDC_CLIENT_SECRET: 'x'.repeat(24) } as NodeJS.ProcessEnv));
+  const refused = /## What MCEN refuses\n([\s\S]*?)\n## /.exec(page)?.[1] ?? '';
+  assert.match(refused, /`VANTAGE_CLOSE_WITHOUT_PROOF=true`/);
 });

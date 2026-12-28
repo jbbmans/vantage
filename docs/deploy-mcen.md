@@ -31,7 +31,14 @@ VANTAGE_DB=/data/vantage.db
 VANTAGE_SECRET=<at least 32 random characters, from the environment's secret store>
 VANTAGE_SETUP_TOKEN=<at least 24 random characters, for first-run setup only>
 TRUST_PROXY=<the address of the enterprise proxy; a hop count trusts only a proxy on a private or loopback address>
+CAC_MODE=proxy                     # one of the accepted ways to sign in; see below (I-05)
+CAC_PROXY_SECRET=<at least 32 random characters, shared with the gateway that checks the card>
+VANTAGE_AUDIT_SYSLOG=tls://<collector>:6514   # I-08
 ```
+
+The two `CAC_` lines stand for whichever sign-in the enterprise approves, which is still an open question (I-05).
+`CAC_MODE=direct` with its own settings, or `VANTAGE_OIDC_ISSUER` with `VANTAGE_OIDC_CLIENT_ID` and
+`VANTAGE_OIDC_CLIENT_SECRET`, is accepted in their place. The start needs one of them.
 
 With `mcen`, these come on without being set:
 
@@ -50,6 +57,7 @@ The start fails, naming every problem at once, if any of these is set:
 - `VANTAGE_CLIENT_IP=cloudflare`;
 - `VANTAGE_EMAIL_PROVIDER=resend` or `direct`;
 - `VANTAGE_SELF_REGISTRATION=true`;
+- `VANTAGE_CLOSE_WITHOUT_PROOF=true`: on MCEN procedure work closes only once its outcome is verified;
 - `VANTAGE_CONSENT_BANNER=off`;
 - a `VANTAGE_SITE_URL` different from the application's address;
 - `VANTAGE_EMAIL_PROVIDER=smtp` with an `SMTP_URL` that is empty, is not `smtp://` or `smtps://`, or sets its own TLS
