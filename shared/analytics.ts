@@ -11,7 +11,9 @@ export interface AnalysisActivity extends MetricSource {
   id?: string; title?: string | null; date?: string | null; end_date?: string | null; ongoing?: number | boolean | null; system?: string | null; organization?: string | null; status?: string | null;
   evidence_links?: Array<{ url?: string }> | null; notes?: string | null; created_at?: string;
 }
-export interface AnalysisGoal { title: string; status: string; current_value?: number | null; target_value?: number | null; unit_label?: string | null; period_end?: string | null; metric?: string | null; updated_at?: string; created_at?: string }
+export interface AnalysisGoal { title: string; status: string; current_value?: number | null; target_value?: number | null; unit_label?: string | null; period_end?: string | null; metric?: string | null; updated_at?: string; created_at?: string
+  /** As the goal's own card works it out (metricEngine.ts progress), so a goal to bring a number down is not read as the figure over its target. */
+  progress?: { percent: number } | null }
 export interface AnalysisTraining { title: string; date?: string | null; end_date?: string | null; ongoing?: number | boolean | null; hours?: number | null; type?: string | null; status?: string | null }
 export interface AnalysisAward { name: string; period_start?: string | null; date?: string | null; status: string; type?: string | null }
 export interface AnalysisCounseling { date?: string | null; type?: string | null; acknowledged_at?: string | null }
@@ -207,7 +209,7 @@ export function buildAnalysis(input: AnalysisInput): Analysis {
   };
   const quality = recordHealth({ activities: current as never, goals: goals as never, profile: input.profile || null, track: input.track, now: toDate(input.today) || new Date() });
 
-  const goalItems = goals.map((g) => { const target = Number(g.target_value) || 0; const cur = Number(g.current_value) || 0; return { title: g.title, status: g.status, current: r2(cur), target, pct: target ? Math.min(100, Math.round((cur / target) * 100)) : 0, unit_label: g.unit_label || null, period_end: g.period_end || null }; });
+  const goalItems = goals.map((g) => { const target = Number(g.target_value) || 0; const cur = Number(g.current_value) || 0; const pct = g.progress?.percent ?? (target ? Math.min(100, (cur / target) * 100) : 0); return { title: g.title, status: g.status, current: r2(cur), target, pct: Math.round(pct), unit_label: g.unit_label || null, period_end: g.period_end || null }; });
   const by = (s: string) => goals.filter((g) => g.status === s).length;
   const closed = by('achieved') + by('missed');
   const goalSummary = { total: goals.length, active: by('active'), achieved: by('achieved'), missed: by('missed'), paused: by('paused'), attainment: closed ? Math.round((by('achieved') / closed) * 100) : 0, items: goalItems };

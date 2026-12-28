@@ -69,3 +69,17 @@ test('the analysis compares the period with the prior one and breaks the record 
   const audit = app.ctx.db.prepare("SELECT detail FROM audit_log WHERE action = 'export_pdf' AND actor_id = ? ORDER BY seq DESC LIMIT 1").get(op.id) as { detail: string };
   assert.match(audit.detail, /^analysis;/);
 });
+
+test('a goal to bring a number down reads 0% in the analysis until something is logged toward it, and moves with what is', async () => {
+  const made = await app.call('POST', '/api/records/goals', { token: op.token, body: { title: 'Aged backlog under fifty', metric_id: 'quantity:aged item', direction: 'decrease', baseline_value: 100, target_value: 50, aggregation: 'latest', unit_label: 'aged items', period_start: '2026-07-01', period_end: '2026-09-30', status: 'active' } });
+  assert.equal(made.status, 201, JSON.stringify(made.body));
+  const item = async () => {
+    const res = await app.call('GET', '/api/reports/analysis?from=2026-07-01&to=2026-09-30', { token: op.token });
+    assert.equal(res.status, 200, JSON.stringify(res.body).slice(0, 300));
+    const g = res.body.goals.items.find((x: { title: string }) => x.title === 'Aged backlog under fifty');
+    return { current: g.current, target: g.target, pct: g.pct };
+  };
+  assert.deepEqual(await item(), { current: 100, target: 50, pct: 0 }, 'where it starts is not progress');
+  assert.equal((await app.call('POST', '/api/records/activities', { token: op.token, body: { title: 'Counted the aged backlog', date: '2026-08-20', quantity: 60, unit_label: 'aged items' } })).status, 201);
+  assert.deepEqual(await item(), { current: 60, target: 50, pct: 80 }, 'the share of the way down, as the goal card gives it');
+});

@@ -108,8 +108,9 @@ function aggregate(ctx: AppContext, unitIds: readonly string[], from: string, to
   };
 }
 
-type GoalRow = { title: string; description?: string | null; target_value: number | null; current_value: number; unit_label: string | null; status: string; period_end: string | null; metric: string; user_id: string; assignee_id?: string | null };
-const goalView = (g: GoalRow) => ({ title: g.title, target_value: g.target_value, current_value: g.current_value, unit: g.unit_label, status: g.status, period_end: g.period_end });
+type GoalRow = { title: string; description?: string | null; target_value: number | null; current_value: number; unit_label: string | null; status: string; period_end: string | null; metric: string; user_id: string; assignee_id?: string | null; progress?: { percent: number } };
+// How far along it is goes with the figures: 100 of 50 is where a number to bring down starts, not one passed.
+const goalView = (g: GoalRow) => ({ title: g.title, target_value: g.target_value, current_value: g.current_value, percent_complete: g.progress ? Math.round(g.progress.percent) : null, unit: g.unit_label, status: g.status, period_end: g.period_end });
 
 function buildPayload(ctx: AppContext, user: SessionUser, workflow: string, input: unknown, reqKey: object) {
   const safe = (input && typeof input === 'object' && !Array.isArray(input) ? input : {}) as Record<string, unknown>;
