@@ -1,3 +1,4 @@
+import { areaAmong } from '../evaluationTracks.ts';
 import { readEntry, type EntryInput } from './facts.ts';
 import { finish, sentenceFor } from './realize.ts';
 import { FITREP_AREAS, FITREP_NAMES } from './attributes.ts';
@@ -42,7 +43,9 @@ export function worksheetBlocks(input: {
     const state = AWARD_STATE[String(a.status)] || '';
     other.push(finish(`${a.name}${state ? ` (${state})` : ''}`));
   }
-  const read = input.activities.map((entry) => ({ title: String(entry.title || ''), f: readEntry(entry, { names: FITREP_NAMES, areas: FITREP_AREAS, metrics: input.metrics, track: 'fitrep' }) }));
+  // Areas are read by their FITREP names, as the Section C draft reads them: a tag is part of which copy of an entry
+  // logged twice leads, so the page, which has the areas as stored, and the PDF list the same one.
+  const read = input.activities.map((entry) => ({ title: String(entry.title || ''), f: readEntry({ ...entry, eval_area: areaAmong(entry.eval_area, FITREP_AREAS) }, { names: FITREP_NAMES, areas: FITREP_AREAS, metrics: input.metrics, track: 'fitrep' }) }));
   markRepeats(read.map(({ f }) => f), inText);
   for (const { title, f } of read) {
     if (!f.held?.route) continue;
