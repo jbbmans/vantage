@@ -1,3 +1,4 @@
+import { useEffect, useRef, useState } from 'react';
 import { ArrowRight, Building2, CreditCard, Fingerprint, LockKeyhole, ShieldCheck, UserRound } from 'lucide-react';
 import { Button, Field, Input } from '@/components/ui/primitives';
 import * as api from '@/lib/api';
@@ -57,11 +58,26 @@ export function PasswordSignIn({ submitLogin, fieldErrors, form, set, passwordIn
   );
 }
 
-export function MfaForm({ submitMfa, form, set, busy }: Pick<LoginState, 'form' | 'set' | 'busy'> & Pick<LoginActions, 'submitMfa'>) {
+export function MfaForm({ submitMfa, form, set, setForm, setError, busy }: Pick<LoginState, 'form' | 'set' | 'setForm' | 'setError' | 'busy'> & Pick<LoginActions, 'submitMfa'>) {
+  const [recovery, setRecovery] = useState(false);
+  const field = useRef<HTMLInputElement>(null);
+  const swapped = useRef(false);
+  // The swap was asked for, so the new field takes focus on a phone too, where no field does by itself.
+  useEffect(() => { if (swapped.current) field.current?.focus(); }, [recovery]);
+  const swap = () => {
+    swapped.current = true;
+    setRecovery((current) => !current);
+    setForm((current) => ({ ...current, code: '' }));
+    setError('');
+  };
   return (
     <form className="auth-form" onSubmit={(e) => { e.preventDefault(); submitMfa(); }}>
-      <Field label="Code" hint="6 digits, or a recovery code"><Input autoFocus inputMode="numeric" autoComplete="one-time-code" spellCheck={false} value={form.code} onChange={set('code')} className="fig text-lg tracking-[0.3em]" /></Field>
+      {/* A recovery code holds letters, which a phone's number pad cannot type. Each field is its own element, so the phone changes keyboards. */}
+      {recovery
+        ? <Field key="recovery" label="Recovery code" hint="each works once"><Input ref={field} inputMode="text" autoComplete="off" autoCapitalize="none" autoCorrect="off" spellCheck={false} value={form.code} onChange={set('code')} className="fig text-lg tracking-[0.15em]" /></Field>
+        : <Field key="app" label="Code" hint="6 digits"><Input ref={field} autoFocus inputMode="numeric" autoComplete="one-time-code" spellCheck={false} value={form.code} onChange={set('code')} className="fig text-lg tracking-[0.3em]" /></Field>}
       <Button type="submit" variant="primary" size="lg" className="auth-submit" loading={busy} disabled={form.code.replace(/\s/g, '').length < 6}><ShieldCheck className="h-4 w-4" /> Verify</Button>
+      <p className="text-sm text-ink-3"><button type="button" className="link" onClick={swap}>{recovery ? 'Use the authenticator app' : 'Use a recovery code'}</button></p>
     </form>
   );
 }

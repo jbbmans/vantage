@@ -133,7 +133,7 @@ export const ACCESSING: ManualChapter = {
           troubleshooting: [
             { problem: 'The page says the account is locked after too many failed attempts.', fix: 'Wait until the time the message gives, or sign in with a passkey, your CAC or a password reset link. Your Unit Manager or Vantage support can also unlock the account.' },
             { problem: 'The page says the sign-in challenge expired.', fix: 'The second step waits five minutes. Start again from the sign-in form.' },
-            { problem: 'Your phone with the authenticator app is lost.', fix: 'Enter one of your recovery codes in Second step. Without one, ask Vantage support through **Need help?**.' },
+            { problem: 'Your phone with the authenticator app is lost.', fix: 'In **Second step**, select **Use a recovery code** and enter one of your recovery codes. Without one, ask Vantage support through **Need help?**.' },
           ],
           permissions: 'Anyone with an active account.',
         },

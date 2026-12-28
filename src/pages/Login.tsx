@@ -123,7 +123,7 @@ export default function Login({ serverError, onRetry, variant = 'app' }: { serve
             )}
 
             {!gated && mode === 'mfa' && (
-              <MfaForm submitMfa={submitMfa} form={form} set={set} busy={busy} />
+              <MfaForm submitMfa={submitMfa} form={form} set={set} setForm={setForm} setError={setError} busy={busy} />
             )}
 
             {!gated && (mode === 'setup' || mode === 'register' || (mode === 'invite' && !noPassword)) && (

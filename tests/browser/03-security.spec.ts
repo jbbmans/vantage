@@ -50,6 +50,51 @@ test('authenticator enrolment adds a second step to sign-in and recovery codes w
   await expect(page.getByRole('heading', { name: 'Today', exact: true })).toBeVisible();
 });
 
+test.describe('on a phone', () => {
+  test.use({ viewport: { width: 390, height: 844 } });
+
+  test('the second step has a field for a recovery code that asks for letters as well as numbers', async ({ page, request }) => {
+    await ensureSetup(request);
+    const username = unique('lostphone');
+    await registerAs(page, username);
+    const post = async (path: string, data: Record<string, unknown> = {}) => {
+      const res = await page.request.post(path, { headers: { 'x-vantage-client': '1' }, data });
+      expect(res.ok(), await res.text()).toBeTruthy();
+      return res.json();
+    };
+    await post('/api/auth/sudo', { password: PASSWORD });
+    const { secret } = await post('/api/me/mfa/totp/start') as { secret: string };
+    const { recoveryCodes } = await post('/api/me/mfa/totp/confirm', { code: code(secret) }) as { recoveryCodes: string[] };
+
+    await logout(page);
+    await page.goto('/login');
+    await page.getByLabel('Username', { exact: true }).fill(username);
+    await page.getByLabel('Password', { exact: true }).fill(PASSWORD);
+    await page.getByRole('button', { name: 'Sign in', exact: true }).click();
+    // The everyday field keeps the number pad and the code the phone offers to fill in.
+    const six = page.getByLabel('Code', { exact: true });
+    await expect(six).toHaveAttribute('inputmode', 'numeric');
+    await expect(six).toHaveAttribute('autocomplete', 'one-time-code');
+    await six.fill('000000');
+    await page.getByRole('button', { name: 'Verify' }).click();
+    await expect(page.getByRole('alert')).toContainText('not valid');
+
+    await page.getByRole('button', { name: 'Use a recovery code' }).click();
+    const recovery = page.getByLabel('Recovery code', { exact: true });
+    await expect(recovery).toBeFocused();
+    await expect(recovery).toHaveValue('');
+    await expect(recovery).toHaveAttribute('inputmode', 'text');
+    await expect(recovery).toHaveAttribute('autocapitalize', 'none');
+    await expect(page.getByRole('alert')).toHaveCount(0);
+    await page.getByRole('button', { name: 'Use the authenticator app' }).click();
+    await expect(six).toBeFocused();
+    await page.getByRole('button', { name: 'Use a recovery code' }).click();
+    await page.keyboard.type(recoveryCodes[0]);
+    await page.keyboard.press('Enter');
+    await expect(page.getByRole('heading', { name: 'Today', exact: true })).toBeVisible();
+  });
+});
+
 test('a passkey registered in settings signs the user in without a password', async ({ page, request }) => {
   await ensureSetup(request);
   const username = unique('pk');
