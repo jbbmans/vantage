@@ -56,6 +56,13 @@ Added since, for the reads people use most:
 |---|---|---|---|
 | Team workload, unit of 300, 5,000 open documents | 2,453 statements, 391 ms | 28 statements, 128 ms | 28 statements, 300 ms |
 | Queue page, 200 rows of 5,000 | not measured before | 15 statements, 198 ms | 15 statements, 500 ms |
+| Clear queue, 20,000 documents | not measured before | 216,175 statements, longest hold 1.3 to 1.9 s | 216,175 statements (10.8 a row), 4,000 ms held |
+
+Clearing a queue deletes every document, and writes each one to the audit trail, in one transaction, so everyone else
+waits until it is done: about a tenth of a second for each thousand documents. That is longer than the second an account
+import is held to. It stands as it is until the owner decides otherwise, because splitting it would lose two things: the
+deletion happens whole or not at all, and each holder gets one notice for it. The budget keeps the wait from growing
+unseen.
 
 ### 2. Handoff candidates
 

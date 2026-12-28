@@ -316,6 +316,32 @@ const queuePage: Scenario = {
   },
 };
 
+/**
+ * Clear queue over `rows` shared documents, most of them held by someone else: one transaction, so the loop is held for
+ * the whole of it. The database is in memory, so what a disk adds is not in the figure.
+ */
+export function clearQueue(rows: number): Scenario {
+  return {
+    name: 'clear-queue',
+    what: `Clear a queue of ${rows.toLocaleString('en-US')} documents`,
+    rows,
+    async run() {
+      const app = await startApp();
+      try {
+        const op = await app.setupOperator();
+        sharedDocuments(app.ctx.db, op.id, seatPeople(app.ctx.db, 'G8', 100, 'clear'), rows);
+        let gone = 0;
+        // Measured once: a second run would find the queue empty.
+        const result = await measure(app, async () => { gone = (await ok(app.call('POST', '/api/work/items/delete', { token: op.token, body: { all: true } }))).deleted.length; });
+        const left = (await ok(app.call('GET', '/api/work/items?limit=1', { token: op.token }))).total;
+        const audited = (app.ctx.db.prepare("SELECT COUNT(*) AS n FROM audit_log WHERE action = 'work_deleted'").get() as { n: number }).n;
+        if (gone !== rows || left !== 0 || audited !== rows) throw new Error(`of ${rows} documents ${gone} went, ${left} are left and ${audited} are in the audit trail`);
+        return result;
+      } finally { await app.close(); }
+    },
+  };
+}
+
 const ITERATIONS = 600_000;
 
 /**
@@ -363,7 +389,7 @@ const passwordChange: Scenario = {
   },
 };
 
-export const SCENARIOS: Scenario[] = [handoffCandidates, bulkHandoffCandidates, battalionRoster, goalList, unitMetrics, unitExport, teamWorkload, queuePage, accountImport(500), passwordChange];
+export const SCENARIOS: Scenario[] = [handoffCandidates, bulkHandoffCandidates, battalionRoster, goalList, unitMetrics, unitExport, teamWorkload, queuePage, clearQueue(20_000), accountImport(500), passwordChange];
 
 /** A scenario's budget at the size it runs: a budget set for some rows moves its statements by the statements a row adds. */
 export function limitFor(budget: PerfBudget, scenario: Scenario): ScenarioBudget | undefined {
