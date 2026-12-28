@@ -132,7 +132,8 @@ interface Source {
   notes: string[];
   candidates: Candidate[];
   sheets: SheetInfo[];
-  profile: { user?: Row; readiness?: Row; career?: Row; prefs?: Row } | null;
+  /** `unread`: why a spreadsheet's cell was not read, by field. The field then holds the cell's own text, to be shown and never written. */
+  profile: { user?: Row; readiness?: Row; career?: Row; prefs?: Row; unread?: Record<string, string> } | null;
   attachments: AttachmentIn[];
   notImported: ImportReview['notImported'];
 }
@@ -384,10 +385,15 @@ function fromSpreadsheet(content: Buffer, kind: 'csv' | 'xlsx', filename: string
       const row = rows[0] ?? {};
       const userMap = guessColumns(PROFILE_COLUMNS, headers);
       const readinessMap = guessColumns(READINESS_COLUMNS, headers);
-      const user: Row = {}; const readiness: Row = {};
-      for (const c of PROFILE_COLUMNS) { const v = userMap[c.key] ? row[userMap[c.key]]?.trim() : ''; if (v) user[c.key] = c.key === 'rank_id' ? v : readCell(c, v).value; }
-      for (const c of READINESS_COLUMNS) { const v = readinessMap[c.key] ? row[readinessMap[c.key]]?.trim() : ''; if (v) readiness[c.key] = readCell(c, v).value; }
-      profile = { user, readiness };
+      const user: Row = {}; const readiness: Row = {}; const unread: Record<string, string> = {};
+      const take = (into: Row, c: typeof PROFILE_COLUMNS[number], v: string) => {
+        const read = readCell(c, v);
+        if (read.error) unread[c.key] = read.error;
+        into[c.key] = read.error ? v : read.value;
+      };
+      for (const c of PROFILE_COLUMNS) { const v = userMap[c.key] ? row[userMap[c.key]]?.trim() : ''; if (v) take(user, c, v); }
+      for (const c of READINESS_COLUMNS) { const v = readinessMap[c.key] ? row[readinessMap[c.key]]?.trim() : ''; if (v) take(readiness, c, v); }
+      profile = { user, readiness, unread };
       return;
     }
     const typeHeader = headers.find(isRecordTypeHeader);
@@ -949,13 +955,13 @@ function profileChanges(ctx: AppContext, user: SessionUser, source: Source, plan
       if (!rank) { decide(k, profileSchema.shape.rank_id, current[k], incoming, 'Not a rank Vantage knows.'); continue; }
       incoming = rank.id;
     }
-    const value = decide(k, profileSchema.shape[k], current[k], incoming, sourced.has(k) ? 'Set by the personnel feed, not by a file.' : undefined);
+    const value = decide(k, profileSchema.shape[k], current[k], incoming, sourced.has(k) ? 'Set by the personnel feed, not by a file.' : source.profile.unread?.[k]);
     if (value !== undefined) userSet[k] = value;
   }
   const readinessSet: Row = {};
   for (const [k, v] of Object.entries(source.profile.readiness ?? {})) {
     // Only the fields readiness has: a file names its own keys, and "constructor" is not one of them.
-    const value = decide(k, Object.hasOwn(readinessSchema.shape, k) ? (readinessSchema.shape as Record<string, z.ZodType>)[k] : undefined, readiness[k], v);
+    const value = decide(k, Object.hasOwn(readinessSchema.shape, k) ? (readinessSchema.shape as Record<string, z.ZodType>)[k] : undefined, readiness[k], v, source.profile.unread?.[k]);
     if (value !== undefined) readinessSet[k] = value;
   }
   // An ARQ's class follows from the destroys and drill types it will keep (MCO 3574.2M), whatever the file's class said.

@@ -239,6 +239,34 @@ test('an import never reaches another person’s import, another Unit Instance, 
   assert.equal(count(), kept, 'nothing refused is kept');
 });
 
+test('a Profile sheet’s cell that cannot be read is listed as not changed, with what it holds and why', async () => {
+  const review = async (header: string[], cells: Array<string | number>) => {
+    const staged = await upload(other.token, writeWorkbook([{ name: 'Profile', rows: [header, cells] }]), 'profile.xlsx');
+    assert.equal(staged.status, 201, JSON.stringify(staged.body).slice(0, 300));
+    await app.call('DELETE', `/api/me/imports/${staged.body.id}`, { token: other.token });
+    return Object.fromEntries((staged.body.profile?.changes ?? []).map((c: Record<string, string>) => [c.field, [c.action, c.incoming, c.reason]])) as Record<string, unknown[]>;
+  };
+  const read = await review(['PFT Score', 'CFT Score', 'MCMAP Belt', 'FITREP Period End', 'EAS', 'Rifle Qualification', 'CEUs'], ['285 pts', 290, 'Plaid', 'soon', '30/12/2030', 'Laser', '1.234,56']);
+  assert.deepEqual(read.pft_score, ['refused', '285 pts', 'Not a number.']);
+  assert.deepEqual(read.cft_score, ['fill', '290', undefined], 'the figure beside it still comes in');
+  assert.deepEqual(read.ceus, ['refused', '1.234,56', 'Not a number.'], 'another country’s figure is not read as a smaller one');
+  assert.deepEqual(read.fitrep_period_end, ['refused', 'soon', 'Not a date this reads (use YYYY-MM-DD or MM/DD/YYYY).']);
+  assert.deepEqual(read.eas, ['refused', '30/12/2030', 'Not a date this reads (use YYYY-MM-DD or MM/DD/YYYY).']);
+  assert.equal(read.mcmap_belt[0], 'refused');
+  assert.match(String(read.mcmap_belt[2]), /^“Plaid” is not one of: /);
+  assert.equal(read.rifle_qual[0], 'refused');
+  // The class the destroys and drill types give is the one that comes in, whatever its own cell said.
+  const worked = await review(['Rifle Qualification', 'Rifle Destroys', 'Rifle Drill Types'], ['Laser', 40, 3]);
+  assert.equal(worked.rifle_qual[0], 'fill', JSON.stringify(worked));
+  assert.equal(worked.rifle_qual[2], 'From the destroys and drill types.');
+  assert.deepEqual(await review(['PFT Score', 'CFT Score'], ['', '']), {}, 'an empty cell is nothing to say');
+
+  // Finishing the import writes what was read and leaves the rest alone.
+  const staged = await upload(other.token, writeWorkbook([{ name: 'Profile', rows: [['PFT Score', 'CFT Score'], ['285 pts', 290]] }]), 'profile.xlsx');
+  assert.equal((await commit(other.token, staged.body.id, expected(staged.body))).status, 200);
+  assert.deepEqual({ ...(app.ctx.db.prepare('SELECT pft_score, cft_score FROM readiness WHERE user_id = ?').get(other.id) as object) }, { pft_score: null, cft_score: 290 });
+});
+
 test('exports: selective, workbook and one category, and a record download keeps the record’s read rule', async () => {
   const sel = await get(marine.token, '/api/me/export?format=json&sections=awards,trainings');
   assert.equal(sel.status, 200, JSON.stringify(sel.body).slice(0, 300));
