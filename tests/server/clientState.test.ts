@@ -66,6 +66,64 @@ test('a 401 for a session a newer sign-in replaced keeps that sign-in; a 401 for
   }
 });
 
+test('a tab that finds a newer sign-in asks whose it is: the same person keeps the page, anybody else gets the start page and nothing they did not send', async () => {
+  const map = new Map<string, string>();
+  const session = { get length() { return map.size; }, key: (i: number) => [...map.keys()][i] ?? null, getItem: (k: string) => map.get(k) ?? null, setItem: (k: string, v: string) => { map.set(k, v); }, removeItem: (k: string) => { map.delete(k); }, clear: () => map.clear() };
+  let marker = 'first-sign-in';
+  let signedInAs = 'u1';
+  const wentTo: string[] = [];
+  const events: string[] = [];
+  const sent: Array<[string, string, string | null]> = [];
+  const body = { hidden: false };
+  const win = Object.assign(new EventTarget(), { sessionStorage: session, location: { replace: (to: string) => wentTo.push(to) } });
+  for (const name of ['vantage:signed-in', 'vantage:signed-out']) win.addEventListener(name, () => events.push(name));
+  const saved = ['document', 'window'].map((k) => [k, Object.getOwnPropertyDescriptor(globalThis, k)] as const);
+  const doc = Object.defineProperty(Object.assign(new EventTarget(), { body, hidden: false }), 'cookie', { get: () => `vantage_signed_in=${marker}` });
+  Object.defineProperty(globalThis, 'document', { configurable: true, value: doc });
+  Object.defineProperty(globalThis, 'window', { configurable: true, value: win });
+  let refuseOnce = false;
+  const fetch = mock.method(globalThis, 'fetch', async (url: string, init: RequestInit) => {
+    sent.push([init.method ?? '', url, new Headers(init.headers).get('x-vantage-background')]);
+    if (refuseOnce) { refuseOnce = false; marker = 'overtaken'; signedInAs = 'u2'; return Response.json({ error: 'Sign in.' }, { status: 401 }); }
+    return Response.json(url === '/api/me' ? { user: { id: signedInAs } } : {});
+  });
+  const refused = (error: unknown) => error instanceof Error && (error as { status?: number }).status === 401;
+  /** A copy of its own: this is one tab, from its start. */
+  const tab = async (name: string) => (await import(new URL(`../../src/lib/api/client.ts?tab=${name}`, import.meta.url).href) as ClientModule).api;
+  try {
+    const first = await tab('one');
+    await first.get('/me');
+    map.set('vantage.draft.u1.quicklog', '"half a sentence"');
+
+    // A role change ended their sessions and they signed in again in another tab: it is asked once, and they keep the page.
+    marker = 'second-sign-in';
+    sent.length = 0;
+    await Promise.all([first.post('/records/activities', {}), first.get('/me/org')]);
+    assert.deepEqual(sent, [['GET', '/api/me', '1'], ['POST', '/api/records/activities', null], ['GET', '/api/me/org', null]]);
+    assert.deepEqual([wentTo, map.size, body.hidden], [[], 1, false]);
+
+    // Somebody else has signed in: what this tab was about to save is not sent, then or later, and their marker stays.
+    marker = 'third-sign-in'; signedInAs = 'u2';
+    sent.length = 0;
+    await assert.rejects(first.post('/records/activities', {}), refused);
+    await assert.rejects(first.post('/events', {}), refused);
+    assert.deepEqual(sent, [['GET', '/api/me', '1']]);
+    assert.deepEqual([wentTo, map.size, body.hidden, marker], [['/'], 0, true, 'third-sign-in']);
+
+    // The same when the sign-in overtakes a request already on its way, which is then refused.
+    signedInAs = 'u1'; wentTo.length = 0;
+    const second = await tab('two');
+    await second.get('/me');
+    refuseOnce = true;
+    await assert.rejects(second.get('/me/org'), refused);
+    assert.deepEqual([wentTo, marker], [['/'], 'overtaken']);
+    assert.deepEqual(events, [], 'neither tab was told it had signed in or out');
+  } finally {
+    fetch.mock.restore();
+    for (const [key, d] of saved) { if (d) Object.defineProperty(globalThis, key, d); else Reflect.deleteProperty(globalThis, key); }
+  }
+});
+
 test('an unknown saved theme falls back to the system instead of becoming an invalid theme attribute', () => {
   const previous = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
   let value = 'invalid-theme';

@@ -10,7 +10,7 @@ import IdleGuard from '@/components/IdleGuard';
 import { ToastProvider } from '@/components/ui/toast';
 import { Button, EmptyState, PageHeader, Skeleton, TooltipProvider } from '@/components/ui/primitives';
 import { keys, queryClient, useIdentity, useSavePrefs, type Identity } from '@/lib/queries';
-import { hasSession, logout } from '@/lib/api';
+import { hasSession, logout, startsAt } from '@/lib/api';
 import { applyAccent, applyDensity, applyTextSize, applyTheme, resolveTheme, storedTheme } from '@/lib/theme';
 import { effectiveBrand, type BrandChoices } from '../../shared/branding';
 import { appHref } from '@/lib/links';
@@ -65,6 +65,8 @@ export function ConsoleFrame({ basename, documentTitle, loaderLabel, variant, ad
   denied: { title: string; description: string };
   children: (identity: Identity) => React.ReactNode;
 }) {
+  // Another person who signs in on this browser starts on the console's own first page, not on the application's.
+  useEffect(() => startsAt(basename), [basename]);
   return (
     <TooltipProvider>
       <ToastProvider>

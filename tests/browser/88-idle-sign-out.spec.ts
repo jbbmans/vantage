@@ -1,5 +1,5 @@
-import { expect, test, type Page, type Request } from '@playwright/test';
-import { ensureSetup, PASSWORD, registerAs, unique } from './fixtures';
+import { expect, test, type Browser, type Page, type Request } from '@playwright/test';
+import { ensureSetup, loginAs, OPERATOR, PASSWORD, quickLog, registerAs, unique } from './fixtures';
 
 /**
  * The idle sign-out as a person meets it. Their own typing counts as activity, so writing a long entry never ends the
@@ -158,4 +158,137 @@ test('a person whose session was ended for them is back on their page after sign
   await signIn(page, username);
   await expect(page.getByRole('heading', { name: 'Today', level: 1 })).toBeVisible();
   expect(new URL(page.url()).pathname).toBe('/');
+});
+
+/** What a browser tells a page when the person comes back to its tab. Pages of one context may all count as in view, so it is said here. */
+const comeBack = (page: Page) => page.evaluate(() => {
+  document.dispatchEvent(new Event('visibilitychange', { bubbles: true }));
+  window.dispatchEvent(new Event('focus'));
+});
+
+const H = { 'x-vantage-client': '1' };
+/** Ends the session the browser holds and tells no tab about it, as a sign-out in a page that has since been closed. */
+async function endSession(page: Page) {
+  const out = await page.context().request.post('/api/auth/logout', { headers: H });
+  expect(out.ok(), await out.text()).toBeTruthy();
+}
+/** The browser is signed in as somebody else, with this tab told nothing. */
+async function signInElsewhere(page: Page, username: string) {
+  const signedIn = await page.context().request.post('/api/auth/login', { headers: H, data: { username, password: PASSWORD } });
+  expect(signedIn.ok(), await signedIn.text()).toBeTruthy();
+}
+
+/** From here this tab hears nothing from the server, so it is no refused request of its own that signs it out. */
+const noAnswers = (page: Page) => page.route('**/api/**', (route) => route.abort());
+
+/** Somebody with an account of their own, made in a browser of its own. */
+async function anotherPerson(browser: Browser, name: string) {
+  const username = unique(name);
+  const context = await browser.newContext();
+  await registerAs(await context.newPage(), username);
+  await context.close();
+  return username;
+}
+
+/** A new account on its own activities, one of them private and on the page. */
+async function onPrivateActivities(page: Page, name: string, title: string) {
+  const username = unique(name);
+  await registerAs(page, username);
+  const saved = await page.request.post('/api/records/activities', { headers: H, data: { title, visibility: 'private', date: new Date().toISOString().slice(0, 10) } });
+  expect(saved.ok(), await saved.text()).toBeTruthy();
+  await page.goto('/record/activities');
+  await expect(page.getByText(title).first()).toBeVisible();
+  return username;
+}
+
+test('signing out in one tab signs out every tab of the browser, with nothing of theirs left on the page', async ({ page }) => {
+  const title = 'Reconciled a synthetic travel order';
+  await onPrivateActivities(page, 'twotabout', title);
+  const other = await page.context().newPage();
+  await other.goto('/');
+  await noAnswers(page);
+  await other.getByRole('button', { name: 'Account menu' }).click();
+  await other.getByRole('menuitem', { name: 'Sign out' }).click();
+  await expect(other.getByRole('heading', { name: 'Sign in' })).toBeVisible();
+
+  // Nobody has touched the first tab: it may be in view in a second window.
+  await expect(page.getByRole('heading', { name: 'Sign in' })).toBeVisible();
+  await expect(page.getByText(title)).toHaveCount(0);
+});
+
+test('a tab the person comes back to after the session ended elsewhere shows Sign in', async ({ page }) => {
+  const title = 'Reconciled a synthetic purchase order';
+  await onPrivateActivities(page, 'comeback', title);
+  await noAnswers(page);
+  await endSession(page);
+  await comeBack(page);
+  await expect(page.getByRole('heading', { name: 'Sign in' })).toBeVisible();
+  await expect(page.getByText(title)).toHaveCount(0);
+});
+
+test('a tab left open by one person starts on Today for the next person who signed in on the browser', async ({ page, browser }) => {
+  const title = 'Reviewed a synthetic obligation';
+  const next = await anotherPerson(browser, 'nextup');
+  await onPrivateActivities(page, 'firstup', title);
+  // Unsaved text of the first person's, kept in this tab.
+  await quickLog(page, 'Half a sentence about a synthetic invoice');
+  await expect.poll(() => page.evaluate(() => Object.keys(sessionStorage).filter((k) => k.startsWith('vantage.draft.')).length)).toBe(1);
+  await endSession(page);
+  await signInElsewhere(page, next);
+
+  await comeBack(page);
+  await expect(page.getByRole('heading', { name: 'Today', level: 1 })).toBeVisible();
+  expect(new URL(page.url()).pathname).toBe('/');
+  await expect(page.getByText(title)).toHaveCount(0);
+  await expect(page.getByRole('dialog', { name: 'Log activity' })).toHaveCount(0);
+  expect(await page.evaluate(() => Object.keys(sessionStorage).filter((k) => k.startsWith('vantage.draft.')))).toEqual([]);
+  const me = await (await page.request.get('/api/me')).json();
+  expect(me.user.username).toBe(next);
+});
+
+test('what one person typed in a tab is never saved as the next person’s', async ({ page, browser }) => {
+  const next = await anotherPerson(browser, 'savesnext');
+  await onPrivateActivities(page, 'typedfirst', 'Reviewed a synthetic voucher');
+  const dialog = await quickLog(page, 'Closed 3 synthetic invoices');
+  const save = dialog.getByRole('button', { name: /^(Save|Log)/ }).first();
+  await expect(save).toBeEnabled();
+  await endSession(page);
+  await signInElsewhere(page, next);
+
+  // The tab was in view all along, so nothing told it that somebody else had signed in before the entry was sent.
+  await save.click();
+  await expect(dialog).toHaveCount(0);
+  const entries = await page.request.get('/api/records/activities');
+  expect(entries.ok()).toBeTruthy();
+  expect(await entries.text()).not.toContain('synthetic invoices');
+  await expect(page.getByRole('heading', { name: 'Today', level: 1 })).toBeVisible();
+});
+
+test('the same person signing in again elsewhere keeps the page this tab is on and what they typed', async ({ page }) => {
+  const title = 'Reviewed a synthetic contract';
+  const username = await onPrivateActivities(page, 'samehand', title);
+  const dialog = await quickLog(page, 'Half a sentence about a synthetic order');
+  await endSession(page);
+  await signInElsewhere(page, username);
+  const asked = page.waitForResponse((r) => new URL(r.url()).pathname === '/api/me' && r.request().headers()['x-vantage-background'] === '1');
+  await comeBack(page);
+  expect((await asked).ok(), 'the tab asks who is signed in, without counting as activity').toBeTruthy();
+  await page.waitForTimeout(300);
+  await expect(dialog.getByLabel('What did you do?')).toHaveValue('Half a sentence about a synthetic order');
+  expect(new URL(page.url()).pathname).toBe('/record/activities');
+});
+
+test('the Unit Manager console left open in a tab does not stay with the next person', async ({ page, browser }) => {
+  const next = await anotherPerson(browser, 'consolenext');
+  await loginAs(page, OPERATOR.username);
+  await page.goto('/console/people');
+  await expect(page.getByRole('navigation', { name: 'Sections' }).first()).toBeVisible();
+  await expect(page.getByText(OPERATOR.username, { exact: true }).first()).toBeVisible();
+  await endSession(page);
+  await signInElsewhere(page, next);
+
+  await comeBack(page);
+  await expect(page.getByText('This is the Unit Manager console')).toBeVisible();
+  expect(new URL(page.url()).pathname.replace(/\/$/, '')).toBe('/console');
+  await expect(page.getByText(OPERATOR.username, { exact: true })).toHaveCount(0);
 });
