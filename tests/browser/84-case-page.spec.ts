@@ -836,7 +836,7 @@ test('a request that was not sent once the document moved keeps its note, and on
   await registerAs(checker, name);
   await joinUnit(page.request, checker.request);
   const moved = page.getByRole('dialog', { name: 'Ask someone to verify it' });
-  const moveAndAsk = async (note: string) => {
+  const press = async (note: string) => {
     const id = await readyToCheck(page);
     await page.goto(`/work/items/${id}`);
     await page.getByRole('button', { name: 'Ask someone to check it' }).click();
@@ -845,6 +845,10 @@ test('a request that was not sent once the document moved keeps its note, and on
     await dialog.getByRole('option', { name: new RegExp(name, 'i') }).click();
     await dialog.getByLabel('What should they check').fill(note);
     await dialog.getByRole('button', { name: 'Move it' }).click();
+    return { id, dialog };
+  };
+  const moveAndAsk = async (note: string) => {
+    const { id } = await press(note);
     // The document has moved: only the request is left, with what was typed.
     await expect(moved).toContainText('It has moved to verification required.');
     await expect(moved.getByLabel('What should they check')).toHaveValue(note);
@@ -878,6 +882,20 @@ test('a request that was not sent once the document moved keeps its note, and on
   await page.route('**/api/work/items/*/requests', unavailable, { times: 1 });
   await moveAndAsk('Never sent.');
   await moved.getByRole('button', { name: 'Close', exact: true }).last().click();
+  await expect(moved).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Ask someone to check it' })).toHaveCount(0);
+
+  // Closed while the request was still on its way, and it then failed: the page behind catches up all the same.
+  let fail = () => {};
+  const held = new Promise<void>((resolve) => { fail = resolve; });
+  await page.route('**/api/work/items/*/requests', async (route) => { await held; await unavailable(route); }, { times: 1 });
+  const sending = page.waitForRequest('**/api/work/items/*/requests');
+  const { dialog } = await press('Still on its way.');
+  await sending;
+  await page.keyboard.press('Escape');
+  await expect(dialog).toHaveCount(0);
+  fail();
+  await expect(page.getByRole('alert').filter({ hasText: 'was not asked' })).toBeVisible();
   await expect(moved).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Ask someone to check it' })).toHaveCount(0);
   await context.close();
