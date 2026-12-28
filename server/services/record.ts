@@ -41,7 +41,9 @@ export function parseWindow(timezone: string, query: Record<string, unknown>, da
   return { ...(range ?? defaultWindow(timezone, days)), timezone };
 }
 
-const SHARED = `EXISTS (SELECT 1 FROM work_items wi WHERE wi.id = e.work_item_id AND wi.unit_id IN (SELECT value FROM json_each(?)) AND wi.visibility = 'unit' AND wi.deleted_at IS NULL)`;
+/** The ids a statement is given as one JSON list. */
+const LISTED = '(SELECT value FROM json_each(?))';
+const SHARED = `EXISTS (SELECT 1 FROM work_items wi WHERE wi.id = e.work_item_id AND wi.unit_id IN ${LISTED} AND wi.visibility = 'unit' AND wi.deleted_at IS NULL)`;
 const STANDING = 'NOT EXISTS (SELECT 1 FROM work_events s WHERE s.supersedes_id = e.id)';
 const CURRENT_VERIFIED = `e.kind = 'verification' AND json_extract(e.body, '$.result') = 'verified' AND ${STANDING}
   AND NOT EXISTS (
@@ -70,6 +72,37 @@ export function contributionCounts(ctx: AppContext, userId: string, w: Window, u
     resolved_work: one(`SELECT COUNT(DISTINCT e.work_item_id) AS n ${from}${unitClause} AND e.kind = 'resolved'`),
     handoffs: one(`SELECT COUNT(*) AS n ${from}${unitClause} AND e.kind = 'handed_off'`),
   };
+}
+
+const NOTHING_RECORDED: ContributionCounts = {
+  documents_researched: 0, research_actions: 0, submitted_actions: 0, verified_outcomes: 0, verification_actions: 0, resolved_work: 0, handoffs: 0,
+};
+
+/**
+ * What contributionCounts gives for each of `userIds`, and the last time each recorded anything, over work shared with
+ * the units given: two statements however many people there are, so a unit's workload costs the same for five as for
+ * three hundred. Someone with nothing in the window has zeros.
+ */
+function contributionCountsEach(ctx: AppContext, userIds: string[], w: Window, unitIds: string[]) {
+  const [lo, hi] = bounds(ctx.config.timezone, w);
+  const [who, units] = [JSON.stringify(userIds), JSON.stringify(unitIds)];
+  const research = `e.kind IN (${RESEARCH})`;
+  const counts = new Map((ctx.db.prepare(
+    `SELECT e.actor_id AS id,
+            COUNT(DISTINCT CASE WHEN ${research} THEN e.work_item_id END) AS documents_researched,
+            COUNT(CASE WHEN ${research} THEN 1 END) AS research_actions,
+            COUNT(CASE WHEN e.kind = 'action_submitted' THEN 1 END) AS submitted_actions,
+            COUNT(DISTINCT CASE WHEN ${CURRENT_VERIFIED} THEN ${CHECK_OF} END) AS verified_outcomes,
+            COUNT(CASE WHEN e.kind = 'verification' THEN 1 END) AS verification_actions,
+            COUNT(DISTINCT CASE WHEN e.kind = 'resolved' THEN e.work_item_id END) AS resolved_work,
+            COUNT(CASE WHEN e.kind = 'handed_off' THEN 1 END) AS handoffs
+       FROM work_events e WHERE e.actor_id IN ${LISTED} AND e.occurred_at BETWEEN ? AND ? AND ${SHARED}
+      GROUP BY e.actor_id`
+  ).all(who, lo, hi, units) as Array<ContributionCounts & { id: string }>).map(({ id, ...n }) => [id, n]));
+  const last = new Map((ctx.db.prepare(
+    `SELECT e.actor_id AS id, MAX(e.occurred_at) AS at FROM work_events e WHERE e.actor_id IN ${LISTED} AND ${SHARED} GROUP BY e.actor_id`
+  ).all(who, units) as Array<{ id: string; at: string }>).map((r) => [r.id, r.at]));
+  return (userId: string) => ({ ...(counts.get(userId) ?? NOTHING_RECORDED), last_recorded_at: last.get(userId) ?? null });
 }
 
 /**
@@ -214,7 +247,7 @@ export function teamWorkload(ctx: AppContext, user: SessionUser, scope: Scope, u
   const today = zonedDay(w.timezone || ctx.config.timezone);
   const items = ctx.db.prepare(
     `SELECT w.*, p.name AS project_name FROM work_items w LEFT JOIN projects p ON p.id = w.project_id AND p.deleted_at IS NULL
-      WHERE w.unit_id IN (SELECT value FROM json_each(?)) AND w.visibility = 'unit' AND w.deleted_at IS NULL`
+      WHERE w.unit_id IN ${LISTED} AND w.visibility = 'unit' AND w.deleted_at IS NULL`
   ).all(units) as ItemRow[];
   const open = items.filter((i) => !['resolved', 'not_applicable'].includes(stageOf(i)));
   const ageDays = (i: ItemRow) => Math.floor((Date.now() - Date.parse(i.created_at)) / 86_400_000);
@@ -280,16 +313,22 @@ export function teamWorkload(ctx: AppContext, user: SessionUser, scope: Scope, u
     const detailUnits = unitIds.filter((u) => reach.detailIn.has(u));
     const detailSet = new Set(detailUnits);
     const people = membersAcross(ctx, detailUnits);
+    const heldBy = new Map<string, ItemRow[]>();
+    for (const i of open) {
+      if (!i.claimed_by || i.unit_id == null || !detailSet.has(i.unit_id)) continue;
+      const list = heldBy.get(i.claimed_by);
+      if (list) list.push(i); else heldBy.set(i.claimed_by, [i]);
+    }
+    const recorded = contributionCountsEach(ctx, people.map((m) => m.id), w, detailUnits);
     members = people.map((m) => {
-      const held = open.filter((i) => i.claimed_by === m.id && i.unit_id != null && detailSet.has(i.unit_id));
+      const held = heldBy.get(m.id) ?? [];
       return {
         id: m.id, name: `${m.first_name} ${m.last_name}`, rank_abbr: m.rank_abbr, billet: m.billet, team: unitIds.length > 1 ? m.team : null,
         assigned: held.length,
         waiting: held.filter((i) => stageOf(i) === 'waiting').length,
         blocked: held.filter((i) => stageOf(i) === 'blocked').length,
         overdue: held.filter((i) => i.due_date && i.due_date < today).length,
-        ...contributionCounts(ctx, m.id, w, detailUnits),
-        last_recorded_at: (ctx.db.prepare(`SELECT MAX(e.occurred_at) AS at FROM work_events e WHERE e.actor_id = ? AND ${SHARED}`).get(m.id, JSON.stringify(detailUnits)) as { at: string | null }).at,
+        ...recorded(m.id),
       };
     });
     audit(ctx, { actor_id: user.id, action: 'view_team_workload', entity: 'unit', entity_id: unitId, unit_id: unitId, detail: `${w.from}..${w.to}` });
