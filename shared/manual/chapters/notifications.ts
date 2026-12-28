@@ -71,7 +71,7 @@ export const NOTIFICATIONS: ManualChapter = {
           mistakes: ['Expecting to turn off what you are asked to do. Requests, decisions on your records and security notices always arrive.'],
           troubleshooting: [
             { problem: 'The digest asks for an email first.', fix: 'Add an email address under **Settings → Profile**.' },
-            { problem: 'The digest arrives an hour off.', fix: 'The hour is in the server’s time zone, as the page says. Choose the hour that matches yours.' },
+            { problem: 'The digest arrives an hour off.', fix: 'The hour is in the time zone you chose under **Settings → Profile**, or your unit’s when you chose none; the page names the one in use. Choose your **Time zone** there.' },
           ],
           permissions: 'Everyone.',
         },

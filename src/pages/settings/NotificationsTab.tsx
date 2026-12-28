@@ -6,6 +6,7 @@ import { Button, Field, Select, Panel, Switch, Skeleton } from '@/components/ui/
 import { useToast } from '@/components/ui/toast';
 import { useIdentity, usePrefs, useSavePrefs } from '@/lib/queries';
 import * as api from '@/lib/api';
+import { zoneLabel } from '@/lib/zoneLabel';
 import { GROUP_HINTS, GROUP_LABELS, NOTICE_GROUPS, isMutableGroup, type MutableGroup } from '../../../shared/notifications';
 
 /**
@@ -67,12 +68,15 @@ function Digest() {
   const digest = prefs.digest || { enabled: false, weekday: 1, hour: 6 };
   const { data: preview, isPending } = useQuery({ queryKey: ['digest-preview'], queryFn: api.digestPreview });
   const [sending, setSending] = useState(false);
+  // The hour is read on the zone they chose, else the unit's (server/lib/zone.ts); an email has no device to ask.
+  const chosen = identity!.user.timezone;
+  const zone = chosen ? `in your time zone (${zoneLabel(chosen)})` : `in the unit’s time zone (${zoneLabel(identity!.instance.timezone)})`;
   const days = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
   return (
     <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
       <Panel title="Weekly email" subtitle={identity!.instance.emailEnabled ? 'what you logged, what is overdue, what is closing' : 'email is off on Vantage right now'}>
         <Switch checked={digest.enabled} onChange={(v) => save.mutate({ digest: { ...digest, enabled: v } })} label="Send me a weekly digest" description={identity!.user.email ? `To ${identity!.user.email}` : 'Add an email in Profile first.'} disabled={!identity!.instance.emailEnabled || !identity!.user.email} />
-        <div className="mt-3 grid grid-cols-2 gap-3"><Field label="Day"><Select value={String(digest.weekday)} onValueChange={(v) => save.mutate({ digest: { ...digest, weekday: Number(v) } })} options={days.map((d, i) => ({ value: String(i), label: d }))} /></Field><Field label="Hour" hint="server time zone"><Select value={String(digest.hour)} onValueChange={(v) => save.mutate({ digest: { ...digest, hour: Number(v) } })} options={Array.from({ length: 24 }, (_, h) => ({ value: String(h), label: `${String(h).padStart(2, '0')}:00` }))} /></Field></div>
+        <div className="mt-3 grid grid-cols-2 items-end gap-3"><Field label="Day"><Select value={String(digest.weekday)} onValueChange={(v) => save.mutate({ digest: { ...digest, weekday: Number(v) } })} options={days.map((d, i) => ({ value: String(i), label: d }))} /></Field><Field label="Hour" hint={zone}><Select value={String(digest.hour)} onValueChange={(v) => save.mutate({ digest: { ...digest, hour: Number(v) } })} options={Array.from({ length: 24 }, (_, h) => ({ value: String(h), label: `${String(h).padStart(2, '0')}:00` }))} /></Field></div>
         <Button className="mt-3" onClick={async () => { setSending(true); try { await api.digestSendNow(); toast.success('Digest sent.'); } catch (e) { toast.error(api.errorText(e)); } finally { setSending(false); } }} loading={sending} disabled={!identity!.instance.emailEnabled || !identity!.user.email}><Mail className="h-4 w-4" />Send one now</Button>
       </Panel>
       <Panel title="Preview" subtitle={preview?.subject}>{isPending ? <Skeleton className="h-40" /> : <pre className="whitespace-pre-wrap font-mono text-xs leading-relaxed text-ink-2">{preview?.text}</pre>}</Panel>

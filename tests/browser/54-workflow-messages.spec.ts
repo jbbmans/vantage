@@ -265,6 +265,26 @@ test('Discussion can be turned off and on in Settings, the choice holds after a 
   for (const c of [lead.context, me.context]) await c.close();
 });
 
+test('the weekly digest’s hour is said to be on the time zone the person chose, or the unit’s when they chose none', async ({ page }) => {
+  await registerAs(page, unique('wmz'));
+  // The two selects of the weekly email: Hour is described by the zone it is read on.
+  const hour = page.getByRole('combobox', { name: 'Hour', exact: true });
+  const choose = async (timezone: string | null) => {
+    const saved = await page.request.put('/api/me/profile', { headers: H, data: { timezone } });
+    expect(saved.ok(), await saved.text()).toBeTruthy();
+    await page.goto('/settings?tab=notifications');
+  };
+  await choose('Asia/Tokyo');
+  await expect(hour).toHaveAccessibleDescription(/^in your time zone \(Okinawa \/ Tokyo · .+\)$/);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await noSidewaysScroll(page, 'Settings, Notifications, at 390px');
+  // The longer words under Hour leave the two boxes level.
+  const [day, at] = await Promise.all([page.getByRole('combobox', { name: 'Day', exact: true }).boundingBox(), hour.boundingBox()]);
+  expect(Math.abs(day!.y - at!.y), 'Day and Hour stand level').toBeLessThanOrEqual(1);
+  await choose(null);
+  await expect(hour).toHaveAccessibleDescription(/^in the unit’s time zone \(New York · .+\)$/);
+});
+
 test('Notifications fits a phone: both tabs, the bell and the record the question is on', async ({ browser }) => {
   test.setTimeout(120_000);
   const lead = await leader(browser);
