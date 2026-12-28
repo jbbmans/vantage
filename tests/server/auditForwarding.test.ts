@@ -176,6 +176,7 @@ test('a record written while the forwarder waits to reconnect is sent when the w
     audit(app.ctx, { action: 'during_wait', category: 'enterprise' });
     await until(() => siem.actions().includes('during_wait'), 12_000);
     assert.ok(siem.actions().includes('during_wait'), 'the record written during the wait arrived once it ended');
+    assert.equal(siem.actions().includes('before_drop'), false, 'what a connection kept until it closed in the ordinary way is not sent again');
   } finally { closeAuditSink(app.ctx); await app.close(); await siem.close(); }
 });
 
@@ -231,5 +232,55 @@ test('a connected collector that takes nothing needs attention once a record has
     closeAuditSink(app.ctx); await app.close();
     for (const s of sockets) s.destroy();
     await new Promise<void>((r) => stalled.close(() => r()));
+  }
+});
+
+test('records counted while the path to the collector was silently dead are sent again when that connection ends in an error, and count once', async (t) => {
+  // The first connection takes what it is given and passes none of it on, as a path that drops packets does. Then it is reset.
+  let silent = true;
+  const sockets = new Set<Socket>();
+  const arrived: string[] = [];
+  const peer = createServer((socket) => {
+    sockets.add(socket);
+    socket.on('error', () => {});
+    if (silent) { socket.pause(); return; }
+    socket.on('data', (chunk) => { arrived.push(...[...chunk.toString('utf8').matchAll(/"action":"([^"]+)"/g)].map((m) => m[1])); });
+  });
+  await new Promise<void>((r) => peer.listen(0, '127.0.0.1', () => r()));
+  const app = await startApp({ VANTAGE_AUDIT_SYSLOG: `tcp://127.0.0.1:${(peer.address() as { port: number }).port}` });
+  // The forwarder's waits are minutes long here, so the clock is moved; the sockets are real.
+  t.mock.timers.enable({ apis: ['setTimeout', 'Date'], now: Date.now() });
+  const status = () => auditForwardingStatus(app.ctx).syslog!;
+  const passes = async (what: string, ok: () => boolean, step = 0) => {
+    for (const end = performance.now() + 5_000; !ok();) {
+      assert.ok(performance.now() < end, what);
+      await new Promise((r) => setImmediate(r));
+      if (step) t.mock.timers.tick(step);
+    }
+  };
+  const write = async (action: string) => { audit(app.ctx, { action, category: 'enterprise' }); await passes(`${action} is counted`, () => status().queued === 0, 50); };
+  try {
+    await write('long_before');
+    t.mock.timers.tick(30 * 60_000);
+    for (const action of ['silent_1', 'silent_2', 'silent_3']) await write(action);
+    t.mock.timers.tick(15 * 60_000);
+    const { sent } = status();
+    assert.ok(sent >= 4 && !arrived.length, 'each was counted, though none arrived');
+
+    silent = false;
+    for (const socket of sockets) socket.resetAndDestroy();
+    await passes('the reset is seen', () => !status().connected);
+    assert.equal(status().queued, 3, 'what the ended connection may have lost waits again');
+    t.mock.timers.tick(5_001);
+    await passes('all three arrive', () => ['silent_1', 'silent_2', 'silent_3'].every((a) => arrived.includes(a)));
+    await passes('they are counted again', () => status().queued === 0, 50);
+    assert.equal(arrived.includes('long_before'), false, 'a record older than any unanswered write is not repeated');
+    assert.equal(status().sent, sent, 'a repeat is not a second record');
+  } finally {
+    closeAuditSink(app.ctx);
+    t.mock.timers.reset();
+    await app.close();
+    for (const s of sockets) s.destroy();
+    await new Promise<void>((r) => peer.close(() => r()));
   }
 });

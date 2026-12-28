@@ -266,11 +266,18 @@ who has the whole server has both. What catches them is a copy they do not contr
   `VANTAGE_AUDIT_SYSLOG_CA` names a CA bundle for a `tls://` collector whose certificate is not in the system store.
   Where that file cannot be read, the start is refused and names the setting. A collector that is down never stops a
   start.
-  To a `tcp://` or `tls://` collector nothing is dropped: the audit table is the queue. A cursor marks the last record
+  To a `tcp://` or `tls://` collector no waiting record is dropped: the audit table is the queue. A cursor marks the last record
   the connection kept, so an outage of any length is caught up in order when the collector returns, and a restart
   resumes where the last process stopped. Syslog has no acknowledgement, so a record counts as sent only once its
-  write was flushed and the connection then stayed up for a second; anything short of that is sent again. Delivery is
-  at least once, and the collector tells a repeat by the record's `id`. The console's **waiting** figure is what the
+  write was flushed and the connection then stayed up for a second; anything short of that is sent again. When a
+  connection ends in an error, what was counted in the last 20 minutes is sent again too, because a network path can go
+  dead without a word and Linux takes about 16 minutes to notice. So a record can arrive more than once, and the
+  collector tells a repeat by its `id`. Records can still be missing at the collector, though never from the audit
+  table, if Vantage is stopped or restarted while the path is silently dead, if the path goes dead that way twice in a
+  row, if the host is set to wait longer than that, if a collector goes away after it had stopped reading for longer
+  than that, or if something between the two takes records, does not pass them on and then closes the connection in
+  the ordinary way. After a network fault, compare the collector's copy with the
+  audit trail. The console's **waiting** figure is what the
   collector has not yet confirmed, and Operations needs attention once the oldest of it has waited more than five
   minutes: the collector is away, has stopped reading, or is still catching up after an outage. Nothing is lost by the
   wait. `udp://` is best effort and keeps no cursor.

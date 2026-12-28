@@ -22,8 +22,8 @@ import type { AuditForwardingStatus } from '../../shared/api/platform.ts';
  * the table in order and sent. So an outage drops nothing however long it lasts, and a restart resumes where the last
  * process stopped. Syslog has no acknowledgement, and a write into a connection whose far end has just gone succeeds
  * locally, so a record counts as sent only once its write was flushed and the connection then stayed up for a moment
- * (CONFIRM_AFTER_MS). Anything short of that is sent again after reconnecting: delivery is at least once, and a
- * collector tells a repeat by its id.
+ * (CONFIRM_AFTER_MS). Anything short of that is sent again after reconnecting, and so is what was counted lately on a
+ * connection that ends in an error (UNANSWERED_MS). A collector tells a repeat by its id.
  */
 
 export interface ForwardedAudit {
@@ -43,6 +43,12 @@ const BATCH = 500;
 export const FORWARD_CURSOR_KEY = 'audit_forward_cursor';
 /** How long a connection must outlive a flushed write before the record counts as sent. */
 export const CONFIRM_AFTER_MS = 1_000;
+/**
+ * How far back a connection that ends in an error is sent again. When a path goes dead without a reset, writes go on
+ * succeeding here until the operating system gives up on the data nobody answered. Linux by default takes about 16
+ * minutes, and its last retry can add two more.
+ */
+const UNANSWERED_MS = 20 * 60_000;
 /**
  * How long a record may wait before forwarding needs attention. A collector that keeps its connection open and stops
  * reading loses nothing and never ends the connection, so the wait is the only sign of it.
@@ -97,6 +103,10 @@ class SyslogSink {
   private persistTimer: NodeJS.Timeout | null = null;
   /** Flushed on the current connection, oldest first, waiting out CONFIRM_AFTER_MS. */
   private flushed: Array<{ seq: number; at: number }> = [];
+  /** Highest rowid ever counted as sent, so a repeat is not counted again. */
+  private countedTo = 0;
+  /** What was counted within UNANSWERED_MS, oldest first: where the cursor stood before each step, and the step's last write. */
+  private counted: Array<{ from: number; at: number }> = [];
   private settleTimer: NodeJS.Timeout | null = null;
   private readonly db: Db;
   sent = 0;
@@ -133,7 +143,7 @@ class SyslogSink {
       const saved = JSON.parse(metaGet(this.db, FORWARD_CURSOR_KEY) || 'null') as { target?: string; seq?: number } | null;
       const newest = (this.db.prepare('SELECT COALESCE(MAX(rowid), 0) AS n FROM audit_log').get() as { n: number }).n;
       // A cursor past the table's end is from another database (a restored copy): nothing it points at is here.
-      if (saved && saved.target === this.target && Number.isInteger(saved.seq) && saved.seq! <= newest) { this.confirmed = this.written = saved.seq!; this.started = true; }
+      if (saved && saved.target === this.target && Number.isInteger(saved.seq) && saved.seq! <= newest) { this.confirmed = this.written = this.countedTo = saved.seq!; this.started = true; }
     } catch { /* no cursor yet */ }
   }
 
@@ -161,7 +171,7 @@ class SyslogSink {
     if (!this.started) {
       const seq = (this.db.prepare('SELECT rowid AS seq FROM audit_log WHERE id = ?').get(entry.id) as { seq: number } | undefined)?.seq;
       if (seq === undefined) return;
-      this.confirmed = this.written = seq - 1;
+      this.confirmed = this.written = this.countedTo = seq - 1;
       this.started = true;
       this.persist();
     }
@@ -201,14 +211,32 @@ class SyslogSink {
     this.settleTimer = null;
     if (!this.stream || this.stream.destroyed) return;
     const due = Date.now() - CONFIRM_AFTER_MS;
+    const from = this.countedTo;
     let moved = false;
+    let last = 0;
     while (this.flushed.length && this.flushed[0].at <= due) {
-      const { seq } = this.flushed.shift()!;
-      this.sent += 1;
+      const { seq, at } = this.flushed.shift()!;
+      if (seq > this.countedTo) { this.sent += 1; this.countedTo = seq; last = at; }
       if (seq > this.confirmed) { this.confirmed = seq; moved = true; }
     }
+    // Only the first count is noted, so a path that keeps failing repeats a record for UNANSWERED_MS and no longer.
+    if (this.countedTo > from) this.counted.push({ from, at: last });
+    this.forgetOld();
     if (moved) this.persistSoon();
     if (this.flushed.length) this.settleSoon();
+  }
+
+  private forgetOld() {
+    const since = Date.now() - UNANSWERED_MS;
+    while (this.counted.length && this.counted[0].at < since) this.counted.shift();
+  }
+
+  /** After an error: what was counted lately may never have arrived, so the cursor goes back over it. */
+  private goBack() {
+    this.forgetOld();
+    if (!this.counted.length || this.counted[0].from >= this.confirmed) return;
+    this.confirmed = this.counted[0].from;
+    this.persistSoon();
   }
 
   private settleSoon() {
@@ -250,7 +278,8 @@ class SyslogSink {
       : tcpConnect({ host: this.host, port: this.port }, onReady);
     socket.unref();
     socket.setKeepAlive(true);
-    socket.on('error', (e) => { this.lastError = e.message; });
+    let failed = false;
+    socket.on('error', (e) => { failed = true; this.lastError = e.message; });
     // The far end closing its side is the connection ending: nothing more is written into it.
     socket.on('end', () => socket.destroy());
     socket.on('close', () => {
@@ -259,6 +288,8 @@ class SyslogSink {
       this.blocked = false;
       // Whatever this connection was handed and did not keep long enough to count goes again on the next one.
       this.flushed = [];
+      // A connection the far end closed was being answered, so what was counted on it stands.
+      if (failed) this.goBack(); else this.counted = [];
       this.written = this.confirmed;
       this.retryAt = Date.now() + 5_000;
       if (this.waiting.n) this.retryLater();
