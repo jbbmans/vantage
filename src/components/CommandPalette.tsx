@@ -34,13 +34,15 @@ export default function CommandPalette({ open, onOpenChange, onQuickLog, nav, ex
   const list = useRef<HTMLUListElement>(null);
 
   useEffect(() => { if (open) { setQuery(''); setResults([]); setReference([]); setActive(0); } }, [open]);
+  // The desk reference is searched only while its page is offered (ADR-0079): every result there leads to it.
+  const referenceOn = nav.some((n) => n.to === '/reference');
   useEffect(() => {
     const q = query.trim();
-    if (q.length < 2) { setReference([]); return; }
+    if (q.length < 2 || !referenceOn) { setReference([]); return; }
     let live = true;
     import('@/lib/referenceIndex').then(({ searchReference }) => { if (live) setReference(searchReference(q, 5).map((h) => ({ ...h, kind: 'reference' }))); }).catch(() => undefined);
     return () => { live = false; };
-  }, [query]);
+  }, [query, referenceOn]);
   useEffect(() => {
     const q = query.trim();
     if (q.length < 2) { setResults([]); return; }

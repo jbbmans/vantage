@@ -190,3 +190,37 @@ test('a link to one record opens it while its module is off, and closing it, or 
     await context.close();
   }
 });
+
+test('Search leaves out the FMRA reference while Reference is off, and lists it again once it is on', async ({ page, browser }) => {
+  await loginAs(page, OPERATOR.username);
+  const context = await browser.newContext({ reducedMotion: 'reduce' });
+  const member = await context.newPage();
+  await registerAs(member, unique('searcher'));
+  await joinUnit(page.request, member.request);
+  const reference = member.locator('#palette-list [id^="ref-"]');
+  const searchFor = async (text: string) => {
+    await member.goto('/record');
+    await expect(member.getByRole('heading', { level: 1 }).first()).toBeVisible();
+    await member.keyboard.press('Control+k');
+    // The server's answer is in, and the list drawn with it, before anything is said about what it leaves out.
+    const answered = member.waitForResponse((r) => r.url().includes('/api/search?'));
+    await member.getByRole('combobox', { name: 'Search' }).fill(text);
+    await answered;
+    await member.waitForLoadState('networkidle');
+    await expect(member.locator('#palette-list #act-log')).toBeVisible();
+  };
+  try {
+    await searchFor('ULO');
+    await expect(reference.first(), 'offered while Reference is on').toBeVisible();
+    const off = await page.request.put('/api/platform/runtime', { headers: H, data: { modulesOff: ['reference'] } });
+    expect(off.ok(), await off.text()).toBeTruthy();
+    await searchFor('ULO');
+    await expect(reference, 'nothing that leads to a page that is not offered').toHaveCount(0);
+    await page.request.put('/api/platform/runtime', { headers: H, data: { modulesOff: [] } });
+    await searchFor('ULO');
+    await expect(reference.first(), 'back with the module').toBeVisible();
+  } finally {
+    await page.request.put('/api/platform/runtime', { headers: H, data: { modulesOff: [] } });
+    await context.close();
+  }
+});
