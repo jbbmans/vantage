@@ -31,12 +31,12 @@ export default {
         deep: token('--deep'),
         'deep-2': token('--deep-2'),
         'accent-2': token('--accent-2'),
-        // The rail's active marker and the rule under a key figure: the palette's brightest note (gold, by default).
+        // The bar over the page you are on in the phone's tab bar, its focus outline and the tutorial cap: the palette's accent.
         marker: token('--marker'),
-        // The one global action (Log activity): scarlet by default, the accent in every other palette.
+        // The one global action (Log activity): the palette's accent, and in the dark default the light theme's blue.
         signal: token('--signal'),
         'signal-ink': token('--signal-ink'),
-        // The navy ground of the rail, the top bar and the masthead, as the root reads it.
+        // The ground of the top bar and the phone's tab bar: the page's own canvas (ADR-0064).
         frame: token('--frame'),
         'brand-teal': token('--brand-teal'),
       },

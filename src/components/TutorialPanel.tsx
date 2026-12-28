@@ -20,7 +20,7 @@ export default function TutorialPanel() {
   } = state;
 
   return (
-    // A complementary landmark, not an <aside>: the rail's asides draw their focus ring in gold, which reads on navy only.
+    // A complementary landmark: it goes with every page, and is part of none.
     <div ref={panel} role="complementary" aria-labelledby={`${uid}-title`} data-tutorial-panel="" data-folded={folded || undefined} data-waiting={(waiting && !finished) || undefined}
       className="tutorial-panel no-print card">
       <div className="flex items-start gap-2 border-b border-line px-4 pb-2.5 pt-3">

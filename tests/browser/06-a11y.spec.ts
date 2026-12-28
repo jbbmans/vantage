@@ -18,8 +18,8 @@ const CONTRAST_UNKNOWABLE = new Set(['pseudoContent', 'bgOverlap', 'elmPartially
 /**
  * Text contrast where axe does not look by itself. A table's and a tab strip's scroll shadows (.scroll-x) are background
  * gradients, and axe leaves the contrast of any text over a gradient unchecked. With the shadows off, it measures that
- * text too, and a check it still leaves open in the page's content fails unless the reason is one no page could settle.
- * The navy rail is left out of that last check: its glow is a gradient by design, under light text far above 4.5:1.
+ * text too, and a check it still leaves open, on the page or in the frame around it, fails unless the reason is one no
+ * page could settle.
  */
 async function contrastPass(page: Page, what: string) {
   const style = await page.addStyleTag({ content: '.scroll-x,.scroll-x-canvas{background-image:none!important}' });
@@ -27,11 +27,9 @@ async function contrastPass(page: Page, what: string) {
     const results = await new AxeBuilder({ page }).withRules(['color-contrast']).exclude('[data-radix-popper-content-wrapper]').analyze();
     const failed = results.violations.flatMap((v) => v.nodes.map((n) => `${n.target.join(' ')}: ${n.any[0]?.message ?? n.failureSummary ?? ''}`));
     expect(failed, `${what}: text below 4.5:1`).toEqual([]);
-    const unsettled = results.incomplete.flatMap((v) => v.nodes)
+    const open = results.incomplete.flatMap((v) => v.nodes)
       .map((n) => ({ target: String(n.target[0]), reason: String((n.any[0]?.data as { messageKey?: string } | null)?.messageKey ?? 'unknown') }))
       .filter((n) => !CONTRAST_UNKNOWABLE.has(n.reason));
-    const inContent = await page.evaluate((targets) => targets.map((t) => Boolean(document.querySelector(t)?.closest('main'))), unsettled.map((n) => n.target));
-    const open = unsettled.filter((_, i) => inContent[i]);
     expect(open.map((n) => `${n.target} (${n.reason})`), `${what}: contrast axe could not check`).toEqual([]);
   } finally {
     await style.evaluate((el) => (el as Element).remove());
@@ -199,8 +197,8 @@ test('KB-11: a file is chosen from a control that shows focus, and the input beh
   const csv = page.getByRole('dialog', { name: 'Import activities from CSV' });
   await expect(csv).toBeVisible();
   expect(await tabUntil(() => page.evaluate(() => (document.activeElement as HTMLInputElement | null)?.type === 'file')), 'the drop zone takes Tab').toBe(true);
-  const ring = await csv.locator('label:has(input[type=file])').evaluate((el) => { const s = getComputedStyle(el); return { style: s.outlineStyle, width: s.outlineWidth }; });
-  expect(ring, 'the drop zone shows where the keyboard is').toEqual({ style: 'solid', width: '2px' });
+  // Its colour too: an outline in the colour of what it lies on is there and cannot be seen.
+  expect(await focusMark(csv.locator('label:has(input[type=file])')), 'the drop zone shows where the keyboard is').toBe(await sharedMark(page));
 
   // A button that opens the picker: the input behind it is never focused.
   await page.goto('/work/queue');
