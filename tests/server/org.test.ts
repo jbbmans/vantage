@@ -390,6 +390,14 @@ test('an owner can redefine the money metric, value types, and categories; forms
   assert.equal(Math.round(dash.body.totals.dollars - before.dollars), 5000);
   assert.equal(Math.round(dash.body.totals.reviewed - before.reviewed), 700);
 
+  // The period comparison adds up by the same types as the analysis beside it.
+  const days = 'from=2026-09-01&to=2026-09-30';
+  const delta = (await app.call('GET', `/api/reports/delta?${days}`, { token: opToken })).body;
+  const analysis = (await app.call('GET', `/api/reports/analysis?${days}`, { token: opToken })).body;
+  const kpi = (key: string) => analysis.kpis.find((k: { key: string }) => k.key === key).value;
+  assert.deepEqual([delta.headline.dollars.current, delta.headline.reviewed.current], [kpi('value'), kpi('reviewed')]);
+  assert.deepEqual(delta.byDollarType.map((t: { key: string; label: string; current: number; summable: boolean }) => [t.key, t.label, t.current, t.summable]), [['executed', 'Executed', 5000, true], ['reviewed', 'Reviewed', 700, false]]);
+
   // Validation: every instance needs a headline type, keys must be unique.
   const noHeadline = await app.call('PUT', '/api/platform/runtime', { token: opToken, body: { metrics: { ...custom, value_types: [{ key: 'x', label: 'X', summable: false }] } } });
   assert.equal(noHeadline.status, 400);

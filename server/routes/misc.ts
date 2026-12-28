@@ -317,7 +317,7 @@ miscRouter.get('/reports/delta', wrap((req, res) => {
   const trainings = req.ctx.db.prepare(`SELECT date, end_date, ongoing, hours FROM trainings WHERE ${where} AND deleted_at IS NULL AND ${t.sql}`).all(...params, ...t.params) as Array<{ date: string | null; end_date: string | null; ongoing: number; hours: number | null }>;
   const goals = req.ctx.db.prepare(`SELECT status FROM goals WHERE ${where} AND deleted_at IS NULL`).all(...params) as Array<{ status: string }>;
   const track = q.track || trackOf(req.ctx, userId);
-  res.json(comparePeriods(activities as never, range, { areas: areasFor(track), awards, trainings, goals }) satisfies Comparison);
+  res.json(comparePeriods(activities as never, range, { areas: areasFor(track), awards, trainings, goals, metrics: req.ctx.runtime.metrics }) satisfies Comparison);
 }));
 
 miscRouter.get('/reports/analysis', wrap((req, res) => {
