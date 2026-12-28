@@ -106,6 +106,22 @@ test('casework: each figure answers a question, opens the cases it counts, and h
   await noSidewaysScroll(page, 'casework at phone width');
 });
 
+test('a list cut at its limit says how many there are, and promises no file that does not list them', async ({ page }) => {
+  const made = await page.request.post('/api/work/items', { headers: H, data: { unit_id: 'G8', title: `Long list check ${unique('')}` } });
+  expect(made.ok(), await made.text()).toBeTruthy();
+  // The answer as a unit with 1,200 open documents would get it: the first 200, and how many there are.
+  await page.route(/\/analytics\/work\/drill\?/, async (route) => {
+    const res = await route.fetch();
+    const drill = await res.json();
+    const records = Array.from({ length: 200 }, (_, i) => ({ ...drill.records[0], id: `invented-${i}`, title: `Invented document ${i + 1}`, value: 1 }));
+    await route.fulfill({ response: res, json: { ...drill, count: 1200, value: 1200, records } });
+  });
+  await page.goto('/team/dashboard?unit=G8&show=work');
+  await page.getByRole('button', { name: /^Open now: \d+\. Show the \d+ documents?$/ }).click();
+  const list = page.getByRole('dialog', { name: 'Open now' });
+  await expect(list.getByText(/^Showing the first/)).toHaveText('Showing the first 200 of 1,200.');
+});
+
 test('duty, training and personnel each answer their questions, in both themes and at phone width', async ({ page }) => {
   test.setTimeout(120_000);
   await page.goto('/team/dashboard?show=duty');

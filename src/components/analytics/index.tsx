@@ -317,7 +317,7 @@ export function DrillDialog({ title, description, queryKey, load, expected, onCl
           : !d.records.length ? <EmptyState title="Nothing counted here" description="No record is behind this figure." />
             : (
               <div className="space-y-2">
-                {d.count > d.records.length ? <p className="text-xs text-warn">Showing the first {formatNumber(d.records.length)} of {formatNumber(d.count)}. The report library’s file holds them all.</p> : null}
+                {d.count > d.records.length ? <p className="text-xs text-warn">Showing the first {formatNumber(d.records.length)} of {formatNumber(d.count)}.</p> : null}
                 <ul className="divide-y divide-line">
                   {d.records.map((r) => {
                     const body = (
