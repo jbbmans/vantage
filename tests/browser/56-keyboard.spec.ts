@@ -1,5 +1,5 @@
 import { test, expect, type Page } from '@playwright/test';
-import { ensureSetup, loginAs, logout, OPERATOR, PASSWORD } from './fixtures';
+import { ensureSetup, loginAs, logout, unique, OPERATOR, PASSWORD } from './fixtures';
 
 /**
  * The keyboard walk (ADR-0032; WCAG 2.2 AA): where focus is can always be seen (2.4.7) and is never hidden under
@@ -174,6 +174,28 @@ test('tabs move with the arrow keys and name their panel', async ({ page, reques
   const panel = await now.getAttribute('aria-controls');
   expect(panel, 'the tab names its panel').toBeTruthy();
   await expect(page.locator(`[id="${panel}"]`)).toHaveAttribute('role', 'tabpanel');
+});
+
+test('the view switcher outlines the view the arrow keys move to, inside the list', async ({ page, request }) => {
+  await ensureSetup(request);
+  await loginAs(page, OPERATOR.username);
+  const short = unique('VK').toUpperCase();
+  const created = await page.request.post('/api/org/units', { headers: { 'x-vantage-client': '1' }, data: { name: `Views Team ${short}`, short_name: short, parent_id: 'G8' } });
+  expect(created.ok(), await created.text()).toBeTruthy();
+  await page.reload();
+  await expect(page.getByTestId('view-switcher')).toContainText('G8');
+  await page.keyboard.press('v');
+  const options = page.getByRole('listbox', { name: 'Views' }).getByRole('option');
+  await expect(options.first()).toBeFocused();
+  await page.keyboard.press('ArrowDown');
+  const next = options.nth(1);
+  await expect(next).toBeFocused();
+  const accent = await page.evaluate(() => `rgb(${getComputedStyle(document.documentElement).getPropertyValue('--accent').trim().split(/\s+/).join(', ')})`);
+  await expect(next).toHaveCSS('outline-style', 'solid');
+  await expect(next).toHaveCSS('outline-width', '2px');
+  await expect(next).toHaveCSS('outline-color', accent);
+  // The list clips what is drawn outside its own edge, so the outline sits inside the option.
+  expect(await next.evaluate((el) => parseFloat(getComputedStyle(el).outlineOffset))).toBeLessThanOrEqual(0);
 });
 
 test('in Search, the arrow keys keep the highlighted result in view, and the pointer leaves the list where it is', async ({ page, request }) => {

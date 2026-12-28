@@ -72,7 +72,7 @@ export function ViewSwitcher({ mobile }: { mobile: boolean }) {
                 return (
                   <li key={v.id} style={{ '--i': i } as React.CSSProperties}>
                     <button type="button" role="option" aria-selected={selected} onClick={() => { setView(v.id); setOpen(false); track('view.switched', { depth: Math.min(v.depth, 3), whole: kids > 0 }); }}
-                      className={cn('flex w-full items-center gap-2.5 rounded-sm py-2 pr-2.5 text-left text-sm transition-colors hover:bg-surface-2 focus-visible:bg-surface-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40', selected && 'bg-accent-soft')}
+                      className={cn('flex w-full items-center gap-2.5 rounded-sm py-2 pr-2.5 text-left text-sm transition-colors hover:bg-surface-2 focus-visible:bg-surface-2 focus-visible:-outline-offset-2', selected && 'bg-accent-soft')}
                       style={{ paddingLeft: `${10 + v.depth * 18}px` }}>
                       <span className={cn('flex h-7 w-7 shrink-0 items-center justify-center rounded-md', kids ? 'bg-accent-soft text-accent' : 'bg-surface-3 text-ink-2')}>
                         {kids ? <Building2 className="h-3.5 w-3.5" aria-hidden /> : <Users className="h-3.5 w-3.5" aria-hidden />}
