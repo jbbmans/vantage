@@ -10,6 +10,7 @@ test('authenticator enrolment adds a second step to sign-in and recovery codes w
   const username = unique('mfa');
   await registerAs(page, username);
   await page.goto('/settings?tab=security');
+  await expect(page.getByText('You get eight recovery codes')).toBeVisible();
   await page.getByRole('button', { name: 'Set up' }).click();
   await confirmSudoIfAsked(page);
   const dialog = page.getByRole('dialog', { name: 'Set up your authenticator' });
@@ -20,7 +21,7 @@ test('authenticator enrolment adds a second step to sign-in and recovery codes w
   const codesDialog = page.getByRole('dialog', { name: 'Recovery codes' });
   await expect(codesDialog).toBeVisible();
   const recovery = await codesDialog.locator('li').allTextContents();
-  expect(recovery.length).toBeGreaterThanOrEqual(8);
+  expect(recovery).toHaveLength(8);
   await codesDialog.getByRole('button', { name: 'I saved them' }).click();
   await expect(page.getByText('On', { exact: true })).toBeVisible();
 

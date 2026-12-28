@@ -4,7 +4,7 @@ import { startApp, PASSWORD, type TestApp } from './helpers.ts';
 import { totpCode } from '../../server/auth/totp.ts';
 import { resetLimiters } from '../../server/auth/limiter.ts';
 import { unlockAccount } from '../../server/auth/lockout.ts';
-import { existsSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { PROJECT_ROOT } from '../../server/config.ts';
 import { invalidateUserSessions, sessionDigest } from '../../server/auth/sessions.ts';
@@ -291,6 +291,10 @@ test('TOTP enrollment gates login and recovery codes work once', async () => {
   const confirm = await app.call('POST', '/api/me/mfa/totp/confirm', { token: u.token, body: { code } });
   assert.equal(confirm.status, 200);
   assert.equal(confirm.body.recoveryCodes.length, 8);
+  // Someone copying the codes down counts them against the number they were told to expect.
+  for (const file of ['src/pages/settings/Security.tsx', 'shared/manual/chapters/accessing.ts']) {
+    assert.match(readFileSync(join(PROJECT_ROOT, file), 'utf8'), /\beight recovery codes\b/, file);
+  }
   const login = await app.login('totp');
   assert.equal(login.status, 200);
   assert.equal(login.body.mfa, 'totp');

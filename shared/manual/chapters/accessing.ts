@@ -236,7 +236,7 @@ export const ACCESSING: ManualChapter = {
           title: 'Turn on the authenticator app',
           purpose: 'Add a second step to password sign-in, so a stolen password alone cannot open your account.',
           when: 'Once, after your first sign-in, if you sign in with a password.',
-          needs: ['A phone or other device with an authenticator app installed. Any standard app that reads a Quick Response (QR) code works.', 'Somewhere safe to keep ten recovery codes, other than the phone.'],
+          needs: ['A phone or other device with an authenticator app installed. Any standard app that reads a Quick Response (QR) code works.', 'Somewhere safe to keep eight recovery codes, other than the phone.'],
           steps: [
             { text: 'Open **Settings → Security**. In the **Authenticator app** panel, select **Set up**.' },
             { text: 'Confirm it is you if Vantage asks.' },
