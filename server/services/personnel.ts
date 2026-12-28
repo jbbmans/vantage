@@ -483,7 +483,12 @@ export function applySync(ctx: AppContext, plan: SyncPlan, actorId: string | nul
           audit(ctx, { actor_id: actorId, action: 'unit_leader_set', entity: 'unit', entity_id: m.unit_id, unit_id: m.unit_id, org_id: plan.orgId, subject_id: userId, detail: `unled -> ${userId}; ${plan.source}: back on the roster` });
         }
         const leads = Boolean(db.prepare('SELECT 1 FROM units WHERE id = ? AND owner_user_id = ?').get(m.unit_id, userId));
-        for (const r of m.roles) db.prepare("INSERT OR IGNORE INTO member_roles (user_id, role_id, unit_id, granted_by, created_at, expires_at) SELECT ?, id, unit_id, NULL, ?, ? FROM roles WHERE id = ? AND unit_id = ? AND (key IS NOT 'unit-leader' OR ?)").run(userId, at, r.expires_at, r.role_id, m.unit_id, leads ? 1 : 0);
+        // A role that ran out while they were away stays ended. Given back, it conferred nothing and the next sweep told
+        // them that it had ended that day.
+        for (const r of m.roles) {
+          if (r.expires_at && r.expires_at <= at) continue;
+          db.prepare("INSERT OR IGNORE INTO member_roles (user_id, role_id, unit_id, granted_by, created_at, expires_at) SELECT ?, id, unit_id, NULL, ?, ? FROM roles WHERE id = ? AND unit_id = ? AND (key IS NOT 'unit-leader' OR ?)").run(userId, at, r.expires_at, r.role_id, m.unit_id, leads ? 1 : 0);
+        }
         for (const table of RECORD_TABLE_NAMES) db.prepare(`UPDATE ${table} SET frozen_at = NULL, updated_at = ? WHERE user_id = ? AND unit_id = ? AND frozen_at = ?`).run(at, userId, m.unit_id, m.frozen_at);
       }
       // Back in a unit of the Unit Instance, the roles the separation ended come back with them, unless one has run out,

@@ -8,6 +8,7 @@ import {
 } from '../../shared/permissions.ts';
 import { addMember, removeMember } from '../../server/services/org.ts';
 import { orgCounts } from '../../server/services/organizations.ts';
+import { sweepExpiries } from '../../server/services/access.ts';
 import { provisionUnitInstance } from '../../server/services/provisioning.ts';
 import { isUnitOwner, scopeFor } from '../../server/authz/scope.ts';
 
@@ -368,6 +369,29 @@ test('the roster feed ends a separated holder’s Unit Instance roles, gives the
   assert.ok(app.ctx.db.prepare("SELECT 1 FROM org_roles WHERE org_id = 'G2' AND user_id = ? AND role = 'owner'").get(g2lead.id));
   assert.equal((app.ctx.db.prepare('SELECT active FROM users WHERE id = ?').get(g2lead.id) as { active: number }).active, 1);
   void lead;
+});
+
+test('a unit role that ran out while its holder was off the roster stays ended on restore', async () => {
+  const bell = await app.register('feedbell');
+  await enroll(app, op.token, 'G8', bell.id);
+  app.ctx.db.prepare("UPDATE users SET edipi = '5550002009' WHERE id = ?").run(bell.id);
+  const later = new Date(Date.now() + 30 * 86_400_000).toISOString();
+  for (const role_id of ['G8:nco', 'G8:snco']) assert.equal((await post(op.token, `/api/org/team/${bell.id}/roles`, { role_id, unit_id: 'G8', expires_at: later })).status, 200);
+  const extract = (status: string) => feed(op.token, 'G8', [`5550002009,Bell,Pat,,Sgt,3451,2028-01-31,G8,${status}`]);
+  assert.equal((await extract('Active')).status, 200);
+  assert.equal((await extract('Separated')).status, 200);
+  const held = () => app.ctx.db.prepare("SELECT role_id, expires_at FROM member_roles WHERE user_id = ? AND role_id <> 'G8:marine' ORDER BY role_id").all(bell.id);
+  assert.deepEqual(held(), []);
+
+  // The NCO role's date passes while they are away.
+  const kept = app.ctx.db.prepare("SELECT removed_units FROM personnel_roster WHERE org_id = 'G8' AND edipi = '5550002009'").get() as { removed_units: string };
+  const units = JSON.parse(kept.removed_units) as Array<{ roles: Array<{ role_id: string; expires_at: string | null }> }>;
+  for (const r of units.flatMap((u) => u.roles)) if (r.role_id === 'G8:nco') r.expires_at = new Date(Date.now() - 86_400_000).toISOString();
+  app.ctx.db.prepare("UPDATE personnel_roster SET removed_units = ? WHERE org_id = 'G8' AND edipi = '5550002009'").run(JSON.stringify(units));
+  assert.equal((await extract('Active')).status, 200);
+  assert.deepEqual(held(), [{ role_id: 'G8:snco', expires_at: later }], 'the one still running comes back with its date');
+  assert.equal(sweepExpiries(app.ctx).unitRoles, 0);
+  assert.equal(app.ctx.db.prepare("SELECT 1 FROM notifications WHERE user_id = ? AND title LIKE '%role ended'").get(bell.id), undefined, 'and nobody is told that it ended today');
 });
 
 test('a Vantage Administrator adds and removes Unit Managers in a running Unit Instance, never themselves, and its Lead Unit Managers are told', async () => {
