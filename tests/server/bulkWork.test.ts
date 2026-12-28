@@ -55,6 +55,20 @@ test('partial results keep a changed row intact and do not expose a case to an o
   assert.deepEqual(candidates.body, []);
 });
 
+test('an assignment gives the version it left, and releasing at that version is refused once the holder has worked on it', async () => {
+  const a = await make(); const b = await make();
+  const applied = await post(op.token, '/api/work/bulk', { action: 'assign', items: [a, b], to_user_id: first.id }, 'bulk-request-versions');
+  assert.equal(applied.body.succeeded, 2, JSON.stringify(applied.body));
+  const [left, worked] = applied.body.results as Array<{ id: string; version: number }>;
+  for (const done of [left, worked]) assert.equal(done.version, (await detail(done.id)).item.version);
+  assert.equal((await post(op.token, `/api/work/items/${left.id}/release`, { version: left.version })).status, 200);
+  assert.equal((await detail(left.id)).item.claimed_by, null);
+  const moved = await post(first.token, `/api/work/items/${worked.id}/stage`, { stage: 'blocked', reason: 'Waiting on a synthetic reply', version: worked.version });
+  assert.equal(moved.status, 200, JSON.stringify(moved.body));
+  assert.equal((await post(op.token, `/api/work/items/${worked.id}/release`, { version: worked.version })).status, 409);
+  assert.equal((await detail(worked.id)).item.claimed_by, first.id);
+});
+
 test('an assigned case cannot be taken or released by a peer; its holder can hand it off, with a note or without one', async () => {
   const item = await make();
   const claimed = await post(first.token, `/api/work/items/${item.id}/claim`, { version: item.version });

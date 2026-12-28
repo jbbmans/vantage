@@ -167,6 +167,41 @@ test('a claim made from Open to claim by mistake is one Undo to take back', asyn
   await expect(row.getByRole('button', { name: 'Claim', exact: true })).toBeVisible();
 });
 
+test('a document assigned to the wrong Marine is one Undo to take back, unless they have started on it', async ({ page, browser }) => {
+  const H = { 'x-vantage-client': '1' };
+  const last = `Ibarra${unique('')}`;
+  const other = await browser.newContext();
+  const registered = await other.request.post('/api/auth/register', { headers: H, data: { username: unique('ibarra'), password: PASSWORD, first_name: 'Sam', last_name: last, rank_id: 'LCpl' } });
+  expect(registered.ok(), await registered.text()).toBeTruthy();
+  await joinUnit(page.request, other.request);
+  const tag = unique('QUEUE-HAND-');
+  for (const n of [1, 2]) await makeCase(page, `${tag}-${n}`);
+  await page.goto('/work/queue?claimed=nobody');
+  await page.getByLabel('Search the queue').fill(tag);
+  await expect(page.getByRole('checkbox', { name: /^Select / })).toHaveCount(2);
+  const row = (n: number) => page.getByRole('row').filter({ hasText: `${tag}-${n}` });
+  const assign = async (n: number) => {
+    await row(n).getByRole('button', { name: `Held by Nobody. Assign ${tag}-${n}` }).click();
+    await page.getByRole('menuitem', { name: new RegExp(last) }).click();
+    await expect(row(n)).toHaveCount(0);
+    return page.getByRole('status').filter({ hasText: `${tag}-${n} is with LCpl Sam ${last} now.` });
+  };
+  await (await assign(1)).getByRole('button', { name: 'Undo' }).click();
+  await expect(page.getByRole('status').filter({ hasText: `${tag}-1 is back in the queue.` })).toBeVisible();
+  await expect(row(1).getByRole('button', { name: 'Claim', exact: true })).toBeVisible();
+
+  // The second is worked on before Undo is pressed: it stays with the Marine who started.
+  const told = await assign(2);
+  const mine = await (await other.request.get(`/api/work/items?claimed=me&q=${encodeURIComponent(`${tag}-2`)}`)).json();
+  const { id, version } = mine.items[0] as { id: string; version: number };
+  const moved = await other.request.post(`/api/work/items/${id}/stage`, { headers: H, data: { stage: 'blocked', reason: 'Waiting on a synthetic reply', version } });
+  expect(moved.ok(), await moved.text()).toBeTruthy();
+  await told.getByRole('button', { name: 'Undo' }).click();
+  await expect(page.getByText('This row changed while you were looking at it. Reload and try again.')).toBeVisible();
+  expect((await (await other.request.get(`/api/work/items/${id}`)).json()).item.claimed_by).not.toBeNull();
+  await other.close();
+});
+
 test('a procedure carried in from Today shows in the open Filter row, and a view the pills already show leaves it closed', async ({ page }) => {
   const filter = page.getByRole('button', { name: 'Filter', exact: true });
   await page.goto('/work?procedure=umt_2way_po_qty');

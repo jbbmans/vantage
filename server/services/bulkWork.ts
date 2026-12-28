@@ -107,16 +107,17 @@ export function runBulkWork(ctx: AppContext, user: SessionUser, scope: Scope, in
         }
         const preview = previewBulkWork(ctx, user, scope, { ...input, items: [item] }).results[0];
         if (!preview.ok) { results.push(preview); continue; }
-        if (input.action === 'claim') claimItem(ctx, user, scope, item.id, item.version, request);
+        let applied: { version: number };
+        if (input.action === 'claim') applied = claimItem(ctx, user, scope, item.id, item.version, request);
         else if (input.action === 'release') {
-          releaseItem(ctx, user, scope, item.id, item.version, request, { quiet: true });
+          applied = releaseItem(ctx, user, scope, item.id, item.version, request, { quiet: true });
           tally(tookFrom, row.claimed_by, row);
         } else {
-          handOff(ctx, user, scope, item.id, { to_user_id: input.to_user_id, note: input.note, version: item.version }, request, { quiet: true });
+          applied = handOff(ctx, user, scope, item.id, { to_user_id: input.to_user_id, note: input.note, version: item.version }, request, { quiet: true });
           tally(handedTo, input.to_user_id, row);
           if (row.claimed_by !== input.to_user_id) tally(tookFrom, row.claimed_by, row);
         }
-        results.push({ id: item.id, reference, ok: true, message: 'Applied.' });
+        results.push({ id: item.id, reference, ok: true, message: 'Applied.', version: applied.version });
       } catch (error) {
         // Only an expected per-case refusal is a partial result. An infrastructure error must reach the normal error
         // handler; pretending the batch finished would conceal a broken database or audit trail.

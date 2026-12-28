@@ -18,6 +18,8 @@ export interface BulkWorkResult {
   message: string;
   code?: string;
   replayed?: boolean;
+  /** The document's version once this was applied: taking it back at this version never undoes work done since. */
+  version?: number;
 }
 export interface BulkWorkResponse {
   results: BulkWorkResult[];

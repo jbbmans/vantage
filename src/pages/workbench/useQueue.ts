@@ -389,16 +389,20 @@ function useRowLock() {
   return { busyIds, once };
 }
 
+/** Undo for a case just taken or handed out: it goes back to the queue, unless it has changed since that move. */
+const undoHold = ({ toast, refresh }: Pick<ReturnType<typeof useQueueQuery>, 'toast'> & { refresh: () => void }, row: WorkItemListEntry, version: number) => ({
+  label: 'Undo',
+  onClick: () => { void api.releaseWorkItem(row.id, version).then(() => toast.success(`${documentName(row)} is back in the queue.`), (e: unknown) => toast.error(api.errorText(e))).finally(refresh); },
+});
+
 /** Taking a case nobody holds, and putting it back. */
 function useQueueClaim({ toast, identity, refresh }: Pick<ReturnType<typeof useQueueQuery>, 'toast' | 'identity'> & { refresh: () => void }) {
   const canClaim = (row: WorkItemListEntry) => row.owner_id === identity?.user.id || can(identity, PERMISSIONS.CLAIM_WORK, row.unit_id);
   // Claimed by a slip, a case leaves "Open to claim" at once, so its notice offers Undo, as Today's does: the claim is released.
   const claim = useCallback(async (row: WorkItemListEntry) => {
-    const name = documentName(row);
     try {
       const claimed = await api.claimWorkItem(row.id, row.version);
-      const undo = () => { void api.releaseWorkItem(row.id, claimed.version).then(() => toast.success(`${name} is back in the queue.`), (e: unknown) => toast.error(api.errorText(e))).finally(refresh); };
-      toast.success(`You picked up ${name}. It is on your assigned list now.`, { label: 'Undo', onClick: undo });
+      toast.success(`You picked up ${documentName(row)}. It is on your assigned list now.`, undoHold({ toast, refresh }, row, claimed.version));
     }
     catch (e) { toast.error(api.errorText(e)); }
     refresh();
@@ -428,7 +432,11 @@ function useQueueAssign({ toast, identity, refresh, setSelected }: Pick<ReturnTy
     try {
       const result = await api.runBulkWork({ action: 'assign', items: items.map(({ id, version }) => ({ id, version })), to_user_id: person.id }, crypto.randomUUID());
       const refused = result.results.filter((r) => !r.ok);
-      if (result.succeeded) toast.success(items.length === 1 ? `${documentName(items[0])} is with ${who} now.` : `${result.succeeded} ${result.succeeded === 1 ? 'document is' : 'documents are'} with ${who} now.`);
+      // A row nobody held can be taken back from the wrong person: whoever may assign one of those may release it too. One
+      // somebody held would not go back to them, and a selection may mix the two, so neither offers it.
+      const version = result.results[0]?.version;
+      const undo = !fromSelection && items.length === 1 && !items[0].claimed_by && version != null ? undoHold({ toast, refresh }, items[0], version) : undefined;
+      if (result.succeeded) toast.success(items.length === 1 ? `${documentName(items[0])} is with ${who} now.` : `${result.succeeded} ${result.succeeded === 1 ? 'document is' : 'documents are'} with ${who} now.`, undo);
       if (refused.length) toast.error(refused.length === 1 ? refused[0].message : `${refused.length} could not be assigned. ${refused[0].message}`);
       // Assigned from the selection, what went through leaves it. A row assigned from its own menu leaves the selection be.
       if (fromSelection) setSelected(new Set(refused.map((r) => r.id)));
