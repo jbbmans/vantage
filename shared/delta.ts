@@ -1,4 +1,4 @@
-import { aggregateMetrics, activitiesInRange, previousRange, delta, formatDTG, dayKey, type MetricSource } from './metrics.ts';
+import { aggregateMetrics, activitiesInRange, previousRange, delta, formatDTG, formatDollarsExact, dayKey, type MetricSource } from './metrics.ts';
 import { JEPES_CORE, DEFAULT_METRICS, categoryNames, isDone, type MetricsConfig } from './constants.ts';
 import { areaAmong } from './evaluationTracks.ts';
 import type { DateRange } from './types.ts';
@@ -93,7 +93,7 @@ export function comparisonToText(cmp: Comparison, header = ''): string {
   const lines: string[] = [];
   if (header) lines.push(header.toUpperCase(), '='.repeat(header.length), '');
   lines.push(`CURRENT   ${cmp.label.current}`, `PRIOR     ${cmp.label.prior}`, '');
-  const usd = (v: number) => `$${Number(v).toLocaleString('en-US', { maximumFractionDigits: 2 })}`;
+  const money = (v: number) => formatDollarsExact(v);
   const row = (label: string, m: Movement, fmt: (v: number) => string = (v) => String(v)) => {
     const sign = m.diff > 0 ? '+' : '';
     const pct = m.pct == null ? 'n/a' : `${m.pct > 0 ? '+' : ''}${m.pct}%`;
@@ -101,13 +101,13 @@ export function comparisonToText(cmp: Comparison, header = ''): string {
   };
   lines.push('HEADLINE', '-'.repeat(8));
   row('Entries logged', cmp.headline.activities);
-  row('Dollar impact', cmp.headline.dollars, usd);
+  row('Dollar impact', cmp.headline.dollars, money);
   row('Units processed', cmp.headline.quantity);
   row('Entries with outcome', cmp.headline.withOutcome);
   lines.push('');
   if (cmp.byDollarType.length) {
     lines.push('DOLLARS BY TYPE', '-'.repeat(15));
-    for (const d of cmp.byDollarType) row(d.label + (d.summable ? '' : ' (excluded)'), d, usd);
+    for (const d of cmp.byDollarType) row(d.label + (d.summable ? '' : ' (excluded)'), d, money);
     lines.push('');
   }
   lines.push('AREA BALANCE', '-'.repeat(12));

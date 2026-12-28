@@ -17,7 +17,7 @@ import { activitySchema, fieldErrors, goalSchema, projectSchema, readinessSchema
 import { totpCode, verifyTotp, base32Encode, base32Decode, generateTotpSecret } from '../../server/auth/totp.ts';
 import { parseMaradminFeed } from '../../server/services/maradmins.ts';
 import { encryptSecret, decryptSecret, hashPassword, verifyPassword } from '../../server/lib/crypto.ts';
-import { comparePeriods } from '../../shared/delta.ts';
+import { comparePeriods, comparisonToText } from '../../shared/delta.ts';
 import { localClock } from '../../server/services/digest.ts';
 import { isValid, parse, startOfDay } from 'date-fns';
 
@@ -232,6 +232,21 @@ test('delta compares against the prior equivalent window', () => {
   assert.equal(cmp.headline.activities.current, 4);
   assert.equal(cmp.headline.activities.prior, 1);
   assert.ok(cmp.notes.length);
+});
+
+test('the comparison copied as text writes money as the files do, in the symbol this Vantage uses', () => {
+  const range = { start: new Date(2026, 7, 1), end: new Date(2026, 7, 31, 23, 59, 59), label: 'Aug' };
+  const cmp = comparePeriods([{ date: '2026-08-10', dollar_amount: 1118.4, dollar_type: 'obligated' }, { date: '2026-07-10', dollar_amount: 1618.9, dollar_type: 'obligated' }], range);
+  const text = comparisonToText(cmp);
+  for (const amount of ['$1,118.40', '$1,618.90', '-$500.50']) assert.ok(text.includes(amount), `${amount} in\n${text}`);
+  assert.ok(!text.includes('$-'), 'the sign comes before the symbol');
+  const rise = comparisonToText({ ...cmp, headline: { ...cmp.headline, dollars: { ...cmp.headline.dollars, current: 1618.9, prior: 1118.4, diff: 500.5 } } });
+  assert.ok(rise.includes('+$500.50'));
+  try {
+    M.setCurrencySymbol('€');
+    const euros = comparisonToText(cmp);
+    assert.ok(euros.includes('-€500.50') && !euros.includes('$'), euros);
+  } finally { M.setCurrencySymbol('$'); }
 });
 
 test('password policy and strength', () => {
