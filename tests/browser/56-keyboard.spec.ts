@@ -693,3 +693,76 @@ test('in Search, another list of the same length starts at its top too, so Enter
   await page.keyboard.press('Enter');
   await expect(page, 'and Enter opens that one').toHaveURL(/\/records\/zqx-1$/);
 });
+
+test('in Search, Enter waits for the answer to the words in the box, and opens at once a result the arrow keys reached', async ({ page, request }) => {
+  await ensureSetup(request);
+  await loginAs(page, OPERATOR.username);
+  // The shorter search is answered at once, the longer one when the test says so, as on a slow connection.
+  let answer = () => {};
+  const waiting = new Promise<void>((resolve) => { answer = resolve; });
+  await page.route('**/api/search?*', async (route) => {
+    const q = new URL(route.request().url()).searchParams.get('q');
+    if (q === 'zqx') await waiting;
+    await route.fulfill({ json: { results: [1, 2].map((n) => ({ type: 'activity', id: `${q}-${n}`, title: `Example ${q} ${n}`, subtitle: null, to: `/records/${q}-${n}` })) } }).catch(() => undefined);
+  });
+  const search = page.getByRole('combobox', { name: 'Search' });
+  const options = page.getByRole('listbox').getByRole('option');
+  await page.keyboard.press('Control+k');
+  await expect(search).toBeFocused();
+  await page.keyboard.type('zq');
+  await expect(options.first()).toHaveAttribute('id', 'activity-zq-1');
+  await page.keyboard.type('x');
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('Enter');
+  await expect(page, 'a result the reader moved to opens at once').toHaveURL(/\/records\/zq-2$/);
+
+  await page.keyboard.press('Control+k');
+  await expect(search).toBeFocused();
+  await page.keyboard.type('zq');
+  await expect(options.first()).toHaveAttribute('id', 'activity-zq-1');
+  await page.keyboard.type('x');
+  await page.keyboard.press('Enter');
+  await expect(search, 'Search stays open: nothing listed answers these words yet').toBeFocused();
+  answer();
+  await expect(options.first()).toHaveAttribute('id', 'activity-zqx-1');
+  await page.keyboard.press('Enter');
+  await expect(page).toHaveURL(/\/records\/zqx-1$/);
+});
+
+test('in Search, a search that fails says so and can be tried again, and one that finds nothing does not', async ({ page, request }) => {
+  await ensureSetup(request);
+  await loginAs(page, OPERATOR.username);
+  let down = true;
+  await page.route('**/api/search?*', (route) => {
+    const q = new URL(route.request().url()).searchParams.get('q');
+    if (down) return route.abort();
+    return route.fulfill({ json: { results: q === 'M6700126EX041' ? [{ type: 'activity', id: 'found', title: 'Example found', subtitle: null, to: '/records/found' }] : [] } });
+  });
+  const search = page.getByRole('combobox', { name: 'Search' });
+  const palette = page.getByRole('dialog', { name: 'Search and jump' });
+  const options = page.getByRole('listbox').getByRole('option');
+  await page.keyboard.press('Control+k');
+  await expect(search).toBeFocused();
+  await page.keyboard.type('M6700126EX041');
+  await expect(palette.getByRole('status')).toHaveText('Cannot reach the Vantage server. Check your connection.');
+  await expect(options.first(), 'the highlight stays on the first of what is listed').toHaveAttribute('aria-selected', 'true');
+  down = false;
+  await palette.getByRole('button', { name: 'Try again' }).click();
+  await expect(options.first()).toHaveAttribute('id', 'activity-found');
+  await expect(palette.getByRole('status')).toBeEmpty();
+  await expect(search, 'the keyboard is back in the box').toBeFocused();
+
+  // Nothing found is an answer: no failure is shown for it, nor for words typed after a failure.
+  const empty = page.waitForResponse((r) => r.url().includes('q=M6700126EX042'));
+  await search.fill('M6700126EX042');
+  await empty;
+  await expect(page.locator('#activity-found')).toHaveCount(0);
+  await expect(palette.getByRole('status')).toBeEmpty();
+  await expect(palette.getByRole('button', { name: 'Try again' })).toHaveCount(0);
+  // A failed search has been answered, so Enter still opens what is listed.
+  down = true;
+  await search.fill('reports');
+  await expect(palette.getByRole('status')).toContainText('Cannot reach the Vantage server.');
+  await page.keyboard.press('Enter');
+  await expect(palette).toHaveCount(0);
+});
