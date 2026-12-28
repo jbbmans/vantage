@@ -21,6 +21,7 @@ import { CUSTOM_PERIOD } from '../../shared/dateRange';
 import { DRAFT_ACTIVE_DAYS, DRAFT_KIND_LABELS, DRAFT_KINDS, type DraftItem } from '../../shared/drafts';
 import { QueryFailure } from '@/components/QueryFailure';
 import { usePlace } from '@/lib/place';
+import { useModulesOff } from '@/lib/useNav';
 import { placeName } from '@/config/nav';
 import type { RecordSummary } from '../../shared/api/record';
 import RecordTabs from './records/RecordTabs';
@@ -88,9 +89,11 @@ function Figure({ label, value, definition, to }: { label: string; value: number
 function Practiced() {
   const { data, isPending } = useQuery({ queryKey: ['record', 'practice'], queryFn: api.recordPractice, staleTime: 60_000 });
   const rows = data?.procedures || [];
+  // No way to a page the person's Unit Instance does not offer (ADR-0079).
+  const referenceOn = !useModulesOff().has('reference');
   return (
     <Panel title="What you can do" subtitle="Procedures you have worked, from the document histories. Yours to cite, and to keep practising." padded={false}
-      action={<Link to="/reference?tab=diagnose" className="text-xs text-accent hover:underline">Practise reading balances</Link>}>
+      action={referenceOn && <Link to="/reference?tab=diagnose" className="text-xs text-accent hover:underline">Practise reading balances</Link>}>
       {isPending ? <Skeleton className="m-4 h-20" /> : !rows.length ? (
         <EmptyState title="No procedures worked yet" description="Work a document through its procedure and it is counted here: how many you acted on, and how many reached a verified outcome." />
       ) : (
@@ -114,6 +117,7 @@ function Practiced() {
 
 function Overview({ summary, loading, kept, onTimeline }: { summary: RecordSummary | undefined; loading: boolean; /** The window, as the links from here carry it. */ kept: string; /** The window's days, for the Timeline. */ onTimeline: string }) {
   const assigned = useAssignedWork();
+  const trainingOn = !useModulesOff().has('training');
   if (loading || !summary) return <div className="grid gap-3 sm:grid-cols-3">{[0, 1, 2].map((i) => <Skeleton key={i} className="h-28" />)}</div>;
   const c = summary.contributions;
   const d = summary.definitions;
@@ -146,7 +150,7 @@ function Overview({ summary, loading, kept, onTimeline }: { summary: RecordSumma
           {/* On the panel itself: a bordered card for each would be a box in a box (ADR-0066). */}
           <Figures items={[
             { label: 'Activities', value: summary.personal.activities, to: '/record/activities' },
-            { label: 'Training', value: summary.personal.trainings, to: '/career/training' },
+            { label: 'Training', value: summary.personal.trainings, to: trainingOn ? '/career/training' : undefined },
             { label: 'Open drafts', value: summary.personal.open_drafts, to: '/record/drafts' },
           ]} />
           <div className="mt-4 flex flex-wrap gap-2">

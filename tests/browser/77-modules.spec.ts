@@ -314,3 +314,65 @@ test('a draft kept in a module that is off opens from Drafts over the card, and 
     await context.close();
   }
 });
+
+test('Records, Today, a document and Your profile link to no page of a module that is off, and keep their figures', async ({ page, browser }) => {
+  test.setTimeout(150_000);
+  await loginAs(page, OPERATOR.username);
+  const context = await browser.newContext({ reducedMotion: 'reduce' });
+  const member = await context.newPage();
+  await registerAs(member, unique('nolinks'), { rank_id: 'Sgt' });
+  await joinUnit(page.request, member.request);
+  const post = async (by: Page, path: string, data: Record<string, unknown>) => {
+    const res = await by.request.post(path, { headers: H, data });
+    expect(res.ok(), `${path}: ${await res.text()}`).toBeTruthy();
+    return res.json();
+  };
+  await post(member, '/api/record/career/steps', { title: 'Finish the Sergeants Course' });
+  const { id: goal } = await post(member, '/api/records/goals', { title: 'Close fifty files', metric: 'manual', target_value: 50, status: 'achieved', visibility: 'private' });
+  expect((await member.request.put('/api/me/readiness', { headers: H, data: { fitrep_period_end: instanceDay(-20) } })).ok()).toBeTruthy();
+  // The operator leads the unit, so their Today has the ledger of open work by procedure, which this document is in.
+  const { id: work } = await post(page, '/api/work/items', { unit_id: 'G8', title: unique('Synthetic travel order ') });
+  await post(page, `/api/work/items/${work}/procedure`, { key: 'udou_research' });
+  await post(page, `/api/work/items/${work}/claim`, {});
+  await post(page, `/api/work/items/${work}/entries`, { kind: 'observation', step: 'observe_balances', field: 'purchase_method', value_text: 'tdy' });
+
+  const leads = (on: Page) => on.getByRole('main').locator('a').evaluateAll((links) => links.map((a) => a.getAttribute('href') || '')
+    .filter((href) => /^\/(reference|career\/training|career\/readiness|career|goals)([?#]|$)/.test(href) && !/[?&](open|draft)=/.test(href)));
+  const read: Array<[Page, string, string | RegExp]> = [
+    [member, '/record', 'Practise reading balances'], [page, `/work/items/${work}`, 'Method'], [member, '/profile', 'Career plan'], [page, '/', 'What each condition means'], [member, '/', /FITREP period ends in/],
+  ];
+  const settled = async (on: Page, path: string) => {
+    await on.goto(path);
+    await expect(on.getByRole('heading', { level: 1 }).first()).toBeVisible();
+    await on.waitForLoadState('networkidle');
+  };
+  try {
+    for (const [on, path, link] of read) {
+      await settled(on, path);
+      await expect(on.getByRole('main').getByRole('link', { name: link, exact: typeof link === 'string' }).first(), `${path} while the module is on`).toBeVisible();
+    }
+    const off = await page.request.put('/api/orgs/G8/modules', { headers: H, data: { modules: { reference: false, training: false, careerPlan: false, readiness: false, goals: false } } });
+    expect(off.ok(), await off.text()).toBeTruthy();
+    for (const [on, path] of read) {
+      await settled(on, path);
+      expect(await leads(on), `links on ${path}`).toEqual([]);
+    }
+    await settled(member, '/record');
+    await expect(member.getByRole('term').filter({ hasText: /^Training$/ }), 'the figure stays').toBeVisible();
+    await settled(member, '/profile');
+    const pft = member.locator('dl > div').filter({ has: member.getByText('PFT', { exact: true }) });
+    await expect(pft).toContainText('Not recorded');
+    await expect(member.getByText('Finish the Sergeants Course'), 'what was planned is still on the profile').toBeVisible();
+    // What the reminder is about does not wait on Readiness, so it leads to where the input is written.
+    await settled(member, '/');
+    await member.getByRole('main').getByRole('link', { name: /FITREP period ends in/ }).click();
+    await expect(member).toHaveURL(/\/reports$/);
+    // A goal opened on its own page goes back to a page that is offered.
+    await settled(member, `/records/goals/${goal}`);
+    await member.getByRole('button', { name: 'Back', exact: true }).click();
+    await expect(member).toHaveURL(/\/record\/timeline$/);
+  } finally {
+    await page.request.put('/api/orgs/G8/modules', { headers: H, data: { modules: {} } });
+    await context.close();
+  }
+});

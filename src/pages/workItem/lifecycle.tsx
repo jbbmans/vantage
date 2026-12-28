@@ -2,6 +2,7 @@ import { Link } from 'react-router-dom';
 import { BookOpen, CheckCircle2, CircleDashed } from 'lucide-react';
 import { Badge, Panel } from '@/components/ui/primitives';
 import LifecycleBars from '@/components/fmra/LifecycleBars';
+import { useModulesOff } from '@/lib/useNav';
 import type { CaseEvent } from '../../../shared/procedures';
 import { diagnose, METHODS, type MethodKey } from '../../../shared/fmra';
 
@@ -51,6 +52,7 @@ export function EvidencePanel({ events }: { events: CaseEvent[] }) {
   const { method } = lifecycleFigures(events);
   const m = method ? METHODS[method] : null;
   const examined = standingOf(events);
+  const referenceOn = !useModulesOff().has('reference');
   if (!m) return null;
   const groups: Array<{ key: 'request' | 'receipt' | 'payment'; label: string; field: string }> = [
     { key: 'request', label: 'Request and order', field: 'ksd_request' },
@@ -58,7 +60,7 @@ export function EvidencePanel({ events }: { events: CaseEvent[] }) {
     { key: 'payment', label: 'Payment', field: 'ksd_payment' },
   ];
   return (
-    <Panel title={`Evidence for a ${m.short} purchase`} subtitle="Key supporting documentation, by the event it proves" action={<Link to={`/reference?tab=methods&method=${m.key}`} className="text-xs font-medium text-accent hover:underline">Method</Link>}>
+    <Panel title={`Evidence for a ${m.short} purchase`} subtitle="Key supporting documentation, by the event it proves" action={referenceOn && <Link to={`/reference?tab=methods&method=${m.key}`} className="text-xs font-medium text-accent hover:underline">Method</Link>}>
       <ul className="space-y-3.5">
         {groups.map((g) => {
           const seen = examined(g.field);

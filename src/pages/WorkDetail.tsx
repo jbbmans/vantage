@@ -11,15 +11,17 @@ import { PERMISSIONS } from '../../shared/permissions';
 import * as api from '@/lib/api';
 import { readFailed } from '@/lib/loadState';
 import { usePageTitle } from '@/lib/title';
+import { useModulesOff } from '@/lib/useNav';
 import type { BaseRecord, Goal, Project, Task } from '../../shared/types';
 
 /** A task, a project or a goal, by the fields this page reads: each kind has some of them. */
 type WorkRow = BaseRecord & Partial<Pick<Task & Project & Goal, 'title' | 'name' | 'description' | 'notes' | 'status' | 'priority' | 'due_date' | 'target_date' | 'start_date' | 'project_id'>>;
 
+/** Back goes to the kind's own page, or to `elsewhere` where the Unit Instance does not offer that page (ADR-0079). */
 const KINDS = {
   tasks: { label: 'Task', back: '/work/tasks', title: (r: WorkRow) => r.title },
-  projects: { label: 'Project', back: '/work/projects', title: (r: WorkRow) => r.name },
-  goals: { label: 'Goal', back: '/goals', title: (r: WorkRow) => r.title },
+  projects: { label: 'Project', back: '/work/projects', module: 'projects', elsewhere: '/work/tasks', title: (r: WorkRow) => r.name },
+  goals: { label: 'Goal', back: '/goals', module: 'goals', elsewhere: '/record/timeline', title: (r: WorkRow) => r.title },
 } as const;
 
 type Kind = keyof typeof KINDS;
@@ -40,6 +42,8 @@ export default function WorkDetail() {
   });
 
   const kind = valid ? KINDS[table] : null;
+  const off = useModulesOff();
+  const back = !kind ? '/work' : 'module' in kind && off.has(kind.module) ? kind.elsewhere : kind.back;
   const heading = row && kind ? kind.title(row) : '';
   // Each outcome names the page, in the tab and in its one h1: the work itself, or why there is none to show.
   const missing = kind ? `That ${kind.label.toLowerCase()} is not available` : '';
@@ -68,7 +72,7 @@ export default function WorkDetail() {
           <EmptyState
             title={missing}
             description={api.errorText(error) || 'It may have been deleted, or it belongs to somebody whose work you cannot see.'}
-            action={<Button onClick={() => navigate(kind!.back)}>Back</Button>}
+            action={<Button onClick={() => navigate(back)}>Back</Button>}
           />
         </div>
       </div>
@@ -82,7 +86,7 @@ export default function WorkDetail() {
   return (
     <div className="page space-y-4">
       <div className="flex flex-wrap items-center gap-2">
-        <Button variant="ghost" size="sm" onClick={() => navigate(kind!.back)}><ArrowLeft className="h-4 w-4" />Back</Button>
+        <Button variant="ghost" size="sm" onClick={() => navigate(back)}><ArrowLeft className="h-4 w-4" />Back</Button>
         <Badge>{kind!.label}</Badge>
         {row.visibility === 'private'
           ? <Badge tone="neutral"><Lock className="h-3 w-3" />Private</Badge>

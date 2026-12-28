@@ -74,6 +74,24 @@ test('a new Marine finds out what Vantage is and where everything lives, from To
   expect((await page.request.get('/api/org/units/G8/audit', { headers: { 'x-vantage-client': '1' } })).status()).toBeGreaterThanOrEqual(400);
 });
 
+test('Add it on Your profile opens the page that takes the fact, and a fact no page takes says it is not recorded', async ({ page }) => {
+  await signUp(page, 'facts');
+  const fact = (label: string) => page.getByRole('main').locator('dl > div').filter({ has: page.getByText(label, { exact: true }) });
+  for (const [label, field] of [['PFT', 'PFT'], ['MCMAP', 'MCMAP belt'], ['PME for your rank', 'PME for grade'], ['Education', 'Degree']] as const) {
+    await page.goto('/profile');
+    await fact(label).getByRole('link', { name: 'Add it' }).click();
+    await expect(page, label).toHaveURL(/\/career\/readiness$/);
+    await expect(page.getByRole('main').getByLabel(field, { exact: true }).first(), `${label} is entered here`).toBeVisible();
+  }
+  // Readiness for a Sergeant is their fitness reports and has no place for a degree.
+  await registerAs(page, unique('sergeant'), { rank_id: 'Sgt' });
+  await page.goto('/profile');
+  await expect(fact('Education')).toContainText('Not recorded');
+  await fact('PFT').getByRole('link', { name: 'Add it' }).click();
+  await expect(page.getByRole('heading', { level: 1, name: 'FITREP readiness' })).toBeVisible();
+  await expect(page.getByLabel('PFT', { exact: true }).first()).toBeVisible();
+});
+
 test('a unit leader finds the Marines they lead and the unit’s figures, each where the menu says', async ({ page }) => {
   await loginAs(page, OPERATOR.username);
   await page.goto('/help');

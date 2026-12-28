@@ -2,7 +2,8 @@ import { Link } from 'react-router-dom';
 import { ArrowRight, Pencil } from 'lucide-react';
 import { PageHeader, Button, Skeleton } from '@/components/ui/primitives';
 import { QueryFailure } from '@/components/QueryFailure';
-import { useCareer, useIdentity, useRecordTimeline } from '@/lib/queries';
+import { useCareer, useIdentity, useRecordTimeline, useTrack } from '@/lib/queries';
+import { useModulesOff } from '@/lib/useNav';
 import { fullName } from '@/lib/utils';
 import { readFailed } from '@/lib/loadState';
 import { formatDate, formatNumber } from '../../shared/metrics';
@@ -34,18 +35,22 @@ function Fact({ label, value, to }: { label: string; value: React.ReactNode; to?
 
 function Readiness({ career }: { career: CareerOverview }) {
   const r = career.readiness;
-  const plan = '/career';
+  const off = useModulesOff();
+  // These are entered in Readiness. Where the Unit Instance does not offer it (ADR-0079), there is nowhere to add one.
+  const entered = off.has('readiness') ? undefined : '/career/readiness';
+  // Readiness takes a degree and credits among the JEPES figures alone.
+  const education = useTrack() === 'fitrep' ? undefined : entered;
   return (
     <section aria-labelledby="profile-readiness" className="mb-8">
       <h2 id="profile-readiness" className="mb-2 px-1 text-md font-semibold text-ink">Readiness</h2>
       <dl className="card grid grid-cols-2 sm:grid-cols-4 [&>*:nth-child(n+3)]:border-t [&>*:nth-child(n+3)]:border-line sm:[&>*:nth-child(n+3)]:border-t-0 sm:[&>*:nth-child(n+5)]:border-t">
-        <Fact label="PME for your rank" value={r?.pme_complete ? PME[r.pme_complete] ?? r.pme_complete : null} to={plan} />
-        <Fact label="Rifle" value={r?.rifle_qual} to={plan} />
-        <Fact label="MCMAP" value={r?.mcmap_belt} to={plan} />
-        <Fact label="Education" value={r?.degree ? r.degree.charAt(0).toUpperCase() + r.degree.slice(1) : r?.college_credits ? `${formatNumber(r.college_credits)} credits` : null} to={plan} />
-        <Fact label="PFT" value={r?.pft_score ?? null} to={plan} />
-        <Fact label="CFT" value={r?.cft_score ?? null} to={plan} />
-        <Fact label="Training" value={career.training.n ? `${formatNumber(career.training.n)} · ${formatNumber(career.training.hours)} h` : null} to="/career/training" />
+        <Fact label="PME for your rank" value={r?.pme_complete ? PME[r.pme_complete] ?? r.pme_complete : null} to={entered} />
+        <Fact label="Rifle" value={r?.rifle_qual} to={entered} />
+        <Fact label="MCMAP" value={r?.mcmap_belt} to={entered} />
+        <Fact label="Education" value={r?.degree ? r.degree.charAt(0).toUpperCase() + r.degree.slice(1) : r?.college_credits ? `${formatNumber(r.college_credits)} credits` : null} to={education} />
+        <Fact label="PFT" value={r?.pft_score ?? null} to={entered} />
+        <Fact label="CFT" value={r?.cft_score ?? null} to={entered} />
+        <Fact label="Training" value={career.training.n ? `${formatNumber(career.training.n)} · ${formatNumber(career.training.hours)} h` : null} to={off.has('training') ? undefined : '/career/training'} />
         <Fact label="CEUs" value={r?.ceus ?? null} />
       </dl>
     </section>
@@ -53,6 +58,7 @@ function Readiness({ career }: { career: CareerOverview }) {
 }
 
 function NextSteps({ career }: { career: CareerOverview }) {
+  const planOn = !useModulesOff().has('careerPlan');
   const open = career.steps.filter((s) => !s.deleted_at && (s.status === 'planned' || s.status === 'in_progress'))
     .sort((a, b) => (a.due_date || '9999').localeCompare(b.due_date || '9999')).slice(0, 4);
   if (!open.length) return null;
@@ -60,7 +66,7 @@ function NextSteps({ career }: { career: CareerOverview }) {
     <section aria-labelledby="profile-steps" className="mb-8">
       <div className="mb-2 flex items-baseline justify-between gap-3 px-1">
         <h2 id="profile-steps" className="text-md font-semibold text-ink">Next steps</h2>
-        <Link to="/career" className="link text-sm">Career plan</Link>
+        {planOn && <Link to="/career" className="link text-sm">Career plan</Link>}
       </div>
       <ul className="card divide-y divide-line">
         {open.map((s) => (

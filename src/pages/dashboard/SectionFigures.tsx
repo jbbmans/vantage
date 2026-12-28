@@ -5,6 +5,7 @@ import { BarChart, FigureFrame, FigureTable, clientVisual } from '@/components/a
 import { AttentionList } from '@/components/work';
 import { readFailed } from '@/lib/loadState';
 import { useWorkload } from '@/lib/queries';
+import { useModulesOff } from '@/lib/useNav';
 import { WAITING_LABEL, type WaitingCategory } from '../../../shared/caseModel';
 import { formatDate } from '../../../shared/metrics';
 import { cn } from '@/lib/utils';
@@ -76,11 +77,12 @@ function CommandTeams({ unitId }: { unitId: string }) {
 }
 
 function ProcedureLedger({ rows }: { rows: Array<{ key: string; short: string; title: string; open: number; unassigned: number; blocked: number; overdue: number }> }) {
+  const referenceOn = !useModulesOff().has('reference');
   return (
     <div className="card mt-4 overflow-hidden p-0">
       <div className="flex items-center justify-between gap-2 border-b border-line px-5 py-3">
         <h3 className="text-sm font-semibold text-ink">Open work by procedure</h3>
-        <Link to="/reference?tab=conditions" className="text-xs text-accent hover:underline">What each condition means</Link>
+        {referenceOn && <Link to="/reference?tab=conditions" className="text-xs text-accent hover:underline">What each condition means</Link>}
       </div>
       <ul className="-mb-px -mr-px grid grid-cols-2 sm:grid-cols-[repeat(auto-fit,minmax(9.5rem,1fr))] [&>li]:border-b [&>li]:border-r [&>li]:border-line">
         {rows.map((r) => (

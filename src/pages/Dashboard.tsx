@@ -73,15 +73,15 @@ export default function Dashboard() {
 
   // Only the person's own goals remind them: the server reads those alone, never the goals a leader set for others.
   const ownGoals = useMemo(() => goalList.data?.rows ?? [], [goalList.data]);
+  // A module the person's Unit Instance does not offer (ADR-0079) asks nothing of them here: no step, duty, draft or reminder.
+  const off = useModulesOff();
   // More than a page holds: Today says how many there are and where they all are, rather than showing part of them as all.
   const cut: Cut = {
     tasks: taskList.data?.next ? { total: taskList.data.total ?? 0, more: Boolean(taskList.data.total_more) } : null,
-    goals: goalList.data?.next ? { total: goalList.data.total ?? 0, more: Boolean(goalList.data.total_more) } : null,
+    goals: goalList.data?.next && !off.has('goals') ? { total: goalList.data.total ?? 0, more: Boolean(goalList.data.total_more) } : null,
   };
   const goalsCut = Boolean(cut.goals);
   const today = todayIso();
-  // A module the person's Unit Instance does not offer (ADR-0079) asks nothing of them here: no step, duty, draft or reminder.
-  const off = useModulesOff();
   const list = useMemo(() => todayList({
     today, me,
     requests: requests.data,
@@ -92,6 +92,8 @@ export default function Dashboard() {
     dutyReturned: off.has('duty') ? null : duty.data?.mine.returned,
     actions: todayActions({ goals: ownGoals, profile: readiness || null, track, fitrepPeriodEnd: readiness?.fitrep_period_end })
       .filter((a) => !(a.key === 'goals-due' && off.has('goals')) && !(a.key === 'readiness' && off.has('readiness')))
+      // The end of a FITREP period is worth knowing without Readiness: it then leads to where the input is written.
+      .map((a) => (a.key === 'fitrep-period' && off.has('readiness') ? { ...a, to: '/reports' } : a))
       // Counted from a page of more goals that all close soon, the reminder may be short of them all, and says so.
       .map((a) => (a.key === 'goals-due' && goalsCut && a.count === ownGoals.length ? { ...a, label: `or more ${a.label}` } : a)),
   }), [today, me, requests.data, assigned.data, tasks, career.data, drafts.data, duty.data, ownGoals, goalsCut, readiness, track, off]);
