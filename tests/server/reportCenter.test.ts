@@ -535,6 +535,51 @@ test('a case found not to apply is closed from the day it was, in every period a
   app.ctx.db.prepare('UPDATE work_items SET deleted_at = ? WHERE id = ?').run(at, id);
 });
 
+test('a document that arrived closed in a sheet keeps the day it came in as its closing day, whatever changes on it later', async () => {
+  const ago = (n: number) => new Date(Date.now() - n * 86_400_000).toISOString();
+  const day = today();
+  const importSheet = async (title: string) => {
+    const source = await app.call('POST', '/api/work/sources', {
+      token: op.token, raw: Buffer.from(`Document,Description,Status,Amount\nN0001,${title},Closed,40.00`),
+      headers: { 'content-type': 'text/csv', 'x-filename': 'closed.csv', 'x-unit-id': 'FISCAL', 'x-visibility': 'unit' },
+    });
+    assert.equal(source.status, 201, JSON.stringify(source.body));
+    const job = await post(op.token, '/api/work/imports', {
+      source_file_id: source.body.id, sheet_name: 'closed.csv', header_row: 1, key_columns: ['Document'], unit_id: 'FISCAL', visibility: 'unit',
+      mapping: { Document: 'reference', Description: 'title', Status: 'state', Amount: 'amount' },
+    });
+    assert.equal(job.status, 201, JSON.stringify(job.body));
+    return job.body as { inserted_rows: number; updated_rows: number };
+  };
+  const listed = async (params: Record<string, string>) => {
+    const doc = (await run(nco.token, { type: 'custom', dataset: 'work', subject: 'unit', unit_id: 'FISCAL', columns: 'reference,age_days', ...params })).body as ReportDocument;
+    return tableOf(doc, 'rows')!.rows.find((r) => r.reference === 'N0001');
+  };
+  const closedThatMonth = async () => {
+    const month = ago(60).slice(0, 7);
+    const res = await get(op.token, `/api/org/units/FISCAL/analytics/work/drill?${new URLSearchParams({ period: 'custom', from: dayAfter(day, -90), to: day, visual: 'work_flow', key: month, series: 'closed' })}`);
+    return res.status === 404 ? [] : (res.body.records as Array<{ title: string }>).map((r) => r.title);
+  };
+  const amountResolved = async () => ((await run(nco.token, { type: 'financial', subject: 'unit', unit_id: 'FISCAL', period: 'last30' })).body as ReportDocument).summary.find((f) => f.label === 'Amount resolved')!.value;
+
+  assert.equal((await importSheet('Test order')).inserted_rows, 1);
+  const { id } = app.ctx.db.prepare("SELECT id FROM work_items WHERE reference = 'N0001' AND deleted_at IS NULL").get() as { id: string };
+  // It came in sixty days ago. The sheet is imported again today with only its title corrected.
+  app.ctx.db.prepare('UPDATE work_items SET created_at = ?, updated_at = ? WHERE id = ?').run(ago(60), ago(60), id);
+  assert.equal((await importSheet('Corrected test order')).updated_rows, 1);
+  const resolvedBefore = await amountResolved();
+  assert.equal(await listed({ from: dayAfter(day, -30), to: dayAfter(day, -10) }), undefined, 'not open in a period that began after it came in closed');
+  assert.equal((await listed({ from: dayAfter(day, -70), to: day }))?.age_days, 0, 'it was never open');
+  assert.deepEqual(await closedThatMonth(), ['Corrected test order']);
+
+  // An action recorded on it from a page that asks to close it finds it closed already: neither the day nor the month's amount moves.
+  const action = await post(op.token, `/api/work/items/${id}/actions`, { kind: 'worked', note: 'Filed the paper copy', resolve: true });
+  assert.equal(action.status, 201, JSON.stringify(action.body));
+  assert.equal(await listed({ from: dayAfter(day, -30), to: dayAfter(day, -10) }), undefined, 'still closed from the day it came in');
+  assert.equal(await amountResolved(), resolvedBefore, 'nothing was resolved this month');
+  app.ctx.db.prepare('UPDATE work_items SET deleted_at = ? WHERE id = ?').run(new Date().toISOString(), id);
+});
+
 test('an imported credit, a zero and a blank amount keep their sign, their zero and their blank in the report and every file', async () => {
   // An instance of its own, so the three rows are every document there is.
   const alone = await startApp();

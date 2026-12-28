@@ -21,12 +21,15 @@ export interface CaseRow {
 const CASE_COLUMNS = 't.id, t.unit_id, t.title, t.reference, t.due_date, t.amount, t.state, t.stage, t.procedure_key, t.claimed_by, t.waiting_category, t.created_at, t.resolved_at';
 /**
  * When a closed case closed. Only a resolution sets resolved_at; a case found not to apply is closed by its last stage
- * change into a closed stage, and failing that by its last change.
+ * change into a closed stage. With no such change, a case that was closed when it was made (a row a sheet already gave as
+ * closed) has been closed since then, whatever changed on it later. An older case with nothing on file about how it was
+ * made is closed by its last change.
  */
 const CLOSED_AT = `CASE WHEN t.resolved_at IS NOT NULL THEN t.resolved_at
   WHEN t.state IN ('resolved', 'not_applicable') OR t.stage IN ('resolved', 'not_applicable') THEN COALESCE((
     SELECT MAX(e.occurred_at) FROM work_events e WHERE e.work_item_id = t.id AND e.kind = 'stage_changed'
-      AND CASE WHEN json_valid(e.body) THEN json_extract(e.body, '$.to') END IN ('resolved', 'not_applicable')), t.updated_at)
+      AND CASE WHEN json_valid(e.body) THEN json_extract(e.body, '$.to') END IN ('resolved', 'not_applicable')),
+    CASE WHEN EXISTS (SELECT 1 FROM work_events e WHERE e.work_item_id = t.id AND e.kind = 'created') THEN t.created_at END, t.updated_at)
   END`;
 
 /** How old an open case is, in the bands the financial report and the casework analytics both use. */

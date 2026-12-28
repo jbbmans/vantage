@@ -609,7 +609,8 @@ export function recordAction(
       }
       const fromStage = (row as WorkItemRow & { stage?: string | null }).stage || STATE_TO_STAGE[row.state];
       // From a page that still shows it open, the case may be resolved already: when it was, and its dollars' month, stay.
-      const resolvedAt = row.state === 'resolved' ? row.resolved_at ?? at : at;
+      // One that arrived closed in a sheet has no day of its own on file, and is not resolved today by an action on it.
+      const resolvedAt = row.state === 'resolved' ? row.resolved_at : at;
       ctx.db.prepare(`UPDATE work_items SET state = 'resolved', stage = 'resolved', waiting_category = NULL, waiting_since = NULL, resolved_at = ?, version = version + 1, updated_at = ? WHERE id = ?`).run(resolvedAt, at, itemId);
       if (fromStage !== 'resolved') caseClosed(ctx, user, row as never, 'resolved');
       if (fromStage !== 'resolved') {
