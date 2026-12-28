@@ -81,7 +81,7 @@ export function Operations() {
                   <td className="text-xs"><span className="text-ink">{j.label}</span><span className="block text-2xs text-ink-3">{every(j.everyMs)}</span></td>
                   <td className="fig text-xs text-ink-3">{j.lastRunAt ? timeAgo(j.lastRunAt) : 'not yet'}{j.lastMs != null ? ` · ${j.lastMs} ms` : ''}</td>
                   <td className="fig text-right text-xs">{j.runs}{j.failures ? <span className="text-warn"> · {j.failures} failed</span> : ''}</td>
-                  <td className="text-xs"><StatusBadge status={j.status} />{j.overdue && <span className="block text-2xs text-warn">overdue</span>}{j.lastError && <span className="block max-w-[14rem] truncate text-2xs text-warn" title={j.lastError}>{j.lastError}</span>}</td>
+                  <td className="text-xs"><StatusBadge status={j.status} />{j.overdue && <span className="block text-2xs text-warn">overdue</span>}{j.lastError && <span className="block max-w-[14rem] text-2xs text-warn [overflow-wrap:anywhere]">{j.lastError}</span>}</td>
                 </tr>
               ))}
             </Table>
@@ -407,7 +407,7 @@ export function Maintenance() {
       <Panel title="Recent maintenance" subtitle="From the platform audit trail">
         {!data.history.length ? <p className="text-sm text-ink-3">Nothing yet.</p> : (
           <Table label="Recent maintenance" minWidth={560} head={<><th className="w-36">When</th><th className="w-40">Step</th><th className="w-32">By</th><th>Detail</th></>}>
-            {data.history.map((h, i) => <tr key={`${h.at}:${i}`}><td className="fig text-xs text-ink-3">{formatStamp(h.at)}</td><td className="text-xs">{STEP_LABEL[h.action] ?? humanize(h.action)}</td><td className="text-xs">{h.actor ?? 'system'}</td><td className="max-w-md truncate text-xs text-ink-2" title={h.detail ?? ''}>{h.detail}</td></tr>)}
+            {data.history.map((h, i) => <tr key={`${h.at}:${i}`}><td className="fig text-xs text-ink-3">{formatStamp(h.at)}</td><td className="text-xs">{STEP_LABEL[h.action] ?? humanize(h.action)}</td><td className="text-xs">{h.actor ?? 'system'}</td><td className="max-w-md text-xs text-ink-2 [overflow-wrap:anywhere]">{h.detail}</td></tr>)}
           </Table>
         )}
       </Panel>
