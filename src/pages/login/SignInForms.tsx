@@ -15,7 +15,7 @@ export function ConsentForm({ status, setConsented }: Pick<LoginState, 'status' 
   );
 }
 
-export function OrganizationSignIn({ status, busy, offline, organization, cac, owners, setMode }: Pick<LoginState, 'status' | 'busy' | 'setMode'>
+export function OrganizationSignIn({ status, busy, offline, organization, cac, owners, goTo }: Pick<LoginState, 'status' | 'busy' | 'goTo'>
   & Pick<LoginActions, 'organization' | 'cac'> & { offline: boolean; owners: boolean }) {
   return (
     <div className="auth-form">
@@ -23,14 +23,14 @@ export function OrganizationSignIn({ status, busy, offline, organization, cac, o
       {status?.cac?.enabled && <Button type="button" variant={status?.sso?.enabled ? 'outline' : 'primary'} size="lg" className={status?.sso?.enabled ? 'auth-passkey' : 'auth-submit'} loading={busy && !status?.sso?.enabled} disabled={offline || (busy && Boolean(status?.sso?.enabled))} onClick={cac}><CreditCard className="h-4 w-4" /> Sign in with your CAC</Button>}
       <p className="text-sm text-ink-3">
         {status?.cac?.enabled ? 'For your CAC, put your card in the reader first; your browser asks which certificate to use and for your PIN. ' : 'Your organization’s sign-in page opens, then brings you back here. '}
-        {!owners && <button type="button" className="link" onClick={() => setMode('help')}>Need help?</button>}
+        {!owners && <button type="button" className="link" onClick={() => goTo('help')}>Need help?</button>}
       </p>
     </div>
   );
 }
 
-export function PasswordSignIn({ submitLogin, fieldErrors, form, set, passwordInput, setMode, status, owners, busy, offline, organization, passkey, cac }:
-  Pick<LoginState, 'fieldErrors' | 'form' | 'set' | 'setMode' | 'status' | 'busy'> & Pick<LoginActions, 'submitLogin' | 'organization' | 'passkey' | 'cac'>
+export function PasswordSignIn({ submitLogin, fieldErrors, form, set, passwordInput, goTo, status, owners, busy, offline, organization, passkey, cac }:
+  Pick<LoginState, 'fieldErrors' | 'form' | 'set' | 'goTo' | 'status' | 'busy'> & Pick<LoginActions, 'submitLogin' | 'organization' | 'passkey' | 'cac'>
   & { passwordInput: React.JSX.Element; offline: boolean; owners: boolean }) {
   return (
     <form className="auth-form" onSubmit={(e) => { e.preventDefault(); submitLogin(); }}>
@@ -41,9 +41,9 @@ export function PasswordSignIn({ submitLogin, fieldErrors, form, set, passwordIn
         <div className="auth-input-wrap" role="group" aria-label="Password field"><LockKeyhole />{passwordInput}</div>
       </Field>
       <div className="auth-form-links">
-        <button type="button" className="link" onClick={() => setMode('forgot')}>Forgot your password?</button>
-        {status?.selfRegistration && !owners && <button type="button" className="link" onClick={() => setMode('register')}>Create an account</button>}
-        {!owners && <button type="button" className="link" onClick={() => setMode('help')}>Need help?</button>}
+        <button type="button" className="link" onClick={() => goTo('forgot')}>Forgot your password?</button>
+        {status?.selfRegistration && !owners && <button type="button" className="link" onClick={() => goTo('register')}>Create an account</button>}
+        {!owners && <button type="button" className="link" onClick={() => goTo('help')}>Need help?</button>}
       </div>
       <Button type="submit" variant="primary" size="lg" className="auth-submit" loading={busy} disabled={offline}>
         Sign in <ArrowRight className="h-4 w-4" />

@@ -103,7 +103,7 @@ test('someone who already signs in is told their password still works', async ()
 // Someone locked out looks for the words they were given, so the mail, the notice on a spent link and the public page
 // are each held to the words of the sign-in form itself.
 const login = (file: string) => readFileSync(join(PROJECT_ROOT, 'src', 'pages', 'login', file), 'utf8');
-const signInLink = (mode: string) => login('SignInForms.tsx').match(new RegExp(`setMode\\('${mode}'\\)\\}>([^<]+)</button>`))![1];
+const signInLink = (mode: string) => login('SignInForms.tsx').match(new RegExp(`goTo\\('${mode}'\\)\\}>([^<]+)</button>`))![1];
 
 test('the sign-in mail sends someone with a spent link to the control the sign-in page has', async () => {
   await app.call('POST', '/api/orgs/G8/accounts/sign-in-details', { token: op.token, body: { userIds: [idOf('blake.rivers')] } });

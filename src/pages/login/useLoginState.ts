@@ -44,6 +44,16 @@ export function useLoginState(owners: boolean) {
   const card = useRef<HTMLDivElement>(null);
   // Focus goes to the first field to fix. A refusal that names no field is already said by the page's own alert.
   const refuse = useRefusal(card, () => undefined);
+  const heading = useRef<HTMLHeadingElement>(null);
+  const [moved, setMoved] = useState<{ to: Mode } | null>(null);
+  /**
+   * Another step, because someone pressed for it. What the last one was refused for goes with it. The control pressed
+   * went too, so focus moves to the heading unless a field of the new form took it: none does on a touch screen.
+   */
+  const goTo = useCallback((to: Mode) => { setMode(to); setError(''); setFieldErrors({}); setMoved({ to }); }, []);
+  useEffect(() => {
+    if (moved && (!document.activeElement || document.activeElement === document.body)) heading.current?.focus();
+  }, [moved]);
   const [showPassword, setShowPassword] = useState(false);
   const [form, setForm] = useState<Record<string, string>>({
     username: '', password: '', first_name: '', last_name: '', middle_initial: '', rank_id: '', mos: '', email: '', unit_name: '', unit_short_name: '', setup_token: '', code: '', identifier: '', help_subject: '', help_body: '',
@@ -111,7 +121,7 @@ export function useLoginState(owners: boolean) {
   }, [mode, params]);
 
   return {
-    qc, toast, ranks, status, keepStatus, statusError, setStatusError, params, path, mode, setMode, securityReport, busy, setBusy, error, setError,
+    qc, toast, ranks, status, keepStatus, statusError, setStatusError, params, path, mode, goTo, heading, securityReport, busy, setBusy, error, setError,
     fieldErrors, setFieldErrors, card, refuse, showPassword, setShowPassword, form, setForm, challenge, setChallenge, tokenInfo, theme, setTheme, consented, setConsented,
     gated, set, notices, noticesAt,
   };

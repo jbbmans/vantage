@@ -21,7 +21,7 @@ export default function Login({ serverError, onRetry, variant = 'app' }: { serve
   const faceName = variant === 'admin' ? 'Vantage Administrator console' : 'Unit Manager console';
   const loginState = useLoginState(owners);
   const {
-    ranks, status, keepStatus, statusError, setStatusError, mode, setMode, securityReport, busy, error, setError, fieldErrors, card, showPassword, setShowPassword,
+    ranks, status, keepStatus, statusError, setStatusError, mode, goTo, heading: headingRef, securityReport, busy, error, setError, fieldErrors, card, showPassword, setShowPassword,
     form, setForm, tokenInfo, theme, setConsented, gated, set, notices, noticesAt,
   } = loginState;
   const {
@@ -78,14 +78,14 @@ export default function Login({ serverError, onRetry, variant = 'app' }: { serve
 
           <div ref={card} className="auth-card">
             {mode !== 'login' && mode !== 'setup' && (
-              <button type="button" onClick={() => { setMode('login'); setError(''); }} className="auth-back">
+              <button type="button" onClick={() => goTo('login')} className="auth-back">
                 <ArrowLeft /> Back to sign in
               </button>
             )}
 
             <div className="auth-heading-block">
               <p className="auth-eyebrow">{heading[mode][0]}</p>
-              <h1 id="auth-heading">{heading[mode][1]}</h1>
+              <h1 id="auth-heading" ref={headingRef} tabIndex={-1} className="outline-none">{heading[mode][1]}</h1>
               <p>{heading[mode][2]}</p>
             </div>
 
@@ -112,12 +112,12 @@ export default function Login({ serverError, onRetry, variant = 'app' }: { serve
             {gated && <ConsentForm status={status} setConsented={setConsented} />}
 
             {!gated && (mode === 'login' || mode === 'invite') && noPassword && (
-              <OrganizationSignIn status={status} busy={busy} offline={offline} organization={organization} cac={cac} owners={owners} setMode={setMode} />
+              <OrganizationSignIn status={status} busy={busy} offline={offline} organization={organization} cac={cac} owners={owners} goTo={goTo} />
             )}
 
             {!gated && mode === 'login' && !noPassword && (
               <PasswordSignIn
-                submitLogin={submitLogin} fieldErrors={fieldErrors} form={form} set={set} passwordInput={passwordInput} setMode={setMode} status={status} owners={owners}
+                submitLogin={submitLogin} fieldErrors={fieldErrors} form={form} set={set} passwordInput={passwordInput} goTo={goTo} status={status} owners={owners}
                 busy={busy} offline={offline} organization={organization} passkey={passkey} cac={cac}
               />
             )}
@@ -128,13 +128,13 @@ export default function Login({ serverError, onRetry, variant = 'app' }: { serve
 
             {!gated && (mode === 'setup' || mode === 'register' || (mode === 'invite' && !noPassword)) && (
               <AccountForm
-                mode={mode} submitSetup={submitSetup} submitRegister={submitRegister} submitInvite={submitInvite} tokenInfo={tokenInfo} setMode={setMode} setError={setError}
+                mode={mode} submitSetup={submitSetup} submitRegister={submitRegister} submitInvite={submitInvite} tokenInfo={tokenInfo} goTo={goTo}
                 status={status} fieldErrors={fieldErrors} form={form} set={set} ranks={ranks} setForm={setForm} passwordInput={passwordInput} gated={gated} busy={busy}
               />
             )}
 
             {!gated && mode === 'forgot' && (
-              <ForgotForm submitForgot={submitForgot} form={form} set={set} status={status} busy={busy} setMode={setMode} />
+              <ForgotForm submitForgot={submitForgot} form={form} set={set} status={status} busy={busy} goTo={goTo} />
             )}
 
             {!gated && mode === 'help' && (

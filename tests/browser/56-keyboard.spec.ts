@@ -189,6 +189,67 @@ test('a refused account form on the sign-in page puts focus on the first field t
   await expect(page.getByText('Check the highlighted fields.')).toBeVisible();
 });
 
+/** Whether a heading or a field has focus: something that says where the person now is, not the bare page. */
+const landed = (page: Page) => page.evaluate(() => Boolean(document.activeElement?.matches('h1, input')));
+
+test('another step of the sign-in page starts without the last one’s error, and with focus on it', async ({ page, request }) => {
+  await ensureSetup(request);
+  await logout(page);
+  await page.route('**/api/auth/login', (route) => route.fulfill({ status: 401, json: { error: 'Username or password is incorrect.' } }));
+  await page.goto('/login');
+  const refused = page.getByRole('alert').filter({ hasText: /incorrect/i });
+  for (const [link, heading] of [['Create an account', 'Create your account'], ['Forgot your password?', 'Reset your password'], ['Need help?', 'Ask for help']]) {
+    await page.getByRole('textbox', { name: 'Username' }).fill('nobody-here');
+    await page.locator('input[type=password]').fill(`${PASSWORD}-wrong`);
+    await page.getByRole('button', { name: 'Sign in', exact: true }).click();
+    await expect(refused).toBeVisible();
+    await page.getByRole('button', { name: link }).focus();
+    await page.keyboard.press('Enter');
+    await expect(page.getByRole('heading', { name: heading })).toBeVisible();
+    await expect(refused, link).toHaveCount(0);
+    expect(await landed(page), link).toBe(true);
+    await page.getByRole('button', { name: 'Back to sign in' }).focus();
+    await page.keyboard.press('Enter');
+    await expect(page.getByRole('textbox', { name: 'Username' }), `back from ${heading}`).toBeFocused();
+  }
+});
+
+test('an error a sign-in return brought stays, and the page takes no focus by itself', async ({ page, request }) => {
+  await ensureSetup(request);
+  await logout(page);
+  await page.goto('/register?sso_error=oidc_state');
+  await expect(page.getByRole('heading', { name: 'Create your account' })).toBeVisible();
+  await expect(page.getByRole('alert')).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Create your account' })).not.toBeFocused();
+});
+
+test.describe('on a touch screen, where no field takes focus by itself', () => {
+  test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+
+  test('each step of the sign-in page puts focus on its heading', async ({ page, request }) => {
+    await ensureSetup(request);
+    await logout(page);
+    await page.route('**/api/auth/login', (route) => route.fulfill({ json: { ok: false, mfa: 'totp', challenge: 'sample' } }));
+    await page.goto('/login');
+    const at = (name: string) => expect(page.getByRole('heading', { name, exact: true })).toBeFocused();
+    await page.getByRole('button', { name: 'Forgot your password?' }).tap();
+    await at('Reset your password');
+    await page.getByRole('button', { name: 'Ask for help' }).tap();
+    await at('Ask for help');
+    await page.getByRole('button', { name: 'Back to sign in' }).tap();
+    await at('Sign in');
+    // The two steps a form takes by itself: back to sign in once a link is asked for, and on to the code.
+    await page.getByRole('button', { name: 'Forgot your password?' }).tap();
+    await page.getByLabel('Username or email').fill('nobody-here');
+    await page.getByRole('button', { name: 'Send reset link' }).tap();
+    await at('Sign in');
+    await page.getByRole('textbox', { name: 'Username' }).fill('nobody-here');
+    await page.locator('input[type=password]').fill(PASSWORD);
+    await page.getByRole('button', { name: 'Sign in', exact: true }).tap();
+    await at('Second step');
+  });
+});
+
 const H = { 'x-vantage-client': '1' };
 
 /** A document nobody holds, made for one test. */

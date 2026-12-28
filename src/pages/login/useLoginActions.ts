@@ -5,7 +5,7 @@ import { applyTheme } from '@/lib/theme';
 import type { LoginState } from './useLoginState';
 
 export function useLoginActions({
-  qc, toast, status, params, path, mode, setMode, securityReport, setBusy, setError, setFieldErrors, refuse, form, setForm, challenge, setChallenge, theme, setTheme,
+  qc, toast, status, params, path, mode, goTo, securityReport, setBusy, setError, setFieldErrors, refuse, form, setForm, challenge, setChallenge, theme, setTheme,
   consented,
 }: LoginState) {
   // An invitation stays in the address through sign-in, so an existing account lands on it and accepts it (ADR-0009).
@@ -37,7 +37,7 @@ export function useLoginActions({
     if (result.ok) finish();
     else if (result.mfa === 'totp') {
       setChallenge(result.challenge);
-      setMode('mfa');
+      goTo('mfa');
     }
   });
   const submitMfa = () => run(async () => { await api.loginMfa(challenge, form.code); finish(); });
@@ -52,19 +52,19 @@ export function useLoginActions({
   const submitForgot = () => run(async () => {
     const result = await api.forgotPassword(form.identifier);
     toast.info(result.emailEnabled ? 'If that account has an email on file, a reset link is on its way.' : 'Email is off on Vantage right now. Ask Vantage support through Need help? for a temporary password.');
-    setMode('login');
+    goTo('login');
   });
   const submitHelp = () => run(async () => {
     await api.askForHelp({ subject: form.help_subject.trim() || (securityReport ? 'Security vulnerability report' : 'I cannot sign in'), body: form.help_body, category: securityReport ? 'bug' : 'sign_in', requester_name: [form.first_name, form.last_name].filter(Boolean).join(' ') || undefined, requester_email: form.email.trim() });
     toast.success(`Your request is in. Someone who runs Vantage here will write to ${form.email.trim()}.`);
     setForm((current) => ({ ...current, help_subject: '', help_body: '' }));
-    setMode('login');
+    goTo('login');
   });
   const submitReset = () => run(async () => {
     const result = await api.resetPassword(params.get('token') || '', form.password);
     if (!result.ok && result.mfa === 'totp') {
       setChallenge(result.challenge);
-      setMode('mfa');
+      goTo('mfa');
     } else finish();
   });
   const submitInvite = () => run(async () => {

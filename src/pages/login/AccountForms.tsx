@@ -6,15 +6,15 @@ import type { LoginState } from './useLoginState';
 import type { LoginActions } from './useLoginActions';
 
 export function AccountForm({
-  mode, submitSetup, submitRegister, submitInvite, tokenInfo, setMode, setError, status, fieldErrors, form, set, ranks, setForm, passwordInput, gated, busy,
-}: Pick<LoginState, 'mode' | 'tokenInfo' | 'setMode' | 'setError' | 'status' | 'fieldErrors' | 'form' | 'set' | 'ranks' | 'setForm' | 'gated' | 'busy'>
+  mode, submitSetup, submitRegister, submitInvite, tokenInfo, goTo, status, fieldErrors, form, set, ranks, setForm, passwordInput, gated, busy,
+}: Pick<LoginState, 'mode' | 'tokenInfo' | 'goTo' | 'status' | 'fieldErrors' | 'form' | 'set' | 'ranks' | 'setForm' | 'gated' | 'busy'>
   & Pick<LoginActions, 'submitSetup' | 'submitRegister' | 'submitInvite'> & { passwordInput: React.JSX.Element }) {
   const rankOptions = [{ value: '__none', label: 'No rank yet' }, ...ranks.map((rank) => ({ value: rank.id, label: `${rank.abbr} · ${rank.name}` }))];
   const RankSelect = <Select aria-label="Rank" value={form.rank_id || '__none'} onValueChange={(value) => setForm((current) => ({ ...current, rank_id: value === '__none' ? '' : value }))} options={rankOptions} />;
   return (
     <form className="auth-form" onSubmit={(e) => { e.preventDefault(); (mode === 'setup' ? submitSetup : mode === 'register' ? submitRegister : submitInvite)(); }}>
       {mode === 'invite' && tokenInfo && !tokenInfo.valid && <div className="auth-notice error compact">This invitation is invalid or has expired. Ask your leader for a new one.</div>}
-      {mode === 'invite' && tokenInfo?.valid && <div className="auth-notice accent compact">Already use Vantage? <button type="button" className="link" onClick={() => { setMode('login'); setError(''); }}>Sign in to accept it</button> with the account you have, so your record and history stay together.</div>}
+      {mode === 'invite' && tokenInfo?.valid && <div className="auth-notice accent compact">Already use Vantage? <button type="button" className="link" onClick={() => goTo('login')}>Sign in to accept it</button> with the account you have, so your record and history stay together.</div>}
       {mode === 'setup' && status?.requiresSetupToken && <Field label="Deployment setup token" hint="from the server environment" error={fieldErrors.setup_token}><Input autoFocus value={form.setup_token} onChange={set('setup_token')} autoComplete="off" /></Field>}
       <div className="auth-two-col">
         <Field label="First name" required error={fieldErrors.first_name}><Input value={form.first_name} onChange={set('first_name')} autoComplete="given-name" /></Field>
@@ -39,13 +39,13 @@ export function AccountForm({
   );
 }
 
-export function ForgotForm({ submitForgot, form, set, status, busy, setMode }: Pick<LoginState, 'form' | 'set' | 'status' | 'busy' | 'setMode'> & Pick<LoginActions, 'submitForgot'>) {
+export function ForgotForm({ submitForgot, form, set, status, busy, goTo }: Pick<LoginState, 'form' | 'set' | 'status' | 'busy' | 'goTo'> & Pick<LoginActions, 'submitForgot'>) {
   return (
     <form className="auth-form" onSubmit={(e) => { e.preventDefault(); submitForgot(); }}>
       <Field label="Username or email"><Input autoFocus value={form.identifier} onChange={set('identifier')} autoCapitalize="none" /></Field>
       {status && !status.emailEnabled && <p className="text-xs text-ink-3">Email is off on Vantage right now. Ask Vantage support through Need help? and they can set you a temporary password.</p>}
       <Button type="submit" variant="primary" size="lg" className="auth-submit" loading={busy} disabled={!form.identifier}><Mail className="h-4 w-4" /> Send reset link</Button>
-      <p className="text-sm text-ink-3">Still stuck? <button type="button" className="link" onClick={() => setMode('help')}>Ask for help</button></p>
+      <p className="text-sm text-ink-3">Still stuck? <button type="button" className="link" onClick={() => goTo('help')}>Ask for help</button></p>
     </form>
   );
 }
