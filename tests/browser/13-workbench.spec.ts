@@ -148,6 +148,9 @@ test('the queue is keyboard-navigable and a selection copies as pasteable rows',
   await expect(page.getByText(/1 row copied/)).toBeVisible();
   const clipboard = await page.evaluate(() => navigator.clipboard.readText());
   expect(clipboard.split('\n')[0]).toContain('Identifier\tWhat it is');
+  // The stage is headed by the queue's own word for it.
+  await expect(page.getByRole('columnheader', { name: 'Stage' })).toBeVisible();
+  expect(clipboard.split('\n')[0].split('\t')).toContain('Stage');
   expect(clipboard.split('\n')).toHaveLength(2);
 });
 

@@ -26,6 +26,8 @@ const fields: [string, RegExp][] = [
   ['amount', /^(umt|ulo|unmatched|outstanding|unliquidated|open|unpaid) (amount|amt|balance)$/],
   ['amount', /^(balance|open balance|remaining balance|outstanding balance|cost)$/],
   ['state', /^(status|state|work status|case status)$/],
+  // The queue's own word, which heads the rows copied from it. A sheet with a status column as well is read by that.
+  ['state', /^stage$/],
   ['quantity', /^(count|qty|quantity|how many)$/],
   ['unit_label', /^(unit label|unit of measure|uom)$/],
   ['commitment', /^(total )?(commitments?|committed|commit)( amount| amt| value)?$/],

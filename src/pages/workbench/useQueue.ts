@@ -196,7 +196,7 @@ export function useQueueRows({ toast, qc, query, setQuery, search, openItem, imp
   const copySelection = useCallback(async () => {
     const chosen = selected.size ? rows.filter((r) => selected.has(r.id)) : rows.slice(cursor, cursor + 1);
     if (!chosen.length) return;
-    const header = ['Identifier', 'What it is', 'State', 'Due', 'Value', 'Type'].join('\t');
+    const header = ['Identifier', 'What it is', 'Stage', 'Due', 'Value', 'Type'].join('\t');
     const body = chosen.map((r) => [r.reference || r.natural_key, r.title, STATE_LABEL[r.state] || r.state, r.due_date || '', r.amount ?? '', r.amount_type || ''].join('\t')).join('\n');
     try {
       await navigator.clipboard.writeText(`${header}\n${body}`);
