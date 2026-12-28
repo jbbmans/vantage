@@ -201,6 +201,18 @@ test('a step that needs more of a document than its short view shows says to tur
   for (const name of named) assert.ok(applying.includes(name), `"${name}" is where a procedure is chosen`);
 });
 
+test('adding a task names what its form has, and assigning one is choosing whom it is For', () => {
+  const page = screenFile('pages/Work.tsx');
+  const form = page.slice(page.indexOf('<RecordDialog<TaskDraft>'), page.indexOf('<RecordDialog<ProjectDraft>'));
+  const [first, more] = form.split('<MoreOptions ');
+  const w = workflowOf('add-task');
+  const optional = w.steps.find((s) => s.text.includes('**More options**'))?.text ?? '';
+  for (const name of ['Title', 'Due', 'For', 'Notes']) assert.ok(first.includes(`label="${name}"`) && w.steps.some((s) => s.text !== optional && boldIn(s.text).includes(name)), `"${name}" is on the form as it opens`);
+  for (const name of ['Status', 'Priority', 'Project']) assert.ok(more.includes(`label="${name}"`) && boldIn(optional).includes(name), `"${name}" is under More options`);
+  assert.ok(!form.includes('Assign to'));
+  assert.doesNotMatch([...w.steps.map((s) => s.text), ...w.troubleshooting.map((t) => t.problem)].join(' '), /Assign to/);
+});
+
 test('every picture the manual shows is taken, the size of the screen it was taken on, and every picture taken is shown', () => {
   const shown = MANUAL.flatMap(screensOf);
   for (const id of shown) assert.ok(SCREEN_INDEX.has(id), `${id} is in shared/manual/screens.ts`);
