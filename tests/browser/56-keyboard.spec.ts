@@ -169,6 +169,26 @@ test('a busy button keeps focus, and a refused sign-in leaves it there', async (
   await expect(signIn).toBeFocused();
 });
 
+test('a refused account form on the sign-in page puts focus on the first field to fix', async ({ page, request }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await ensureSetup(request);
+  await logout(page);
+  await page.goto('/register');
+  await page.getByLabel('First name').fill('Evan');
+  await page.getByLabel('Last name').fill('Bolger');
+  const username = page.getByLabel('Username');
+  await username.fill(OPERATOR.username);
+  await page.getByLabel('Password', { exact: true }).fill(PASSWORD);
+  const create = page.getByRole('button', { name: 'Create account' });
+  await create.focus();
+  await page.keyboard.press('Enter');
+  await expect(username).toHaveAttribute('aria-invalid', 'true');
+  await expect(username).toBeFocused();
+  await expect(username).toBeInViewport();
+  await expect(username).toHaveAccessibleDescription(/unavailable|taken/i);
+  await expect(page.getByText('Check the highlighted fields.')).toBeVisible();
+});
+
 const H = { 'x-vantage-client': '1' };
 
 /** A document nobody holds, made for one test. */

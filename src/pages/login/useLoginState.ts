@@ -1,5 +1,6 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
+import { useRefusal } from '@/components/ui/primitives';
 import { useToast } from '@/components/ui/toast';
 import * as api from '@/lib/api';
 import { resolveTheme, storedTheme } from '@/lib/theme';
@@ -40,6 +41,9 @@ export function useLoginState(owners: boolean) {
     return code ? SSO_ERRORS[code] || 'Organization sign-in did not finish. Try again.' : '';
   });
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
+  const card = useRef<HTMLDivElement>(null);
+  // Focus goes to the first field to fix. A refusal that names no field is already said by the page's own alert.
+  const refuse = useRefusal(card, () => undefined);
   const [showPassword, setShowPassword] = useState(false);
   const [form, setForm] = useState<Record<string, string>>({
     username: '', password: '', first_name: '', last_name: '', middle_initial: '', rank_id: '', mos: '', email: '', unit_name: '', unit_short_name: '', setup_token: '', code: '', identifier: '', help_subject: '', help_body: '',
@@ -108,7 +112,7 @@ export function useLoginState(owners: boolean) {
 
   return {
     qc, toast, ranks, status, keepStatus, statusError, setStatusError, params, path, mode, setMode, securityReport, busy, setBusy, error, setError,
-    fieldErrors, setFieldErrors, showPassword, setShowPassword, form, setForm, challenge, setChallenge, tokenInfo, theme, setTheme, consented, setConsented,
+    fieldErrors, setFieldErrors, card, refuse, showPassword, setShowPassword, form, setForm, challenge, setChallenge, tokenInfo, theme, setTheme, consented, setConsented,
     gated, set, notices, noticesAt,
   };
 }

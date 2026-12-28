@@ -21,7 +21,7 @@ export default function Login({ serverError, onRetry, variant = 'app' }: { serve
   const faceName = variant === 'admin' ? 'Vantage Administrator console' : 'Unit Manager console';
   const loginState = useLoginState(owners);
   const {
-    ranks, status, keepStatus, statusError, setStatusError, mode, setMode, securityReport, busy, error, setError, fieldErrors, showPassword, setShowPassword,
+    ranks, status, keepStatus, statusError, setStatusError, mode, setMode, securityReport, busy, error, setError, fieldErrors, card, showPassword, setShowPassword,
     form, setForm, tokenInfo, theme, setConsented, gated, set, notices, noticesAt,
   } = loginState;
   const {
@@ -76,7 +76,7 @@ export default function Login({ serverError, onRetry, variant = 'app' }: { serve
             <span>{owners ? faceName : status?.displayName && status.displayName !== 'Vantage' ? 'Powered by Vantage' : 'Performance · Productivity · Readiness'}</span>
           </div>
 
-          <div className="auth-card">
+          <div ref={card} className="auth-card">
             {mode !== 'login' && mode !== 'setup' && (
               <button type="button" onClick={() => { setMode('login'); setError(''); }} className="auth-back">
                 <ArrowLeft /> Back to sign in
