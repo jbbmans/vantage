@@ -34,19 +34,21 @@ const CLOSED_STATES = new Set<string>(['resolved', 'not_applicable']);
 
 const hydrate = <T extends WorkItemRow>(row: T): Omit<T, 'data'> & { data: Record<string, string> } => ({ ...row, data: JSON.parse(row.data || '{}') as Record<string, string> });
 
+/** What says whose a case is, and so who may read it, hold it or give it to somebody. */
+type Standing = Pick<WorkItemRow, 'visibility' | 'unit_id' | 'owner_id' | 'claimed_by'>;
 const shared = (row: Pick<WorkItemRow, 'visibility' | 'unit_id'>) => row.visibility === 'unit' && Boolean(row.unit_id);
 /** Work a unit shares, as against one person's own list. */
 export const sharedWithUnit = shared;
-const stillHere = (scope: Scope, row: WorkItemRow) => !shared(row) || isMember(scope, row.unit_id);
+const stillHere = (scope: Scope, row: Standing) => !shared(row) || isMember(scope, row.unit_id);
 
-export function readable(scope: Scope, user: SessionUser, row: WorkItemRow): boolean {
+export function readable(scope: Scope, user: SessionUser, row: Standing): boolean {
   if (shared(row)) return isMember(scope, row.unit_id);
   return row.owner_id === user.id || row.claimed_by === user.id;
 }
 
-const mine = (scope: Scope, user: SessionUser, row: WorkItemRow) => row.owner_id === user.id && stillHere(scope, row);
-const holder = (scope: Scope, user: SessionUser, row: WorkItemRow) => row.claimed_by === user.id && stillHere(scope, row);
-const bit = (scope: Scope, row: WorkItemRow, flag: number) => (row.unit_id ? can(scope, flag, row.unit_id) : false);
+const mine = (scope: Scope, user: SessionUser, row: Standing) => row.owner_id === user.id && stillHere(scope, row);
+const holder = (scope: Scope, user: SessionUser, row: Standing) => row.claimed_by === user.id && stillHere(scope, row);
+const bit = (scope: Scope, row: Standing, flag: number) => (row.unit_id ? can(scope, flag, row.unit_id) : false);
 
 export const mayClaim = (scope: Scope, user: SessionUser, row: WorkItemRow) =>
   mine(scope, user, row) || bit(scope, row, PERMISSIONS.CLAIM_WORK);
@@ -55,7 +57,7 @@ export const mayResolve = (scope: Scope, user: SessionUser, row: WorkItemRow) =>
   mine(scope, user, row) || bit(scope, row, PERMISSIONS.RESOLVE_WORK);
 
 /** Handing a case to somebody, or freeing one somebody is sitting on. */
-export const mayReassign = (scope: Scope, user: SessionUser, row: WorkItemRow) =>
+export const mayReassign = (scope: Scope, user: SessionUser, row: Standing) =>
   mine(scope, user, row) || bit(scope, row, PERMISSIONS.REASSIGN_WORK) || bit(scope, row, PERMISSIONS.MANAGE_RECORDS);
 
 export const mayEditFields = (scope: Scope, user: SessionUser, row: WorkItemRow) =>
@@ -851,13 +853,14 @@ export function restoreItems(ctx: AppContext, user: SessionUser, scope: Scope, i
 /**
  * The cases the reader deleted or could restore, newest first, from the last DELETE_UNDO_DAYS. The query already narrows to
  * the reader's own work and the units they may restore in: a limit over everybody's deletions would let a queue cleared
- * elsewhere hide theirs. The filter after it still decides each row, so the total is counted after it, over all of them.
+ * elsewhere hide theirs. The filter after it still decides each row, so the total is counted after it, over all of them,
+ * and the query reads what the filter and the list need and no sheet data.
  */
 export function listDeleted(ctx: AppContext, user: SessionUser, scope: Scope): DeletedWork {
   const units = scope.unitIds.filter((id) => can(scope, PERMISSIONS.REASSIGN_WORK, id) || can(scope, PERMISSIONS.MANAGE_RECORDS, id));
   const shared = units.length ? ` OR (visibility = 'unit' AND unit_id IN (${units.map(() => '?').join(',')}))` : '';
-  const rows = ctx.db.prepare(`SELECT * FROM work_items WHERE deleted_at IS NOT NULL AND deleted_at >= ? AND (owner_id = ? OR claimed_by = ?${shared}) ORDER BY deleted_at DESC`)
-    .all(undoCutoff(), user.id, user.id, ...units) as WorkItemRow[];
+  const rows = ctx.db.prepare(`SELECT id, reference, natural_key, title, amount, unit_id, visibility, owner_id, claimed_by, deleted_at FROM work_items WHERE deleted_at IS NOT NULL AND deleted_at >= ? AND (owner_id = ? OR claimed_by = ?${shared}) ORDER BY deleted_at DESC`)
+    .all(undoCutoff(), user.id, user.id, ...units) as Array<Standing & Pick<WorkItemRow, 'id' | 'reference' | 'natural_key' | 'title' | 'amount' | 'deleted_at'>>;
   const theirs = rows.filter((r) => readable(scope, user, r) && mayReassign(scope, user, r));
   const items = theirs.slice(0, DELETED_LISTED).map((r) => ({
     id: r.id, reference: r.reference, natural_key: r.natural_key, title: r.title, amount: r.amount, unit_id: r.unit_id, deleted_at: r.deleted_at!,

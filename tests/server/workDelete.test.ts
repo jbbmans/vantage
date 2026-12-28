@@ -164,11 +164,11 @@ test('deleted work a person can restore is listed however much others have delet
   assert.deepEqual((await post(op.token, '/api/work/items/delete', { ids: [theirs] })).body.deleted, [theirs]);
   assert.deepEqual((await post(avery.token, '/api/work/items/delete', { ids: [own] })).body.deleted, [own]);
 
-  // A queue of 1,000 cleared a minute later: one person's private work first, then a unit's shared work.
+  // A queue of 1,001 cleared a minute later: one person's private work first, then a unit's shared work.
   const later = new Date(Date.now() + 60_000).toISOString();
   const cleared = (prefix: string, ownerId: string, visibility: string, unitId: string | null) => {
     const add = app.ctx.db.prepare(`INSERT INTO work_items (id, unit_id, owner_id, visibility, natural_key, row_hash, title, deleted_at, created_at, updated_at) VALUES (?, ?, ?, ?, ?, 'x', 'Synthetic cleared row', ?, ?, ?)`);
-    app.ctx.db.transaction(() => { for (let i = 0; i < 1000; i++) add.run(`${prefix}-${i}`, unitId, ownerId, visibility, `${prefix}-${i}`, later, later, later); })();
+    app.ctx.db.transaction(() => { for (let i = 0; i < 1001; i++) add.run(`${prefix}-${i}`, unitId, ownerId, visibility, `${prefix}-${i}`, later, later, later); })();
   };
   cleared('elsewhere', other.id, 'private', null);
   const leader = await listedDeleted(op.token);
@@ -177,7 +177,7 @@ test('deleted work a person can restore is listed however much others have delet
   // Someone in no unit still gets their own list, up to its cap.
   const capped = await deletedFor(others);
   assert.equal(capped.items.length, 500);
-  assert.equal(capped.total, 1000, 'and is told how many there are in all');
+  assert.equal(capped.total, 1001, 'and is told how many there are in all');
 
   // The unit's own shared work, which this Marine may not restore, does not hide theirs either.
   cleared('shared', op.id, 'unit', 'G8');
