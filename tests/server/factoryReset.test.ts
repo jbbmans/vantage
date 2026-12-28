@@ -126,6 +126,23 @@ test('the lineage job says why nothing was written once the database file is no 
   });
 });
 
+test('the lineage job says the file is not the one in use when a copy of it was put there, with something to write or not', async () => {
+  await withService(async (path, app) => {
+    await app.setupOperator();
+    const run = () => scheduledJobs(app.ctx).find((j) => j.name === 'lineage')!.run();
+    assert.equal(run(), 'Lineage brought up to date.');
+    // A copy with the same identity, put over the file by hand. What is done from now on is only in the file it replaced.
+    const copy = join(path, '..', 'copy.db');
+    await backupDatabase(app.ctx.db, copy);
+    for (const suffix of ['-wal', '-shm']) if (existsSync(`${path}${suffix}`)) unlinkSync(`${path}${suffix}`);
+    renameSync(copy, path);
+    const lost = 'the database file was removed or replaced while the service was running, so work saved since then is lost when it stops.';
+    assert.equal(run(), `Not written: ${lost}`);
+    audit(app.ctx, { actor_id: null, action: 'maintenance_task', entity: 'database', detail: 'after the copy' });
+    assert.equal(run(), `Lineage brought up to date, but ${lost}`, 'the note is what the next start reads the replacement from');
+  });
+});
+
 test('the lineage job says when the service keeps no lineage', async () => {
   const app = await startApp();
   try {

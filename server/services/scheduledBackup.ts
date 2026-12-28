@@ -35,19 +35,22 @@ export function takeScheduledBackup(ctx: AppContext, at = new Date(), disk?: Par
   let short = noRoomForBackup(ctx.config.databasePath, plan.dir, disk, upgradeDir);
   const early = short ? pruneScheduledBackups(plan.dir, plan.keep) : 0;
   if (early) short = noRoomForBackup(ctx.config.databasePath, plan.dir, disk, upgradeDir);
-  if (short) return Promise.reject(new Error(short));
+  const cleared = early ? ` ${copies(early)} ${early === 1 ? 'was' : 'were'} removed first to make room.` : '';
+  if (short) return Promise.reject(new Error(`${short}${cleared}`));
   const dest = join(plan.dir, `vantage-scheduled-${stamp(at)}.db`);
   return new Promise((done, fail) => {
     execFile(process.execPath, [join(PROJECT_ROOT, 'scripts', 'backup.ts'), dest], {
       cwd: PROJECT_ROOT, env: { ...process.env, VANTAGE_DB: ctx.config.databasePath }, timeout: LIMIT_MS, maxBuffer: 1 << 20,
     }, (error, _stdout, stderr) => {
-      if (error) { fail(new Error(`The scheduled backup failed: ${(String(stderr).trim() || error.message).slice(0, 400)}`)); return; }
+      if (error) { fail(new Error(`The scheduled backup failed: ${(String(stderr).trim() || error.message).slice(0, 400)}${cleared}`)); return; }
       removeUnfinished(plan.dir, at.getTime());
       const removed = early + pruneScheduledBackups(plan.dir, plan.keep);
-      done(`Backed up to ${dest}, checked and recorded${removed ? `; ${removed} older scheduled ${removed === 1 ? 'copy' : 'copies'} removed` : ''}.`);
+      done(`Backed up to ${dest}, checked and recorded${removed ? `; ${copies(removed)} removed` : ''}.`);
     });
   });
 }
+
+const copies = (n: number) => `${n} older scheduled ${n === 1 ? 'copy' : 'copies'}`;
 
 /**
  * The scheduled backups in a directory, oldest first. The script writes a copy's .sha256 last, once the copy has passed

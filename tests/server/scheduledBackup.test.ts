@@ -157,12 +157,18 @@ test('with no room for the next copy, the copies beyond the number kept go first
     assert.match(await takeScheduledBackup(app.ctx, new Date('2026-12-18T02:00:00Z'), disk), /^Backed up to .*20261218T020000Z\.db, checked and recorded; 3 older scheduled copies removed\.$/);
     assert.deepEqual(readdirSync(backups).sort(), ['vantage-scheduled-20261218T020000Z.db', 'vantage-scheduled-20261218T020000Z.db.sha256']);
 
-    // Still no room with the older ones gone: the run says so, and the newest copy up to the number kept stays.
+    // Still no room with the older ones gone: the run says so and what went, and the newest copy up to the number kept stays.
     rmSync(join(backups, 'vantage-scheduled-20261218T020000Z.db'));
     rmSync(join(backups, 'vantage-scheduled-20261218T020000Z.db.sha256'));
     leave();
-    await assert.rejects(takeScheduledBackup(app.ctx, new Date('2026-12-18T02:00:00Z'), () => ({ bavail: 256, bsize: 4096, blocks: 1024 * 256 }) as StatsFs), /^Error: Not taken: a copy needs about \d+ MB free/);
+    await assert.rejects(takeScheduledBackup(app.ctx, new Date('2026-12-18T02:00:00Z'), () => ({ bavail: 256, bsize: 4096, blocks: 1024 * 256 }) as StatsFs), /^Error: Not taken: a copy needs about \d+ MB free.* 2 older scheduled copies were removed first to make room\.$/);
     assert.deepEqual(copies(), old.slice(-1));
+
+    // With room for it, nothing goes before the new copy has passed: here it cannot be written, and the older ones stay.
+    leave();
+    mkdirSync(join(backups, 'vantage-scheduled-20261218T020000Z.db'));
+    await assert.rejects(takeScheduledBackup(app.ctx, new Date('2026-12-18T02:00:00Z'), () => ({ bavail: 900 * 256, bsize: 4096, blocks: 1024 * 256 }) as StatsFs), /^Error: The scheduled backup failed: (?!.*removed)/);
+    assert.deepEqual(copies(), [...old, 'vantage-scheduled-20261218T020000Z.db']);
   } finally { await app.close(); rmSync(dir, { recursive: true, force: true }); }
 });
 
