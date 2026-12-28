@@ -103,6 +103,74 @@ test('a date cell comes back as a date, not as a serial number', () => {
   assert.equal(wb.sheets[0].rows[0][1], '45000', 'a plain number stays a number');
 });
 
+/** A styles part whose second cell style (s="1") shows numbers in this custom format. The first is General. */
+const stylesFor = (formatCode: string) => `<?xml version="1.0"?><styleSheet><numFmts count="1"><numFmt numFmtId="164" formatCode="${formatCode.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;')}"/></numFmts><cellXfs count="2"><xf numFmtId="0"/><xf numFmtId="164"/></cellXfs></styleSheet>`;
+/** What a cell holding this number reads as when it is shown in that format. */
+const readUnder = (formatCode: string, value: number) => readWorkbook(xlsx({
+  styles: stylesFor(formatCode),
+  sheets: [{ name: 'Formats', xml: sheet(`<row r="1"><c r="A1" s="1"><v>${value}</v></c></row>`) }],
+})).sheets[0].rows[0][0];
+
+test('an amount shown with a colour, a currency or a unit in its format is read as the amount, not as a date', () => {
+  for (const code of [
+    '"$"#,##0.00;[Red]"$"#,##0.00',
+    '"$"#,##0.00_);[Red]\\("$"#,##0.00\\)',
+    '#,##0.00;[Magenta]-#,##0.00',
+    '[$USD] #,##0.00',
+    '#,##0.00\\ [$kr-41D]',
+    '[>=1000]#,##0;[Yellow]0.0',
+    '0.0\\ \\h\\r\\s',
+    '#,##0_m',
+    '*s#,##0',
+  ]) assert.equal(readUnder(code, 4300), '4300', code);
+
+  // The currency format Excel itself offers, negatives in red, beside a date column: a row of a sheet of open work.
+  const styles = '<?xml version="1.0"?><styleSheet><numFmts count="1"><numFmt numFmtId="8" formatCode="&quot;$&quot;#,##0.00_);[Red]\\(&quot;$&quot;#,##0.00\\)"/></numFmts><cellXfs count="3"><xf numFmtId="0"/><xf numFmtId="14"/><xf numFmtId="8"/></cellXfs></styleSheet>';
+  const wb = readWorkbook(xlsx({
+    styles,
+    shared: ['Document', 'Due', 'Amount', 'ULO-0264', 'MIPR-9001'],
+    sheets: [{
+      name: 'Open items',
+      xml: sheet(`
+        <row r="1"><c r="A1" t="s"><v>0</v></c><c r="B1" t="s"><v>1</v></c><c r="C1" t="s"><v>2</v></c></row>
+        <row r="2"><c r="A2" t="s"><v>3</v></c><c r="B2" s="1"><v>45000</v></c><c r="C2" s="2"><v>4300</v></c></row>
+        <row r="3"><c r="A3" t="s"><v>4</v></c><c r="B3" s="1"><v>45000</v></c><c r="C3" s="2"><v>-250.5</v></c></row>
+      `),
+    }],
+  }));
+  assert.deepEqual(wb.sheets[0].rows, [
+    ['Document', 'Due', 'Amount'],
+    ['ULO-0264', '2023-03-15', '4300'],
+    ['MIPR-9001', '2023-03-15', '-250.5'],
+  ]);
+});
+
+test('a date format is still a date with a locale in brackets, escaped separators or a time beside it', () => {
+  for (const code of [
+    'yyyy-mm-dd',
+    '[$-F800]dddd, mmmm dd, yyyy',
+    'd\\-mmm\\-yy',
+    '[$-409]m/d/yy h:mm AM/PM;@',
+    '[Red]mm/dd/yyyy',
+    '"Due "mm/dd/yyyy',
+  ]) assert.equal(readUnder(code, 45000), '2023-03-15', code);
+});
+
+test('a count of elapsed hours, minutes or seconds in brackets is read as any other time is', () => {
+  const asTime = readUnder('h:mm:ss', 1.5);
+  assert.notEqual(asTime, '1.5', 'a time format is not read as a plain number');
+  for (const code of ['[h]:mm:ss', '[hh]:mm', '[mm]:ss', '[h]', '[m]', '[ss]']) assert.equal(readUnder(code, 1.5), asTime, code);
+});
+
+test('a format code that never closes a bracket or a quote is read in one pass', () => {
+  for (const code of ['['.repeat(200_000), `${'[Red'.repeat(50_000)}`, '"'.repeat(200_001), `${'\\['.repeat(100_000)}yyyy`, `0${'_['.repeat(100_000)}`]) {
+    const started = performance.now();
+    readUnder(code, 4300);
+    // One pass is a few ms. A pattern that looked for each bracket's close from every opening one took seconds.
+    assert.ok(performance.now() - started < 1000, `${code.slice(0, 8)} took ${Math.round(performance.now() - started)} ms`);
+  }
+});
+
 test('sparse rows and columns keep their positions', () => {
   const wb = readWorkbook(xlsx({
     sheets: [{ name: 'Sparse', xml: sheet('<row r="1"><c r="C1" t="inlineStr"><is><t>third column</t></is></c></row><row r="4"><c r="A4" t="inlineStr"><is><t>fourth row</t></is></c></row>') }],

@@ -96,6 +96,14 @@ function serialToIso(serial: number): string | null {
 
 const BUILTIN_DATE_FORMATS = new Set([14, 15, 16, 17, 22, 27, 30, 36, 45, 46, 47, 50, 57]);
 
+/**
+ * The parts of a number format that hold letters without asking for a date: words in quotes, a character after a
+ * backslash, the character an underscore or an asterisk pads with, and a colour, currency, locale or condition in
+ * brackets, as in [Red] or [$USD]. A bracket holding only h, m or s counts elapsed time, so it is left in. An opening
+ * quote or bracket that never closes takes the rest, which keeps this to one pass over a long format.
+ */
+const FORMAT_LITERALS = /"[^"]*"?|\\.|[_*].|\[(?!(?:h+|m+|s+)\])[^\]]*\]?/gi;
+
 function dateStyles(stylesXml: string | undefined): Set<number> {
   const out = new Set<number>();
   if (!stylesXml) return out;
@@ -104,7 +112,7 @@ function dateStyles(stylesXml: string | undefined): Set<number> {
   for (const { attrs } of elements(stylesXml, 'numFmt')) {
     const id = attr(attrs, 'numFmtId');
     const code = decode(attr(attrs, 'formatCode') ?? '');
-    if (id && /^\d+$/.test(id) && /[dmyhs]/i.test(code.replace(/"[^"]*"/g, '')) && !/^[#0.,%\s]+$/.test(code)) customDateFormats.add(Number(id));
+    if (id && /^\d+$/.test(id) && /[dmyhs]/i.test(code.replace(FORMAT_LITERALS, '')) && !/^[#0.,%\s]+$/.test(code)) customDateFormats.add(Number(id));
   }
   const cellXfs = stylesXml.split('<cellXfs')[1]?.split('</cellXfs>')[0] || '';
   let index = 0;
