@@ -98,6 +98,13 @@ export default function Team({ section }: { section: TeamSection }) {
   const elsewhere = missing && views.some((v) => v.id !== unit && teamSections(identity, v).has(section));
   const group = groupFor(SECTION_PATHS[section])?.label;
   const where = viewLabel(view) || unitLabel(unit);
+  // The Access log and Invitations open for whoever has the permission in any unit, so on a view without it they show the
+  // first unit that has it. Each is one unit's, never a whole command's, and the line above the heading names that unit.
+  // A link to one unit's log (?unit=) opens that log at once, before the view it also picks has been drawn.
+  const oneUnit = missing ? undefined
+    : shown === 'invites' ? (manageMembers.includes(unit) ? unit : manageMembers[0])
+    : shown === 'audit' ? (viewAudit.includes(linked) ? linked : viewAudit.includes(unit) ? unit : viewAudit[0]) : undefined;
+  const above = oneUnit ? unitLabel(oneUnit) : `${where}${view && subtree.length > 1 ? ', whole command' : ''}`;
 
   return (
     <div className="page">
@@ -109,7 +116,7 @@ export default function Team({ section }: { section: TeamSection }) {
           <span>The team in the link you followed is not among your views. You are in the {where} view.</span>
         </p>
       )}
-      <PageHeader eyebrow={section === 'overview' ? `${group}${view && subtree.length > 1 ? ' · whole command' : ''}` : `${group} · ${where}${view && subtree.length > 1 ? ', whole command' : ''}`} title={section === 'overview' ? where || 'Personnel' : SECTION_LABELS[section]} lede={missing ? undefined : SECTION_LEDES[shown] ?? (full ? 'The work and people of this view. Private entries, drafts and career plans never appear here, and every open of a member’s record is logged.' : 'Who is in this view, how its teams are doing, and the goals it is working toward. Figures built from fewer than three people are not shown.')}>
+      <PageHeader eyebrow={section === 'overview' ? `${group}${view && subtree.length > 1 ? ' · whole command' : ''}` : `${group} · ${above}`} title={section === 'overview' ? where || 'Personnel' : SECTION_LABELS[section]} lede={missing ? undefined : SECTION_LEDES[shown] ?? (full ? 'The work and people of this view. Private entries, drafts and career plans never appear here, and every open of a member’s record is logged.' : 'Who is in this view, how its teams are doing, and the goals it is working toward. Figures built from fewer than three people are not shown.')}>
         {leads.includes(unit) && <Button onClick={() => setMessaging(true)}><Send className="h-4 w-4" />Email the team</Button>}
         {!missing && unit && report && <Button asChild data-tutorial="dashboard-print"><Link to={`/reports/library?${new URLSearchParams({ type: report, subject: 'unit', unit_id: unit, ...(printWindow || {}) })}`}><Printer className="h-4 w-4" aria-hidden />Print or file</Link></Button>}
         {views.length > 1 && <Select aria-label="View" className="w-64" value={unit} onValueChange={setView} options={views.map((v) => ({ value: v.id, label: `${'\u2003'.repeat(v.depth)}${v.short_name || v.name}${v.teams ? ' (whole command)' : ''}` }))} />}
@@ -122,12 +129,11 @@ export default function Team({ section }: { section: TeamSection }) {
           {shown === 'workload' && unit && <Suspense fallback={<Skeleton className="h-64" />}><TeamWorkload unitId={unit} /></Suspense>}
           {shown === 'roster' && unit && <Roster key={unit} unit={unit} unitLabel={unitLabel} canManage={manageMembers.includes(unit)} subtree={subtree} moveTargets={views.filter((v) => manageMembers.includes(v.id)).map((v) => ({ id: v.id, depth: v.depth, label: v.teams ? `${v.short_name || v.name} (command element)` : v.short_name || v.name }))} />}
           {shown === 'dashboard' && unit && <UnitDashboard unitId={unit} unitLabel={unitLabel(unit)} canExport={can(identity, PERMISSIONS.EXPORT_DATA, unit)} canDetail={can(identity, PERMISSIONS.VIEW_MEMBER_DETAIL, unit)} />}
-          {shown === 'invites' && <Invitations unitId={manageMembers.includes(unit) ? unit : manageMembers[0]} unitLabel={unitLabel} />}
+          {shown === 'invites' && oneUnit && <Invitations unitId={oneUnit} unitLabel={unitLabel} />}
           {shown === 'roles' && <Roles unitId={unit} unitLabel={unitLabel} />}
           {shown === 'units' && (team.isPending ? <Skeleton className="h-64" /> : team.error && !team.data ? <QueryFailure error={team.error} onRetry={() => team.refetch()} what="The units" />
             : <Units units={units} manageUnits={manageUnits} orgAdmin={Boolean(identity?.orgs?.some((o) => o.permissions.includes('org.units')))} roster={team.data?.roster || []} />)}
-          {/* A link to one unit's log (?unit=) opens that log at once, before the view it also picks has been drawn. */}
-          {shown === 'audit' && <UnitAccessLog unitId={viewAudit.includes(linked) ? linked : viewAudit.includes(unit) ? unit : viewAudit[0]} />}
+          {shown === 'audit' && oneUnit && <UnitAccessLog unitId={oneUnit} />}
         </>
       )}
       {unit && <MessageDialog open={messaging} onOpenChange={setMessaging} unitId={unit} unitLabel={viewLabel(view) || unitLabel(unit)} />}

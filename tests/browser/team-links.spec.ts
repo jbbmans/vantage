@@ -68,6 +68,18 @@ test('a link to a team the reader does not view says so above the page it opens,
     await expect(main.getByRole('heading', { level: 1 })).toHaveText('Access log');
     expect(new URL((await read).url()).pathname, 'the log shown is their own team’s').toContain(`/${bravo}/audit`);
     await expect(notice).toHaveText(`${NOT_A_VIEW} You are in the G8 view.`);
+    await expect(main.locator('.eyebrow').first(), 'and the page names the team whose log it is').toHaveText(`Administration · Bravo${tag}`);
+    await reader.goto('/team/access-log');
+    await expect(main.getByRole('combobox', { name: 'View' })).toContainText('G8');
+    await expect(main.locator('.eyebrow').first(), 'with no link too').toHaveText(`Administration · Bravo${tag}`);
+
+    // Invitations go the same way: a leader who manages their team's members alone is inviting to that team.
+    const members = await page.request.post(`/api/org/team/${me.user.id}/roles`, { headers: H, data: { role_id: `${bravo}:sncoic`, unit_id: bravo } });
+    expect(members.ok(), await members.text()).toBeTruthy();
+    await reader.goto('/team/invitations');
+    await expect(main.getByRole('heading', { name: `Invite to Bravo${tag}` })).toBeVisible();
+    await expect(main.getByRole('combobox', { name: 'View' })).toContainText('G8');
+    await expect(main.locator('.eyebrow').first()).toHaveText(`Administration · Bravo${tag}`);
 
     // A link to a team they do view opens it from the view they are on, and the notice is never drawn on the way.
     await reader.goto(`/team?unit=${bravo}`);
