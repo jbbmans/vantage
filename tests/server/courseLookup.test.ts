@@ -1,11 +1,12 @@
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { startApp, enroll, type TestApp } from './helpers.ts';
-import { pruneStagedCatalogs } from '../../server/services/courseCatalog.ts';
+import { pruneStagedCatalogs, readCatalog } from '../../server/services/courseCatalog.ts';
 import { runDisposition, saveSchedule } from '../../server/services/retention.ts';
 import { standing } from '../../server/services/reportCenter.ts';
 import { exportInstance, importInstance } from '../../server/services/exports.ts';
 import { writeWorkbook } from '../../server/lib/workbook.ts';
+import { buildZip } from '../../server/lib/zip.ts';
 import { bestListing, sameCourseInputs, verifiedValues } from '../../shared/courses.ts';
 import { REDACTED } from '../../shared/constants.ts';
 
@@ -338,6 +339,17 @@ test('a workbook catalog is read from its first sheet with the columns, and the 
   const done = (title: string, course_code: string | null) => ({ user_id: 'u', title, status: 'completed', date: '2026-03-01', end_date: null, course_code });
   assert.equal(standing(req, [done('Something else entirely', 'mci 0100')], '2026-11-01').status, 'met', 'by the course code the training names');
   assert.equal(standing(req, [done('Something else entirely', 'MCI 0101')], '2026-11-01').status, 'missing');
+});
+
+test('a workbook catalog with a course far below its table is refused, and one with only formatting there is read', () => {
+  const cells = (n: number, values: string[]) => `<row r="${n}">${values.map((v, i) => `<c r="${'AB'[i]}${n}" t="str"><v>${v}</v></c>`).join('')}</row>`;
+  const read = (last: string) => readCatalog(buildZip([
+    { name: 'xl/workbook.xml', data: '<workbook xmlns:r="r"><sheets><sheet name="Courses" sheetId="1" r:id="rId1"/></sheets></workbook>' },
+    { name: 'xl/_rels/workbook.xml.rels', data: '<Relationships><Relationship Id="rId1" Target="worksheets/sheet1.xml"/></Relationships>' },
+    { name: 'xl/worksheets/sheet1.xml', data: `<worksheet><sheetData>${cells(1, ['Course ID', 'Title'])}${cells(2, ['MCI 0100', 'Marine Corps Common Skills'])}${last}</sheetData></worksheet>` },
+  ]), 'cdet.xlsx', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+  assert.throws(() => read(cells(60_000, ['MCI 0200', 'Leadership'])), /never read in part/);
+  assert.equal(read('<row r="60000" ht="15"><c r="A60000" s="1"/></row>').entries.length, 1);
 });
 
 test('anonymizing a training under a retention schedule leaves nothing that says what its title was', async () => {

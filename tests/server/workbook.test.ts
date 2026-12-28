@@ -259,6 +259,24 @@ test('too many rows truncates rather than growing without bound', () => {
   assert.equal(wb.sheets[0].truncated, true);
 });
 
+test('a value far below the table is left out and said so, and never read under another row\u2019s number', () => {
+  const row = (n: number, value: string) => `<row r="${n}"><c r="A${n}" t="inlineStr"><is><t>${value}</t></is></c></row>`;
+  const table = row(1, 'Document') + row(2, 'ULO-1') + row(3, 'ULO-2');
+  const read = (last: string, maxRows?: number) => readWorkbook(xlsx({ sheets: [{ name: 'Open items', xml: sheet(table + last) }] }), { maxRows }).sheets[0];
+
+  const far = read(row(60_000, 'ULO-3'));
+  assert.equal(far.rows.length, 3, 'only the rows inside the limit');
+  assert.deepEqual([far.truncated, far.valuesLeftOut], [true, true]);
+
+  const formatted = read('<row r="60000" ht="15"><c r="A60000" s="1"/></row>');
+  assert.equal(formatted.rows.length, 3);
+  assert.deepEqual([formatted.truncated, formatted.valuesLeftOut], [false, false], 'formatting alone leaves nothing out');
+  assert.equal(read('<row r="4"><c r="A4" s="1"/></row>', 3).truncated, false, 'nor does it right under the last row read');
+
+  const last = read(row(10, 'ULO-3'), 10);
+  assert.deepEqual([last.rows.length, last.rows[9], last.truncated], [10, ['ULO-3'], false], 'the last row inside the limit keeps its own number');
+});
+
 test('delimited text handles quotes, embedded separators and newlines', () => {
   const rows = readDelimited('Doc,Note\r\n"ULO-1","Says ""hold"", then, waits"\r\n"MIPR-2","line one\nline two"\r\n');
   assert.deepEqual(rows, [
