@@ -72,3 +72,33 @@ test('a message is marked for the Marine it names, shows its deadline and its te
     await feed(request, false);
   }
 });
+
+test('a list that could not be read says so and reads again when asked, and a link to a message outside the list names it', async ({ page, request }) => {
+  await ensureSetup(request);
+  await feed(request, true);
+  try {
+    await registerAs(page, unique('reader'), { rank_id: 'Cpl', mos: '3451' });
+    // The list alone: a message's own address goes on past it.
+    const list = /\/api\/maradmins(?:\?|$)/;
+    await page.route(list, (route) => route.fulfill({ status: 500, contentType: 'application/json', body: JSON.stringify({ error: 'Database is locked' }) }));
+    await page.goto('/maradmins?open=999%2F20');
+    const failure = page.getByRole('alert').filter({ hasText: 'The MARADMIN list could not load' });
+    await expect(failure).toBeVisible();
+    await expect(page.getByText('No messages cached yet')).toHaveCount(0);
+    const outside = page.getByText('MARADMIN 999/20 is not in the list below', { exact: false });
+    await expect(outside, 'nothing is known of a list not read').toHaveCount(0);
+
+    await page.unroute(list);
+    await failure.getByRole('button', { name: 'Try again' }).click();
+    await expect(page.getByText('MARADMIN 901/29', { exact: true })).toBeVisible();
+    await expect(failure).toHaveCount(0);
+    await expect(outside).toBeVisible();
+
+    // One that is in the list opens from its link, and nothing says it is missing.
+    await page.goto('/maradmins?open=901%2F29');
+    await expect(page.getByRole('dialog', { name: 'MARADMIN 901/29' })).toBeVisible();
+    await expect(page.getByText('is not in the list below', { exact: false })).toHaveCount(0);
+  } finally {
+    await feed(request, false);
+  }
+});
