@@ -320,16 +320,19 @@ function diskCheck(ctx: AppContext): HealthCheck | null {
   } catch (e) { return { id: 'disk', label: 'Disk', status: 'warn', summary: `Free space could not be read: ${(e as Error).message}` }; }
 }
 
-function auditChecks(ctx: AppContext, verified?: ChainCheck): HealthCheck[] {
+/** A wait in the unit a reader would say it in, as a backup's age is. */
+const waited = (ms: number) => (ms < 7_200_000 ? `${Math.floor(ms / 60_000)} minutes` : ms < 172_800_000 ? `${Math.floor(ms / 3_600_000)} hours` : `${Math.floor(ms / 86_400_000)} days`);
+
+function auditChecks(ctx: AppContext, at: number, verified?: ChainCheck): HealthCheck[] {
   // Every health report shares the chain check of the last minute: verifying walks the whole service's log.
   const chain = verified ?? recentTrailCheck(ctx);
   const checks: HealthCheck[] = [{ id: 'audit_chain', label: 'Audit trail', status: chain.ok ? 'ok' : 'fail', summary: chain.ok ? `Intact across ${chain.count} entries.` : `Broken: ${chain.reason}.` }];
-  const forwarding = auditForwardingStatus(ctx);
+  const forwarding = auditForwardingStatus(ctx, at);
   const mcen = ctx.config.deployment.profile === 'mcen';
   if (forwarding.syslog) {
     const s = forwarding.syslog;
-    const trouble = !s.connected || s.dropped > 0;
-    checks.push({ id: 'audit_forwarding', label: 'Audit forwarding', status: trouble ? 'warn' : 'ok', summary: `${s.transport.toUpperCase()} to ${s.target}: ${s.connected ? 'connected' : 'not connected'}, ${s.sent} sent, ${s.queued} waiting, ${s.dropped} dropped.${s.lastError ? ` Last error: ${s.lastError}` : ''}` });
+    const trouble = !s.connected || s.dropped > 0 || s.late;
+    checks.push({ id: 'audit_forwarding', label: 'Audit forwarding', status: trouble ? 'warn' : 'ok', summary: `${s.transport.toUpperCase()} to ${s.target}: ${s.connected ? 'connected' : 'not connected'}, ${s.sent} sent, ${s.queued} waiting, ${s.dropped} dropped.${s.late ? ` The oldest waiting record is ${waited(at - Date.parse(s.waitingSince!))} old.` : ''}${s.lastError ? ` Last error: ${s.lastError}` : ''}` });
   } else if (forwarding.stdout) checks.push({ id: 'audit_forwarding', label: 'Audit forwarding', status: 'ok', summary: 'Each entry is written to standard output for the host’s log collector.' });
   else checks.push({ id: 'audit_forwarding', label: 'Audit forwarding', status: mcen ? 'warn' : 'info', summary: 'Audit entries stay in the database only. Set VANTAGE_AUDIT_SYSLOG or VANTAGE_AUDIT_STDOUT to send them to the SIEM.' });
   return checks;
@@ -449,7 +452,7 @@ const formatCount = (n: number) => n.toLocaleString('en-US');
 /** Every check, worst first, and the service's status: the worst of them. Informational notes never lower it. */
 export function healthReport(ctx: AppContext, at = Date.now(), { chain }: { chain?: ChainCheck } = {}): HealthReport {
   const checks = [
-    databaseCheck(ctx), diskCheck(ctx), schemaCheck(ctx), upgradeCheck(ctx), ...auditChecks(ctx, chain), backupCheck(ctx, at), restoreCheck(ctx, at), emailCheck(ctx, at),
+    databaseCheck(ctx), diskCheck(ctx), schemaCheck(ctx), upgradeCheck(ctx), ...auditChecks(ctx, at, chain), backupCheck(ctx, at), restoreCheck(ctx, at), emailCheck(ctx, at),
     jobsCheck(ctx, at), upkeepCheck(ctx, at), ...signInChecks(ctx, at), maintenanceCheck(ctx, at), ...instanceChecks(ctx), notFoundCheck(),
   ].filter((c): c is HealthCheck => Boolean(c));
   const rank: Record<HealthStatus, number> = { fail: 0, warn: 1, info: 2, ok: 3 };

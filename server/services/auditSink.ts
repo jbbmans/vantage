@@ -43,6 +43,11 @@ const BATCH = 500;
 export const FORWARD_CURSOR_KEY = 'audit_forward_cursor';
 /** How long a connection must outlive a flushed write before the record counts as sent. */
 export const CONFIRM_AFTER_MS = 1_000;
+/**
+ * How long a record may wait before forwarding needs attention. A collector that keeps its connection open and stops
+ * reading loses nothing and never ends the connection, so the wait is the only sign of it.
+ */
+const LATE_AFTER_MS = 5 * 60_000;
 const FORWARD_COLUMNS = 'id, at, action, actor_id, entity, entity_id, subject_id, unit_id, detail, ip, prev_hash, entry_hash, org_id, category';
 /** RFC 5424 facility 13 is "log audit"; severity 5 is notice. */
 const PRI = 13 * 8 + 5;
@@ -135,10 +140,11 @@ class SyslogSink {
   /** True when a cursor for this collector was found: there may be records the last process never got out. */
   get resumed() { return this.started; }
 
-  /** Records written to the audit table that the collector has not confirmed yet. */
-  get queued() {
-    if (this.transport === 'udp' || !this.started) return 0;
-    try { return (this.db.prepare('SELECT COUNT(*) AS n FROM audit_log WHERE rowid > ?').get(this.confirmed) as { n: number }).n; } catch { return 0; }
+  /** Records written to the audit table that the collector has not confirmed yet, and when the oldest was written. */
+  get waiting(): { n: number; since: string | null } {
+    const none = { n: 0, since: null };
+    if (this.transport === 'udp' || !this.started) return none;
+    try { return this.db.prepare('SELECT COUNT(*) AS n, MIN(at) AS since FROM audit_log WHERE rowid > ?').get(this.confirmed) as { n: number; since: string | null }; } catch { return none; }
   }
 
   get connected() { return this.transport === 'udp' ? Boolean(this.udp) : Boolean(this.stream && !this.connecting); }
@@ -255,7 +261,7 @@ class SyslogSink {
       this.flushed = [];
       this.written = this.confirmed;
       this.retryAt = Date.now() + 5_000;
-      if (this.queued) this.retryLater();
+      if (this.waiting.n) this.retryLater();
     });
     this.stream = socket;
   }
@@ -301,12 +307,14 @@ export function forwardAudit(ctx: AppContext, entry: ForwardedAudit) {
   }
 }
 
-export function auditForwardingStatus(ctx: AppContext): AuditForwardingStatus {
+export function auditForwardingStatus(ctx: AppContext, at = Date.now()): AuditForwardingStatus {
   const cfg = ctx.config.audit;
   const sink = sinkFor(ctx);
+  const waiting = sink?.waiting ?? { n: 0, since: null };
+  const late = waiting.since !== null && at - Date.parse(waiting.since) > LATE_AFTER_MS;
   return {
     stdout: cfg.stdout,
-    syslog: sink ? { target: sink.target, transport: sink.transport, connected: sink.connected, sent: sink.sent, dropped: sink.dropped, queued: sink.queued, lastError: sink.lastError } : null,
+    syslog: sink ? { target: sink.target, transport: sink.transport, connected: sink.connected, sent: sink.sent, dropped: sink.dropped, queued: waiting.n, waitingSince: waiting.since, late, lastError: sink.lastError } : null,
   };
 }
 

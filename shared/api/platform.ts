@@ -61,7 +61,8 @@ export interface DeploymentPosture {
 /** Where the audit records go besides this database. */
 export interface AuditForwardingStatus {
   stdout: boolean;
-  syslog: null | { target: string; transport: string; connected: boolean; sent: number; dropped: number; queued: number; lastError: string | null };
+  /** `waitingSince` is when the oldest record still waiting was written; `late` when that is longer than a working collector takes. */
+  syslog: null | { target: string; transport: string; connected: boolean; sent: number; dropped: number; queued: number; waitingSince: string | null; late: boolean; lastError: string | null };
 }
 
 // Health, build and schema (ADR-0011)

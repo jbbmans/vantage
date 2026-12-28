@@ -205,3 +205,31 @@ test('records written before a restart are sent after it, and a write the connec
     assert.equal(siem.lines.length >= settled.sent, true, 'never more counted than arrived');
   } finally { closeAuditSink(app.ctx); await app.close(); await siem.close(); }
 });
+
+test('a connected collector that takes nothing needs attention once a record has waited more than five minutes', async () => {
+  // It accepts the connection and never reads, as a collector whose own disk is full does.
+  const sockets = new Set<Socket>();
+  const stalled = createServer((socket) => { sockets.add(socket); socket.on('error', () => {}); socket.pause(); });
+  await new Promise<void>((r) => stalled.listen(0, '127.0.0.1', () => r()));
+  const app = await startApp({ VANTAGE_AUDIT_SYSLOG: `tcp://127.0.0.1:${(stalled.address() as { port: number }).port}` });
+  try {
+    audit(app.ctx, { action: 'opens_the_connection', category: 'enterprise' });
+    await until(() => auditForwardingStatus(app.ctx).syslog!.connected);
+    // Read before the second in which a write is confirmed is up, this is what a stopped write leaves for as long as it
+    // lasts: a connection that is up, nothing dropped, and records waiting.
+    audit(app.ctx, { action: 'waits', category: 'enterprise' });
+    const at = Date.now();
+    const check = (when: number) => healthReport(app.ctx, when).checks.find((c) => c.id === 'audit_forwarding')!;
+    const status = auditForwardingStatus(app.ctx, at).syslog!;
+    assert.deepEqual([status.connected, status.dropped, status.queued > 0], [true, 0, true]);
+    assert.equal(check(at).status, 'ok', 'a short wait is ordinary');
+    const late = check(at + 6 * 60_000);
+    assert.equal(late.status, 'warn');
+    assert.match(late.summary, new RegExp(`: connected, .*${status.queued} waiting, 0 dropped\\. The oldest waiting record is 6 minutes old\\.`));
+    assert.deepEqual([at, at + 6 * 60_000].map((when) => auditForwardingStatus(app.ctx, when).syslog!.late), [false, true], 'the overview says the same');
+  } finally {
+    closeAuditSink(app.ctx); await app.close();
+    for (const s of sockets) s.destroy();
+    await new Promise<void>((r) => stalled.close(() => r()));
+  }
+});

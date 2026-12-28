@@ -69,8 +69,9 @@ each checks its permission on the server (`requirePlatform`). The client hides w
   for twice its interval, needs attention.
 - **Disk:** free space where the database lives (attention under 15%, failing under 5%).
 - **Schema:** the database's schema against this build's (section 3).
-- **Audit trail:** the chain verifies; audit forwarding is on, connected and dropping nothing. On MCEN,
-  forwarding off needs attention.
+- **Audit trail:** the chain verifies; audit forwarding is on, connected and dropping nothing, and no record has
+  waited more than five minutes to be sent. A collector can keep its connection open and stop reading, and the wait is
+  then the only sign of it. On MCEN, forwarding off needs attention.
 - **Backups:** section 4.
 - **Email:** sent and failed in the last day, and whether queued mail has waited more than six hours.
 - **Scheduled jobs:** section 5.

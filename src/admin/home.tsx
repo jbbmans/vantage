@@ -270,7 +270,7 @@ function AuditForwarding({ status }: { status?: AuditForwardingStatus }) {
         ? <p className="mt-1 text-xs text-warn">None. Somebody holding this server and its secret could rewrite the chain unseen. Set VANTAGE_AUDIT_SYSLOG to your SIEM, or VANTAGE_AUDIT_STDOUT=true where the platform keeps container logs.</p>
         : <ul className="mt-1 space-y-0.5 text-xs text-ink-2">
             {status.stdout && <li>Standard output, one JSON line per record</li>}
-            {status.syslog && <li><Badge tone={status.syslog.lastError ? 'warn' : 'good'}>{status.syslog.lastError ? 'Retrying' : 'Sending'}</Badge> <span className="fig">{status.syslog.target} · {status.syslog.sent} sent{status.syslog.queued ? ` · ${status.syslog.queued} waiting` : ''}{status.syslog.dropped ? ` · ${status.syslog.dropped} dropped` : ''}</span>{status.syslog.lastError && <span className="block text-warn">{status.syslog.lastError}</span>}</li>}
+            {status.syslog && <li><Badge tone={status.syslog.lastError || status.syslog.late ? 'warn' : 'good'}>{status.syslog.lastError ? 'Retrying' : status.syslog.late ? 'Waiting' : 'Sending'}</Badge> <span className="fig">{status.syslog.target} · {status.syslog.sent} sent{status.syslog.queued ? ` · ${status.syslog.queued} waiting` : ''}{status.syslog.dropped ? ` · ${status.syslog.dropped} dropped` : ''}</span>{status.syslog.lastError && <span className="block text-warn">{status.syslog.lastError}</span>}</li>}
           </ul>}
     </div>
   );

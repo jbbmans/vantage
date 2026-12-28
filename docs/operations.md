@@ -270,8 +270,10 @@ who has the whole server has both. What catches them is a copy they do not contr
   the connection kept, so an outage of any length is caught up in order when the collector returns, and a restart
   resumes where the last process stopped. Syslog has no acknowledgement, so a record counts as sent only once its
   write was flushed and the connection then stayed up for a second; anything short of that is sent again. Delivery is
-  at least once, and the collector tells a repeat by the record's `id`. The console's **queued** figure is what the
-  collector has not yet confirmed. `udp://` is best effort and keeps no cursor.
+  at least once, and the collector tells a repeat by the record's `id`. The console's **waiting** figure is what the
+  collector has not yet confirmed, and Operations needs attention once the oldest of it has waited more than five
+  minutes: the collector is away, has stopped reading, or is still catching up after an outage. Nothing is lost by the
+  wait. `udp://` is best effort and keeps no cursor.
 - `VANTAGE_AUDIT_STDOUT=true` writes each record to standard output as one JSON line, for a platform that already
   ships container logs somewhere you keep.
 
@@ -467,7 +469,7 @@ Staff never see inside an organization by holding a platform role. **Vantage Adm
 | Database size against `VANTAGE_MAX_DB_BYTES`: every page, what is still in the write-ahead log and free pages included | 80% | 100% (new records, uploads and attachments pause) |
 | Free disk where the database lives | under 15% | under 5% |
 | Schema against this build | the database is newer than the build | the database is older |
-| Audit trail | forwarding off on MCEN, or dropping entries | the chain does not verify |
+| Audit trail | forwarding off on MCEN, not connected, dropping entries, or an entry waiting more than five minutes to be sent | the chain does not verify |
 | Backups | older than `VANTAGE_BACKUP_MAX_AGE_HOURS`, or none | |
 | Email in the last day | any message failed, mail queued over six hours, or a provider chosen without its key (`RESEND_API_KEY` or `SMTP_URL`) | |
 | Scheduled jobs | none running, overdue, or failing | |
