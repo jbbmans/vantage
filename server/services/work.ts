@@ -11,6 +11,7 @@ import { zonedDay } from '../lib/clock.ts';
 import { appendEvent, caseView, assertMayResolveCase, isReturn, tellReturned, caseClosed, SELF_RESOLVED_DETAIL } from './cases.ts';
 import { notify, retractNotice } from './notifications.ts';
 import { closeRequests, reopenRequests, whoActs } from './comments.ts';
+import { hasLeftUnit } from './membership.ts';
 import { orgOfUnit } from '../authz/scope.ts';
 import { summariesFor } from './caseDiagnosis.ts';
 import { STAGES, STATE_TO_STAGE, type SimpleStage, type Stage } from '../../shared/caseModel.ts';
@@ -349,22 +350,36 @@ export function releaseStaleClaims(ctx: AppContext, afterHours?: number): number
   return stale.length;
 }
 
+/** Puts back in the queue one unit case held by somebody who has left the unit, and says on its history why the claim ended. */
+function releaseDeparted(ctx: AppContext, row: WorkItemRow, holderId: string, actorId: string | null) {
+  ctx.db.prepare(
+    `UPDATE work_items SET claimed_by = NULL, claimed_at = NULL,
+            stage = CASE WHEN state = 'in_progress' AND COALESCE(stage, 'researching') = 'researching' THEN 'not_started' ELSE stage END,
+            state = CASE WHEN state = 'in_progress' AND COALESCE(stage, 'researching') = 'researching' THEN 'open' ELSE state END,
+            version = version + 1, updated_at = ? WHERE id = ?`
+  ).run(now(), row.id);
+  appendEvent(ctx, { item: row, actorId, kind: 'claim_expired', subjectId: holderId, body: { reason: 'left_unit' } });
+  audit(ctx, { actor_id: actorId, action: 'work_claim_released_on_departure', entity: 'work_items', entity_id: row.id, subject_id: holderId, unit_id: row.unit_id });
+}
+
 export function releaseClaimsOnDeparture(ctx: AppContext, userId: string, unitId: string, actorId: string | null): number {
   const held = ctx.db.prepare(
     `SELECT * FROM work_items WHERE claimed_by = ? AND unit_id = ? AND visibility = 'unit' AND deleted_at IS NULL`
   ).all(userId, unitId) as WorkItemRow[];
-  const at = now();
-  for (const row of held) {
-    ctx.db.prepare(
-      `UPDATE work_items SET claimed_by = NULL, claimed_at = NULL,
-              stage = CASE WHEN state = 'in_progress' AND COALESCE(stage, 'researching') = 'researching' THEN 'not_started' ELSE stage END,
-              state = CASE WHEN state = 'in_progress' AND COALESCE(stage, 'researching') = 'researching' THEN 'open' ELSE state END,
-              version = version + 1, updated_at = ? WHERE id = ?`
-    ).run(at, row.id);
-    appendEvent(ctx, { item: row, actorId, kind: 'claim_expired', subjectId: userId, body: { reason: 'left_unit' } });
-    audit(ctx, { actor_id: actorId, action: 'work_claim_released_on_departure', entity: 'work_items', entity_id: row.id, subject_id: userId, unit_id: unitId });
-  }
+  for (const row of held) releaseDeparted(ctx, row, userId, actorId);
   return held.length;
+}
+
+/**
+ * Open work that has just come back to the queue in the hands of somebody who left the unit meanwhile. A departure
+ * releases what the person holds that day, and this is the same release for a case that was out of its reach then.
+ * Returns whether the claim was released.
+ */
+function releaseIfHolderLeft(ctx: AppContext, id: string, actorId: string): boolean {
+  const row = reload(ctx, id);
+  if (!row.claimed_by || !row.unit_id || !shared(row) || CLOSED_STATES.has(row.state) || !hasLeftUnit(ctx, row.claimed_by, row.unit_id)) return false;
+  releaseDeparted(ctx, row, row.claimed_by, actorId);
+  return true;
 }
 
 export interface ItemPatch {
@@ -728,8 +743,9 @@ export function clearQueuePreview(ctx: AppContext, user: SessionUser, scope: Sco
 /**
  * A holder of open work that was deleted, once all of it from that deletion is back: one who has not yet read that it
  * went is never told, and one who has is told it is back. While some of it is still deleted the first notice stands.
+ * One who has left the unit is not told it is back: it is no longer theirs, and they cannot open it.
  */
-function tellRestored(ctx: AppContext, user: SessionUser, row: WorkItemRow) {
+function tellRestored(ctx: AppContext, user: SessionUser, row: WorkItemRow, released: boolean) {
   if (!heldByAnother(row, user) || !row.deleted_at) return;
   const orgId = orgOfUnit(ctx, row.unit_id);
   const stillGone = (ctx.db.prepare(`SELECT unit_id FROM work_items WHERE deleted_at = ? AND claimed_by = ? AND state NOT IN ('resolved', 'not_applicable')`)
@@ -737,6 +753,7 @@ function tellRestored(ctx: AppContext, user: SessionUser, row: WorkItemRow) {
   if (stillGone) return;
   const key = deletedNoticeKey(row.deleted_at, orgId);
   retractNotice(ctx, row.claimed_by, key);
+  if (released) return;
   const read = ctx.db.prepare('SELECT 1 FROM notifications WHERE user_id = ? AND dedupe_key = ?').get(row.claimed_by, key);
   if (read) notify(ctx, row.claimed_by, { kind: 'work_moved', title: `${whoActs(user)} restored the work you held`, actionUrl: '/work', actorId: user.id, orgId, dedupeKey: `work-restored:${row.deleted_at}:${orgId ?? 'none'}` });
 }
@@ -752,7 +769,7 @@ const importedAgainPrivately = (ctx: AppContext, row: WorkItemRow) => row.visibi
 
 /**
  * Brings a deleted case back, as it was, within DELETE_UNDO_DAYS of its deletion: the requests its deletion closed are
- * open again, and its holder hears what tellRestored says.
+ * open again, and its holder hears what tellRestored says. A holder who left the unit meanwhile no longer holds it.
  */
 export function restoreItem(ctx: AppContext, user: SessionUser, scope: Scope, id: string, ip?: string): WorkItemRow {
   const row = ctx.db.prepare('SELECT * FROM work_items WHERE id = ? AND deleted_at IS NOT NULL').get(id) as WorkItemRow | undefined;
@@ -764,7 +781,7 @@ export function restoreItem(ctx: AppContext, user: SessionUser, scope: Scope, id
       if (importedAgainPrivately(ctx, row)) throw duplicateRow();
       ctx.db.prepare('UPDATE work_items SET deleted_at = NULL, version = version + 1, updated_at = ? WHERE id = ?').run(now(), id);
       reopenRequests(ctx, 'work_items', id, row.deleted_at!, user.id);
-      tellRestored(ctx, user, row);
+      tellRestored(ctx, user, row, releaseIfHolderLeft(ctx, id, user.id));
       audit(ctx, { actor_id: user.id, action: 'work_restored', entity: 'work_items', entity_id: id, unit_id: row.unit_id, detail: row.reference || row.natural_key || row.title, ip });
     })();
   } catch (e) {

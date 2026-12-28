@@ -57,6 +57,7 @@ import { audit, privateEntry } from './audit.ts';
 import { heldRecordsClause, heldUsersClause, holdState, recordDispositionRun, type HoldState } from './holds.ts';
 import { forgetNotices, notify } from './notifications.ts';
 import { addAssignmentNote, closeRequests, reopenRequests } from './comments.ts';
+import { hasLeftUnit } from './membership.ts';
 import { assignmentNoteSchema } from '../../shared/workflowMessages.ts';
 import { databaseRoom } from '../db/size.ts';
 import type { ActivityImportResult, OkId } from '../../shared/api/records.ts';
@@ -749,6 +750,10 @@ export function restoreRecord<T extends RecordTable>(ctx: AppContext, user: Sess
   if (!RECORD_TABLE_NAMES.includes(table)) throw notFound('No such record type.');
   ctx.db.transaction(() => {
     ctx.db.prepare(`UPDATE ${table} SET deleted_at = NULL, updated_at = ? WHERE id = ?`).run(now(), id);
+    // Leaving a unit takes the person off its tasks and goals, and one in the bin that day is no exception once it is back.
+    if (row.assignee_id && row.unit_id && hasLeftUnit(ctx, row.assignee_id, row.unit_id)) {
+      ctx.db.prepare(`UPDATE ${table} SET assignee_id = NULL, version = version + 1 WHERE id = ?`).run(id);
+    }
     // Back as it was: the requests its deletion closed can be answered again, so they are open again.
     reopenRequests(ctx, table, id, deletedAt, user.id);
   })();
