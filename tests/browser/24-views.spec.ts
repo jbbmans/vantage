@@ -40,6 +40,22 @@ test('a new Marine gets a first-week list that ticks itself off and can be put a
   await expect(list).toBeVisible();
   await expect(list).toContainText('1 of 5 done');
   await expect(page.getByRole('link', { name: 'Personnel', exact: true })).toHaveCount(0);
+  // The tick of a done step stands out from its circle (WCAG 1.4.11), which is pale green in the dark theme. Axe
+  // measures text and not an icon, so its colours are read here.
+  for (const [theme, accent] of [['light', 'cobalt'], ['dark', 'cobalt'], ['dark', 'scarlet']]) {
+    const ratio = await list.locator('[data-done]').first().evaluate((el, [t, a]) => {
+      document.documentElement.setAttribute('data-theme', t);
+      document.documentElement.setAttribute('data-accent', a);
+      const luminance = (color: string) => {
+        const [r, g, b] = color.match(/[\d.]+/g)!.slice(0, 3).map((c) => { const s = Number(c) / 255; return s <= 0.03928 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4; });
+        return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+      };
+      const drawn = getComputedStyle(el);
+      const [x, y] = [luminance(drawn.color), luminance(drawn.backgroundColor)];
+      return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05);
+    }, [theme, accent]);
+    expect(ratio, `the tick on its circle in ${accent} ${theme}`).toBeGreaterThanOrEqual(3);
+  }
   await list.getByRole('button', { name: 'Hide the first-week list' }).click();
   await expect(list).toBeHidden();
   await page.reload();

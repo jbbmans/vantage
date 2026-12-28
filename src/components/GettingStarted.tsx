@@ -60,7 +60,7 @@ export default function GettingStarted() {
           const action = s.done || !s.to ? null : <Link to={s.to} className="shrink-0 rounded-md px-2.5 py-1 text-xs font-medium text-accent hover:bg-accent-soft">{s.action}</Link>;
           return (
             <li key={s.key} className="flex items-center gap-3 px-5 py-3" style={{ '--i': i } as React.CSSProperties}>
-              <span className={cn('check-pop flex h-7 w-7 shrink-0 items-center justify-center rounded-full ring-1', s.done ? 'bg-good text-white ring-good' : 'bg-surface-2 text-ink-3 ring-line')} data-done={s.done || undefined}>
+              <span className={cn('check-pop flex h-7 w-7 shrink-0 items-center justify-center rounded-full ring-1', s.done ? 'bg-good text-surface ring-good' : 'bg-surface-2 text-ink-3 ring-line')} data-done={s.done || undefined}>
                 {s.done ? <Check className="h-3.5 w-3.5" aria-hidden /> : <Icon className="h-3.5 w-3.5" aria-hidden />}
               </span>
               <span className="min-w-0 flex-1">
