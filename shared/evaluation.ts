@@ -2,6 +2,7 @@ import { JEPES_CORE } from './constants.ts';
 import { readEntry, type EntryInput } from './writer/facts.ts';
 import { ATTRIBUTE_PROMPTS, FITREP_NAMES, type Attribute } from './writer/attributes.ts';
 import { missingText, strengthOf, STRENGTH_MAX } from './writer/strength.ts';
+import { markRepeats } from './writer/repeats.ts';
 import { inPeriod as covers } from './timeframe.ts';
 
 import { FITREP_AREA_KEYS, FITREP_SECTIONS, TRACKS, mapAreaToTrack, type Track } from './evaluationTracks.ts';
@@ -89,12 +90,14 @@ export function inPeriod<T extends { date?: string | null; end_date?: string | n
  * period that the narrative writer (shared/writer/attributes.ts) reads as speaking to the attribute, each graded by the
  * writer's own five strength points, so Readiness, the badge and the Section C draft agree. Strong takes two entries
  * at four or five points, Some one, Thin has entries below four, None has none. An entry held back from the input (an
- * award for an earlier period, say) counts for none.
+ * award for an earlier period, say) counts for none, and work logged twice counts once, by the draft's own rule.
  */
 export function fitrepEvidence(activities: EvalActivity[] = [], window: { from?: string | null; to?: string | null } = {}): SectionEvidence[] {
   const cfg = narrativeConfig('fitrep');
   const period = inPeriod(activities, window);
-  const read = period.map((a) => ({ a, f: readEntry({ ...a, eval_area: mapAreaToTrack(a.eval_area, 'fitrep') }, { names: cfg.names, areas: cfg.areas, track: 'fitrep' }) }))
+  const facts = period.map((a) => ({ a, f: readEntry({ ...a, eval_area: mapAreaToTrack(a.eval_area, 'fitrep') }, { names: cfg.names, areas: cfg.areas, track: 'fitrep' }) }));
+  markRepeats(facts.map(({ f }) => f), new Set());
+  const read = facts
     // Routed to another block of the worksheet (PME, community involvement) is still evidence.
     .filter(({ f }) => !f.held || f.held.route)
     .map((x) => ({ ...x, s: strengthOf(x.f) }));

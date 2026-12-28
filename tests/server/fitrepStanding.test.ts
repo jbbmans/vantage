@@ -222,6 +222,16 @@ test('evidence strength grades each attribute by the writer’s strength points,
   assert.ok(recs.some((r) => r.id === 'thin-evidence' && /Ensuring Well-Being of Subordinates/.test(r.detail)));
 });
 
+test('work logged twice is one piece of evidence, as it is one sentence in the Section C draft', () => {
+  const ulos = (date: string) => ({ date, title: 'Reconciled 14 ULOs in DAI', quantity: 14, unit_label: 'ULOs', result: 'all cleared on the next report', eval_area: 'Mission Accomplishment' });
+  const performance = (...dates: string[]) => { const a = attr(fitrepEvidence(dates.map(ulos) as never), 'Performance'); return [a.level, a.entries, a.strong]; };
+  assert.deepEqual(performance('2026-12-01', '2026-12-02'), ['some', 1, 1]);
+  assert.deepEqual(performance('2026-12-01', '2026-12-15'), ['strong', 2, 2], 'the same count two weeks on is more work');
+  // So is an entry routed to a worksheet block: the food pantry logged twice is one shift.
+  const shift = (date: string) => ({ date, title: 'Volunteered at the base food pantry', quantity: 12, unit_label: 'hours', category: 'Volunteer Service' });
+  assert.equal(attr(fitrepEvidence([shift('2026-12-01'), shift('2026-12-02')] as never), 'Initiative').entries, 1);
+});
+
 test('the report body: marks read in any case, a blank is null, and the ranges and order of the figures hold', () => {
   const ok = fitnessReportSchema.parse({ period_from: '2025-06-01', period_to: '2026-05-31', occasion: 'AN', grade: 'E-6', marks: 'ddcdcdccdccdch', rs_avg: '3.30', rs_high: '3.85', rpt_avg: '', shared: true });
   assert.equal(ok.marks, 'DDCDCDCCDCCDCH');
