@@ -22,6 +22,17 @@ test('a figure is kept to the cent, rounded as typed', () => {
   assert.equal(activitySchema.partial().parse({ dollar_amount: '1,234.567' }).dollar_amount, 1234.57);
 });
 
+test('a credit is rounded as the charge of the same size is', () => {
+  assert.equal(roundMoney(-10.125), -10.13, 'the mirror of 10.125');
+  assert.equal(roundMoney(-1.005), -1.01);
+  assert.equal(addMoney(-10.125, 0), -10.13);
+  assert.equal(addMoney(10.125, -10.125), 0, 'a charge and its credit cancel');
+  assert.ok(Object.is(roundMoney(-0.001), 0), 'nothing is nothing, never minus nothing');
+  // What a SQL total and an upgrade make of the same figure.
+  const db = new Database(':memory:');
+  assert.equal((db.prepare(`SELECT ${sqlSumMoney('x')} AS n FROM (SELECT -10.125 AS x)`).get() as { n: number }).n, roundMoney(-10.125));
+});
+
 test('a SQL total adds whole cents', () => {
   const db = new Database(':memory:');
   db.exec('CREATE TABLE t (x REAL)');
