@@ -114,6 +114,8 @@ const linksText = (links: unknown) => {
   return lines.length ? `Evidence:\n${lines.join('\n')}` : null;
 };
 const HOURS = /^(?:h|hr|hrs|hour|hours)$/i;
+/** Whether an activity's amount is in hours, and so becomes a course's hours when it is saved as training. */
+export const countsHours = (unit: unknown): boolean => HOURS.test(String(unit || '').trim());
 
 /**
  * What an entry becomes in another record type: the fields that carry across, and sensible ones for the rest. What has
@@ -144,7 +146,7 @@ export function movedFields(from: MovableTable, row: Record<string, unknown>, to
     }
     return {
       title: clamp(row.title, 300), ...span, type: reading?.kind === 'training' ? reading.type : trainingType(String(row.title || '')),
-      hours: row.quantity != null && HOURS.test(String(row.unit_label || '').trim()) ? row.quantity : null, provider: clamp(row.organization, 200),
+      hours: row.quantity != null && countsHours(row.unit_label) ? row.quantity : null, provider: clamp(row.organization, 200),
       status: row.status === 'planned' ? 'scheduled' : span.ongoing ? 'in_progress' : 'completed', notes,
     };
   }

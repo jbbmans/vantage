@@ -8,6 +8,7 @@ import * as api from '@/lib/api';
 import { humanize } from '@/lib/utils';
 import type { OrgSummary } from '@/lib/tenancy';
 import type { OrgPermission } from '../../../shared/permissions';
+import { typedNumber } from '../../../shared/typedNumber';
 import { Failed, useAct } from '../sections';
 import { NONE, StatusBadge, unitName, unitOptions, useConfiguration, useUnits } from './common';
 
@@ -25,9 +26,10 @@ export function Training({ org }: { org: OrgSummary }) {
   if (isPending) return <Skeleton className="h-64" />;
   if (error || !data) return <Failed error={error} retry={() => refetch()} />;
   const active = (units.data?.units ?? []).filter((u) => u.active);
+  const months = typedNumber(editing?.interval_months);
   const save = async () => {
-    if (!editing) return;
-    const body = { title: editing.title, type: editing.type, course_code: editing.course_code || null, interval_months: editing.interval_months ? Number(editing.interval_months) : null, unit_id: editing.unit_id || null, description: editing.description || null };
+    if (!editing || !months.ok) return;
+    const body = { title: editing.title, type: editing.type, course_code: editing.course_code || null, interval_months: months.value, unit_id: editing.unit_id || null, description: editing.description || null };
     const r = await act(editing.id ? 'Requirement saved.' : 'Requirement added.', () => api.orgSaveTrainingRequirement(org.id, body, editing.id), refresh);
     if (r) setEditing(null);
   };
@@ -59,7 +61,7 @@ export function Training({ org }: { org: OrgSummary }) {
         )}
       </div>
       <Dialog open={Boolean(editing)} onOpenChange={(o) => { if (!o) setEditing(null); }} size="sm" title={editing?.id ? `Edit ${editing.title}` : 'New training requirement'}
-        footer={<><Button variant="ghost" onClick={() => setEditing(null)}>Cancel</Button><Button variant="primary" disabled={!editing?.title.trim()} onClick={save}><Save className="h-4 w-4" />Save</Button></>}>
+        footer={<><Button variant="ghost" onClick={() => setEditing(null)}>Cancel</Button><Button variant="primary" disabled={!editing?.title.trim() || !months.ok} onClick={save}><Save className="h-4 w-4" />Save</Button></>}>
         {editing && (
           <div className="space-y-3">
             <Field label="Title" required><Input autoFocus maxLength={120} value={editing.title} onChange={(e) => setEditing({ ...editing, title: e.target.value })} placeholder="Annual Cyber Awareness" /></Field>
@@ -68,7 +70,7 @@ export function Training({ org }: { org: OrgSummary }) {
               <Field label="Course code" hint="optional"><Input maxLength={40} className="mono" value={editing.course_code} onChange={(e) => setEditing({ ...editing, course_code: e.target.value })} /></Field>
             </div>
             <div className="grid grid-cols-2 gap-3">
-              <Field label="Recurs every" hint="months; empty for once"><NumberInput min={1} max={120} value={editing.interval_months} onChange={(e) => setEditing({ ...editing, interval_months: e.target.value })} /></Field>
+              <Field label="Recurs every" hint="months; empty for once" error={months.error}><NumberInput min={1} max={120} value={editing.interval_months} onChange={(e) => setEditing({ ...editing, interval_months: e.target.value })} /></Field>
               <Field label="Applies to"><Select value={editing.unit_id || NONE} onValueChange={(v) => setEditing({ ...editing, unit_id: v === NONE ? '' : v })} options={[{ value: NONE, label: 'Every unit' }, ...unitOptions(active)]} /></Field>
             </div>
             <Field label="Description" hint="optional"><Textarea rows={2} maxLength={300} value={editing.description} onChange={(e) => setEditing({ ...editing, description: e.target.value })} /></Field>

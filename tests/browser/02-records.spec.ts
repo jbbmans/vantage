@@ -269,6 +269,46 @@ test('F15, KB-06, KB-08, KB-14: an empty form says what is missing at the field,
   await refusedAt(page, goal.getByLabel('Goal', { exact: true }), 'A title is required.');
 });
 
+/** The activities of the signed-in person, as the API holds them. */
+const activitiesOf = async (page: Page) => (await (await page.request.get('/api/records/activities')).json()) as Array<Record<string, unknown>>;
+
+test('Log activity saves an amount typed with a comma, and a dollar sign on its own as no value', async ({ page }) => {
+  await logout(page);
+  await registerAs(page, unique('comma'));
+  await expect(page.getByRole('heading', { level: 1 }).first()).toBeVisible();
+  const log = await quickLog(page, 'Validated open obligations');
+  await log.getByLabel('Action amount').fill('1,200');
+  await log.getByLabel('Transaction value').fill('$');
+  await log.getByRole('button', { name: 'Save activity' }).click();
+  await expect(page.getByRole('status').filter({ hasText: 'Activity logged.' })).toBeVisible();
+  expect((await activitiesOf(page)).map((a) => [a.title, a.quantity, a.dollar_amount])).toEqual([['Validated open obligations', 1200, null]]);
+});
+
+test('Log activity refuses a figure it cannot read at its field, before anything is saved or queued', async ({ page, context }) => {
+  await logout(page);
+  await registerAs(page, unique('typed'));
+  await expect(page.getByRole('heading', { level: 1 }).first()).toBeVisible();
+  const log = await quickLog(page, 'Validated open obligations');
+  const amount = log.getByLabel('Action amount');
+  const value = log.getByLabel('Transaction value');
+  const save = log.getByRole('button', { name: /^(Save activity|Queue offline)$/ });
+  await amount.fill('30 ULOs');
+  await save.click();
+  await refusedAt(page, amount, 'That is not a number.');
+  await amount.fill('30');
+  await expect(amount).not.toHaveAttribute('aria-invalid', 'true');
+
+  // Offline the entry would wait in the queue without its figure, so it is refused there too.
+  await value.fill('about 500');
+  await context.setOffline(true);
+  await save.click();
+  await refusedAt(page, value, 'That is not a number.');
+  await expect(page.getByText(/The entry is queued/)).toHaveCount(0);
+  await context.setOffline(false);
+  await expect(log).toBeVisible();
+  expect(await activitiesOf(page)).toEqual([]);
+});
+
 test('F10: a page draws its first frame in the accent Settings shows as the default', async ({ browser }) => {
   const context = await browser.newContext();
   const fresh = await context.newPage();

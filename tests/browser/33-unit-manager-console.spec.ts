@@ -97,6 +97,12 @@ test('a Unit Manager starts the duty list, adds training and changes the claim w
   await page.getByRole('button', { name: 'New requirement' }).click();
   const trainingDialog = page.getByRole('dialog', { name: 'New training requirement' });
   await trainingDialog.getByLabel('Title', { exact: true }).fill(course);
+  // Words with the number are refused at the field: saved, the requirement would be one that never comes round again.
+  const recurs = trainingDialog.getByLabel('Recurs every');
+  await recurs.fill('12 months');
+  await expect(trainingDialog.getByRole('alert').filter({ hasText: 'That is not a number.' })).toBeVisible();
+  await expect(trainingDialog.getByRole('button', { name: 'Save' })).toBeDisabled();
+  await recurs.fill('12');
   await trainingDialog.getByRole('button', { name: 'Save' }).click();
   await toast(page, 'Requirement added.');
   await expect(page.getByRole('row').filter({ hasText: course })).toContainText('Every year');

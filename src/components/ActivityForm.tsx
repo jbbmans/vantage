@@ -14,6 +14,7 @@ import { TimeframeFields, timeframeDraft, type TimeframeDraft } from '@/componen
 import { humanize, todayIso } from '@/lib/utils';
 import { formatNumber } from '../../shared/metrics';
 import { RECORD_COUNTED } from '../../shared/recordLists';
+import { typedNumber } from '../../shared/typedNumber';
 import { placeName } from '@/config/nav';
 
 export interface ActivityDraft extends TimeframeDraft { id?: string; version?: number; title: string; date: string; category: string | null; eval_area: string | null; quantity: number | string | null; unit_label: string; dollar_amount: number | string | null; dollar_type: string | null; result: string; organization: string; system: string; project_id: string | null; status: string; notes: string; evidence_links: Array<{ label?: string | null; url?: string | null }>; visibility: 'private' | 'unit'; unit_id: string | null; kind_confirmed?: boolean }
@@ -112,9 +113,11 @@ export function ActivityFields({ draft, set, errors, onSavedAs }: { draft: Activ
   );
 }
 
+/** A figure that cannot be read goes as typed: the server refuses it where the record keeps it, and never takes it for a blank. */
+const typedFigure = (typed: number | string | null) => { const read = typedNumber(typed); return read.ok ? read.value : typed; };
 export const activityPayload = (d: ActivityDraft) => ({
   ...d,
-  quantity: d.quantity === '' || d.quantity == null ? null : Number(String(d.quantity).replace(/[,\s]/g, '')),
-  dollar_amount: d.dollar_amount === '' || d.dollar_amount == null ? null : Number(String(d.dollar_amount).replace(/[$,\s]/g, '')),
+  quantity: typedFigure(d.quantity),
+  dollar_amount: typedFigure(d.dollar_amount),
   evidence_links: (d.evidence_links || []).filter((l) => (l.url || '').trim() || (l.label || '').trim()),
 });

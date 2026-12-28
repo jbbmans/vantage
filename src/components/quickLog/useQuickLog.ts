@@ -7,7 +7,8 @@ import { useRefusal } from '@/components/ui/primitives';
 import { useToast } from '@/components/ui/toast';
 import { parseQuickLog, primaryQuantity } from '../../../shared/quickLog';
 import { EVAL_AREAS, categoryNames, valueType } from '../../../shared/constants';
-import { movedFields } from '../../../shared/recordKinds';
+import { countsHours, movedFields } from '../../../shared/recordKinds';
+import { typedNumber } from '../../../shared/typedNumber';
 import { mapAreaToTrack } from '../../../shared/evaluationTracks';
 import { useCreateRecord, useDeleteRecord, useIdentity, usePrefs, useTrack, useMetrics } from '@/lib/queries';
 import { draftKey, readDraft, writeDraft } from '@/lib/drafts';
@@ -99,17 +100,17 @@ export function useQuickLog(open: boolean, onOpenChange: (o: boolean) => void, i
   const set = (k: string) => (v: unknown) => setOverrides((o) => ({ ...o, [k]: v }));
   const setEvent = (k: string) => (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => set(k)(e.target.value);
 
-  const payload = () => record && ({
-    ...record,
-    quantity: record.quantity != null && record.quantity !== '' ? Number(record.quantity) : null,
-    dollar_amount: record.dollar_amount != null && record.dollar_amount !== '' ? Number(String(record.dollar_amount).replace(/[$,]/g, '')) : null,
-  });
+  // A figure that cannot be read is said at its field, and stops a save that would keep it.
+  const quantity = typedNumber(record?.quantity);
+  const dollars = typedNumber(record?.dollar_amount);
+  const payload = () => record && ({ ...record, quantity: quantity.ok ? quantity.value : null, dollar_amount: dollars.ok ? dollars.value : null });
 
   const save = async () => {
-    if (!record?.title?.trim()) {
+    const refusal = record?.title?.trim() ? quantity.error ?? dollars.error : UNTITLED;
+    if (!record || refusal) {
       capture.current?.abandoned('validation_blocked', { fields_filled: record ? Object.values(record).filter(Boolean).length : 0, had_measure: false });
       capture.current = captureTimer('quick_log');
-      setUntitled(true); refuse(UNTITLED);
+      setUntitled(refusal === UNTITLED); refuse(refusal ?? UNTITLED);
       return;
     }
     setSaving(true);
@@ -146,6 +147,8 @@ export function useQuickLog(open: boolean, onOpenChange: (o: boolean) => void, i
   // outbox, so these are saved while the connection is up, or kept as an activity.
   const saveAs = async (to: 'awards' | 'trainings') => {
     if (!record?.title?.trim()) { setUntitled(true); refuse(UNTITLED); return; }
+    // An award keeps neither figure, and a course only its hours, so nothing else stops it.
+    if (to === 'trainings' && countsHours(record.unit_label) && quantity.error) { refuse(quantity.error); return; }
     if (!navigator.onLine) { toast.info(offlineNote(to)); return; }
     setSaving(true);
     const body = payload()!;
@@ -183,6 +186,6 @@ export function useQuickLog(open: boolean, onOpenChange: (o: boolean) => void, i
   };
   return {
     pending, saving, save, body, untitled, input, text, setText, setUntitled, saveAs, kept, setKept, parsed, applyAi, record, setEvent, set, cfg, track,
-    expanded, setExpanded, setOverrides,
+    expanded, setExpanded, setOverrides, quantity, dollars,
   };
 }

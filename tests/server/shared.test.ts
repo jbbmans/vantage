@@ -11,6 +11,7 @@ import { mapAreaToTrack, trackForGrade } from '../../shared/evaluationTracks.ts'
 import * as J from '../../shared/jepes.ts';
 import { estimateJepes } from '../../shared/jepesEstimate.ts';
 import { recordHealth, todayActions } from '../../shared/health.ts';
+import { typedNumber } from '../../shared/typedNumber.ts';
 import { passwordProblem, passwordStrength } from '../../shared/password.ts';
 import { activitySchema, fieldErrors, goalSchema, projectSchema, readinessSchema, registrationSchema } from '../../shared/schemas.ts';
 import { totpCode, verifyTotp, base32Encode, base32Decode, generateTotpSecret } from '../../server/auth/totp.ts';
@@ -30,6 +31,16 @@ test('fiscal year starts 1 October and quarters map correctly', () => {
   assert.equal(M.fiscalQuarterOf(new Date(2025, 9, 5)), 1);
   assert.equal(M.fiscalQuarterOf(new Date(2026, 6, 5)), 4);
   assert.equal(M.fiscalQuarterRange(new Date(2026, 7, 19)).label, 'FY26 Q4');
+});
+
+test('a typed number: commas, spaces and a dollar sign are set aside, a blank is no figure, and anything else is refused', () => {
+  for (const [typed, value] of [['1,200', 1200], [' 1 200 ', 1200], ['$1,118.385', 1118.385], ['-5', -5], ['0', 0], [30, 30], [0, 0]] as const) {
+    assert.deepEqual(typedNumber(typed), { ok: true, value }, JSON.stringify(typed));
+  }
+  for (const blank of ['', '  ', '$', ' $ ', null, undefined]) assert.deepEqual(typedNumber(blank), { ok: true, value: null }, JSON.stringify(blank));
+  for (const typed of ['30 ULOs', '12 months', 'forty', '1.2.3', '-', 'Infinity', NaN]) {
+    assert.deepEqual(typedNumber(typed), { ok: false, error: 'That is not a number.' }, String(typed));
+  }
 });
 
 const sample = [
