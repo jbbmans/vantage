@@ -57,6 +57,16 @@ function MakeInstance() {
   );
 }
 
+/**
+ * The details still to hand over, with those of the people just added: a second add leaves the first one's on the page.
+ * One line a person; adding someone again makes no new password, so the one already shown stays.
+ */
+const withEarlier = (was: DemoPeopleAdded | null, now: DemoPeopleAdded): DemoPeopleAdded => {
+  const people = new Map((was?.added ?? []).map((a) => [a.userId, a]));
+  for (const a of now.added) people.set(a.userId, { ...a, password: a.password ?? people.get(a.userId)?.password ?? null });
+  return { ...now, added: [...people.values()] };
+};
+
 function Instance({ instance }: { instance: DemoInstance }) {
   const act = useAct();
   const refresh = useRefresh();
@@ -67,7 +77,7 @@ function Instance({ instance }: { instance: DemoInstance }) {
   return (
     <>
       <Panel title={instance.name} subtitle={`Invented people, work and records, walled off from every other Unit Instance. ${instance.invented} invented people; made ${day(instance.createdAt)}${instance.createdBy ? ` by ${instance.createdBy}` : ''}.`}>
-        <AddPeople orgId={instance.orgId} onAdded={(r) => { setIssued(r); refresh(); }} />
+        <AddPeople orgId={instance.orgId} onAdded={(r) => { setIssued((was) => withEarlier(was, r)); refresh(); }} />
       </Panel>
       {issued && <SignInDetails issued={issued} onDone={() => setIssued(null)} />}
       <Panel title="People" subtitle="Each sees this demonstration and nothing else through it, until the date shown. Their account stays theirs when access ends.">
@@ -169,7 +179,7 @@ function SignInDetails({ issued, onDone }: { issued: DemoPeopleAdded; onDone: ()
               <span className="block text-ink-2">Username <span className="font-mono">{a.username}</span></span>
               <span className="block text-ink-2">{a.password ? <>Temporary password <span className="font-mono">{a.password}</span></> : 'Signs in with their own password; they were told they were added.'}</span>
             </span>
-            <Button size="sm" variant="default" aria-label={`Copy the sign-in details for ${a.name}`} onClick={async () => { if (await copyToClipboard(text(a))) toast.success('Copied.'); }}><Copy className="h-4 w-4" aria-hidden />Copy</Button>
+            <Button size="sm" variant="default" aria-label={`Copy the sign-in details for ${a.name}`} onClick={async () => { if (await copyToClipboard(text(a))) toast.success('Copied.'); else toast.error('Could not copy.'); }}><Copy className="h-4 w-4" aria-hidden />Copy</Button>
           </li>
         ))}
       </ul>
