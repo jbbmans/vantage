@@ -13,7 +13,7 @@ import { appendEvent, applyProcedure, caseEventsOf, eventsFor, procedureOf, seed
 import { CLOSED_STAGES, STATE_TO_STAGE, type ProcedurePick } from '../../shared/caseModel.ts';
 import { PROCEDURES, fieldsOf, standing, suggestProcedure } from '../../shared/procedures.ts';
 import { diagnose } from '../../shared/fmra/diagnose.ts';
-import { parseMoney } from '../../shared/money.ts';
+import { toCents } from '../../shared/money.ts';
 import { methodFromText, type MethodKey } from '../../shared/fmra/methods.ts';
 import { issueReading, type SheetField } from '../../shared/caseDiagnosis.ts';
 import { zonedDay } from '../lib/clock.ts';
@@ -323,6 +323,20 @@ const AMOUNT_PROBLEMS: Record<FigureProblem, string> = {
   decimals: 'This amount has more than two decimal places, and a dollar figure is never rounded on the way in. The amount field will be blank.',
   large: 'This amount is too large to keep to the cent. The amount field will be blank.',
 };
+/** The columns that hold a document's lifecycle figures. Each is read as the amount is, and recorded on the case. */
+const FIGURE_TARGETS = ['commitment', 'obligation', 'delivered', 'paid'] as const;
+/** A blank cell or a lone dash is the sheet showing no figure, which is not a figure that cannot be read. */
+const showsNoFigure = (text: string) => !text || /^[-–\u2014]$/.test(text);
+/**
+ * What is said beside a row whose lifecycle figure was not read. An import records what a sheet says, and a cell nobody
+ * can read says nothing: on a reimport the figure already on the case is not taken off it, and the reason says it stays.
+ */
+const figureProblem = (why: FigureProblem, column: string) => `${{
+  unreadable: 'Unreadable figure',
+  commas: 'The commas in this figure are not thousands separators (as in 1,234.56), so it was not guessed',
+  decimals: 'This figure has more than two decimal places, and a dollar figure is never rounded on the way in',
+  large: 'This figure is too large to keep to the cent',
+}[why]}. No figure is recorded from the ${column} column, and one already on the document stays.`;
 const dueDateProblem = (value: string) => (isDayFirstDate(value)
   ? 'This date reads day first. Vantage reads a date of numbers month first (12/30/2026) and does not turn one round. The due date field will be blank.'
   : 'Unreadable due date. The due date field will be blank.');
@@ -405,6 +419,12 @@ export function normalizeRows(rows: string[][], plan: ImportPlan): { rows: Norma
     if (fields.quantity && quantity == null) rejections.push({ source_row: sourceRow, value: fields.quantity, field_warning: true, reason: 'Unreadable quantity. The quantity field will be blank.' });
     const dueDate = fields.due_date ? readSheetDate(fields.due_date) : null;
     if (fields.due_date && !dueDate) rejections.push({ source_row: sourceRow, value: fields.due_date, field_warning: true, reason: dueDateProblem(fields.due_date) });
+    for (const target of FIGURE_TARGETS) {
+      const column = columnFor(plan, target);
+      const value = column ? data[column] ?? '' : '';
+      const read = showsNoFigure(value) ? null : readSheetAmount(value);
+      if (column && read && !read.ok) rejections.push({ source_row: sourceRow, value, field_warning: true, reason: figureProblem(read.why, column) });
+    }
     if (fields.amount) count('amount', fields.amount, amount != null);
     if (fields.quantity) count('quantity', fields.quantity, quantity != null);
     if (fields.due_date) count('due_date', fields.due_date, dueDate != null);
@@ -613,9 +633,9 @@ const methodKey = (text: string | null): MethodKey | null => methodFromText(text
 
 const centsOrNull = (text: string | null) => {
   const t = String(text ?? '').trim();
-  if (!t || /^[-–\u2014]$/.test(t)) return null;
-  const parsed = parseMoney(t);
-  return parsed.ok ? parsed.cents : null;
+  if (showsNoFigure(t)) return null;
+  const read = readSheetAmount(t);
+  return read.ok ? toCents(read.amount) : null;
 };
 
 const SHEET_TARGETS: SheetField[] = ['commitment', 'obligation', 'delivered', 'paid', 'purchase_method', 'error_text'];
@@ -650,7 +670,7 @@ export function procedureForRow(row: NormalizedRow, plan: ImportPlan): string | 
 export function procedurePickForRow(row: NormalizedRow, plan: ImportPlan): { key: string; picked: ProcedurePick } | null {
   if (!plan.procedure) return null;
   if (plan.procedure !== 'auto') return PROCEDURES[plan.procedure] ? { key: plan.procedure, picked: 'plan' } : null;
-  const figures = (['commitment', 'obligation', 'delivered', 'paid'] as const).map((t) => centsOrNull(valueFor(row, plan, t)));
+  const figures = FIGURE_TARGETS.map((t) => centsOrNull(valueFor(row, plan, t)));
   if (figures.some((v) => v != null)) {
     const d = diagnose({ method: methodKey(valueFor(row, plan, 'purchase_method')), commitment: figures[0], obligation: figures[1], delivered: figures[2], paid: figures[3] });
     if (d.ok && d.procedure) return { key: d.procedure, picked: 'figures' };
@@ -667,7 +687,10 @@ export function seedsForRow(row: NormalizedRow, plan: ImportPlan): Seed[] {
     const raw = row.data[col] ?? '';
     if (target === 'purchase_method') { const m = methodKey(raw); if (m) seeds.push({ field, value_text: m }); continue; }
     if (target === 'error_text') { if (raw.trim()) seeds.push({ field, value_text: raw }); continue; }
-    seeds.push({ field, amount: raw, not_shown: !raw.trim() || /^[-–\u2014]$/.test(raw.trim()) });
+    if (showsNoFigure(raw.trim())) { seeds.push({ field, not_shown: true }); continue; }
+    // A figure that cannot be read seeds nothing: its row says so (normalizeRows).
+    const read = readSheetAmount(raw);
+    if (read.ok) seeds.push({ field, amount: String(read.amount) });
   }
   if (row.amount != null) seeds.push({ field: 'hold_amount', amount: String(row.amount) });
   return seeds;

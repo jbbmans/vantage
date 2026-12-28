@@ -16,7 +16,8 @@
  * inference, ranks last, and nothing else in the diagnosis is built on it until a person confirms the issue type; and
  * nothing ever raises a statement's rank above the source it came from.
  */
-import { formatCents, parseMoney } from './money.ts';
+import { formatCents, toCents } from './money.ts';
+import { readSheetAmount } from './sheetValues.ts';
 import { diagnose, type Diagnosis as BalanceReading } from './fmra/diagnose.ts';
 import {
   NORMAL_CONDITIONS, UMT, UMT_ERRORS, UMT_INSUFFICIENT_FUNDS, INVOICE_HOLDS, FEEDER_REJECTS, INTERFACE_ERRORS, ROUTES, ERROR_CLASSES,
@@ -335,8 +336,8 @@ function read(input: DiagnosisInput): Reading {
     const cell = sheet.get(f.key);
     if (!cell) continue;
     const raw = cell.value.trim();
-    const parsed = raw && !/^[-–\u2014]$/.test(raw) ? parseMoney(raw) : null;
-    figures[f.key] = { label: f.label, cents: parsed?.ok ? parsed.cents : null, shown: Boolean(parsed?.ok), from: `${importedFrom(input)}, column “${cell.column}”`, evidence: [] };
+    const parsed = raw && !/^[-–\u2014]$/.test(raw) ? readSheetAmount(raw) : null;
+    figures[f.key] = { label: f.label, cents: parsed?.ok ? toCents(parsed.amount) : null, shown: Boolean(parsed?.ok), from: `${importedFrom(input)}, column “${cell.column}”`, evidence: [] };
   }
 
   const methodEvent = latestObservation(events, 'purchase_method');

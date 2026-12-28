@@ -326,6 +326,47 @@ test('an import can apply procedures by condition, seed the figures, and a revis
   assert.ok(d.item.source_changed_at, 'the holder is told the source changed');
 });
 
+test('the figure columns of a sheet are read as its Amount column is, and a figure that cannot be read is said beside its row', async () => {
+  const sheet = (...rows: string[]) => ['Document,Condition,Commitment,Obligation,Delivered,Paid', ...rows].join('\n');
+  const upload = async (text: string) => {
+    const made = await app.call('POST', '/api/work/sources', { token: op.token, raw: Buffer.from(text), headers: { 'content-type': 'text/csv', 'x-filename': 'figures.csv', 'x-unit-id': 'G8', 'x-visibility': 'unit' } });
+    assert.equal(made.status, 201, JSON.stringify(made.body));
+    return made.body.id as string;
+  };
+  const plan = (sourceId: string, procedure: string) => ({
+    source_file_id: sourceId, sheet_name: 'figures.csv', header_row: 1, key_columns: ['Document'], unit_id: 'G8', visibility: 'unit', procedure,
+    mapping: { Document: 'reference', Condition: 'title', Commitment: 'commitment', Obligation: 'obligation', Delivered: 'delivered', Paid: 'paid' },
+  });
+  const warned = (rejections: Array<{ source_row: number; value?: string; field_warning?: boolean; reason: string }>) => rejections.map((r) => [r.source_row, r.value, r.field_warning]);
+
+  // The procedure is chosen here, not read from the figures: a negative obligation is one the balance reader refuses.
+  const line = 'FIG-1,Balance to research,"12,34","1,234.56-",1118.3800000000001,-';
+  const job = await post(op.token, '/api/work/imports', plan(await upload(sheet(line)), 'udou_research'));
+  assert.equal(job.status, 201, JSON.stringify(job.body));
+  const item = (await app.call('GET', '/api/work/items?q=FIG-1', { token: op.token })).body.items[0];
+  const figures = async (field: string) => (await detail(op.token, item.id)).case.events.filter((e: any) => e.kind === 'observation' && e.body.field === field);
+  assert.deepEqual((await figures('commitment_amount')).map((e: any) => e.body.amount_cents), [], '12,34 is not guessed to be $1,234.00');
+  assert.deepEqual((await figures('obligation_amount')).map((e: any) => e.body.amount_cents), [-123_456], 'a minus may follow the figure');
+  assert.deepEqual((await figures('delivered_amount')).map((e: any) => e.body.amount_cents), [111_838], 'the noise of a formula is the cent it stands for');
+  assert.deepEqual((await figures('paid_amount')).map((e: any) => e.body.not_shown), [true]);
+  const said = JSON.parse(job.body.rejections);
+  assert.deepEqual(warned(said), [[2, '12,34', true]], 'the row says so once, and a dash is a figure not shown, not one unread');
+  assert.match(said[0].reason, /commas in this figure are not thousands separators.*Commitment column/);
+
+  // Corrected to something that cannot be read, the cell takes nothing off the case, and the person importing is told so.
+  const again = await post(op.token, '/api/work/imports', plan(await upload(sheet(line.replace('1118.3800000000001', '1118.385'))), 'udou_research'));
+  assert.equal(again.body.updated_rows, 1, JSON.stringify(again.body));
+  const reread = JSON.parse(again.body.rejections);
+  assert.deepEqual(warned(reread), [[2, '12,34', true], [2, '1118.385', true]]);
+  assert.match(reread[1].reason, /more than two decimal places.*Delivered column.*already on the document stays/);
+  assert.deepEqual((await figures('delivered_amount')).map((e: any) => [e.body.amount_cents, e.superseded]), [[111_838, false]]);
+
+  // What the preview reads in a row is what the import reads.
+  const preview = await post(op.token, '/api/work/imports/preview', plan(await upload(sheet('FIG-2,Line seven,1118.3800000000001,1118.3800000000001,-,-')), 'auto'));
+  assert.deepEqual(preview.body.procedures, { udou_research: 1 });
+  assert.deepEqual(preview.body.readings.map((r: any) => [r.issue, r.how]), [['udou', 'figures']]);
+});
+
 test('a procedure is suggested from the work’s own words', async () => {
   assert.equal(suggestProcedure('2WAY PO MATCH PO open Qty 8 is less than the DCAS qty 9')?.key, 'umt_2way_po_qty');
   assert.equal(suggestProcedure('Data elements do not match')?.key, 'umt_four_stage');
