@@ -343,16 +343,22 @@ const dueDateProblem = (value: string) => (isDayFirstDate(value)
   ? 'This date reads day first. Vantage reads a date of numbers month first (12/30/2026) and does not turn one round. The due date field will be blank.'
   : 'Unreadable due date. The due date field will be blank.');
 
+/** The mapped columns whose unread cells are counted, so a column nobody could read is said once. */
+type CountedField = 'amount' | 'due_date' | 'quantity' | typeof FIGURE_TARGETS[number];
+
 /**
  * When every value of a mapped column went unread, the rows say so one at a time and the pattern is easy to miss. This
  * says it once, with what the column holds and what would be read.
  */
-function columnWarnings(mapped: Record<'amount' | 'due_date' | 'quantity', { filled: number; unread: number; first: string }>): string[] {
+function columnWarnings(mapped: Record<CountedField, { filled: number; unread: number; first: string }>): string[] {
   const all = (field: keyof typeof mapped) => mapped[field].filled >= 2 && mapped[field].unread === mapped[field].filled;
   const out: string[] = [];
   if (all('due_date')) out.push(`None of the ${mapped.due_date.filled} due dates in this sheet could be read (the first is “${mapped.due_date.first.slice(0, 40)}”), so every document would come in with no due date. Vantage reads 12/30/2026, 2026-12-30, 30-Dec-2026 and December 30, 2026.`);
   if (all('amount')) out.push(`None of the ${mapped.amount.filled} amounts in this sheet could be read (the first is “${mapped.amount.first.slice(0, 40)}”), so every document would come in with no amount. Vantage reads 1234.56, 1,234.56, (1,234.56), 1,234.56- and 1,234.56 CR.`);
   if (all('quantity')) out.push(`None of the ${mapped.quantity.filled} quantities in this sheet could be read (the first is “${mapped.quantity.first.slice(0, 40)}”), so every document would come in with no quantity.`);
+  for (const target of FIGURE_TARGETS) {
+    if (all(target)) out.push(`None of the ${mapped[target].filled} ${target} figures in this sheet could be read (the first is “${mapped[target].first.slice(0, 40)}”), so none would be recorded. Vantage reads them as it reads an amount, such as 1234.56 or 1,234.56.`);
+  }
   return out;
 }
 
@@ -369,9 +375,10 @@ export function normalizeRows(rows: string[][], plan: ImportPlan): { rows: Norma
   const out: NormalizedRow[] = [];
   const rejections: Rejection[] = [];
   const seen = new Map<string, number>();
-  const mapped = { amount: { filled: 0, unread: 0, first: '' }, due_date: { filled: 0, unread: 0, first: '' }, quantity: { filled: 0, unread: 0, first: '' } };
+  const none = () => ({ filled: 0, unread: 0, first: '' });
+  const mapped: Parameters<typeof columnWarnings>[0] = { amount: none(), due_date: none(), quantity: none(), commitment: none(), obligation: none(), delivered: none(), paid: none() };
   /** Counts a mapped cell that held something, and whether it was read, for columnWarnings. */
-  const count = (field: keyof typeof mapped, value: string, read: boolean) => {
+  const count = (field: CountedField, value: string, read: boolean) => {
     mapped[field].filled += 1;
     if (read) return;
     if (!mapped[field].unread) mapped[field].first = value;
@@ -426,6 +433,7 @@ export function normalizeRows(rows: string[][], plan: ImportPlan): { rows: Norma
       const value = column ? data[column] ?? '' : '';
       const read = showsNoFigure(value) ? null : readSheetAmount(value);
       if (column && read && !read.ok) rejections.push({ source_row: sourceRow, value, field_warning: true, reason: figureProblem(read.why, column) });
+      if (read) count(target, value, read.ok);
     }
     if (fields.amount) count('amount', fields.amount, amount != null);
     if (fields.quantity) count('quantity', fields.quantity, quantity != null);

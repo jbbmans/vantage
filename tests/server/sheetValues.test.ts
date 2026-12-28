@@ -125,6 +125,13 @@ test('a column that could not be read anywhere is said once, with what it holds 
   assert.deepEqual(single.column_warnings, []);
 });
 
+test('a figure column that could not be read anywhere is said once too, and a dash in it counts neither way', () => {
+  const sheet = [['Document', 'Delivered', 'Paid'], ['DOC-1', '1.234,56', '-'], ['DOC-2', '-', '1,5'], ['DOC-3', '2.000,00', '5.00']];
+  const read = normalizeRows(sheet, plan({ Document: 'reference', Delivered: 'delivered', Paid: 'paid' }));
+  assert.equal(read.column_warnings.length, 1, 'one paid figure was read');
+  assert.match(read.column_warnings[0], /^None of the 2 delivered figures in this sheet could be read \(the first is “1\.234,56”\), so none would be recorded\./);
+});
+
 const NOW = new Date(2026, 11, 18, 9, 0, 0);
 
 test('Log activity reads "3 of 5" as three done, and a section’s own words as its own category', () => {
