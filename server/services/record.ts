@@ -51,6 +51,9 @@ const CURRENT_VERIFIED = `e.kind = 'verification' AND json_extract(e.body, '$.re
        AND (l.occurred_at > e.occurred_at OR (l.occurred_at = e.occurred_at AND l.created_at > e.created_at))
        AND NOT EXISTS (SELECT 1 FROM work_events s2 WHERE s2.supersedes_id = l.id))`;
 
+/** One check of one document, so a check read twice is one verified outcome. */
+const CHECK_OF = `e.work_item_id || ':' || json_extract(e.body, '$.check')`;
+
 export function contributionCounts(ctx: AppContext, userId: string, w: Window, unitId: string | string[] | null = null): ContributionCounts {
   const [lo, hi] = bounds(ctx.config.timezone, w);
   const units = unitId == null ? null : JSON.stringify(Array.isArray(unitId) ? unitId : [unitId]);
@@ -62,7 +65,7 @@ export function contributionCounts(ctx: AppContext, userId: string, w: Window, u
     documents_researched: one(`SELECT COUNT(DISTINCT e.work_item_id) AS n ${from}${unitClause} AND e.kind IN (${RESEARCH})`),
     research_actions: one(`SELECT COUNT(*) AS n ${from}${unitClause} AND e.kind IN (${RESEARCH})`),
     submitted_actions: one(`SELECT COUNT(*) AS n ${from}${unitClause} AND e.kind = 'action_submitted'`),
-    verified_outcomes: one(`SELECT COUNT(DISTINCT e.work_item_id || ':' || json_extract(e.body, '$.check')) AS n ${from}${unitClause} AND ${CURRENT_VERIFIED}`),
+    verified_outcomes: one(`SELECT COUNT(DISTINCT ${CHECK_OF}) AS n ${from}${unitClause} AND ${CURRENT_VERIFIED}`),
     verification_actions: one(`SELECT COUNT(*) AS n ${from}${unitClause} AND e.kind = 'verification'`),
     resolved_work: one(`SELECT COUNT(DISTINCT e.work_item_id) AS n ${from}${unitClause} AND e.kind = 'resolved'`),
     handoffs: one(`SELECT COUNT(*) AS n ${from}${unitClause} AND e.kind = 'handed_off'`),
@@ -179,7 +182,9 @@ export function contributionHistory(ctx: AppContext, user: SessionUser, scope: S
   const ids = [...byItem.keys()].slice(0, limit);
   if (!ids.length) return [];
   const items = new Map((ctx.db.prepare(`SELECT * FROM work_items WHERE id IN (${ids.map(() => '?').join(',')})`).all(...ids) as ItemRow[]).map((r) => [r.id, r]));
-  const corrected = new Set((ctx.db.prepare(`SELECT supersedes_id FROM work_events WHERE supersedes_id IS NOT NULL AND work_item_id IN (${ids.map(() => '?').join(',')})`).all(...ids) as Array<{ supersedes_id: string }>).map((r) => r.supersedes_id));
+  // As the total counts them (verified_outcomes): each check once, and only while this person's reading of it stands.
+  const verified = new Map((ctx.db.prepare(`SELECT e.work_item_id AS id, COUNT(DISTINCT ${CHECK_OF}) AS n FROM work_events e WHERE e.actor_id = ? AND e.occurred_at BETWEEN ? AND ? AND ${CURRENT_VERIFIED} GROUP BY e.work_item_id`)
+    .all(user.id, lo, hi) as Array<{ id: string; n: number }>).map((r) => [r.id, r.n]));
   return ids.map((id) => {
     const item = items.get(id);
     const list = byItem.get(id)!;
@@ -188,7 +193,7 @@ export function contributionHistory(ctx: AppContext, user: SessionUser, scope: S
       item: item ? { id, title: item.title, reference: item.reference, stage: stageOf(item), open: canOpen, procedure_key: item.procedure_key || null } : { id, title: 'Removed work item', reference: null, stage: 'not_applicable' as Stage, open: false, procedure_key: null },
       research: list.filter((e) => RESEARCH_KINDS.includes(e.kind as never)).length,
       submitted: list.filter((e) => e.kind === 'action_submitted').length,
-      verified: list.filter((e) => e.kind === 'verification' && JSON.parse(e.body).result === 'verified' && !corrected.has(e.id)).length,
+      verified: verified.get(id) ?? 0,
       resolved: list.some((e) => e.kind === 'resolved'),
       last_at: list[0].occurred_at,
       events: list.slice(0, 12).map((e) => ({ id: e.id, kind: e.kind, step: e.step, occurred_at: e.occurred_at, summary: describeEvent(e.kind, { ...JSON.parse(e.body), step: e.step }) })),
@@ -256,7 +261,7 @@ export function teamWorkload(ctx: AppContext, user: SessionUser, scope: Scope, u
     by_procedure: [...byProcedure.values()].sort((a, b) => (a.key === 'none' ? 1 : b.key === 'none' ? -1 : b.open - a.open)),
     documents_researched: sectionCount(`COUNT(DISTINCT e.work_item_id)`, `e.actor_id IS NOT NULL AND e.kind IN (${RESEARCH})`),
     resolved: sectionCount('COUNT(DISTINCT e.work_item_id)', "e.kind = 'resolved'"),
-    verified: sectionCount(`COUNT(DISTINCT e.work_item_id || ':' || json_extract(e.body, '$.check'))`, CURRENT_VERIFIED),
+    verified: sectionCount(`COUNT(DISTINCT ${CHECK_OF})`, CURRENT_VERIFIED),
     submitted: sectionCount('COUNT(*)', "e.kind = 'action_submitted'"),
   };
 
@@ -424,14 +429,16 @@ export function saveDraftToRecord(ctx: AppContext, user: SessionUser, id: string
       unitLabel = procedure?.family === 'umt' ? 'UMTs' : item.unit_label || 'documents';
       // Verified as the record counts it (verified_outcomes): a pass corrected since, or overtaken by a later check of the
       // same thing, no longer stands and earns no amount.
-      const verifiedByMe = Boolean(ctx.db.prepare(`SELECT 1 FROM work_events e WHERE e.work_item_id = ? AND e.actor_id = ? AND ${CURRENT_VERIFIED} LIMIT 1`).get(item.id, user.id));
+      const verifiers = (ctx.db.prepare(`SELECT DISTINCT e.actor_id FROM work_events e WHERE e.work_item_id = ? AND ${CURRENT_VERIFIED}`).all(item.id) as Array<{ actor_id: string | null }>).map((r) => r.actor_id);
       const resolved = stageOf(item) === 'resolved';
-      if (item.amount != null && resolved && verifiedByMe) {
+      if (item.amount != null && resolved && verifiers.includes(user.id)) {
         dollars = roundMoney(Number(item.amount));
         dollarType = 'reconciled';
         credit.push(`Amount credited as reconciled: the document is resolved and you recorded its verified outcome.`);
       } else if (item.amount != null) {
-        credit.push(resolved ? 'Amount not credited: the verified outcome on this document was recorded by somebody else.' : 'Amount not credited yet: the document is not resolved.');
+        credit.push(!resolved ? 'Amount not credited yet: the document is not resolved.'
+          : verifiers.length ? 'Amount not credited: the verified outcome on this document was recorded by somebody else.'
+            : 'Amount not credited: no verified outcome stands on this document.');
       }
     }
   }

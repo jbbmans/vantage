@@ -87,6 +87,15 @@ test('F04: a verification corrected away, or overtaken by a later check, stops c
   await post(chen.token, `/api/work/items/${id2}/entries`, { kind: 'verification', check: 'condition_cleared', result: 'not_verified', reference: 'UMT report 09-22 shows it again' });
   const after = (await get(avery.token, '/api/record/summary')).body.contributions.verified_outcomes;
   assert.equal(after, mid - 1, 'a later check that failed overtakes the earlier pass');
+  const inRecord = async (token: string) => (await get(token, '/api/record/contributions')).body.find((h: any) => h.item.id === id2);
+  const onCase = async (who: { id: string }) => (await get(chen.token, `/api/work/items/${id2}`)).body.case.contributors.find((c: any) => c.user_id === who.id);
+  assert.equal((await inRecord(avery.token)).verified, 0, 'the document in her record agrees with the total above it');
+  assert.equal((await onCase(avery)).verified, 0, 'and so does the document’s list of who worked it');
+  assert.ok((await onCase(avery)).actions > 0, 'which still holds what she did');
+  // Read again and cleared, then confirmed once more: one check verified, not two.
+  for (const reference of ['UMT report 09-23', 'UMT report 09-24']) await post(chen.token, `/api/work/items/${id2}/entries`, { kind: 'verification', check: 'condition_cleared', result: 'verified', reference });
+  assert.equal((await inRecord(chen.token)).verified, 1);
+  assert.equal((await onCase(chen)).verified, 1);
 
   const workload = (await get(ftl.token, '/api/work/workload?unit_id=G8')).body;
   const averyRow = workload.members.find((m: any) => m.id === avery.id);
@@ -183,6 +192,26 @@ test('F09: a verification a later check overtook earns no amount; the person who
   assert.equal(stands.dollar_amount, 1527.81, 'the amount goes with the result that stands');
   assert.equal(stands.dollar_type, 'reconciled');
   assert.match(stands.notes, /you recorded its verified outcome/);
+});
+
+test('F09: a draft from a resolved document nobody verified does not say that somebody else did', async () => {
+  // Work that follows no procedure asks for no verification before it closes.
+  const made = await post(op.token, '/api/work/items', { unit_id: 'G8', title: 'Reconcile the travel card statement', reference: 'SYN-AC-10' });
+  assert.equal(made.status, 201, JSON.stringify(made.body));
+  const id = made.body.id;
+  app.ctx.db.prepare('UPDATE work_items SET amount = 212.4 WHERE id = ?').run(id);
+  assert.equal((await post(avery.token, `/api/work/items/${id}/claim`)).status, 200);
+  assert.equal((await post(avery.token, `/api/work/items/${id}/entries`, { kind: 'finding', text: 'Every line matches the receipts.' })).status, 201);
+  const resolved = await post(op.token, `/api/work/items/${id}/stage`, { stage: 'resolved', reason: 'Matched to the receipts.' });
+  assert.equal(resolved.status, 200, JSON.stringify(resolved.body));
+  const draft = await post(avery.token, '/api/record/drafts/from-work', { work_item_id: id });
+  assert.equal(draft.status, 201, JSON.stringify(draft.body));
+  const saved = await post(avery.token, `/api/record/drafts/${draft.body.id}/save`);
+  assert.equal(saved.status, 201, JSON.stringify(saved.body));
+  const { dollar_amount, notes } = app.ctx.db.prepare('SELECT dollar_amount, notes FROM activities WHERE id = ?').get(saved.body.activity_id) as { dollar_amount: number | null; notes: string };
+  assert.equal(dollar_amount, null);
+  assert.match(notes, /Amount not credited: no verified outcome stands on this document\./);
+  assert.doesNotMatch(notes, /somebody else/);
 });
 
 test('F02: leaving the unit releases held work and ends access, but keeps the person’s own history', async () => {

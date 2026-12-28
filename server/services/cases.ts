@@ -11,7 +11,7 @@ import { sealEvent, caseIntegrity } from './caseSeal.ts';
 import { STAGE_TO_STATE, STATE_TO_STAGE, CLOSED_STAGES, RESEARCH_KINDS, type ProcedurePick, type Stage, type WaitingCategory } from '../../shared/caseModel.ts';
 import { entrySchema, stageChangeSchema, handoffSchema, type EntryInput } from '../../shared/caseSchemas.ts';
 import {
-  pinnedProcedure, procedureFor, progress, latestFundsCheck, observationCents, stepApplies, isVerified, resolutionMet, resolutionChecks,
+  pinnedProcedure, procedureFor, progress, latestFundsCheck, latestVerification, observationCents, stepApplies, isVerified, resolutionMet, resolutionChecks,
   fieldsOf, calculationState, decisionRule, midSentence, outcomeVerifier, selfResolved, FORMULAS, PROCEDURES,
   type CaseEvent, type Procedure, type ProcedureStep,
 } from '../../shared/procedures.ts';
@@ -155,7 +155,7 @@ export function caseView(ctx: AppContext, user: SessionUser, scope: Scope, row: 
       occurred_at: e.occurred_at, created_at: e.created_at,
     })),
     people,
-    contributors: contributorsFromEvents(events, people),
+    contributors: contributorsFromEvents(events, caseEvents, people),
     permissions: {
       claim: mayClaim(scope, user, row),
       act: mayAct(scope, user, row),
@@ -180,16 +180,17 @@ function peopleFor(ctx: AppContext, ids: Array<string | null | undefined>) {
   return Object.fromEntries(rows.map((p) => [p.id, { id: p.id, name: `${p.first_name} ${p.last_name}`, rank: p.rank }]));
 }
 
-function contributorsFromEvents(events: EventRow[], people: Record<string, { id: string; name: string; rank: string | null }>) {
-  const superseded = new Set(events.map((e) => e.supersedes_id).filter(Boolean));
+function contributorsFromEvents(events: EventRow[], caseEvents: CaseEvent[], people: Record<string, { id: string; name: string; rank: string | null }>) {
+  // Verified as a person's record counts it: each check once, for whoever recorded the reading of it that stands.
+  const checks = [...new Set(caseEvents.filter((e) => e.kind === 'verification').map((e) => String(e.body.check)))];
+  const verified = new Set(checks.map((check) => latestVerification(caseEvents, check)).filter((e) => e?.body.result === 'verified').map((e) => e!.id));
   const by = new Map<string, { user_id: string; research: number; submitted: number; verified: number; handoffs: number; resolved: number; actions: number; first_at: string; last_at: string }>();
   for (const e of events) {
     if (!e.actor_id) continue;
     const c = by.get(e.actor_id) || { user_id: e.actor_id, research: 0, submitted: 0, verified: 0, handoffs: 0, resolved: 0, actions: 0, first_at: e.occurred_at, last_at: e.occurred_at };
-    const body = JSON.parse(e.body || '{}');
     if (RESEARCH_KINDS.includes(e.kind as never)) c.research += 1;
     if (e.kind === 'action_submitted') c.submitted += 1;
-    if (e.kind === 'verification' && body.result === 'verified' && !superseded.has(e.id)) c.verified += 1;
+    if (verified.has(e.id)) c.verified += 1;
     if (e.kind === 'handed_off') c.handoffs += 1;
     if (e.kind === 'resolved') c.resolved += 1;
     if (!['claimed', 'released', 'assigned', 'claim_expired', 'created', 'procedure_applied', 'source_revised', 'stage_changed', 'waiting_started', 'waiting_ended', 'reopened'].includes(e.kind)) c.actions += 1;
