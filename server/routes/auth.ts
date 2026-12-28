@@ -64,7 +64,8 @@ function openSession(req: Request, res: Response, user: { id: string; auth_epoch
   // The router refused anything unaccepted before it ran; this is the backstop for any future way in.
   if (consentFor(ctx) && !(opts.consented ?? req.get('x-vantage-consent') === '1')) throw forbidden('Read and accept the notice before signing in.', 'consent_required');
   // A console on a host of its own is for the people it serves, and nobody else signs in there: the Unit Manager console
-  // for those who hold a role in a Unit Instance they still belong to; the Vantage Administrator console for Vantage staff.
+  // for those who hold a role in a Unit Instance they still belong to, and for a Fire Team Leader, whose Team console it
+  // serves; the Vantage Administrator console for Vantage staff.
   const faces = facesOf(res);
   if (!faces.has('app') && (faces.has('console') || faces.has('admin'))) {
     const staff = Boolean(ctx.db.prepare('SELECT 1 FROM platform_roles WHERE user_id = ? LIMIT 1').get(user.id));
@@ -73,7 +74,7 @@ function openSession(req: Request, res: Response, user: { id: string; auth_epoch
     const allowed = (faces.has('admin') && staff) || (faces.has('console') && (orgRole || teamLead));
     if (!allowed) {
       audit(ctx, { actor_id: user.id, action: 'console_sign_in_refused', ip: clientIp(req), detail: method });
-      throw forbidden(faces.has('admin') ? `The Vantage Administrator console is for Vantage staff. Sign in at ${ctx.config.urls.app} instead.` : `The Unit console is for authorized Unit Instance managers and Fire Team Leaders. Sign in at ${ctx.config.urls.app} instead.`, 'console_owners_only');
+      throw forbidden(faces.has('admin') ? `The Vantage Administrator console is for Vantage staff. Sign in at ${ctx.config.urls.app} instead.` : `The Unit Manager console is for authorized Unit Instance managers and Fire Team Leaders. Sign in at ${ctx.config.urls.app} instead.`, 'console_owners_only');
     }
   }
   assertStaffSignInFactor(ctx, user.id, method, action);

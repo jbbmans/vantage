@@ -5,15 +5,15 @@ import { readFileSync } from 'node:fs';
 // The menu is the information architecture (ADR-0016): every surface reads it, so its invariants are the IA's.
 // It is the web app's file, typed by tsconfig.web.json and its '@/' paths; node runs it as it is, so it is loaded by a
 // path this project's type check does not follow.
-interface Page { to: string; label: string; key?: string }
+interface Page { to: string; label: string; hint: string; key?: string; keywords?: string }
 interface Group { id: string; label: string; key: string; foot?: boolean; pages: Page[] }
 interface Nav {
-  ALL_PAGES: Page[]; FOOTER: Page[]; GROUPS: Group[]; HOME: Page; MOVED: Record<string, string>;
+  ALL_PAGES: Page[]; consoleEntry(page: Page, teamOnly: boolean | undefined): Page; FOOTER: Page[]; GROUPS: Group[]; HOME: Page; MOVED: Record<string, string>;
   groupFor(pathname: string): Group | undefined; movedTo(pathname: string, search: string): string | null;
   pageFor(pathname: string): Page | undefined; placeName(to: string): string;
 }
 const NAV = '../../src/config/nav.ts';
-const { ALL_PAGES, FOOTER, GROUPS, HOME, MOVED, groupFor, movedTo, pageFor, placeName } = await import(NAV) as Nav;
+const { ALL_PAGES, consoleEntry, FOOTER, GROUPS, HOME, MOVED, groupFor, movedTo, pageFor, placeName } = await import(NAV) as Nav;
 
 test('the menu is the specification’s top-level structure, with Help and Settings at the foot', () => {
   const top = [HOME.label, ...GROUPS.filter((g) => !g.foot).map((g) => g.label)];
@@ -43,6 +43,20 @@ test('every G key is used once, and the old ones still open their pages', () => 
   assert.equal(opens('c'), '/career/training');
   assert.equal(opens('a'), '/team/invitations');
   assert.equal(opens('k'), undefined, 'K (Knowledge) is retired');
+});
+
+test('the console’s entry says what it opens for someone who has only the Team console, and is unchanged for everyone else', () => {
+  const entry = pageFor('/console')!;
+  const theirs = consoleEntry(entry, true);
+  // Search matches the label, the hint and the other words, in lower case.
+  assert.match(`${theirs.label} ${theirs.hint} ${theirs.keywords ?? ''}`.toLowerCase(), /team console/);
+  assert.doesNotMatch(theirs.hint, /Unit Instance/, 'it promises no authority they do not hold');
+  const console = readFileSync(new URL('../../src/console/TeamConsole.tsx', import.meta.url), 'utf8');
+  assert.ok(console.includes(`lede: '${theirs.hint}.'`), 'the hint is the line the Team console opens with');
+  assert.equal(theirs.to, '/console');
+  assert.equal(theirs.key, 'o');
+  for (const teamOnly of [false, undefined]) assert.equal(consoleEntry(entry, teamOnly), entry);
+  for (const page of ALL_PAGES.filter((p) => p !== entry)) assert.equal(consoleEntry(page, true), page, page.to);
 });
 
 test('each page sits in one group, and every page in the menu is a route', () => {

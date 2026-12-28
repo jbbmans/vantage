@@ -159,6 +159,11 @@ test('with a host of its own, the Vantage Administrator console is the only face
     assert.equal((await call(ADMIN, 'GET', '/api/platform/overview', { token: staff.body.token })).status, 200);
     assert.equal((await call(ADMIN, 'GET', '/api/orgs/G8/overview', { token: staff.body.token })).status, 404, 'the Vantage Administrator console does not answer for an organization');
 
+    await call(APP, 'POST', '/api/auth/register', { body: { username: 'rivera', password: PASSWORD, first_name: 'Ana', last_name: 'Rivera' } });
+    const turnedAway = await call(CONSOLE, 'POST', '/api/auth/login', { body: { username: 'rivera', password: PASSWORD } });
+    assert.equal(turnedAway.status, 403);
+    assert.match(turnedAway.body.error, /^The Unit Manager console is for authorized Unit Instance managers and Fire Team Leaders\./, 'the console is named as its sign-in screen names it');
+
     const console = await call(CONSOLE, 'POST', '/api/auth/login', { body: { username: 'owner2', password: PASSWORD } });
     assert.equal(console.status, 200, 'the Lead Unit Manager signs in to the Unit Manager console');
     assert.equal((await call(CONSOLE, 'GET', '/api/platform/overview', { token: console.body.token })).status, 404, 'where the platform’s API does not answer');

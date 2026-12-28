@@ -1,0 +1,72 @@
+import { test, expect, type Browser, type Page } from '@playwright/test';
+import { ensureSetup, joinUnit, loginAs, registerAs, unique, OPERATOR } from './fixtures';
+
+/**
+ * A Fire Team Leader's way into the Team console: someone who holds the billet and the role in one team, and no Unit
+ * Instance role, reaches that console from the app's menu, the account menu and search, each saying what it opens.
+ */
+const H = { 'x-vantage-client': '1' };
+const LEDE = 'Your assigned team and its shared operational figures';
+const INSTANCE_HINT = 'Run your Unit Instance';
+
+test.use({ contextOptions: { reducedMotion: 'reduce' } });
+test.beforeEach(async ({ request }) => { await ensureSetup(request); });
+
+/** A Marine seated in a team under G8 with the billet and the role of a Fire Team Leader there, signed in on Today. */
+async function fireTeamLeader(lead: Page, browser: Browser) {
+  const short = unique('TC').toUpperCase();
+  const made = await lead.request.post('/api/org/units', { headers: H, data: { name: `Console Team ${short}`, short_name: short, parent_id: 'G8' } });
+  expect(made.ok(), await made.text()).toBeTruthy();
+  const { id: team } = await made.json();
+  const context = await browser.newContext({ reducedMotion: 'reduce' });
+  const page = await context.newPage();
+  const name = unique('ftl');
+  await registerAs(page, name, { first_name: 'Fran', last_name: 'Teamlead' });
+  await joinUnit(lead.request, page.request, team);
+  const { user } = await (await page.request.get('/api/me')).json();
+  // Off the app while their place in the team is set, so nothing the open page does in answer reaches the new sign-in.
+  await page.goto('about:blank');
+  const billet = await lead.request.put(`/api/org/units/${team}/members/${user.id}`, { headers: H, data: { billet: 'Fire Team Leader' } });
+  expect(billet.ok(), await billet.text()).toBeTruthy();
+  const role = await lead.request.post(`/api/org/team/${user.id}/roles`, { headers: H, data: { role_id: `${team}:fire-team-leader`, unit_id: team } });
+  expect(role.ok(), await role.text()).toBeTruthy();
+  await loginAs(page, name);
+  return { page, context, team, short };
+}
+
+test('a Fire Team Leader finds the Team console by its name, and the account menu opens it', async ({ page: lead, browser }) => {
+  await loginAs(lead, OPERATOR.username);
+  const { page, context, team, short } = await fireTeamLeader(lead, browser);
+
+  await page.keyboard.press('ControlOrMeta+k');
+  await page.getByRole('combobox', { name: 'Search' }).fill('team console');
+  const found = page.getByRole('option').filter({ hasText: LEDE });
+  await expect(found, 'search finds it by the name the console gives itself').toHaveCount(1);
+  await expect(page.getByRole('option').filter({ hasText: INSTANCE_HINT }), 'and promises no Unit Instance').toHaveCount(0);
+  await page.keyboard.press('Escape');
+
+  await page.getByRole('button', { name: /Account menu/ }).first().click();
+  await page.getByRole('menuitem', { name: /console$/ }).click();
+  await expect(page).toHaveURL(new RegExp(`/console/_team/${team}$`));
+  await expect(page.getByRole('heading', { level: 1, name: short })).toBeVisible();
+  await expect(page.getByText(`${LEDE}.`)).toBeVisible();
+  await context.close();
+});
+
+test('a Lead Unit Manager’s entry still says what it runs, and a Marine is offered no console', async ({ page: lead, browser }) => {
+  await loginAs(lead, OPERATOR.username);
+  await lead.keyboard.press('ControlOrMeta+k');
+  await lead.getByRole('combobox', { name: 'Search' }).fill('unit manager console');
+  await expect(lead.getByRole('option').filter({ hasText: INSTANCE_HINT })).toHaveCount(1);
+  await lead.keyboard.press('Escape');
+  await lead.getByRole('button', { name: /Account menu/ }).first().click();
+  await expect(lead.getByRole('menuitem', { name: 'Unit Manager console', exact: true })).toBeVisible();
+
+  const context = await browser.newContext({ reducedMotion: 'reduce' });
+  const page = await context.newPage();
+  await registerAs(page, unique('marine'));
+  await page.getByRole('button', { name: /Account menu/ }).first().click();
+  await expect(page.getByRole('menuitem', { name: 'Your profile' })).toBeVisible();
+  await expect(page.getByRole('menuitem', { name: /console$/ })).toHaveCount(0);
+  await context.close();
+});

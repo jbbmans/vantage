@@ -21,7 +21,7 @@ export const DASHBOARDS: ManualChapter = {
           ['Personnel', 'Workload', 'Where the unit’s open work stands, how old it is, what is unassigned or waiting, and who holds what. Leaders with View shared records.'],
           ['Evaluations & Reports', 'Unit dashboard', 'The unit’s output, documents, duty, training and roster in figures (chapter 9). Leaders with View shared records.'],
           ['Administration', 'Access log', 'Everything recorded in the unit: who did what, when, and about whom. People with View access log.'],
-          ['Administration', 'Unit Manager console', 'The Unit Instance at a glance, and the pages that run it. People who hold a Unit Instance role.'],
+          ['Administration', 'Unit Manager console', 'The Unit Instance at a glance, and the pages that run it. People who hold a Unit Instance role. For a Fire Team Leader without one, the Team console of their assigned team.'],
           ['Administration', 'Vantage Administrator console', 'The service at a glance, and the pages that run it. Vantage Administrators.'],
         ],
       },
@@ -110,6 +110,7 @@ export const DASHBOARDS: ManualChapter = {
       paragraphs: [
         'The Unit Manager console runs a Unit Instance. It opens on **Overview**: what is waiting on you, the Unit Instance’s counts and trends, its recent activity, your role there, and the state of its records and personnel feed. Its other pages sit under People and units, Work, Configuration, Data and Oversight, and each shows only to the roles that can use it; chapters 13 and 14 cover them.',
         'The console asks you to confirm it is you, with your password or your Common Access Card (CAC), before it shows anything, and the confirmation lasts ten minutes.',
+        'A Fire Team Leader with no Unit Instance role opens the **Team console** from the same place in the menu. It shows their assigned team’s personnel, open tasks, counseling due and readiness reported, and its roster, with links to the pages their role in the team opens. It runs nothing in the Unit Instance. Both the billet and the role count: the person’s billet in the team is Fire Team Leader, and they hold the Fire Team Leader role, or one that carries as much, in that same team.',
       ],
       screen: 'console-overview',
       workflows: [
@@ -128,7 +129,7 @@ export const DASHBOARDS: ManualChapter = {
           result: 'You see what the Unit Instance needs from you and where to answer it.',
           mistakes: ['Expecting the console to show Marines’ records. A Unit Instance role runs the Unit Instance; reading records takes a unit role.'],
           troubleshooting: [
-            { problem: 'Unit Manager console is not in the menu.', fix: 'It shows only to people who hold a Unit Instance role. Ask your Lead Unit Manager.' },
+            { problem: 'Unit Manager console is not in the menu.', fix: 'It shows to people who hold a Unit Instance role. A Fire Team Leader without one sees an entry that opens the Team console instead. Ask your Lead Unit Manager.' },
             { problem: 'The confirmation says your account has no password or card to confirm with.', fix: 'Sign out and sign in again; a fresh sign-in counts for ten minutes.' },
           ],
           permissions: 'People who hold a Unit Instance role. Each page within shows to the roles that can use it.',

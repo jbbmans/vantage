@@ -15,6 +15,7 @@ import {
   UNIT_MANAGER_ROLES, VANTAGE_ACCESS_BITS, VANTAGE_ADMINISTRATOR_ROLES, has, listPermissions,
   type OrgPermission, type PlatformPermission,
 } from '../shared/permissions.ts';
+import { TEAM_CONSOLE_PERMISSIONS } from '../shared/teamConsole.ts';
 import { NOT_BULK, PRIVILEGED_ROUTES, type PrivilegedRoute, type RouteAuthority } from '../server/authz/privilegedRoutes.ts';
 import { ACCESS_MAX_MINUTES } from '../server/services/access.ts';
 
@@ -87,6 +88,7 @@ export function renderPermissions(): string {
   const access = and(labels(VANTAGE_ACCESS_BITS));
   const full = listPermissions(FULL_UNIT_AUTHORITY).length;
   const roleLabel = (keys: readonly string[], roles: Record<string, { label: string }>) => and(keys.map((k) => `${roles[k].label}s`));
+  const teamConsole = and(TEAM_CONSOLE_PERMISSIONS.map((k) => `**${unitLabel.get(k)}**`));
   const placed = new Set<PrivilegedRoute>();
   const areas = AREAS.map((area) => {
     const routes = PRIVILEGED_ROUTES.filter((r) => !placed.has(r) && area.match(r.path));
@@ -167,6 +169,22 @@ export function renderPermissions(): string {
     '| Unit Instance permission | Carries in every unit |',
     '|---|---|',
     ...Object.entries(ORG_STRUCTURE_GRANTS).map(([k, bits]) => `| **${cell(orgLabel.get(k) ?? k)}** | ${listPermissions(bits ?? 0).map((u) => unitLabel.get(u)).join(', ')} |`),
+    '',
+    '## The Team console',
+    '',
+    'A Fire Team Leader who holds no Unit Instance role is admitted to the Team console, at the address of the Unit Manager',
+    'console. Admission is decided afresh from three things, all in the same unit (`shared/teamConsole.ts`):',
+    '',
+    '- they are a member of the unit, and it is not the top unit of its Unit Instance;',
+    '- their billet there is Fire Team Leader. Capitals, spaces and punctuation are ignored; any other wording, Assistant',
+    '  Fire Team Leader for one, does not count;',
+    `- they lead the unit, or roles granted to them in that unit, above the default Marine role, carry ${teamConsole}`,
+    '  between them. A role held in a unit above it does not count.',
+    '',
+    'Losing any one of them closes it. It is not offered in the demonstration. Admission grants nothing: the console shows',
+    'the team’s dashboard and roster and links to the app’s own pages, and each is read under the unit permissions the',
+    'person already holds there. It opens no Unit Instance settings and no team they are not admitted for. Someone who also',
+    'holds a Unit Instance role opens the Unit Manager console, which offers the Team console beside it.',
     '',
     '## Platform permissions',
     '',

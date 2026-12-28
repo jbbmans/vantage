@@ -4,6 +4,7 @@ import { initials } from '@/lib/utils';
 import { Menu, MenuContent, MenuItem, MenuSeparator, MenuTrigger } from '@/components/ui/Menu';
 import type { useWhatsNew } from '@/components/WhatsNewDialog';
 import { signOutEverywhere, type Identity, type UnitView } from '@/lib/queries';
+import { useNav } from '@/lib/useNav';
 import { roleLine, viewLabel } from '@/lib/view';
 
 export interface Account {
@@ -15,6 +16,8 @@ export interface Account {
 export function AccountMenu({ trigger, identity, user, who, view, demo, theme, news, navigate, toggleTheme, setShortcuts, openWhatsNew, startOver }: Account & {
   trigger: React.ReactNode;
 }) {
+  // The console as the menu offers it, so the two never differ on who may open it or on what it is called.
+  const ownConsole = useNav().visibleNav.find((p) => p.to === '/console');
   return (
     <Menu>
       <MenuTrigger asChild>{trigger}</MenuTrigger>
@@ -28,7 +31,7 @@ export function AccountMenu({ trigger, identity, user, who, view, demo, theme, n
         </div>
         <MenuItem icon={IdCard} onSelect={() => navigate('/profile')}>Your profile</MenuItem>
         <MenuItem icon={Settings2} onSelect={() => navigate('/settings')}>Settings</MenuItem>
-        {!demo && identity?.orgs?.some((o) => o.status === 'active' && o.permissions.includes('org.view')) ? <MenuItem icon={ShieldCheck} onSelect={() => navigate('/console')}>Unit Manager console</MenuItem> : null}
+        {ownConsole ? <MenuItem icon={ShieldCheck} onSelect={() => navigate(ownConsole.to)}>{ownConsole.label}</MenuItem> : null}
         {!demo && identity?.platform?.roles.length ? <MenuItem icon={KeyRound} onSelect={() => navigate('/admin')}>Vantage Administrator console</MenuItem> : null}
         <MenuItem onSelect={toggleTheme} icon={theme === 'dark' ? Sun : Moon}>{theme === 'dark' ? 'Light theme' : 'Dark theme'}</MenuItem>
         <MenuItem icon={Keyboard} onSelect={() => setShortcuts(true)}>Keyboard shortcuts</MenuItem>

@@ -125,6 +125,22 @@ Three Unit Instance permissions carry a structural unit permission into every un
 | **Units** | Manage units |
 | **Unit roles** | Manage roles |
 
+## The Team console
+
+A Fire Team Leader who holds no Unit Instance role is admitted to the Team console, at the address of the Unit Manager
+console. Admission is decided afresh from three things, all in the same unit (`shared/teamConsole.ts`):
+
+- they are a member of the unit, and it is not the top unit of its Unit Instance;
+- their billet there is Fire Team Leader. Capitals, spaces and punctuation are ignored; any other wording, Assistant
+  Fire Team Leader for one, does not count;
+- they lead the unit, or roles granted to them in that unit, above the default Marine role, carry **View shared records**, **Open member records**, **Counsel members** and **Post tasks and projects**
+  between them. A role held in a unit above it does not count.
+
+Losing any one of them closes it. It is not offered in the demonstration. Admission grants nothing: the console shows
+the team’s dashboard and roster and links to the app’s own pages, and each is read under the unit permissions the
+person already holds there. It opens no Unit Instance settings and no team they are not admitted for. Someone who also
+holds a Unit Instance role opens the Unit Manager console, which offers the Team console beside it.
+
 ## Platform permissions
 
 The Vantage Administrator console. Lead Vantage Administrators and Vantage Administrators are its administrators;
