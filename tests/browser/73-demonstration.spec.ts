@@ -79,6 +79,16 @@ test('a demonstration instance is made, a person is added in one step, sees only
   await page.getByRole('button', { name: 'Copy the sign-in details for Riley Example' }).click();
   await expect(page.getByRole('alert').filter({ hasText: 'Could not copy.' })).toBeVisible();
 
+  // A fresh copy is another instance with the same people. Details not handed over yet are still to hand over: they are
+  // shown once, and the accounts keep their passwords.
+  await page.getByRole('button', { name: 'Fresh copy' }).click();
+  await page.getByRole('dialog', { name: 'Start a fresh copy?' }).getByRole('button', { name: 'Fresh copy' }).click();
+  await confirmSudoIfAsked(page);
+  await toast(page, 'A fresh copy is ready.');
+  await expect(page.getByRole('table', { name: 'People in the demonstration' }).getByRole('row').filter({ hasText: email })).toBeVisible();
+  await expect(details.getByRole('listitem').filter({ hasText: 'Alex Morgan' })).toContainText(password);
+  await expect(details.getByRole('listitem')).toHaveCount(2);
+
   // The person, in a browser of their own: a temporary password changed first, then the demonstration and nothing else.
   const demoId = ((await (await page.request.get('/api/platform/demo-instances', { headers: H })).json()).instances[0].orgId) as string;
   const theirs = await browser.newContext();

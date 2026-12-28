@@ -26,11 +26,18 @@ const day = (iso: string | null) => (iso ? formatStamp(iso).split(' ').slice(0, 
 
 export function Demonstration() {
   const { data, isPending, error, refetch } = useAdmin(KEY, api.platformDemoInstances);
+  // Sign-in details are shown once, so they are kept here until Done, by instance. A fresh copy is another instance with
+  // the same people, whose passwords still hold: what is still to hand over goes to it.
+  const [issued, setIssued] = useState<Record<string, DemoPeopleAdded | null>>({});
   if (isPending) return <Skeleton className="h-64" />;
   if (readFailed({ data, error }) || !data) return <div className="card"><EmptyState title="Could not load" description={api.errorText(error)} action={<Button onClick={() => void refetch()}>Try again</Button>} /></div>;
   return (
     <div className="space-y-4">
-      {data.instances.length ? data.instances.map((i) => <Instance key={i.orgId} instance={i} />) : <MakeInstance />}
+      {data.instances.length ? data.instances.map((i) => (
+        <Instance key={i.orgId} instance={i} issued={issued[i.orgId] ?? null}
+          onIssued={(change) => setIssued((was) => ({ ...was, [i.orgId]: change(was[i.orgId] ?? null) }))}
+          onCopied={(copy) => setIssued(({ [i.orgId]: still, ...rest }) => ({ ...rest, [copy]: still ?? null }))} />
+      )) : <MakeInstance />}
     </div>
   );
 }
@@ -67,19 +74,24 @@ const withEarlier = (was: DemoPeopleAdded | null, now: DemoPeopleAdded): DemoPeo
   return { ...now, added: [...people.values()] };
 };
 
-function Instance({ instance }: { instance: DemoInstance }) {
+function Instance({ instance, issued, onIssued, onCopied }: {
+  instance: DemoInstance;
+  issued: DemoPeopleAdded | null;
+  onIssued: (change: (was: DemoPeopleAdded | null) => DemoPeopleAdded | null) => void;
+  /** Told which instance took this one's place. */
+  onCopied: (orgId: string) => void;
+}) {
   const act = useAct();
   const refresh = useRefresh();
-  const [issued, setIssued] = useState<DemoPeopleAdded | null>(null);
   const [ending, setEnding] = useState<{ userId: string; name: string } | null>(null);
   const [refreshing, setRefreshing] = useState(false);
   const [activity, setActivity] = useState(false);
   return (
     <>
       <Panel title={instance.name} subtitle={`Invented people, work and records, walled off from every other Unit Instance. ${instance.invented} invented people; made ${day(instance.createdAt)}${instance.createdBy ? ` by ${instance.createdBy}` : ''}.`}>
-        <AddPeople orgId={instance.orgId} onAdded={(r) => { setIssued((was) => withEarlier(was, r)); refresh(); }} />
+        <AddPeople orgId={instance.orgId} onAdded={(r) => { onIssued((was) => withEarlier(was, r)); refresh(); }} />
       </Panel>
-      {issued && <SignInDetails issued={issued} onDone={() => setIssued(null)} />}
+      {issued && <SignInDetails issued={issued} onDone={() => onIssued(() => null)} />}
       <Panel title="People" subtitle="Each sees this demonstration and nothing else through it, until the date shown. Their account stays theirs when access ends.">
         {!instance.people.length ? <p className="text-sm text-ink-3">Nobody yet. Add people above.</p> : (
           <div className="-mx-4 -mt-1">
@@ -110,7 +122,7 @@ function Instance({ instance }: { instance: DemoInstance }) {
         onConfirm={async () => { if (ending) await act('Access ended.', () => api.platformEndDemoAccess(instance.orgId, ending.userId), refresh); }} />
       <ConfirmDialog open={refreshing} onOpenChange={setRefreshing} title="Start a fresh copy?" confirmLabel="Fresh copy" danger={false}
         body={`A new demonstration from the invented data takes this one’s place, with ${instance.people.length === 1 ? 'the one person' : `the ${instance.people.length} people`} in it. This one is archived with everything done in it; nothing is deleted.`}
-        onConfirm={async () => { await act('A fresh copy is ready.', () => api.platformFreshDemoCopy(instance.orgId), refresh); }} />
+        onConfirm={async () => { const copy = await act('A fresh copy is ready.', () => api.platformFreshDemoCopy(instance.orgId), refresh); if (copy) onCopied(copy.orgId); }} />
     </>
   );
 }
