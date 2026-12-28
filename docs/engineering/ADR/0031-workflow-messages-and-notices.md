@@ -158,7 +158,8 @@ they lost access (a counseling taken back, claims released because they left) is
   Governance console counts these in its preview and lets a run start for them alone. A moved record's notices and
   discussion follow it.
 - Soft-deleted comments are purged with the recycle bin after 30 days.
-- A withdrawn or closed request takes back its unread notice.
+- A withdrawn or closed request takes back its unread notice. So does a comment that is removed, or edited to name
+  somebody no longer, for whoever it had named.
 - A record with a question or review request still open with someone other than its Marine does not move to another
   Unit Instance until it is answered or withdrawn (ADR-0008). Others' comments and answers, a review's verdict among
   them even with no note, already keep it there; a withdrawn request does not.

@@ -333,13 +333,21 @@ function audience(ctx: AppContext, host: Host, authorId: string, isPrivate: bool
   });
 }
 
+const mentionNoticeKey = (commentId: string, target: string) => `comment-mention:${commentId}:${target}`;
+const mentionsOf = (row: CommentRow) => JSON.parse(row.mentions || '[]') as string[];
+
 function tellMentions(ctx: AppContext, host: Host, actor: SessionUser, commentId: string, targets: readonly string[]) {
   for (const target of targets) {
     notify(ctx, target, {
       kind: 'comment_mention', title: `${whoActs(actor)} mentioned you`, actionUrl: recordLink(host.table, host.id),
-      entity: host.table, entityId: host.id, actorId: actor.id, orgId: host.orgId, dedupeKey: `comment-mention:${commentId}:${target}`,
+      entity: host.table, entityId: host.id, actorId: actor.id, orgId: host.orgId, dedupeKey: mentionNoticeKey(commentId, target),
     });
   }
+}
+
+/** Someone a comment no longer names is not left with an unread notice that it did: it opens a record where nothing names them. */
+function untellMentions(ctx: AppContext, commentId: string, targets: readonly string[]) {
+  for (const target of targets) retractNotice(ctx, target, mentionNoticeKey(commentId, target));
 }
 
 export function addComment(ctx: AppContext, user: SessionUser, scope: Scope, table: string, id: string, rawBody: unknown, ip?: string): DiscussionEntry & Told {
@@ -377,12 +385,13 @@ export function editComment(ctx: AppContext, user: SessionUser, scope: Scope, ta
   assertSpeaks(ctx, host, user, scope);
   if (heldFrom(ctx, host, existing.author_id)) throw forbidden('A legal hold keeps this discussion as it is. It cannot be edited while the hold stands.', 'held');
   const { body } = parse(commentBodySchema, { body: typeof rawBody === 'string' ? rawBody : '' });
-  const before = new Set(JSON.parse(existing.mentions || '[]') as string[]);
+  const before = new Set(mentionsOf(existing));
   // An edit keeps the entry's own privacy: what was said between a counseling's two parties stays theirs once it is final.
   const mentioned = resolveMentions(ctx, host, user, body, Boolean(existing.private));
   ctx.db.transaction(() => {
     ctx.db.prepare('UPDATE comments SET body = ?, mentions = ?, edited_at = ? WHERE id = ?').run(body, JSON.stringify(mentioned.ids), now(), commentId);
     tellMentions(ctx, host, user, commentId, mentioned.ids.filter((t) => !before.has(t)));
+    untellMentions(ctx, commentId, [...before].filter((t) => !mentioned.ids.includes(t)));
     audit(ctx, { actor_id: user.id, action: 'comment_edited', entity: host.table, entity_id: host.id, subject_id: host.ownerId, unit_id: host.unitId, detail: `comment ${commentId}`, ip });
   })();
   return { ...getComment(ctx, commentId)!, told: mentioned.told.filter((t) => !before.has(t.id)), not_told: mentioned.not_told };
@@ -395,11 +404,14 @@ export function deleteComment(ctx: AppContext, user: SessionUser, scope: Scope, 
   // A moderator removes others' words by their own place in the unit, never by Vantage access, which only reads.
   const moderator = Boolean(host.unitId) && can(ownScope(scope), PERMISSIONS.MANAGE_RECORDS, host.unitId!);
   if (existing.author_id !== user.id && !moderator) throw forbidden('That comment is not yours to remove.');
-  ctx.db.prepare('UPDATE comments SET deleted_at = ? WHERE id = ?').run(now(), commentId);
-  audit(ctx, {
-    actor_id: user.id, action: existing.author_id === user.id ? 'comment_deleted' : 'comment_removed_by_moderator',
-    entity: host.table, entity_id: host.id, subject_id: host.ownerId, unit_id: host.unitId, detail: `comment ${commentId}`, ip,
-  });
+  ctx.db.transaction(() => {
+    ctx.db.prepare('UPDATE comments SET deleted_at = ? WHERE id = ?').run(now(), commentId);
+    untellMentions(ctx, commentId, mentionsOf(existing));
+    audit(ctx, {
+      actor_id: user.id, action: existing.author_id === user.id ? 'comment_deleted' : 'comment_removed_by_moderator',
+      entity: host.table, entity_id: host.id, subject_id: host.ownerId, unit_id: host.unitId, detail: `comment ${commentId}`, ip,
+    });
+  })();
   return { ok: true };
 }
 

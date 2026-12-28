@@ -310,3 +310,36 @@ test('a task or goal restored after its assignee left the unit is assigned to no
   leaver.token = (await app.login('leaver-task')).body.token;
   for (const path of paths.slice(0, 2)) assert.equal((await get(leaver.token, path)).status, 403, 'it is no way back in');
 });
+
+test('a comment removed, or edited to name somebody no longer, takes back the unread notice that it named them', async () => {
+  const task = ok(await post(sato.token, '/api/records/tasks', { title: 'Reconcile batch 4', visibility: 'unit', unit_id: 'G8', assignee_id: mills.id }), 201) as { id: string };
+  const comments = `/api/records/tasks/${task.id}/comments`;
+  const named = (commentId: string) => notices(mills.id).filter((n) => n.dedupe_key === `comment-mention:${commentId}:${mills.id}`);
+  const say = async () => {
+    const c = ok(await post(sato.token, comments, { body: '@mills please check the total.' }), 201) as { id: string };
+    assert.equal(named(c.id).length, 1);
+    return c.id;
+  };
+
+  const own = await say();
+  ok(await app.call('DELETE', `${comments}/${own}`, { token: sato.token }));
+  assert.equal(named(own).length, 0, 'its author removed it');
+
+  const moderated = await say();
+  ok(await app.call('DELETE', `${comments}/${moderated}`, { token: op.token }));
+  assert.equal(named(moderated).length, 0, 'a leader removed it');
+
+  const read = await say();
+  app.ctx.db.prepare('UPDATE notifications SET read_at = ? WHERE id = ?').run(new Date().toISOString(), named(read)[0].id);
+  ok(await app.call('DELETE', `${comments}/${read}`, { token: sato.token }));
+  assert.equal(named(read).length, 1, 'one already read stays');
+
+  const edited = await say();
+  const reword = (body: string) => app.call('PUT', `${comments}/${edited}`, { token: sato.token, body: { body } });
+  ok(await reword('@mills please check the total and the date.'));
+  assert.equal(named(edited).length, 1, 'still named, still told once');
+  ok(await reword('Please check the total.'));
+  assert.equal(named(edited).length, 0);
+  ok(await reword('@mills please check the total.'));
+  assert.equal(named(edited).length, 1, 'named again, told again');
+});
