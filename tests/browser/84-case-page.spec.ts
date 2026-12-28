@@ -967,6 +967,60 @@ test.describe('a document that changes under an open dialog', () => {
     await context.close();
   });
 
+  test('an answer that comes after its dialog was closed leaves alone the one opened since', async ({ page, browser }) => {
+    const { context, mate, name } = await teammate(page, browser);
+    /** Holds the next POST to this path until the returned function is called. */
+    const hold = async (path: string) => {
+      let go = () => {};
+      const until = new Promise<void>((resolve) => { go = resolve; });
+      await page.route(`**/api/work/items/${path}`, async (route) => { await until; await route.continue(); }, { times: 1 });
+      return go;
+    };
+    /** The page's own next read of the document, which follows the answer. */
+    const caughtUp = (id: string) => page.waitForResponse((r) => r.request().method() === 'GET' && new URL(r.url()).pathname === `/api/work/items/${id}`);
+    const { id: held } = await post(page, '', { unit_id: 'G8', title: 'Synthetic case to pass on', reference: unique('LATE-') });
+    await post(page, `/${held}/claim`, {});
+    await page.goto(`/work/items/${held}`);
+    const pass = page.getByRole('dialog', { name: 'Hand this off' });
+    const handOff = page.getByRole('button', { name: 'Hand off', exact: true });
+    await handOff.click();
+    await pass.getByRole('combobox').click();
+    await page.getByRole('option', { name: new RegExp(name, 'i') }).click();
+    let answer = await hold(`${held}/handoff`);
+    await pass.getByRole('button', { name: 'Hand off', exact: true }).click();
+    await page.keyboard.press('Escape');
+    await expect(pass).toHaveCount(0);
+    await handOff.click();
+    await pass.getByLabel(/What they need to know/).fill('Written since.');
+    let read = caughtUp(held);
+    answer();
+    await expect(page.getByRole('status').filter({ hasText: 'Handed off.' })).toBeVisible();
+    await read;
+    await expect(pass.getByLabel(/What they need to know/)).toHaveValue('Written since.');
+
+    const { id: waiting } = await post(page, '', { unit_id: 'G8', title: 'Synthetic case to return', reference: unique('LATER-') });
+    await post(mate, `/${waiting}/claim`, {});
+    await post(mate, `/${waiting}/stage`, { stage: 'verification_required' });
+    await page.goto(`/work/items/${waiting}`);
+    const back = page.getByRole('dialog', { name: 'Return for correction' });
+    const open = page.getByRole('group', { name: 'Stage' }).getByRole('button', { name: 'Open', exact: true });
+    await open.click();
+    await back.getByLabel('What needs correcting').fill('The total is from the wrong mod.');
+    answer = await hold(`${waiting}/stage`);
+    await back.getByRole('button', { name: 'Return for correction' }).click();
+    await page.keyboard.press('Escape');
+    await expect(back).toHaveCount(0);
+    await open.click();
+    const again = page.getByRole('dialog');
+    await again.getByRole('textbox').fill('Written since.');
+    read = caughtUp(waiting);
+    answer();
+    await expect(page.getByRole('status').filter({ hasText: 'Returned for correction.' })).toBeVisible();
+    await read;
+    await expect(again.getByRole('textbox')).toHaveValue('Written since.');
+    await context.close();
+  });
+
   test('a return for correction is refused once, keeps its reason, and goes through on the next press', async ({ page, browser }) => {
     const { context, mate } = await teammate(page, browser);
     const { id } = await post(page, '', { unit_id: 'G8', title: 'Synthetic case to return', reference: unique('BACK-') });

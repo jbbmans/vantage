@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Users } from 'lucide-react';
 import { Button, Field, Select, Textarea } from '@/components/ui/primitives';
@@ -18,11 +18,14 @@ export function HandoffDialog({ itemId, version, assigning, onRefused, onClose, 
   const [busy, setBusy] = useState(false);
   // Not the same as nobody being able to take it, so it is said, and tried again from here.
   const unread = candidates.isError && !candidates.data;
+  // Closed before the answer came, the page only has to catch up: a dialog opened since is not this answer's to close.
+  const closed = useRef(false);
+  const close = () => { closed.current = true; onClose(); };
   return (
-    <Dialog open onOpenChange={(o) => { if (!o) onClose(); }} title={assigning ? 'Assign this' : 'Hand this off'} description={assigning ? 'Nobody holds this yet. The history records who assigned it, to whom, and what you said.' : 'Your entries stay yours. The history records who passed it, to whom, and what you said.'} size="sm"
-      footer={<><Button variant="ghost" onClick={onClose}>Cancel</Button><Button variant="primary" loading={busy} disabled={!to} onClick={async () => {
+    <Dialog open onOpenChange={(o) => { if (!o) close(); }} title={assigning ? 'Assign this' : 'Hand this off'} description={assigning ? 'Nobody holds this yet. The history records who assigned it, to whom, and what you said.' : 'Your entries stay yours. The history records who passed it, to whom, and what you said.'} size="sm"
+      footer={<><Button variant="ghost" onClick={close}>Cancel</Button><Button variant="primary" loading={busy} disabled={!to} onClick={async () => {
         setBusy(true);
-        try { await api.handOffWork(itemId, { to_user_id: to, note, version }); toast.success(assigning ? 'Assigned.' : 'Handed off.'); onDone(); }
+        try { await api.handOffWork(itemId, { to_user_id: to, note, version }); toast.success(assigning ? 'Assigned.' : 'Handed off.'); if (!closed.current) onClose(); onDone(); }
         catch (e) { await onRefused(e); }
         finally { setBusy(false); }
       }}><Users className="h-4 w-4" />{assigning ? 'Assign' : 'Hand off'}</Button></>}>

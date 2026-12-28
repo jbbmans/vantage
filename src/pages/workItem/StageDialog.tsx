@@ -50,13 +50,10 @@ export function StageDialog({ itemId, version, from, stage, holding, procedure, 
   // What a try that ended with no plain refusal had asked. It may have been sent and only its answer lost.
   const unanswered = useRef<string | null>(null);
   const cannotAsk = !verifier || !note || noteTooLong;
-  // Set when this was closed before the answer came: nobody is left to press again, so the page only has to catch up.
+  // Set when this was closed before the answer came: nobody is left to press again, so the page only has to catch up. What
+  // was opened since is not this answer's to close.
   const closed = useRef(false);
-  const close = () => {
-    if (moved) { onDone(); return; }
-    closed.current = true;
-    onClose();
-  };
+  const close = () => { closed.current = true; onClose(); if (moved) onDone(); };
 
   /** Asks whoever was chosen to verify it, and says whether they have the request. */
   const ask = async (who: Speaker) => {
@@ -89,6 +86,7 @@ export function StageDialog({ itemId, version, from, stage, holding, procedure, 
       toast.success(returning ? 'Returned for correction.' : `Moved to ${label}.`);
     }
     setBusy(false);
+    if (!closed.current) onClose();
     onDone();
   };
 

@@ -185,8 +185,8 @@ export default function WorkItemPage() {
           me={me} iContributed={iContributed} id={id} qc={qc} toast={toast} navigate={navigate} source={source} item={item} extended={extended} />}
       </div>
 
-      {handoffOpen && <HandoffDialog itemId={id} version={item.version} assigning={!item.claimed_by} onRefused={refused} onClose={() => setHandoffOpen(false)} onDone={() => { setHandoffOpen(false); refresh(); }} />}
-      {stageOpen && <StageDialog itemId={id} version={item.version} from={c.stage} stage={stageOpen} holding={holding} procedure={procedure} resolution={c.resolution} onRefused={refused} onClose={() => setStageOpen(null)} onDone={() => { setStageOpen(null); refresh(); }} />}
+      {handoffOpen && <HandoffDialog itemId={id} version={item.version} assigning={!item.claimed_by} onRefused={refused} onClose={() => setHandoffOpen(false)} onDone={refresh} />}
+      {stageOpen && <StageDialog itemId={id} version={item.version} from={c.stage} stage={stageOpen} holding={holding} procedure={procedure} resolution={c.resolution} onRefused={refused} onClose={() => setStageOpen(null)} onDone={refresh} />}
     </div>
   );
 }
