@@ -281,6 +281,16 @@ test('who may delete, attach to or amend a shared record names a leader who may 
   assert.match(workflowOf('delete-entry').permissions, /only with \*\*Undo\*\*[^.]*recycle bin is its owner’s/);
 });
 
+test('the manual says which drafts somebody else can read, and leaves a report to its row', () => {
+  const section = MANUAL.flatMap((c) => c.sections).find((s) => s.id === 'drafts')!;
+  const who = workflowOf('finish-draft').permissions;
+  assert.doesNotMatch([...section.paragraphs, who].join(' '), /A draft is yours alone|Nobody else can read a draft/);
+  // The page lists these beside the saved forms, each with its readers on its row (server/services/drafts.ts).
+  for (const shared of [/counseling shared for review/, /thread shared with a unit/, /written report/]) assert.match(who, shared);
+  assert.match(who, /its row/);
+  assert.match(screenFile('pages/RecordHub.tsx'), /\{d\.readers\}<\/span>/);
+});
+
 test('every picture the manual shows is taken, the size of the screen it was taken on, and every picture taken is shown', () => {
   const shown = MANUAL.flatMap(screensOf);
   for (const id of shown) assert.ok(SCREEN_INDEX.has(id), `${id} is in shared/manual/screens.ts`);

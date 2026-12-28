@@ -162,7 +162,7 @@ export const RECORDS: ManualChapter = {
       id: 'drafts',
       title: 'Drafts',
       paragraphs: [
-        'Many forms offer **Save draft** when you cannot finish them: a goal, an award, a training entry, a task or a personnel change. A draft is yours alone, and nothing in it is sent or counted until you finish it. **Records → Drafts** lists everything you started and have not finished, wherever it lives, and each draft opens where you finish it.',
+        'Many forms offer **Save draft** when you cannot finish them: a goal, an award, a training entry, a task or a personnel change. A form you saved is yours alone, and nothing in it is sent or counted until you finish it. **Records → Drafts** lists everything you started and have not finished, wherever it lives, and each draft opens where you finish it.',
         'A saved form is kept for 90 days after you last saved it, then removed. It says so when it has 14 days left.',
       ],
       workflows: [
@@ -182,7 +182,7 @@ export const RECORDS: ManualChapter = {
           troubleshooting: [
             { problem: 'A draft you expect is not listed.', fix: 'It was finished or discarded in another window, or removed after 90 days.' },
           ],
-          permissions: 'The draft’s author. Nobody else can read a draft.',
+          permissions: 'The draft’s author. Nobody else can read a saved form, or an entry drawn from your work. The page also lists a counseling shared for review, which its Marine can read, and a thread shared with a unit, which that unit can read. For these and for a written report, its row says who else can open it.',
         },
       ],
     },
