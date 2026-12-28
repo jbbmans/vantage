@@ -48,7 +48,7 @@ async function procedureCase(page: Page, reference: string, done: Sent[] = []) {
   const made = await page.request.post('/api/work/items', { headers: H, data: { unit_id: 'G8', title: 'Synthetic award check', reference } });
   expect(made.ok(), await made.text()).toBeTruthy();
   const { id } = await made.json();
-  const first: Sent[] = [['procedure', { key: 'umt_2way_po_qty' }], ['claim', {}], entry({ kind: 'observation', step: 'identify', field: 'umt_amount', amount: '4,300.00' })];
+  const first: Sent[] = [['procedure', { key: 'umt_2way_po_qty' }], ['claim', {}], entry({ kind: 'observation', step: 'identify', field: 'umt_amount', amount: '4,300.00', system: 'DAI' })];
   for (const [path, data] of [...first, ...done]) {
     const res = await page.request.post(`/api/work/items/${id}/${path}`, { headers: H, data });
     expect(res.ok(), `${path}: ${await res.text()}`).toBeTruthy();
@@ -504,6 +504,17 @@ test('a correction read by hand does not say it came from the sheet', async ({ p
   await expect(dialog).toHaveCount(0);
   await correct('$401.00', '402.00');
   await expect(dialog.getByLabel('Where you read it')).toHaveValue('DAI report');
+
+  // One recorded with no source: correcting its value names none for it.
+  await dialog.getByLabel('Where you read it').fill('');
+  await dialog.getByRole('button', { name: 'Record the correction' }).click();
+  await expect(dialog).toHaveCount(0);
+  expect(await standing(page, id, 'umt_amount')).toEqual(['$402.00 (null)']);
+  await correct('$402.00', '403.00');
+  await expect(dialog.getByLabel('Where you read it')).toHaveValue('');
+  await dialog.getByRole('button', { name: 'Record the correction' }).click();
+  await expect(dialog).toHaveCount(0);
+  expect(await standing(page, id, 'umt_amount')).toEqual(['$403.00 (null)']);
 });
 
 test.describe('Correct sends the value and then the reason', () => {

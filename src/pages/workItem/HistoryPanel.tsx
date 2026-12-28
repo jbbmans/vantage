@@ -117,8 +117,9 @@ function CorrectDialog({ itemId, entry, events, procedure, onRefresh, onClose, o
   const money = !field?.quantity && (Number.isSafeInteger(entry.body.amount_cents) || entry.body.not_shown);
   const [value, setValue] = useState('');
   const [notShown, setNotShown] = useState(false);
-  // A correction is read by hand, so it does not carry over that the value it replaces came from the sheet.
-  const [system, setSystem] = useState(() => (entry.body.source !== 'source_file' && String(entry.body.system ?? '')) || 'DAI');
+  // A correction is read by hand, so it does not carry over that the value it replaces came from the sheet. One recorded
+  // with no source starts with none: what is corrected may be something else.
+  const [system, setSystem] = useState(() => (entry.body.source === 'source_file' ? 'DAI' : String(entry.body.system ?? '')));
   const [reason, setReason] = useState('');
   const [busy, setBusy] = useState(false);
   // The value and the reason are two requests, each with its own key. A try that failed goes again under the same key, so
