@@ -404,7 +404,7 @@ test('npm run restore is privileged, checked and audited; a database put back by
   const shut = async () => { await live?.close(); live = null; };
   try {
     const owner = await live.setupOperator();
-    await staffMember(live, owner.token, 'filevadmin', 'admin');
+    const vadmin = await staffMember(live, owner.token, 'filevadmin', 'admin');
     // Changes to a limit as the backup has them: two still open, and one already denied.
     const ask = live.ctx.db.prepare("INSERT INTO limit_approvals (id, setting, value, reason, requested_by, requested_at, status, expires_at) VALUES (?, 'sessionHours', 12, 'A longer watch this week', ?, ?, ?, ?)");
     for (const status of ['pending', 'approved', 'denied']) ask.run(`limit-${status}`, owner.id, new Date().toISOString(), status, new Date(Date.now() + 86_400_000).toISOString());
@@ -462,6 +462,11 @@ test('npm run restore is privileged, checked and audited; a database put back by
     assert.equal(restored[0].actor_id, owner.id);
     assert.ok(notes(back, owner.id, '/admin/data').some((n) => n.title === 'The restore you authorized is in place'));
     assert.equal(notes(back, owner.id, '/console/G8/operations').length, 1, 'G-8’s Lead Unit Manager is told');
+    // Backup and restore opens only for those who hold the backups: other staff are sent where they can read of it.
+    const title = 'The Vantage database was restored from a backup';
+    const toldAt = (id: string) => ['/admin/data', '/admin/instances'].flatMap((url) => notes(back, id, url).filter((n) => n.title === title).map((n) => ({ url, review: /review them under Backup and restore/.test(n.message) })));
+    assert.deepEqual(toldAt(vadmin.id), [{ url: '/admin/instances', review: false }]);
+    assert.deepEqual(toldAt(owner.id), [{ url: '/admin/data', review: true }], 'once, though the Lead may read both');
 
     const token = await login(back, 'bolger');
     const recovery = (await back.call('GET', '/api/platform/recovery', { token })).body;

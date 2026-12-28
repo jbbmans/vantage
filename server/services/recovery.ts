@@ -177,7 +177,12 @@ export function auditRestores(ctx: AppContext) {
       markRestoreAudited(ctx.db, r.id);
     }).immediate();
     const title = detected ? 'The Vantage database was replaced outside the restore command' : 'The Vantage database was restored from a backup';
-    notifyStaff(ctx, 'platform.view', { kind: 'system', title, message: `${restoreSummary(r)}${r.undone?.count ? ` ${r.undone.count} changes to accounts, authority or holds made after it are undone; review them under Backup and restore.` : ''}`, actionUrl: '/admin/data', dedupeKey: `restore:${r.id}` });
+    const undone = r.undone?.count ? ` ${r.undone.count} changes to accounts, authority or holds made after it are undone` : '';
+    const dedupeKey = `restore:${r.id}`;
+    // What was undone is listed on Backup and restore, for those who hold the backups. The other staff are sent to
+    // Instance operations, which shows the restore; the key keeps the first from being told again as one of them.
+    notifyStaff(ctx, 'platform.data', { kind: 'system', title, message: `${restoreSummary(r)}${undone && `${undone}; review them under Backup and restore.`}`, actionUrl: '/admin/data', dedupeKey });
+    notifyStaff(ctx, 'platform.view', { kind: 'system', title, message: `${restoreSummary(r)}${undone && `${undone}.`}`, actionUrl: '/admin/instances', dedupeKey });
     for (const org of instances) {
       const own = r.lost?.instances?.[org.id];
       notifyOrg(ctx, org.id, 'org.owners', { kind: 'system', title: `${org.name} went back to an earlier state`, message: `${restoreSummary(r)}${own ? ` ${own} of your Unit Instance’s audited actions after it are undone; check the roles, members and holds you changed since.` : ''}`, actionUrl: `/console/${org.id}/operations`, dedupeKey: `restore:${r.id}:${org.id}` });
