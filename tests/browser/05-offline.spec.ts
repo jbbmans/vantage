@@ -342,6 +342,39 @@ test.describe('what is sent from the queue, and when', () => {
     expect(figures, 'the refusal is counted, and the try that met no answer is not').toEqual([{ queued: 1, replayed: 0, failed: 1 }]);
     await discardQueued(page, 'Walked the flight line with the server restarting');
   });
+
+  test('an entry the clock sends does not count as its person being here, and the page is read again once they are', async ({ page, request }) => {
+    await page.clock.install();
+    await ensureSetup(request);
+    await loginAs(page, OPERATOR.username);
+    await expect(page.getByRole('heading', { name: 'Today', level: 1 })).toBeVisible();
+    await page.route('**/api/records/activities', (route) => (route.request().method() === 'POST' ? route.abort() : route.continue()));
+    const dialog = await quickLog(page, 'Checked the fire extinguishers before leaving the desk');
+    await dialog.getByRole('button', { name: 'Save activity' }).click();
+    await expect(page.getByRole('button', { name: /1 queued/ })).toBeVisible();
+    await page.unroute('**/api/records/activities');
+    // What the person did themselves has been reported, so everything from here on is the page's own doing.
+    await page.clock.fastForward('00:05');
+    await page.waitForTimeout(500);
+
+    const heard: string[] = [];
+    const marked: string[] = [];
+    page.on('request', (r) => {
+      const { pathname } = new URL(r.url());
+      if (pathname.startsWith('/api/')) (r.headers()['x-vantage-background'] === '1' ? marked : heard).push(`${r.method()} ${pathname}`);
+    });
+    await page.clock.fastForward('01:01');
+    await expect(page.getByRole('status').filter({ hasText: '1 queued entry synced.' })).toBeVisible();
+    // The usage figures go four seconds after what they count.
+    await page.clock.fastForward('00:05');
+    await expect.poll(() => marked.concat(heard)).toContain('POST /api/events');
+    await page.waitForTimeout(500);
+    expect(marked).toContain('POST /api/records/activities');
+    expect(heard, 'nothing the page did by itself counts as the person being active').toEqual([]);
+
+    await page.getByRole('heading', { name: 'Today', level: 1 }).click();
+    await expect.poll(() => heard, { message: 'what the entry changed is read once somebody is there' }).toContain('GET /api/record/lists/goals');
+  });
 });
 
 test('a new service worker brings up the update notice only on a page that is older than the server', async ({ page, request }) => {
