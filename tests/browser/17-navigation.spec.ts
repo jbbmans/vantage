@@ -372,7 +372,8 @@ test('a form drawn on the page itself stays open, the cursor in it, when what it
 
   // A narrative being worded. Coming back does not read it again, and something logged over the page does.
   await send('/api/records/activities', { title: 'Reconciled 31 ULOs in DAI', quantity: 31, unit_label: 'ULOs', date: '2026-08-02', visibility: 'private' });
-  await page.goto('/reports/analysis?period=all');
+  // Analysis opens on the view the reader chose last, which another test may have changed.
+  await page.goto('/reports/analysis?period=all&view=narrative');
   await page.getByRole('button', { name: 'Edit text' }).click();
   await typed(page.getByRole('textbox', { name: 'Narrative text' }), '-Reconciled 31 ULOs in DAI.');
   const report = (url: URL) => url.pathname === '/api/reports';
