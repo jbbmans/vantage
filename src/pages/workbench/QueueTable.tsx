@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react';
 import { Link } from 'react-router-dom';
-import { ArrowDown, ArrowUp } from 'lucide-react';
+import { ArrowDown, ArrowUp, RefreshCw } from 'lucide-react';
 import { Badge } from '@/components/ui/primitives';
 import { DateText, dueIn } from '@/components/common';
 import { StageBadge } from '@/components/work';
@@ -35,7 +35,8 @@ export function QueueTable({
 }: Pick<Queue, 'scroller' | 'head' | 'list' | 'onRowsKey' | 'setScrollTop' | 'total' | 'query' | 'sortBy' | 'cursor'
   | 'selected' | 'setCursorAt' | 'openItem' | 'toggleSelected'>
   & { first: number; windowed: WorkItemListEntry[]; below: number; tools: RowTools; rowHeight?: number }) {
-  // A compact row is one line: the title is cut to one, and the days-left line under the due date is left out.
+  // A compact row is one line: the title is cut to one, the days-left line under the due date is left out, and the words
+  // under a document's number that say its sheet changed are a mark in front of its title.
   const compact = rowHeight < ROW_HEIGHT;
   return (
     <div className="overflow-hidden rounded-lg border border-line bg-surface">
@@ -94,15 +95,17 @@ export function QueueTable({
                         if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
                         e.preventDefault(); openItem(row.id);
                       }} className={cn(compact ? 'line-clamp-1' : 'line-clamp-2', 'rounded-sm [overflow-wrap:anywhere] hover:text-ink hover:underline')}>{documentNumber(row) ?? <>No number<span className="sr-only">, {row.title}</span></>}</Link>
+                    {/* Not after the title, where a title of two lines cut it off. */}
+                    {row.source_changed_at && !compact && <span className="block whitespace-nowrap text-2xs font-medium text-warn">Source changed</span>}
                   </td>
                   <td className="px-3 text-ink" title={row.diagnosis ? `${row.title}\n${row.diagnosis.headline}` : row.title}>
                     {/* Two lines, not one: rows of the same report differ at the end of the title, which a single line cut off. */}
                     <span className={cn(compact ? 'line-clamp-1' : 'line-clamp-2', 'text-[0.8125rem] leading-snug')}>
+                      {row.source_changed_at && compact && <span title="Source changed" className="mr-1.5 text-warn"><RefreshCw className="inline h-3.5 w-3.5" aria-hidden /><span className="sr-only">Source changed. </span></span>}
                       {row.procedure_key && PROCEDURES[row.procedure_key] && <Badge tone="accent" className="mr-2">{PROCEDURES[row.procedure_key].short}</Badge>}
                       {/* The case diagnoser's reading of a case no procedure is applied to yet (ADR-0022): a lead, not a label. */}
                       {!row.procedure_key && row.diagnosis?.issue && <Badge className="mr-2" title={row.diagnosis.headline}>Reads as {row.diagnosis.issue}</Badge>}
                       {row.title}
-                      {row.source_changed_at && <Badge tone="warn" className="ml-2">Source changed</Badge>}
                     </span>
                   </td>
                   <td className="truncate px-3"><StageBadge stage={row.stage || row.state} waiting={row.waiting_category} /></td>

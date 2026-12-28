@@ -457,3 +457,44 @@ test('on a phone, a card that leaves “Open to claim” hands focus to the next
   await expect(cards.getByRole('listitem')).toHaveCount(1);
   await expect(cards.getByRole('button', { name: new RegExp(`^${references[1]}`) })).toBeFocused();
 });
+
+test('a document whose sheet changed under its holder says so on its row, however long its title is, and on a compact row too', async ({ page }) => {
+  const reference = unique('CHG-').toUpperCase();
+  const bringIn = async (amount: string) => {
+    const name = `${reference}.csv`;
+    const csv = `Document,Description,Amount\n${reference},Unliquidated obligation on a purchase order that ran past the end of the year,${amount}\n`;
+    const source = await page.request.post('/api/work/sources', { headers: { ...H, 'content-type': 'text/csv', 'x-filename': name, 'x-unit-id': 'G8', 'x-visibility': 'unit' }, data: csv });
+    expect(source.ok(), await source.text()).toBeTruthy();
+    const job = await page.request.post('/api/work/imports', { headers: H, data: {
+      source_file_id: (await source.json()).id, sheet_name: name, header_row: 1, key_columns: ['Document'], unit_id: 'G8', visibility: 'unit', mapping: { Document: 'reference', Description: 'title', Amount: 'amount' },
+    } });
+    expect(job.ok(), await job.text()).toBeTruthy();
+    return (await (await page.request.get(`/api/work/items?q=${reference}`)).json()).items[0] as { id: string; version: number };
+  };
+  const item = await bringIn('1200.00');
+  const procedure = await page.request.post(`/api/work/items/${item.id}/procedure`, { headers: H, data: { key: 'umt_2way_po_qty' } });
+  expect(procedure.ok(), await procedure.text()).toBeTruthy();
+  const { items } = await (await page.request.get(`/api/work/items?q=${reference}`)).json() as { items: Array<{ version: number }> };
+  expect((await page.request.post(`/api/work/items/${item.id}/claim`, { headers: H, data: { version: items[0].version } })).ok()).toBeTruthy();
+  await bringIn('900.00');
+
+  await page.setViewportSize({ width: 1366, height: 768 });
+  await page.goto('/work/queue');
+  await page.getByLabel('Search the queue').fill(reference);
+  const row = page.locator('main [data-queue-row]');
+  await expect(row).toHaveCount(1);
+  // In the row's markup is not enough: what a two-line title cuts off is there as well, and nobody sees it.
+  const seen = (mark: ReturnType<Page['locator']>) => mark.evaluate((el) => {
+    const box = el.getBoundingClientRect();
+    const top = document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2);
+    return Boolean(top && el.contains(top));
+  });
+  await expect.poll(() => seen(row.getByText('Source changed', { exact: true }))).toBe(true);
+  expect(Math.floor((await row.boundingBox())!.height), 'the row keeps the height the list counts on').toBe(52);
+  await page.getByLabel(/^Compact rows/).check();
+  try {
+    await expect.poll(async () => Math.floor((await row.boundingBox())?.height ?? 0)).toBe(36);
+    await expect.poll(() => seen(row.getByTitle('Source changed'))).toBe(true);
+    await expect(row).toContainText('Source changed');
+  } finally { await page.getByLabel(/^Compact rows/).uncheck(); }
+});
