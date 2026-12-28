@@ -450,6 +450,28 @@ test('a sign-in Microsoft could not renew for the moment is kept, and one it ref
     { status: 'needs_authorization', access_token_enc: null, refresh_token_enc: null });
 });
 
+test('a sync while the instance is without its Microsoft settings keeps the stored sign-in, and works once they are back', async () => {
+  const { connector, state } = await begin('analyst@example.mil');
+  await callback(op.token, { code: 'good', state });
+  app.ctx.db.prepare('UPDATE connectors SET token_expires_at = ? WHERE id = ?').run(new Date(Date.now() - 1000).toISOString(), connector.id);
+  const sync = () => post(op.token, `/api/correspondence/connectors/${connector.id}/sync`, {});
+  const row = () => app.ctx.db.prepare('SELECT status, refresh_token_enc FROM connectors WHERE id = ?').get(connector.id) as { status: string; refresh_token_enc: string | null };
+  const { m365 } = app.ctx.config;
+  const held = row();
+  const asked = ms.seen.length;
+  m365.clientId = '';
+  try {
+    const refused = await sync();
+    assert.equal(refused.status, 409);
+    assert.equal(refused.body.code, 'mailbox_unconfigured');
+    assert.match(refused.body.error, /not set up on this instance/, 'the settings are named, not the person’s sign-in');
+    assert.deepEqual({ ...row() }, { ...held }, 'nothing said the sign-in had ended');
+    assert.equal(row().status, 'connected');
+    assert.equal(ms.seen.length, asked, 'Microsoft was not asked');
+  } finally { m365.clientId = CLIENT_ID; }
+  assert.equal((await sync()).status, 200, 'the sign-in kept is the one the next sync renews');
+});
+
 test('disconnecting destroys the tokens at once and says where to withdraw consent', async () => {
   const { connector, state } = await begin('analyst@example.mil');
   await callback(op.token, { code: 'good', state });

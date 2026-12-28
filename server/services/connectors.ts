@@ -256,10 +256,12 @@ export async function accessTokenFor(ctx: AppContext, row: ConnectorRow): Promis
   const current = row.access_token_enc ? decryptSecret(secretsOf(ctx.config), row.access_token_enc) : null;
   if (current && row.token_expires_at && Date.parse(row.token_expires_at) - Date.now() > 120_000) return current;
   const refresh = row.refresh_token_enc ? decryptSecret(secretsOf(ctx.config), row.refresh_token_enc) : null;
-  if (!refresh || !mailboxConfigured(ctx)) {
+  if (!refresh) {
     forgetTokens(ctx, row, 'The connection’s sign-in has run out and there is nothing to renew it with. Authorize it again.');
     throw conflict('The mailbox sign-in has run out. Authorize it again.', 'connector_reauthorize');
   }
+  // Settings missing from this instance say nothing about the sign-in, which is kept for when they are back.
+  if (!mailboxConfigured(ctx)) throw conflict(mailboxAvailability(ctx).reason!, 'mailbox_unconfigured');
   const ep = endpointsFor(ctx, row);
   const res = await postForm(ep.token, { grant_type: 'refresh_token', client_id: ctx.config.m365.clientId, client_secret: ctx.config.m365.clientSecret, refresh_token: refresh, scope: ep.scopes.join(' ') })
     .catch((e: Error) => { throw conflict(`Microsoft could not be reached to renew the sign-in: ${e.message}`, 'connector_unreachable'); });
