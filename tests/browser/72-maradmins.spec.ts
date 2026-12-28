@@ -20,7 +20,7 @@ async function feed(request: APIRequestContext, on: boolean) {
   expect(res.ok(), await res.text()).toBeTruthy();
 }
 
-test('a message is marked for the Marine it names, shows its deadline and its text, and the one it supersedes shows as cancelled', async ({ page, request }) => {
+test('a message is marked for the Marine it names, shows its deadline and its text, and the one it supersedes shows as cancelled', async ({ page, request, browser }) => {
   await ensureSetup(request);
   await feed(request, true);
   try {
@@ -56,6 +56,18 @@ test('a message is marked for the Marine it names, shows its deadline and its te
     const cancelled = page.getByRole('dialog', { name: 'MARADMIN 902/29' });
     await expect(cancelled).toContainText('Cancelled by MARADMIN 901/29');
     await expect(cancelled).toContainText('Vantage holds this message’s title, not its text.');
+
+    // The day Vantage read the message is the reader's day: at 2330Z on 30 September it is 1 October in Tokyo.
+    const tokyo = await browser.newContext({ timezoneId: 'Asia/Tokyo', storageState: await page.context().storageState() });
+    const abroad = await tokyo.newPage();
+    await abroad.route('**/api/maradmins/*', async (route) => {
+      const response = await route.fetch();
+      await route.fulfill({ response, json: { ...await response.json(), fetched_at: '2026-09-30T23:30:00.000Z' } });
+    });
+    await abroad.goto('/maradmins');
+    await abroad.getByRole('button', { name: /LATERAL MOVE INTO PMOS 3451/ }).first().click();
+    await expect(abroad.getByRole('dialog', { name: 'MARADMIN 901/29' })).toContainText('on marines.mil, 01 Oct 26.');
+    await tokyo.close();
   } finally {
     await feed(request, false);
   }

@@ -39,7 +39,7 @@ export function DeletedDialog({ onClose, onRestored }: { onClose: () => void; on
             <li key={i.id} className="flex items-center gap-3 py-2.5">
               <div className="min-w-0 flex-1">
                 <p className="truncate text-sm font-medium text-ink">{i.reference || i.natural_key || i.title}</p>
-                <p className="truncate text-xs text-ink-3">{i.title} · restorable until <DateText value={i.restorable_until.slice(0, 10)} /></p>
+                <p className="truncate text-xs text-ink-3">{i.title} · restorable until <DateText value={i.restorable_until} /></p>
               </div>
               <Button size="sm" loading={busy} aria-label={`Restore ${i.reference || i.natural_key || i.title}`} onClick={() => restore([i.id])}>Restore</Button>
             </li>

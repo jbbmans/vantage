@@ -10,6 +10,7 @@ import {
   type ImportReview, type ImportReviewRow, type ImportTable, type RowOutcome, type TransferColumn,
 } from '../../shared/recordTransfer';
 import { useRecordImportDialog } from './recordImportDialog/useRecordImportDialog';
+import { formatDate } from '../../shared/metrics';
 
 const OUTCOME: Record<RowOutcome, { label: string; tone: Tone }> = {
   new: { label: 'New', tone: 'good' },
@@ -59,7 +60,7 @@ export default function RecordImportDialog({ open, onOpenChange }: { open: boole
       ) : (
         <div className={cn('space-y-4', busy === 'plan' && 'opacity-70')} aria-busy={busy === 'plan'}>
           <div className="flex flex-wrap items-center gap-2 text-sm">
-            <Badge tone="accent">{review.filename || 'File'}</Badge><span className="text-ink-3">{SOURCE[review.source]}{review.exported?.exported_at ? ` · exported ${review.exported.exported_at.slice(0, 10)}` : ''}{review.exported?.username ? ` by @${review.exported.username}` : ''}</span>
+            <Badge tone="accent">{review.filename || 'File'}</Badge><span className="text-ink-3">{SOURCE[review.source]}{review.exported?.exported_at ? ` · exported ${formatDate(review.exported.exported_at)}` : ''}{review.exported?.username ? ` by @${review.exported.username}` : ''}</span>
             <Button size="xs" variant="ghost" className="ml-auto" onClick={async () => { await release(); reset(); }}>Choose another file</Button>
           </div>
           {review.notes.length > 0 && <ul className="space-y-1 rounded-md border border-info/30 bg-info/5 p-3 text-xs text-ink-2">{review.notes.map((n) => <li key={n} className="flex gap-2"><Info className="mt-0.5 h-3.5 w-3.5 shrink-0 text-info" aria-hidden />{n}</li>)}</ul>}

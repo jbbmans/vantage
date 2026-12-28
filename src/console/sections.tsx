@@ -21,9 +21,10 @@ import { keys, useIdentity } from '@/lib/queries';
 import * as api from '@/lib/api';
 import type { OrgPermission } from '../../shared/permissions';
 import { WELCOME_MESSAGE_MAX } from '../../shared/messages';
+import { localTomorrow } from '@/lib/calendar';
 import { formatStamp, timeAgo, useMediaQuery } from '@/lib/utils';
 import {
-  ACCESS_LABEL, ACCESS_TONE, endOfDay, personName, remaining, tomorrowKey,
+  ACCESS_LABEL, ACCESS_TONE, endOfDay, personName, remaining,
   type AccessGrant, type OrgMember, type OrgMembersPage, type OrgRoleHolder, type OrgRoleKey, type OrgSummary,
 } from '@/lib/tenancy';
 
@@ -232,7 +233,7 @@ export function People({ org }: { org: OrgSummary }) {
           ) : <PersonPicker search={granteeSearch} label="Person" hint="An active member" onChoose={(p) => setGrantee({ id: p.id, name: p.name })} />}
           <Field label="Role"><Select value={grant.role} onValueChange={(v) => setGrant({ ...grant, role: v as OrgRoleKey })} options={Object.entries(roles.data?.catalog.roles ?? {}).map(([key, r]) => ({ value: key, label: r.label }))} /></Field>
           <p className="text-xs text-ink-3">{roles.data?.catalog.roles[grant.role]?.description}</p>
-          <Field label="Until" hint="optional: for an acting billet or a leave period"><Input type="date" value={grant.until} min={tomorrowKey()} onChange={(e) => setGrant({ ...grant, until: e.target.value })} /></Field>
+          <Field label="Until" hint="optional: for an acting billet or a leave period"><Input type="date" value={grant.until} min={localTomorrow()} onChange={(e) => setGrant({ ...grant, until: e.target.value })} /></Field>
         </div>
       </Dialog>
     </div>

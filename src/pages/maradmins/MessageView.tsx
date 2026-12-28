@@ -81,7 +81,7 @@ function Read({ detail, reader, known, onOpen }: { detail: MaradminDetail; reade
           <ol className="space-y-2.5 rounded-md border border-line bg-surface-2 px-3 py-3 text-sm leading-relaxed text-ink">
             {reading.paragraphs.map((p) => <li key={p.n} className="flex gap-2"><span className="fig shrink-0 text-ink-3">{p.n}.</span><span className="min-w-0 break-words">{p.text}</span></li>)}
           </ol>
-          <p className="mt-2 text-xs text-ink-3">Read from {detail.body_source === 'page' ? 'the message’s page' : 'the feed'} on marines.mil, {formatDate(detail.fetched_at.slice(0, 10))}. The message on marines.mil is the one that counts.</p>
+          <p className="mt-2 text-xs text-ink-3">Read from {detail.body_source === 'page' ? 'the message’s page' : 'the feed'} on marines.mil, {formatDate(detail.fetched_at)}. The message on marines.mil is the one that counts.</p>
         </Section>
       ) : (
         <p className="text-xs text-ink-3">Vantage holds this message’s title, not its text. Read it on marines.mil.</p>
