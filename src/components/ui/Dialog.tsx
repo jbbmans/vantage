@@ -19,7 +19,8 @@ export function Dialog({ open, onOpenChange, title, description, children, foote
         {/* A plain dim, never a blur: a blurred backdrop is redrawn whole on every keystroke in the dialog, and in a
             browser drawing without graphics acceleration each frame then cost seven times as much. */}
         <DialogPrimitive.Overlay className="fixed inset-0 z-40 bg-deep/60" />
-        <DialogPrimitive.Content aria-labelledby={titleId} aria-describedby={description ? undefined : ''} className={cn(
+        {/* Radix ties the description to the dialog itself. An aria-describedby passed here, even undefined, replaces that link. */}
+        <DialogPrimitive.Content aria-labelledby={titleId} className={cn(
           // Clipped, never scrolled itself: what is inside scrolls, and what is below its fold still counts as on the page.
           'fixed z-50 flex flex-col overflow-clip bg-surface shadow-modal focus:outline-none',
           drawer

@@ -106,6 +106,8 @@ test('two minutes before the end the question opens on Stay signed in, and stayi
   await expect(question(page)).toBeVisible();
   // A key pressed as the question appears keeps the session: focus is on staying, never on signing out.
   await expect(question(page).getByRole('button', { name: 'Stay signed in' })).toBeFocused();
+  // A screen reader reads the name and the description as it opens: how long is left and what is lost, and why.
+  await expect(question(page)).toHaveAccessibleDescription(/^You will be signed out in about two minutes, and unsaved text is cleared\. Vantage signs you out after a period with no activity/);
 
   // Staying is a request the server counts, and its answer carries the new deadline.
   await deadlineMovesOn(page);
@@ -147,6 +149,21 @@ test('a clock put right while the page is open signs nobody out', async ({ page 
   await page.waitForTimeout(1500);
   await expect(question(page)).toHaveCount(0);
   expect(new URL(page.url()).pathname).toBe('/settings');
+});
+
+test('a tab that wakes with less than two minutes left says about how long, and does not say it again each second', async ({ page }) => {
+  await onSettings(page, 'latewake');
+  await page.clock.fastForward(14 * MINUTE + 10_000);
+  await expect(question(page)).toBeVisible();
+  const description = () => question(page).evaluate((el) => document.getElementById(el.getAttribute('aria-describedby') ?? '')?.textContent ?? '');
+  const opened = await description();
+  expect(opened).toMatch(/^You will be signed out in about (30|40|50) seconds, and unsaved text is cleared\./);
+  // The countdown on screen goes on. The words read as the question opened stay as they were.
+  const countdown = question(page).getByText(/^You will be signed out in 0:\d\d\./);
+  const before = await countdown.textContent();
+  await page.clock.fastForward(12_000);
+  await expect(countdown).not.toHaveText(before ?? '');
+  expect(await description()).toBe(opened);
 });
 
 async function signIn(page: Page, username: string) {

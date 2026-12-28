@@ -59,6 +59,7 @@ test('a Unit Manager lays out Today for the Unit Instance; a member sees it, arr
     await member.getByRole('button', { name: 'Arrange', exact: true }).click();
     const dialog = member.getByRole('dialog', { name: 'Arrange Today' });
     await expect(dialog.getByText(/your Unit Instance’s layout until you save your own/)).toBeVisible();
+    await expect(dialog, 'what the dialog is for is read with its name').toHaveAccessibleDescription(/^Show, hide and order Today’s panels for yourself/);
     await dialog.getByRole('switch', { name: /^Outcomes you logged/ }).click();
     await axe(member, 'the Arrange Today dialog');
     await dialog.getByRole('button', { name: 'Save', exact: true }).click();
