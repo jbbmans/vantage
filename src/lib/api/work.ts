@@ -7,7 +7,7 @@ import type {
   CaseEntryResult, ClearQueuePreview, DeletedWork, DeleteWorkResult, RestoreWorkResult, ImportJobResult, PreviewResult, ProcedureSuggestion, SourceFileRow, SourceInspection, WorkActionResult, WorkEventRow,
   WorkItemList, WorkView, WorkViewRow,
 } from '../../../shared/api/work';
-import { BULK_DELETE_LIMIT } from '../../../shared/bulkWork';
+import { BULK_DELETE_LIMIT } from '../../../shared/bulkWork.ts';
 import { api, errorText, qs, request } from './client.ts';
 
 export const uploadSource = (file: File, opts: { unitId: string | null; visibility: 'private' | 'unit' }) =>
