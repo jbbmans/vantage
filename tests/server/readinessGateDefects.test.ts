@@ -1038,6 +1038,15 @@ test('a mail relay that accepts the connection and says nothing is given up on i
   const limits = { connectionTimeout: 15_000, greetingTimeout: 15_000, socketTimeout: 120_000 };
   const { connectionTimeout, greetingTimeout, socketTimeout } = tlsOnlyTransport('smtp://relay.example.mil:587');
   assert.deepEqual({ connectionTimeout, greetingTimeout, socketTimeout }, limits);
+  const outside = (query: string) => {
+    const options = relayTransport(`smtp://relay.example.com:25${query}`).options as Partial<typeof limits>;
+    return { connectionTimeout: options.connectionTimeout, greetingTimeout: options.greetingTimeout, socketTimeout: options.socketTimeout };
+  };
+  assert.deepEqual(outside(''), limits);
+  // The connection limit runs on through the greeting, so an address that names only a longer greeting gets room for it.
+  assert.deepEqual(outside('?greetingTimeout=60000'), { ...limits, connectionTimeout: 75_000, greetingTimeout: 60_000 });
+  assert.deepEqual(outside('?greetingTimeout=60000&connectionTimeout=20000'), { ...limits, connectionTimeout: 20_000, greetingTimeout: 60_000 }, 'a connection limit in the address wins');
+  assert.equal(outside('?greetingTimeout=soon').connectionTimeout, 15_000, 'a greeting that is no number adds nothing');
   // An address that names no relay still stops the start, as it did: nothing is guessed from it.
   assert.throws(() => relayTransport('relay.example.com:25'));
   const held: Array<{ destroy: () => void }> = [];
@@ -1047,21 +1056,32 @@ test('a mail relay that accepts the connection and says nothing is given up on i
   const app = await startApp({ VANTAGE_EMAIL_PROVIDER: 'smtp', SMTP_URL: url });
   try {
     // Outside MCEN the address's own settings are kept, and win over these limits.
-    assert.deepEqual(relayTransport(`${url}?ignoreTLS=true&greetingTimeout=400&tls.rejectUnauthorized=false`).options, { ...relayTransport(url).options, ignoreTLS: true, greetingTimeout: 400, tls: { rejectUnauthorized: false } });
+    assert.deepEqual(relayTransport(`${url}?ignoreTLS=true&connectionTimeout=900&greetingTimeout=400&tls.rejectUnauthorized=false`).options, { ...relayTransport(url).options, ignoreTLS: true, connectionTimeout: 900, greetingTimeout: 400, tls: { rejectUnauthorized: false } });
     // The clock is wound by hand, so fifteen seconds take none: twenty are allowed, and the library's own limit is thirty.
     t.mock.timers.enable({ apis: ['setTimeout'] });
     const turn = () => new Promise<void>((r) => { setImmediate(r); });
-    for (const requireTls of [false, true]) {
-      const mailer = createMailer({ ...app.ctx.config, email: { ...app.ctx.config.email, requireTls } }, app.ctx.db);
+    const start = async (email: { requireTls: boolean; smtpUrl: string }) => {
+      const mailer = createMailer({ ...app.ctx.config, email: { ...app.ctx.config.email, ...email } }, app.ctx.db);
       const before = held.length;
       let sent: { ok: boolean } | null = null;
       void mailer.send({ to: 'pat.example@example.mil', subject: 'Invitation', text: 'Join', html: '<p>Join</p>', kind: 'invite' }).then((r) => { sent = r; });
       while (held.length === before) await turn();
-      for (let second = 0; second < 20 && !sent; second += 1) { for (let i = 0; i < 20; i += 1) await turn(); t.mock.timers.tick(1000); }
-      for (let i = 0; i < 20 && !sent; i += 1) await turn();
-      assert.equal((sent as { ok: boolean } | null)?.ok, false, `given up on within twenty seconds (TLS required: ${requireTls})`);
+      /** What came of the message once this many more seconds have gone by: null while the relay is still waited for. */
+      return async (seconds: number) => {
+        for (let second = 0; second < seconds && !sent; second += 1) { for (let i = 0; i < 20; i += 1) await turn(); t.mock.timers.tick(1000); }
+        for (let i = 0; i < 20 && !sent; i += 1) await turn();
+        return sent as { ok: boolean } | null;
+      };
+    };
+    for (const requireTls of [false, true]) {
+      const after = await start({ requireTls, smtpUrl: url });
+      assert.equal((await after(20))?.ok, false, `given up on within twenty seconds (TLS required: ${requireTls})`);
     }
-    assert.deepEqual(app.ctx.db.prepare("SELECT status FROM email_log WHERE kind = 'invite'").pluck().all(), ['failed', 'failed']);
+    // A relay whose address allows it a minute to greet is given the minute, and no more.
+    const after = await start({ requireTls: false, smtpUrl: `${url}?greetingTimeout=60000` });
+    assert.equal(await after(50), null, 'still waited for at fifty seconds');
+    assert.equal((await after(20))?.ok, false, 'given up on after its minute');
+    assert.deepEqual(app.ctx.db.prepare("SELECT status FROM email_log WHERE kind = 'invite'").pluck().all(), ['failed', 'failed', 'failed']);
   } finally {
     t.mock.timers.reset();
     for (const sock of held) sock.destroy();

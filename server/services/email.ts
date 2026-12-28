@@ -89,9 +89,10 @@ const BACKOFF_MINUTES = [2, 10, 30, 60, 120, 240, 480];
 
 /**
  * How long a relay may keep a message waiting: the person who asked for it waits too. The mailer's own limits are two
- * minutes to connect and ten of silence. Fifteen seconds to connect and to be greeted is what the other providers get;
- * after that a relay may be quiet for two minutes, since one that scans a message says nothing until it is done, and
- * giving up on it early would report a delivered message as failed and have it sent twice.
+ * minutes to connect and ten of silence. Fifteen seconds is what the other providers get, and here it is fifteen in all:
+ * the mailer counts the greeting and the STARTTLS upgrade against the connection limit too, so the greeting limit can
+ * only shorten its own part. After that a relay may be quiet for two minutes, since one that scans a message says
+ * nothing until it is done, and giving up on it early would report a delivered message as failed and have it sent twice.
  */
 const RELAY_LIMITS = { connectionTimeout: 15_000, greetingTimeout: 15_000, socketTimeout: 120_000 };
 
@@ -126,11 +127,15 @@ export function tlsOnlyTransport(smtpUrl: string) {
 }
 
 /**
- * The relay connection outside MCEN: SMTP_URL as written, with the limits above where its own query sets none. A value
- * that is no relay address goes to the mailer as it is, which refuses it at the start.
+ * The relay connection outside MCEN: SMTP_URL as written, with the limits above where its own query sets none. A
+ * greeting limit it does set is added to the connection limit, which would otherwise cut it short; a connection limit of
+ * its own still wins. A value that is no relay address goes to the mailer as it is, which refuses it at the start.
  */
 export function relayTransport(smtpUrl: string) {
-  return /^smtps?:/i.test(smtpUrl) ? nodemailer.createTransport({ url: smtpUrl, ...RELAY_LIMITS }) : nodemailer.createTransport(smtpUrl);
+  if (!/^smtps?:/i.test(smtpUrl)) return nodemailer.createTransport(smtpUrl);
+  const greeting = Number(new URLSearchParams(smtpUrl.replace(/^[^?]*|#.*$/g, '')).get('greetingTimeout'));
+  const connectionTimeout = RELAY_LIMITS.connectionTimeout + (greeting > 0 ? greeting : 0);
+  return nodemailer.createTransport({ url: smtpUrl, ...RELAY_LIMITS, connectionTimeout });
 }
 
 /** Why files do not go by a provider other than the relay, said to the leader sending them. */
