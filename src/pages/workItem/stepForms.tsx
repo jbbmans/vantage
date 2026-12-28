@@ -53,11 +53,11 @@ export function researchForm({ step, values, set, notShown, setNotShown, extra, 
       if (recorded(f.key).length && !repeats(f)) continue;
       const v = (values[f.key] || '').trim();
       const clear = () => { set(f.key, ''); set(`${f.key}:ref`, ''); setNotShown((p) => ({ ...p, [f.key]: false })); };
-      if (notShown[f.key]) { out.push({ slot: f.key, clear, body: { kind: 'observation', field: f.key, label: f.label, not_shown: true, system: values.system || 'DAI' } }); continue; }
-      if (v) out.push({ slot: f.key, clear, body: { kind: 'observation', field: f.key, label: f.label, ...(f.money ? { amount: v } : { value_text: v }), reference: values[`${f.key}:ref`] || null, system: values.system || 'DAI' } });
+      if (notShown[f.key]) { out.push({ slot: f.key, clear, body: { kind: 'observation', field: f.key, label: f.label, not_shown: true, system: values.system ?? 'DAI' } }); continue; }
+      if (v) out.push({ slot: f.key, clear, body: { kind: 'observation', field: f.key, label: f.label, ...(f.money ? { amount: v } : { value_text: v }), reference: values[`${f.key}:ref`] || null, system: values.system ?? 'DAI' } });
       // Emptied where it stands, so the ones after it keep their places.
       if (f.multiple) extra.forEach((inv, i) => {
-        if (inv.amount.trim()) out.push({ slot: `${f.key}:${i}`, clear: () => setExtra((p) => p.map((x, j) => (j === i ? { amount: '', reference: '' } : x))), body: { kind: 'observation', field: f.key, label: f.label, amount: inv.amount.trim(), reference: inv.reference || null, system: values.system || 'DAI' } });
+        if (inv.amount.trim()) out.push({ slot: `${f.key}:${i}`, clear: () => setExtra((p) => p.map((x, j) => (j === i ? { amount: '', reference: '' } : x))), body: { kind: 'observation', field: f.key, label: f.label, amount: inv.amount.trim(), reference: inv.reference || null, system: values.system ?? 'DAI' } });
       });
     }
     return out;

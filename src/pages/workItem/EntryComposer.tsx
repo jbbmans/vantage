@@ -23,9 +23,11 @@ export function EntryComposer({ itemId, procedure, onDone }: { itemId: string; p
   const [system, setSystem] = useState('DAI');
   const [busy, setBusy] = useState(false);
   const [key, setKey] = useState(newKey);
-  const fieldOptions = useMemo(() => [{ value: 'other', label: 'Something else', count: false }, ...(procedure?.steps.flatMap((s) => (s.fields || []).filter((f) => !f.options)) || []).map((f) => ({ value: f.key, label: f.label, count: Boolean(f.quantity) }))], [procedure]);
+  const fieldOptions = useMemo(() => [{ value: 'other', label: 'Something else', count: false, money: false }, ...(procedure?.steps.flatMap((s) => (s.fields || []).filter((f) => !f.options)) || []).map((f) => ({ value: f.key, label: f.label, count: Boolean(f.quantity), money: Boolean(f.money) }))], [procedure]);
   const isCount = (value: string) => fieldOptions.some((f) => f.value === value && f.count);
   const count = isCount(field);
+  /** A count or an amount of money is recorded as that figure: words alone are refused for it. */
+  const needsFigure = count || fieldOptions.some((f) => f.value === field && f.money);
   /** Dollars and a count are not the same figure, so one typed for the other goes. */
   const chooseField = (next: string) => { if (isCount(next) !== count) setAmount(''); setField(next); };
 
@@ -66,7 +68,7 @@ export function EntryComposer({ itemId, procedure, onDone }: { itemId: string; p
         {kind === 'observation' ? (
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <Field label="Which value"><Select value={field} onValueChange={chooseField} options={fieldOptions} /></Field>
-            <Field label={count ? 'How many' : 'Amount'} hint={count ? 'A count, not dollars' : 'Leave blank to describe it instead'}><NumberInput value={amount} onChange={(e) => setAmount(e.target.value)} placeholder={count ? '0' : '0.00'} /></Field>
+            <Field label={count ? 'How many' : 'Amount'} hint={count ? 'A count, not dollars' : needsFigure ? 'Dollars and cents' : 'Leave blank to describe it instead'}><NumberInput value={amount} onChange={(e) => setAmount(e.target.value)} placeholder={count ? '0' : '0.00'} /></Field>
           </div>
         ) : <span />}
       </div>
@@ -76,7 +78,7 @@ export function EntryComposer({ itemId, procedure, onDone }: { itemId: string; p
       {kind === 'observation' && <Field label="Where you read it" hint="The system of record, or the report" className="mt-3"><Input value={system} onChange={(e) => setSystem(e.target.value)} /></Field>}
       <div className="mt-3 flex justify-end gap-2">
         <Button variant="ghost" onClick={() => setOpen(false)}>Cancel</Button>
-        <Button variant="primary" loading={busy} disabled={kind === 'observation' ? !figure && !text.trim() : !text.trim()} onClick={submit}><Check className="h-4 w-4" />Add</Button>
+        <Button variant="primary" loading={busy} disabled={kind === 'observation' ? !figure && (needsFigure || !text.trim()) : !text.trim()} onClick={submit}><Check className="h-4 w-4" />Add</Button>
       </div>
     </section>
   );

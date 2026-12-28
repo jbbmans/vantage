@@ -443,6 +443,37 @@ test('a value recorded outside a step says where it was read', async ({ page }) 
   await expect(next.form.getByLabel('Where you read it')).toHaveValue('DAI');
 });
 
+test('a value that is money asks for its amount instead of saying it can be left blank', async ({ page }) => {
+  const id = await procedureCase(page, unique('ASKS-'));
+  const history = await openHistory(page, id);
+  const { form, add, saw } = await recordValue(page, 'Current award amount');
+  const optional = form.getByText('Leave blank to describe it instead');
+  await expect(optional).toHaveCount(0);
+  await saw.fill('Read on mod P00002, line 0003.');
+  await expect(add, 'the words alone would be refused').toBeDisabled();
+  await form.getByLabel('Amount').fill('1,200.00');
+  await expect(add).toBeEnabled();
+
+  // A value with no figure of its own can be told in words, and the box says so.
+  await form.getByLabel('Which value').click();
+  await page.getByRole('option', { name: 'Something else', exact: true }).click();
+  await expect(optional).toBeVisible();
+  await form.getByLabel('Amount').fill('');
+  await add.click();
+  await expect(history.filter({ hasText: 'Read on mod P00002, line 0003.' })).toBeVisible();
+});
+
+test('a step records no source when the box for it is emptied', async ({ page }) => {
+  const id = await procedureCase(page, unique('NOWHERE-'));
+  await page.goto(`/work/items/${id}`);
+  const step = page.getByRole('region', { name: 'Step: Research the award and invoices' });
+  await step.getByLabel('Current award amount').fill('91,250.00');
+  await step.getByLabel('Where you read it').fill('');
+  const answer = await pressed(page, id, step.getByRole('button', { name: 'Record what you found' }));
+  expect(answer.status(), await answer.text()).toBe(201);
+  expect(await standing(page, id, 'current_award'), 'nobody said DAI').toEqual(['$91,250.00 (null)']);
+});
+
 test('a correction read by hand does not say it came from the sheet', async ({ page }) => {
   const reference = unique('SHEET-');
   await importRow(page, reference);
