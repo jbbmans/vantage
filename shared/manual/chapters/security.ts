@@ -92,7 +92,7 @@ export const SECURITY: ManualChapter = {
           troubleshooting: [
             { problem: 'Approve is not offered.', fix: 'Only a Lead Unit Manager approves Vantage access.' },
           ],
-          permissions: 'Lead Unit Managers decide. Records Officers and Unit Auditors see the history.',
+          permissions: 'Lead Unit Managers decide. Unit Managers, Records Officers and Unit Auditors see the requests and their history.',
         },
       ],
     },

@@ -7,7 +7,7 @@ export const USERS: ManualChapter = {
   number: 14,
   title: 'Managing users',
   readers: ['snco', 'unitOwner', 'administrator', 'leader'],
-  summary: 'How people come into Vantage and a unit, how leaders and Unit Managers keep the roster right, and how sign-in trouble is fixed: invitations, join codes, enrolling and moving Marines, importing accounts, the personnel feed, Unit Instance roles, and help from a Vantage Administrator.',
+  summary: 'How people come into Vantage and a unit, how leaders and Unit Managers keep the roster right, and how sign-in trouble is fixed: invitations, join codes, enrolling and moving Marines, importing accounts, the personnel feed, Unit Instance roles, and help from Vantage staff.',
   sections: [
     {
       id: 'accounts',
@@ -231,9 +231,9 @@ export const USERS: ManualChapter = {
     },
     {
       id: 'administrator-help',
-      title: 'Sign-in help from a Vantage Administrator',
+      title: 'Sign-in help from Vantage staff',
       paragraphs: [
-        'A Vantage Administrator helps anyone on Vantage sign in, from **Accounts** in the Vantage Administrator console: unlocking an account, issuing a temporary password, resetting a second factor, sending a sign-in link, ending sessions, or correcting the EDIPI a card signs in with. Every action is written to the platform audit trail. Where the person holds authority, a temporary password, a second-factor reset or a CAC change waits for a second member of Vantage staff to approve it.',
+        'Vantage Administrators and Vantage Support help anyone on Vantage sign in, from **Accounts** in the Vantage Administrator console: unlocking an account, issuing a temporary password, resetting a second factor, sending a sign-in link, ending sessions, or correcting the EDIPI a card signs in with. Every action is written to the platform audit trail. Where the person holds authority, a temporary password, a second-factor reset or a CAC change waits for a second member of Vantage staff to approve it.',
       ],
       workflows: [
         {
@@ -254,7 +254,7 @@ export const USERS: ManualChapter = {
           troubleshooting: [
             { problem: 'The person’s Unit Manager could fix it.', fix: 'Unlocks, sign-outs and EDIPI entries inside a Unit Instance are also done by its Unit Managers in the Unit Manager console.' },
           ],
-          permissions: 'Vantage Administrators.',
+          permissions: 'Lead Vantage Administrators, Vantage Administrators and Vantage Support. Only a Lead Vantage Administrator changes the sign-in of another member of Vantage staff.',
         },
       ],
     },

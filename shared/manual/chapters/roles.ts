@@ -204,7 +204,7 @@ export const ROLES: ManualChapter = {
         columns: ['Role', 'What it does'],
         rows: [
           ['Lead Unit Manager', 'Everything a Unit Manager does, and also assigns the Unit Instance’s roles, decides whether Vantage support needs approval to look, and runs retention, legal holds and the privacy inventory. The Unit Owner holds it.'],
-          ['Unit Manager', 'Runs the structure and configuration: members, units and teams, billets, unit roles, duty and training configuration, work settings, the personnel feed and its exports.'],
+          ['Unit Manager', 'Runs the structure and configuration: members, units and teams, billets, unit roles, duty and training configuration, work settings, the personnel feed and its exports. Reads the audit trail.'],
           ['Records Officer', 'Retention schedules, legal holds, the privacy inventory and the audit trail.'],
           ['Unit Auditor', 'Reads the audit trail and the privacy inventory. Changes nothing.'],
         ],

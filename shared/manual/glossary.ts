@@ -62,7 +62,8 @@ export const ACRONYMS: readonly GlossaryEntry[] = [
 
 /** Terms Vantage gives a meaning of its own, in the order a newcomer meets them. */
 export const TERMS: readonly GlossaryEntry[] = [
-  { term: 'Vantage Administrator', meaning: 'A member of the staff who run a Vantage deployment. Administrators work in the Vantage Administrator console and do not see the content of anyone’s records.' },
+  { term: 'Vantage staff', meaning: 'The people who run a Vantage deployment, each with a Vantage role: administrator, support or auditor. They work in the Vantage Administrator console and do not see the content of anyone’s records.' },
+  { term: 'Vantage Administrator', meaning: 'A member of Vantage staff who runs the service: its Unit Instances, its settings, its maintenance and help with accounts.' },
   { term: 'Lead Vantage Administrator', meaning: 'The Vantage Administrator who may grant and remove the other administrator roles. The first account created on a new deployment holds it.' },
   { term: 'Unit Instance', meaning: 'One command’s own space on Vantage: its units, people, roles, settings and records, kept apart from every other command’s.' },
   { term: 'Unit Owner', meaning: 'The person accountable for a Unit Instance, who holds its Lead Unit Manager role.' },

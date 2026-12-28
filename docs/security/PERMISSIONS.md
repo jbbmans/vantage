@@ -95,7 +95,7 @@ their own.
 | Role | What it is for |
 |---|---|
 | Lead Unit Manager | A Unit Manager who also assigns the Unit Instance’s roles, decides whether Vantage support needs approval, and runs retention, holds and the privacy inventory. Does not read Marines’ records. |
-| Unit Manager | Runs the Unit Instance’s structure and configuration: members, units and teams, billets, unit roles, duty and training configuration, work settings, the personnel feed and its exports. Does not read Marines’ records. |
+| Unit Manager | Runs the Unit Instance’s structure and configuration: members, units and teams, billets, unit roles, duty and training configuration, work settings, the personnel feed and its exports. Reads the audit trail. Does not read Marines’ records. |
 | Records Officer | Retention schedules, legal holds, the privacy inventory and the audit trail. |
 | Unit Auditor | Reads the audit trail and the privacy inventory. Changes nothing. |
 

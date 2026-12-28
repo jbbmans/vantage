@@ -7,6 +7,7 @@ import {
   acronymsIn, figuresOf, runsOf, screensOf, textsOf, wordsOf, workflowsOf,
 } from '../../shared/manual/index.ts';
 import { SIMPLE_STAGES, SIMPLE_STAGE_LABEL } from '../../shared/caseModel.ts';
+import { ORG_ROLES, PLATFORM_ROLES } from '../../shared/permissions.ts';
 import { PROJECT_ROOT } from '../../server/config.ts';
 import { jpegSize, renderManualPdf } from '../../server/services/manualPdf.ts';
 import { pdfLayout, startApp } from './helpers.ts';
@@ -469,6 +470,50 @@ test('creating a role names the fold that holds Position and Color, and both pic
   assert.match(page, /<UserPlus [^>]*\/>Add person</);
   assert.match(SCREEN_INDEX.get('roles-page')!.alt, /Add person/);
   assert.doesNotMatch(SCREEN_INDEX.get('roles-page')!.alt, /Grant/);
+});
+
+/** The names of the roles that carry a permission, in the plural, and of the ones that do not. */
+const holders = <R extends { label: string; permissions: readonly string[] }>(roles: Record<string, R>, permission: string) => {
+  const plural = (r: R) => (/Support$/.test(r.label) ? r.label : `${r.label}s`);
+  const all = Object.values(roles);
+  return { held: all.filter((r) => r.permissions.includes(permission)).map(plural), not: all.filter((r) => !r.permissions.includes(permission)).map(plural) };
+};
+/** Whether a passage names a role: "Unit Managers" inside "Lead Unit Managers" is another role. */
+const namesRole = (text: string, role: string) => new RegExp(`(?<!Lead )${role}\\b`).test(text);
+
+test('the manual says who reads the audit trail, who answers a Vantage access request and who helps with sign-in as the roles do', () => {
+  const trail = holders(ORG_ROLES, 'org.audit');
+  const access = holders(ORG_ROLES, 'org.access');
+  assert.ok(trail.held.length > access.held.length && access.held.length > 0);
+  const reads = workflowOf('read-audit-trail').permissions;
+  for (const role of trail.held) assert.ok(namesRole(reads, role), `reading the audit trail: ${role}`);
+  // The request and its history show to whoever reads the audit trail; the answer is the narrower permission's.
+  const [decides, ...sees] = workflowOf('approve-support').permissions.split('. ');
+  for (const role of access.held) assert.ok(namesRole(decides, role), `deciding: ${role}`);
+  for (const role of access.not) assert.ok(!namesRole(decides, role) && namesRole(sees.join('. '), role) === trail.held.includes(role), `seeing: ${role}`);
+  const looking = workflowOf('service-overview').mistakes.find((m) => m.includes('approve or refuse'))!;
+  assert.ok(access.held.every((role) => namesRole(looking, role)) && !access.not.some((role) => namesRole(looking, role)), looking);
+  // The role as the console describes it, and as the manual's table does.
+  const row = MANUAL.flatMap((c) => c.sections).find((s) => s.id === 'unit-instance-roles')!.table!.rows.find(([role]) => role === ORG_ROLES.admin.label)!;
+  for (const text of [ORG_ROLES.admin.description, row[1]]) assert.match(text, /[Rr]eads the audit trail/);
+
+  const help = workflowOf('admin-sign-in-help').permissions;
+  for (const role of holders(PLATFORM_ROLES, 'platform.accounts').held) assert.ok(namesRole(help, role), `helping with sign-in: ${role}`);
+});
+
+test('the manual gives the Vantage Administrator console to everyone who holds a Vantage role, as the menu does', () => {
+  assert.match(srcOf('lib/useNav.ts'), /when\.staff && !identity\?\.platform\?\.roles\.length/);
+  const shows = [
+    ...MANUAL.flatMap((c) => c.sections).flatMap((s) => s.table?.rows ?? []).filter((r) => r.some((cell) => /Vantage Administrator console$/.test(cell))).map((r) => r.at(-1)!).filter((cell) => cell !== 'Running the service.'),
+    workflowOf('service-overview').permissions,
+    workflowOf('service-overview').troubleshooting.find((t) => t.problem.includes('not in the menu'))!.fix,
+    ...MANUAL.flatMap((c) => textsOf(c)).filter((t) => t.includes('opens the account menu') && t.includes('**Vantage Administrator console**')),
+  ];
+  assert.equal(shows.length, 5, shows.join(' '));
+  for (const text of shows) {
+    assert.match(text, /Vantage role/, text);
+    assert.doesNotMatch(text, /Vantage Administrators/, text);
+  }
 });
 
 test('every picture the manual shows is taken, the size of the screen it was taken on, and every picture taken is shown', () => {
