@@ -311,6 +311,38 @@ test('the list reading itself again behind an open activity form leaves what was
   await expect(page.locator('tr').filter({ hasText: `${first}, and briefed it` })).toHaveCount(1);
 });
 
+test('an entry from work shows what was recorded on the document since, and leaves the words being typed', async ({ page }) => {
+  await page.clock.install();
+  await registerAs(page, unique('fromwork'));
+  const H = { 'x-vantage-client': '1' };
+  const made = await page.request.post('/api/work/items', { headers: H, data: { visibility: 'private', title: 'Synthetic aged obligation', reference: unique('DRAFT-') } });
+  expect(made.ok(), await made.text()).toBeTruthy();
+  const { id } = await made.json();
+  const find = async (text: string) => expect((await page.request.post(`/api/work/items/${id}/entries`, { headers: H, data: { kind: 'finding', text } })).ok()).toBeTruthy();
+  const prepare = page.getByRole('button', { name: 'Prepare a private draft from my work' });
+  await find('The line was paid twice.');
+  await page.goto(`/work/items/${id}`);
+  await prepare.click();
+  await toast(page, 'A private draft is ready in your Record.');
+
+  await find('The second payment was recovered.');
+  await page.goto(`/work/items/${id}`);
+  await prepare.click();
+  await toast(page, 'Its facts now have what you recorded since.');
+  await expect(page.getByText('Finding: The second payment was recovered.')).toBeVisible();
+
+  const wording = page.getByLabel('Wording');
+  await wording.fill('Found and recovered a double payment.');
+  await find('The vendor confirmed it.');
+  // Away for longer than the list stays fresh, and back.
+  await page.clock.fastForward(31_000);
+  await page.evaluate(() => window.dispatchEvent(new Event('visibilitychange')));
+  await expect(page.getByText('Finding: The vendor confirmed it.')).toBeVisible();
+  await expect(wording).toHaveValue('Found and recovered a double payment.');
+  await page.getByRole('button', { name: 'Keep in my record' }).click();
+  await toast(page, 'Kept in your record as a private entry.');
+});
+
 test('an entry someone saved meanwhile shows its newest version once a one-press tag is refused, and the next press tags it', async ({ page }) => {
   await registerAs(page, unique('tagr'));
   const H = { 'x-vantage-client': '1' };

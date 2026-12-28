@@ -212,7 +212,7 @@ const AFFECTS: Record<Domain, ReadonlyArray<readonly unknown[]>> = {
   goal: [['records', 'goals'], ['record', 'goals'], ['goal-contributors'], ['dashboard'], ['unit-overview'], ['report'], ['statistics'], ['delta'], ['record-timeline'], ['drafts']],
   task: [['records', 'tasks'], ['record', 'tasks'], ['records', 'projects'], ['dashboard'], ['project-work'], ['drafts']],
   project: [['records', 'projects'], ['record', 'projects'], ['records', 'tasks'], ['records', 'activities'], ['project-work'], ['work-items'], ['dashboard']],
-  work: [['work-items'], ['unit-analytics'], ['record-summary'], ['record-assigned'], ['record-contributions'], ['workload'], ['notifications'], ['project-work'], ['item-threads']],
+  work: [['work-items'], ['unit-analytics'], ['record-summary'], ['record-assigned'], ['record-contributions'], ['record-drafts'], ['workload'], ['notifications'], ['project-work'], ['item-threads']],
   draft: [['record-drafts'], ['drafts'], ['form-draft'], ['record-summary']],
   career: [['career']],
   correspondence: [['threads'], ['item-threads'], ['connectors'], ['drafts'], ['record-summary']],

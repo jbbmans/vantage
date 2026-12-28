@@ -1,6 +1,6 @@
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { startApp, enroll, verifyUmtPrerequisites, type TestApp } from './helpers.ts';
+import { startApp, enroll, today, verifyUmtPrerequisites, type TestApp } from './helpers.ts';
 import { UMT_2WAY } from '../../shared/procedures.ts';
 
 let app: TestApp;
@@ -291,4 +291,53 @@ test('leaving the unit releases open work only, and a case closed before then go
     assert.deepEqual(lapses(id).map((e) => JSON.parse(e.body)), [{ reason: 'left_unit' }]);
     assert.equal((await post(avery.token, `/api/work/items/${id}/claim`)).status, 200, 'and somebody else can pick it up');
   }
+});
+
+test('a draft opened again has what its author recorded since, and never touches words they wrote', async () => {
+  const id = await umt('SYN-AC-20');
+  await post(avery.token, `/api/work/items/${id}/claim`);
+  const read = await post(avery.token, `/api/work/items/${id}/entries`, { kind: 'observation', field: 'current_award', amount: '99156.50', system: 'DAI', observed_on: '2026-10-05' });
+  assert.equal(read.status, 201, JSON.stringify(read.body));
+  const ask = async () => (await post(avery.token, '/api/record/drafts/from-work', { work_item_id: id })).body;
+  const kinds = (d: any) => d.facts.map((f: any) => f.source.kind);
+  const first = await ask();
+  assert.deepEqual([kinds(first), first.version], [['observation'], 1]);
+  assert.deepEqual([(await ask()).version, (await ask()).updated], [1, undefined], 'asked again with nothing new, it has not changed');
+
+  await verifyUmtPrerequisites(app, avery.token, id);
+  // Opened from the Drafts page: read as it now stands, and only read.
+  const opened = (await get(avery.token, '/api/record/drafts')).body.find((d: any) => d.id === first.id);
+  assert.deepEqual([kinds(opened), opened.version], [['observation', 'verification', 'verification'], 1]);
+  assert.match(opened.wording, /verified the outcome/, 'the suggested wording follows the facts');
+  const again = await ask();
+  assert.deepEqual([again.id, kinds(again), again.version, again.updated], [first.id, kinds(opened), 2, true]);
+
+  const mine = { title: 'My UMT', wording: 'Cleared a 2-Way UMT and proved it.' };
+  const edited = await app.call('PUT', `/api/record/drafts/${first.id}`, { token: avery.token, body: { ...mine, version: 2 } });
+  assert.deepEqual([edited.status, edited.body.wording_source], [200, 'person']);
+  await post(avery.token, `/api/work/items/${id}/entries`, { kind: 'verification', check: 'condition_cleared', result: 'verified', reference: 'UMT report 10-28' });
+  assert.equal((await post(op.token, `/api/work/items/${id}/stage`, { stage: 'resolved', reason: 'Cleared on the report.' })).status, 200);
+
+  // Kept from the Drafts page without asking for it again: the entry has the verification its amount rests on, and its day.
+  const saved = await post(avery.token, `/api/record/drafts/${first.id}/save`);
+  assert.equal(saved.status, 201, JSON.stringify(saved.body));
+  assert.equal(kinds(saved.body.draft).length, 4);
+  const entry = app.ctx.db.prepare('SELECT date, title, result, notes, dollar_amount FROM activities WHERE id = ?').get(saved.body.activity_id) as any;
+  assert.deepEqual([entry.date, entry.title, entry.result, entry.dollar_amount], [today(), mine.title, mine.wording, 1527.81]);
+  assert.match(entry.notes, /UMT report 10-28/);
+});
+
+test('a draft from a document its author can no longer open keeps the facts it had', async () => {
+  const leaver = await app.register('passingthrough');
+  await enroll(app, op.token, 'G8', leaver.id);
+  leaver.token = (await app.login('passingthrough')).body.token;
+  const id = await umt('SYN-AC-21');
+  await post(leaver.token, `/api/work/items/${id}/claim`);
+  await post(leaver.token, `/api/work/items/${id}/entries`, { kind: 'finding', text: 'The PO line is short.' });
+  const draft = (await post(leaver.token, '/api/record/drafts/from-work', { work_item_id: id })).body;
+  await post(leaver.token, `/api/work/items/${id}/entries`, { kind: 'finding', text: 'And so is the invoice.' });
+  assert.equal((await app.call('DELETE', `/api/org/units/G8/members/${leaver.id}`, { token: op.token })).status, 200);
+  leaver.token = (await app.login('passingthrough')).body.token;
+  const listed = (await get(leaver.token, '/api/record/drafts')).body.find((d: any) => d.id === draft.id);
+  assert.deepEqual([listed.facts, listed.wording], [draft.facts, draft.wording]);
 });

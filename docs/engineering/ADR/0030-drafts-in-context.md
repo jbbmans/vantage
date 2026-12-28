@@ -34,7 +34,9 @@ What main held before this decision (at `327eac1`):
 - **A report package** is its own working draft.
 - **Correspondence** not sent is its own thread, in state `draft`.
 - **An entry from work** is its own `record_drafts` row, as before. Three things change:
-  - one case gives one open draft. Asking again opens the one already started instead of making a second copy;
+  - one case gives one open draft. Asking again opens the one already started instead of making a second copy. Its facts
+    are read from the case's history again when it is asked for, opened or kept, and the suggested wording follows them;
+    wording or a title the person changed is left as it is;
   - it is drawn only from a case its author can still open (`readable`, `server/services/work.ts`). Someone who has
     left the case's unit gets 404, as for a case that does not exist, and cannot read its title or who else worked on
     it. Main ignored the scope here. An entry they already drew stays theirs.

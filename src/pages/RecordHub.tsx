@@ -374,7 +374,15 @@ function DraftEditor({ draft, onChanged, onDelete }: { draft: RecordDraft; onCha
   const [title, setTitle] = useState(draft.title);
   const [wording, setWording] = useState(draft.wording);
   const [busy, setBusy] = useState(false);
-  useEffect(() => { setTitle(draft.title); setWording(draft.wording); }, [draft.title, draft.wording]);
+  // Suggested wording can change while the draft is open, when more is recorded on the document. It replaces the wording it
+  // came after, never words being typed.
+  const shown = useRef({ title: draft.title, wording: draft.wording });
+  useEffect(() => {
+    const was = shown.current;
+    shown.current = { title: draft.title, wording: draft.wording };
+    setTitle((t) => (t === was.title ? draft.title : t));
+    setWording((w) => (w === was.wording ? draft.wording : w));
+  }, [draft.title, draft.wording]);
   // Kept, it is an entry in the record and is changed there (ADR-0030): this is what was kept, to read.
   const kept = Boolean(draft.activity_id);
   const dirty = !kept && (title !== draft.title || wording !== draft.wording);

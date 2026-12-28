@@ -43,8 +43,8 @@ export interface RecordDraft {
   id: string; user_id: string; work_item_id: string | null; title: string; facts: DraftFact[]; wording: string;
   wording_source: 'template' | 'ai' | 'person'; activity_id: string | null; version: number; created_at: string; updated_at: string;
 }
-/** POST /api/record/drafts/from-work: the draft, the others who worked the case, and whether it was already started. */
-export type DraftFromWork = RecordDraft & { collaborators: string[]; existing?: true };
+/** POST /api/record/drafts/from-work: the draft, the others who worked the case, whether it was already started, and whether it now has facts recorded since. */
+export type DraftFromWork = RecordDraft & { collaborators: string[]; existing?: true; updated?: true };
 /** POST /api/record/drafts/:id/save: the draft as kept, and the private entry it became. */
 export interface SavedDraft { draft: RecordDraft; activity_id: string }
 

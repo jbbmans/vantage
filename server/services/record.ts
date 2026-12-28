@@ -398,9 +398,46 @@ const draftRow = (ctx: AppContext, userId: string, id: string): RecordDraft => {
   return { ...row, facts: JSON.parse(row.facts || '[]') as Fact[] };
 };
 
-export function listDrafts(ctx: AppContext, user: SessionUser): RecordDraft[] {
-  return (ctx.db.prepare('SELECT * FROM record_drafts WHERE user_id = ? AND deleted_at IS NULL ORDER BY updated_at DESC').all(user.id) as DraftRow[])
+export function listDrafts(ctx: AppContext, user: SessionUser, scope: Scope): RecordDraft[] {
+  const rows = (ctx.db.prepare('SELECT * FROM record_drafts WHERE user_id = ? AND deleted_at IS NULL ORDER BY updated_at DESC').all(user.id) as DraftRow[])
     .map((r) => ({ ...r, facts: JSON.parse(r.facts || '[]') as Fact[] }));
+  return withFactsNow(ctx, user, scope, rows);
+}
+
+/** How many facts a draft holds: the latest ones, so a long history does not leave out how the work ended. */
+const FACTS_HELD = 40;
+
+/**
+ * Each draft with its facts as the document's history gives them now, for as long as it is not in the record: work goes
+ * on after a draft is started, and the entry is dated and its amount decided by how the work ended. The suggested wording
+ * follows the facts until the person changes it; their own wording, and the title, are never touched. A draft whose
+ * document its author can no longer open keeps what it had. Nothing is stored here: one whose facts have not changed is
+ * the row that was given.
+ */
+function withFactsNow(ctx: AppContext, user: SessionUser, scope: Scope, rows: RecordDraft[]): RecordDraft[] {
+  const wanted = rows.filter((r) => r.work_item_id && !r.activity_id).map((r) => r.work_item_id);
+  if (!wanted.length) return rows;
+  const items = new Map((ctx.db.prepare(`SELECT * FROM work_items WHERE id IN ${LISTED} AND deleted_at IS NULL`).all(JSON.stringify(wanted)) as ItemRow[])
+    .filter((item) => readable(scope, user, item)).map((item) => [item.id, item]));
+  const histories = eventsForEach(ctx, [...items.keys()]);
+  const zone = zoneOf(ctx, user);
+  return rows.map((row) => {
+    const item = row.activity_id || !row.work_item_id ? undefined : items.get(row.work_item_id);
+    if (!item) return row;
+    const events = histories.get(item.id) ?? [];
+    const all = factsFor(item, events, user.id, zone);
+    const facts = all.slice(-FACTS_HELD);
+    if (JSON.stringify(facts) === JSON.stringify(row.facts)) return row;
+    return { ...row, facts, wording: row.wording_source === 'template' ? templateWording(item, all, othersOn(ctx, user.id, events)) : row.wording };
+  });
+}
+
+/** Who else worked a document, by rank and name. */
+function othersOn(ctx: AppContext, userId: string, events: EventRow[]): string[] {
+  const others = [...new Set(events.filter((e) => e.actor_id && e.actor_id !== userId && !NOT_CONTRIBUTION_KINDS.includes(e.kind as never)).map((e) => e.actor_id!))];
+  if (!others.length) return [];
+  return (ctx.db.prepare(`SELECT u.first_name, u.last_name, r.abbr FROM users u LEFT JOIN ranks r ON r.id = u.rank_id WHERE u.id IN (${others.map(() => '?').join(',')})`).all(...others) as Array<{ first_name: string; last_name: string; abbr: string | null }>)
+    .map((p) => [p.abbr, p.first_name, p.last_name].filter(Boolean).join(' '));
 }
 
 export function draftFromWork(ctx: AppContext, user: SessionUser, scope: Scope, itemId: string): DraftFromWork {
@@ -409,7 +446,14 @@ export function draftFromWork(ctx: AppContext, user: SessionUser, scope: Scope, 
   if (!item || !readable(scope, user, item)) throw notFound('No such work item.');
   // One draft per case at a time (ADR-0030): asked again, it is the one already started, not a second copy.
   const open = ctx.db.prepare('SELECT id FROM record_drafts WHERE user_id = ? AND work_item_id = ? AND activity_id IS NULL AND deleted_at IS NULL ORDER BY updated_at DESC LIMIT 1').get(user.id, itemId) as { id: string } | undefined;
-  if (open) return { ...draftRow(ctx, user.id, open.id), collaborators: [] as string[], existing: true };
+  if (open) {
+    const was = draftRow(ctx, user.id, open.id);
+    const [is] = withFactsNow(ctx, user, scope, [was]);
+    if (is !== was) {
+      ctx.db.prepare('UPDATE record_drafts SET facts = ?, wording = ?, version = version + 1, updated_at = ? WHERE id = ?').run(JSON.stringify(is.facts), is.wording, now(), is.id);
+    }
+    return { ...draftRow(ctx, user.id, open.id), collaborators: [] as string[], existing: true, ...(is !== was ? { updated: true as const } : {}) };
+  }
   const events = eventsFor(ctx, itemId);
   const mine = events.filter((e) => e.actor_id === user.id);
   if (!mine.length) throw forbidden('A draft is built from your own recorded work, and you have none on this item.');
@@ -417,11 +461,7 @@ export function draftFromWork(ctx: AppContext, user: SessionUser, scope: Scope, 
   if (!facts.length) {
     throw conflict('There is nothing of yours on this document to draft from yet. Holding or moving work is not a contribution; record research, a decision, a submission or a verification first.', 'nothing_to_draft');
   }
-  const others = [...new Set(events.filter((e) => e.actor_id && e.actor_id !== user.id && !NOT_CONTRIBUTION_KINDS.includes(e.kind as never)).map((e) => e.actor_id!))];
-  const names = others.length
-    ? (ctx.db.prepare(`SELECT u.first_name, u.last_name, r.abbr FROM users u LEFT JOIN ranks r ON r.id = u.rank_id WHERE u.id IN (${others.map(() => '?').join(',')})`).all(...others) as Array<{ first_name: string; last_name: string; abbr: string | null }>)
-      .map((p) => [p.abbr, p.first_name, p.last_name].filter(Boolean).join(' '))
-    : [];
+  const names = othersOn(ctx, user.id, events);
   const number = documentNumber(item);
   const title = (number ? `${number}: ${item.title}` : item.title).slice(0, 300);
   const wording = templateWording(item, facts, names);
@@ -430,7 +470,7 @@ export function draftFromWork(ctx: AppContext, user: SessionUser, scope: Scope, 
   ctx.db.prepare(
     `INSERT INTO record_drafts (id, user_id, work_item_id, title, facts, wording, wording_source, version, created_at, updated_at)
      VALUES (?, ?, ?, ?, ?, ?, 'template', 1, ?, ?)`
-  ).run(id, user.id, itemId, title, JSON.stringify(facts.slice(0, 40)), wording, at, at);
+  ).run(id, user.id, itemId, title, JSON.stringify(facts.slice(-FACTS_HELD)), wording, at, at);
   return { ...draftRow(ctx, user.id, id), collaborators: names };
 }
 
@@ -480,20 +520,22 @@ function templateWording(item: ItemRow, facts: Fact[], collaborators: string[]):
   return `On ${number ? `${number} (${item.title})` : item.title}, ${body}.${withWhom}`;
 }
 
-export function updateDraft(ctx: AppContext, user: SessionUser, id: string, body: unknown): RecordDraft {
+export function updateDraft(ctx: AppContext, user: SessionUser, scope: Scope, id: string, body: unknown): RecordDraft {
   const input = parse(draftUpdateSchema, body);
-  const row = draftRow(ctx, user.id, id);
+  const stored = draftRow(ctx, user.id, id);
+  const [row] = withFactsNow(ctx, user, scope, [stored]);
   // Kept, it is an entry in the record: changed there, so the record is the only copy (ADR-0030).
   if (row.activity_id) throw conflict('This draft is already in your record. Edit the entry there.', 'already_recorded', { activity_id: row.activity_id });
   if (input.version != null && input.version !== row.version) throw conflict('This draft changed in another window. Reload it.', 'version_conflict');
-  const wordingChanged = input.wording !== undefined && input.wording !== row.wording;
-  ctx.db.prepare('UPDATE record_drafts SET title = ?, wording = ?, wording_source = ?, version = version + 1, updated_at = ? WHERE id = ?')
-    .run(input.title ?? row.title, input.wording ?? row.wording, wordingChanged ? 'person' : row.wording_source, now(), id);
+  // Sent back as it was suggested, before or after the latest facts, it is still the suggestion and not the person's.
+  const wordingChanged = input.wording !== undefined && input.wording !== row.wording && input.wording !== stored.wording;
+  ctx.db.prepare('UPDATE record_drafts SET title = ?, facts = ?, wording = ?, wording_source = ?, version = version + 1, updated_at = ? WHERE id = ?')
+    .run(input.title ?? row.title, JSON.stringify(row.facts), wordingChanged ? input.wording : row.wording, wordingChanged ? 'person' : row.wording_source, now(), id);
   return draftRow(ctx, user.id, id);
 }
 
-export function saveDraftToRecord(ctx: AppContext, user: SessionUser, id: string): SavedDraft {
-  const row = draftRow(ctx, user.id, id);
+export function saveDraftToRecord(ctx: AppContext, user: SessionUser, scope: Scope, id: string): SavedDraft {
+  const [row] = withFactsNow(ctx, user, scope, [draftRow(ctx, user.id, id)]);
   if (row.activity_id) throw conflict('This draft is already in your record.');
   if (!row.facts.length) throw conflict('This draft has no recorded facts behind it, so it cannot become a completed entry. Delete it, or draft again once you have recorded work on the document.', 'nothing_to_draft');
   if (!row.wording.trim()) throw badRequest('Write the entry before saving it to your record.');
@@ -540,7 +582,7 @@ export function saveDraftToRecord(ctx: AppContext, user: SessionUser, id: string
       `INSERT INTO activities (id, user_id, unit_id, visibility, date, title, category, quantity, unit_label, dollar_amount, dollar_type, result, status, notes, evidence_links, fingerprint, version, created_at, updated_at)
        VALUES (?, ?, NULL, 'private', ?, ?, NULL, ?, ?, ?, ?, ?, 'completed', ?, ?, ?, 1, ?, ?)`
     ).run(activityId, user.id, date, row.title.slice(0, 300), quantity, unitLabel, dollars, dollarType, row.wording.slice(0, 2000), notes, JSON.stringify(links), fingerprint, at, at);
-    ctx.db.prepare('UPDATE record_drafts SET activity_id = ?, version = version + 1, updated_at = ? WHERE id = ?').run(activityId, at, id);
+    ctx.db.prepare('UPDATE record_drafts SET activity_id = ?, facts = ?, wording = ?, version = version + 1, updated_at = ? WHERE id = ?').run(activityId, JSON.stringify(row.facts), row.wording, at, id);
   })();
   return { draft: draftRow(ctx, user.id, id), activity_id: activityId };
 }
