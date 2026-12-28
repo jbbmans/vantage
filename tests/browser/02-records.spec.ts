@@ -449,3 +449,25 @@ test('the Activities list says in words which entries only the person sees and w
   await expect(row('kept').getByRole('cell', { name: 'Only you', exact: true })).toBeVisible();
   await expect(row('shared').getByRole('cell', { name: /^Shared with \S/ })).toBeVisible();
 });
+
+test('a setting the server does not save goes back to what it was and says why', async ({ page }) => {
+  const refuseOnce = () => page.route('**/api/me/prefs', (route) => (route.request().method() === 'PUT' ? route.fulfill({ status: 500, json: { error: 'The server could not save that.' } }) : route.fallback()), { times: 1 });
+  const said = page.getByRole('alert').filter({ hasText: 'The server could not save that.' });
+  await page.goto('/settings?tab=appearance');
+  const entries = page.getByRole('combobox', { name: 'New entries are' });
+  await expect(entries).toHaveText('Only me');
+  await refuseOnce();
+  await entries.click();
+  await page.getByRole('option', { name: 'Shared with my unit' }).click();
+  await expect(said).toBeVisible();
+  await expect(entries).toHaveText('Only me');
+
+  await page.goto('/settings?tab=notifications');
+  const day = page.getByRole('combobox', { name: 'Day' });
+  await expect(day).toHaveText('Monday');
+  await refuseOnce();
+  await day.click();
+  await page.getByRole('option', { name: 'Friday' }).click();
+  await expect(said).toBeVisible();
+  await expect(day).toHaveText('Monday');
+});

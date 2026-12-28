@@ -31,13 +31,12 @@ export function NotificationsTab() {
 }
 
 function NoticeGroups() {
-  const prefs = usePrefs(); const save = useSavePrefs(); const toast = useToast();
+  const prefs = usePrefs(); const toast = useToast(); const save = useSavePrefs({ onRefused: (e) => toast.error(api.errorText(e)) });
   const muted = (prefs.notifications?.muted ?? []).filter(isMutableGroup);
   const turn = (group: MutableGroup, on: boolean) => {
     const next = on ? muted.filter((g) => g !== group) : [...new Set([...muted, group])];
     save.mutate({ notifications: { muted: next } }, {
       onSuccess: () => toast.success(on ? `${GROUP_LABELS[group]} turned on.` : `${GROUP_LABELS[group]} turned off.`),
-      onError: (e) => toast.error(api.errorText(e)),
     });
   };
   return (
@@ -64,7 +63,7 @@ function NoticeGroups() {
 }
 
 function Digest() {
-  const { data: identity } = useIdentity(); const prefs = usePrefs(); const save = useSavePrefs(); const toast = useToast();
+  const { data: identity } = useIdentity(); const prefs = usePrefs(); const toast = useToast(); const save = useSavePrefs({ onRefused: (e) => toast.error(api.errorText(e)) });
   const digest = prefs.digest || { enabled: false, weekday: 1, hour: 6 };
   const { data: preview, isPending } = useQuery({ queryKey: ['digest-preview'], queryFn: api.digestPreview });
   const [sending, setSending] = useState(false);

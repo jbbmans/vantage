@@ -310,7 +310,12 @@ export function usePrefs(): Prefs {
   return data?.prefs || {};
 }
 
-export function useSavePrefs() {
+/**
+ * Saves a preference and shows it at once; one the server does not take goes back to what it was. `onRefused` is for a
+ * screen where the person set it on purpose, to say so. It belongs to the hook and not to each `mutate`, whose own
+ * callbacks are dropped when another change follows or the screen closes. A save made in passing stays quiet.
+ */
+export function useSavePrefs({ onRefused }: { onRefused?: (error: unknown) => void } = {}) {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (patch: Partial<Prefs>) => api.savePrefs(patch),
@@ -324,7 +329,10 @@ export function useSavePrefs() {
       return { previous };
     },
     // Put back only over the same person: after a sign-out the cache holds nobody, or the next person to sign in.
-    onError: (_e, _p, ctx) => { if (ctx?.previous && qc.getQueryData<Identity>(keys.me)?.user.id === ctx.previous.user.id) qc.setQueryData(keys.me, ctx.previous); },
+    onError: (error, _p, ctx) => {
+      if (ctx?.previous && qc.getQueryData<Identity>(keys.me)?.user.id === ctx.previous.user.id) qc.setQueryData(keys.me, ctx.previous);
+      onRefused?.(error);
+    },
     onSettled: () => qc.invalidateQueries({ queryKey: keys.me }),
   });
 }

@@ -1,7 +1,9 @@
 import { Sun, Moon, Monitor } from 'lucide-react';
 import { PaletteChoice } from '@/components/PaletteChoice';
 import { Field, Select, Panel, Switch, Segmented } from '@/components/ui/primitives';
+import { useToast } from '@/components/ui/toast';
 import { useIdentity, usePrefs, useSavePrefs } from '@/lib/queries';
+import * as api from '@/lib/api';
 import { ACCENTS, VISIBILITIES } from '../../../shared/constants';
 import { DENSITIES, DENSITY_LABELS, TEXT_SIZES, TEXT_SIZE_LABELS, effectiveBrand, type BrandSetting } from '../../../shared/branding';
 import { resolveTheme, type ThemeMode } from '@/lib/theme';
@@ -10,7 +12,8 @@ import { shortcutsOn } from '@/lib/keyboard';
 const FOLLOW = 'follow';
 
 export function Appearance() {
-  const prefs = usePrefs(); const save = useSavePrefs();
+  const toast = useToast();
+  const prefs = usePrefs(); const save = useSavePrefs({ onRefused: (e) => toast.error(api.errorText(e)) });
   const { data: identity } = useIdentity();
   const theme = prefs.theme || 'light';
   const resolved = resolveTheme(theme as ThemeMode);
