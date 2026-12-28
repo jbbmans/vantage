@@ -149,7 +149,6 @@ export function planAccounts(ctx: AppContext, orgId: string, rows: RosterRow[]):
       warnings.push('That email already belongs to another account, so this one is created without it.');
       email = null;
     }
-    if (email) seenEmails.add(email);
 
     const rankId = rankFor(ctx, v.rank);
     if (v.rank && !rankId && !exists) warnings.push(`“${v.rank}” is not a rank Vantage knows, so none is set.`);
@@ -169,7 +168,8 @@ export function planAccounts(ctx: AppContext, orgId: string, rows: RosterRow[]):
     const command = v.command || null;
     const team = v.team || null;
     const status = problems.length ? 'error' : exists ? 'exists' : 'create';
-    // Only a row that makes an account makes the units it names.
+    // Only a row that makes an account takes its email address and makes the units it names.
+    if (status === 'create' && email) seenEmails.add(email);
     if (status === 'create' && command) noteUnit(command, null);
     if (status === 'create' && team) noteUnit(team, command);
     if (!command && !team && !exists) warnings.push('No unit is named, so the account joins the Unit Instance’s top unit.');

@@ -102,6 +102,23 @@ test('a row for an account that exists, or one that is skipped, promises no unit
   assert.deepEqual(made.body.counts, { create: 1, exists: 0, error: 0, new_units: 1 }, 'a row that makes the account still names its new unit');
 });
 
+test('a skipped row does not keep its email address from a later row', async () => {
+  const send = (apply: string, ...lines: string[]) => app.call('POST', `/api/orgs/G8/accounts/import${apply}`, {
+    token: op.token, raw: Buffer.from(['First Name,Last Name,Command,Username,Email', ...lines].join('\n')), headers: csv,
+  });
+  const skipped = 'Casey,North,Test Command,casey north,casey.stone@example.mil';
+  const valid = 'Casey,Stone,Test Command,casey.stone,casey.stone@example.mil';
+  const third = 'Casey,Rivers,Test Command,casey.rivers,casey.stone@example.mil';
+
+  const r = await send('?apply=1', skipped, valid, third);
+  assert.equal(r.status, 200, JSON.stringify(r.body));
+  assert.deepEqual(r.body.accounts.map((a: { status: string }) => a.status), ['error', 'create', 'create']);
+  assert.deepEqual([r.body.accounts[1].email, r.body.accounts[1].warnings], ['casey.stone@example.mil', []]);
+  assert.match(r.body.accounts[2].warnings.join(' '), /email already belongs/, 'a row that takes the address still keeps it from the next');
+  const emails = app.ctx.db.prepare("SELECT username, email FROM users WHERE username IN ('casey.stone', 'casey.rivers') ORDER BY username").all();
+  assert.deepEqual(emails, [{ username: 'casey.rivers', email: null }, { username: 'casey.stone', email: 'casey.stone@example.mil' }]);
+});
+
 test('an .xlsx roster works, and only an organization administrator who recently confirmed their password may import', async () => {
   const shared = ['Username', 'First Name', 'Last Name', 'Rank', 'jordan.lee', 'Jordan', 'Lee', 'Cpl'];
   const row = (n: number, cells: number[]) => `<row r="${n}">${cells.map((s, i) => `<c r="${'ABCD'[i]}${n}" t="s"><v>${s}</v></c>`).join('')}</row>`;
