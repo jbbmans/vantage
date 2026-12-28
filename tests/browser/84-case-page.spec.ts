@@ -574,3 +574,25 @@ test('"Ask someone to check it" opens ready to name who, and the person named ha
   expect(asked.map((r: { record_id: string; body: string }) => [r.record_id, r.body])).toEqual([[id, 'The posted transaction, please.']]);
   await context.close();
 });
+
+test('the evidence panel lists what stands: a corrected value is gone from it, and a second document examined stays', async ({ page }) => {
+  const made = await page.request.post('/api/work/items', { headers: H, data: { unit_id: 'G8', title: 'Synthetic order, not delivered', reference: unique('KSD-') } });
+  const { id } = await made.json();
+  const post = async (path: string, data: Record<string, unknown>) => {
+    const res = await page.request.post(`/api/work/items/${id}/${path}`, { headers: H, data });
+    expect(res.ok(), `${path}: ${await res.text()}`).toBeTruthy();
+    return res.json();
+  };
+  await post('procedure', { key: 'udou_research' });
+  await post('claim', {});
+  const receipt = (value_text: string, supersedes?: string) => post('entries', { kind: 'observation', step: 'research', field: 'ksd_receipt', value_text, supersedes });
+  await post('entries', { kind: 'observation', step: 'observe_balances', field: 'purchase_method', value_text: 'contract' });
+  await receipt('DD 250 for all items');
+  const first = (await (await page.request.get(`/api/work/items/${id}`)).json()).case.events.find((e: { body: { field?: string } }) => e.body.field === 'ksd_receipt');
+  await receipt('DD 1348-1A for half the items', first.id);
+  await receipt('Signed vendor receipt for the rest');
+
+  await page.goto(`/work/items/${id}`);
+  const panel = page.locator('.card').filter({ has: page.getByRole('heading', { name: /^Evidence for a/ }) });
+  await expect(panel.getByText(/^Examined:/)).toHaveText([/DD 1348-1A for half the items/, /Signed vendor receipt for the rest/]);
+});
