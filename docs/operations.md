@@ -102,8 +102,12 @@ audited (ADR-0014). `node scripts/restore.ts` is the only supported way.
    removes it and replaces nothing), signs everyone out, drops the backup's sign-in links
    and queued mail, cancels support approvals waiting, and records the restore in the database it puts in place.
    A backup of another Vantage database is refused unless `--different-database` says so. A backup that names no
-   database is this one's only when this database's trail holds its newest entry with the same hash.
-4. **Start the service, then end maintenance.** At its start the service writes `database_restored` into the platform
+   database is this one's only when this database's trail holds its newest entry with the same hash. Maintenance that
+   is on here stays on in the restored database, with its reason, message and expected end; every other setting is the
+   backup's. A window that was scheduled ahead no longer opens the service at its planned end. When the database here
+   cannot be read there is nothing to carry over, so the service opens at its start unless the backup was taken during
+   maintenance: keep people away from it until step 4 is done.
+4. **Start the service, check it, then end maintenance.** At its start the service writes `database_restored` into the platform
    trail and every Unit Instance's, and tells Vantage staff, every Unit Instance's Lead Unit Managers and the
    administrator who authorized it. **Backup and restore → Restores** lists each restore, with the account, authority
    and hold changes it undid, for the people who made them to make again.

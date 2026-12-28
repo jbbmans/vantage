@@ -190,6 +190,10 @@ VANTAGE_RESTORE=1 npm run restore -- REPLACE-DATABASE --from <backup.db> --by <u
 2. Keeps the live database as `vantage-before-restore-<stamp>.db` beside it.
 3. In one transaction on the copy:
    - carries this host's histories over: releases, backups, upgrades, restores;
+   - keeps maintenance on when the live database can be read and has it on, with its reason, message and expected end,
+     so nobody works in the restored database before it is checked. No other setting is carried, and a window its
+     schedule started then ends only when somebody ends it. A live database that cannot be read has nothing to carry:
+     the backup's own state applies, and the service normally opens at its start;
    - clears sessions, sign-in and email links, the mail queue and pending sign-in states;
    - cancels support approvals that were pending or approved;
    - appends its record to `meta.restore_history`, `audited: false`.

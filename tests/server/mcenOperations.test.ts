@@ -14,6 +14,7 @@ import { instanceOperations } from '../../server/services/instanceOperations.ts'
 import { recordBackup } from '../../server/services/backupLog.ts';
 import { RESTORE_REVIEW_ACTIONS, restoreHistory } from '../../server/services/restoreLog.ts';
 import { audit } from '../../server/services/audit.ts';
+import { sweepScheduledMaintenance } from '../../server/services/maintenanceSchedule.ts';
 import { AUDIT_CATALOG } from '../../shared/auditCatalog.ts';
 import { DATA_TRANSFERS, infrastructureBodyProblem, infrastructureFileProblem, dataExportProblem } from '../../shared/dataTransfer.ts';
 import { VERSION } from '../../server/version.ts';
@@ -496,6 +497,68 @@ test('npm run restore is privileged, checked and audited; a database put back by
     assert.equal(report.instances[0].restore.last.method, 'detected');
     assert.equal(report.instances[0].health.checks[0].status, 'info', 'the service itself is not checked from outside it');
     assert.ok(readFileSync(path).equals(before), 'the report writes nothing');
+  } finally {
+    await shut();
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('a restore made during maintenance leaves it on until somebody ends it, and one made with it off leaves it off', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'vantage-restore-closed-'));
+  const path = join(dir, 'vantage.db');
+  const backupFile = join(dir, 'nightly.db');
+  const env = { ...process.env, NODE_ENV: 'test', VANTAGE_TEST: '1', VANTAGE_DB: path, VANTAGE_SECRET: SECRET, VANTAGE_EMAIL_PROVIDER: 'memory', VANTAGE_MARADMIN_ENABLED: 'false' };
+  let live: TestApp | null = await startApp({ VANTAGE_DB: path });
+  const shut = async () => { await live?.close(); live = null; };
+  const restored = async () => {
+    await shut();
+    const ran = spawnSync(process.execPath, ['scripts/restore.ts', 'REPLACE-DATABASE', '--from', backupFile, '--by', 'bolger', '--reason', 'Going back to last night, checked first'], { env: { ...env, VANTAGE_RESTORE: '1' }, encoding: 'utf8' });
+    assert.equal(ran.status, 0, ran.stderr);
+    live = await startApp({ VANTAGE_DB: path });
+    return { on: live, said: ran.stdout };
+  };
+  const records = async (on: TestApp) => on.call('GET', '/api/records/activities', { token: await login(on, 'closedmarine') });
+  try {
+    const owner = await live.setupOperator();
+    const member = await live.register('closedmarine');
+    await enroll(live, owner.token, 'G8', member.id);
+    // The nightly backup is taken with the service open.
+    execFileSync(process.execPath, ['scripts/backup.ts', backupFile], { env, stdio: 'pipe' });
+
+    // Off before the restore: off after it.
+    let { on, said } = await restored();
+    assert.equal(on.ctx.runtime.maintenance, false);
+    assert.equal((await records(on)).status, 200);
+    assert.doesNotMatch(said, /Maintenance is still on/);
+
+    // Started by hand, with a setting changed since the backup: the maintenance is kept, the setting is the backup's.
+    const reason = 'Restoring last night, INC-4471';
+    assert.equal((await on.call('POST', '/api/platform/maintenance', { token: await login(on, 'bolger'), body: { enabled: true, reason, message: 'Vantage is being restored.' } })).status, 200);
+    on.ctx.runtime.signInMessage = 'Written after the backup';
+    on.ctx.saveRuntime();
+    ({ on, said } = await restored());
+    assert.equal(on.ctx.runtime.maintenance, true, 'maintenance is still on when the restored service starts');
+    assert.equal(on.ctx.runtime.maintenanceWindow?.reason, reason);
+    assert.equal(on.ctx.runtime.signInMessage, '', 'every other setting is the backup’s');
+    assert.match(said, /Maintenance is still on/);
+    const refused = await records(on);
+    assert.equal(refused.status, 503, 'a member waits until somebody ends it');
+    assert.match(refused.body.error, /Vantage is being restored/);
+    const token = await login(on, 'bolger');
+    assert.equal((await on.call('POST', '/api/platform/maintenance', { token, body: { enabled: false } })).status, 200);
+    assert.equal((await records(on)).status, 200);
+
+    // Closed by its schedule: its planned end does not open a restored database nobody has checked.
+    const hour = 3_600_000;
+    const startsAt = new Date(Date.now() + hour).toISOString();
+    const endsAt = new Date(Date.now() + 2 * hour).toISOString();
+    assert.equal((await on.call('POST', '/api/platform/maintenance/schedule', { token, body: { reason: 'Moving to a new disk', message: null, startsAt, endsAt } })).status, 201);
+    assert.equal(sweepScheduledMaintenance(on.ctx, Date.parse(startsAt) + 1000).started, 1);
+    ({ on } = await restored());
+    assert.equal(on.ctx.runtime.maintenance, true);
+    assert.equal(on.ctx.runtime.maintenanceWindow?.until, endsAt, 'the planned end is still shown');
+    assert.equal(sweepScheduledMaintenance(on.ctx, Date.parse(endsAt) + 1000).reopened, 0);
+    assert.equal((await records(on)).status, 503);
   } finally {
     await shut();
     rmSync(dir, { recursive: true, force: true });

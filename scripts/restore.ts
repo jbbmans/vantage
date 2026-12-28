@@ -13,6 +13,7 @@ import { backupHistory } from '../server/services/backupLog.ts';
 import { recordDrill, type DrillRecord } from '../server/services/drillLog.ts';
 import { appendRestore, chainPoint, lostSince, writeLineageFile, type ChainPoint, type RestoreRecord } from '../server/services/restoreLog.ts';
 import { VERSION } from '../server/version.ts';
+import type { RuntimeSettings } from '../shared/settings.ts';
 
 /**
  * Restoring the whole service from a backup, on the host (ADR-0014). It is the one way to put an infrastructure backup
@@ -23,9 +24,9 @@ import { VERSION } from '../server/version.ts';
  * Before anything is replaced it checks the backup (ADR-0041): SQLite's full integrity check, one self-contained file, a
  * schema this build can run, its bytes matching the `.sha256` beside it, the chain key opening under the secret and every
  * entry of the audit trail verifying. The copy it puts in place starts with nobody signed in, no links or queued mail,
- * and no support approval waiting; it keeps this host's history of releases, upgrades, backups, drills and restores; and
- * it records the restore, with what it undid, for the service to write into the audit trail at its next start and tell
- * Vantage staff and every Unit Instance's Lead Unit Managers.
+ * and no support approval waiting; it keeps this host's history of releases, upgrades, backups, drills and restores, and
+ * maintenance on when it was on here; and it records the restore, with what it undid, for the service to write into the
+ * audit trail at its next start and tell Vantage staff and every Unit Instance's Lead Unit Managers.
  *
  * The drill (`DRILL`, and `REPLACE-DATABASE --dry-run`, which is the drill and the check on who authorized it) runs with
  * the service up (ADR-0041). It takes no lock and replaces nothing: it applies every step above to a scratch copy beside
@@ -316,11 +317,21 @@ if (!rehearse && liveDb) {
 // 7. The copy keeps this host's history, starts with nobody signed in, and records the restore
 const HOST_HISTORY = ['release_history', 'backup_history', 'last_backup_at', 'upgrade_history', 'restore_history', 'drill_history'];
 const at = new Date().toISOString();
+/** A database's saved settings, or none when they cannot be read. */
+const settingsIn = (d: Database.Database): Partial<RuntimeSettings> => {
+  try { return (JSON.parse(metaGet(d, 'runtime') || '{}') as Partial<RuntimeSettings> | null) ?? {}; } catch { return {}; }
+};
+// Maintenance started for the restore stays on, so nobody works in the restored database before it is checked. Nothing
+// else of the settings here is kept, and a window its schedule started is held as one started by hand: its planned end
+// may pass during the restore, and would open the service at once.
+const here = liveDb && liveReadable ? settingsIn(liveDb) : {};
+const closed = here.maintenance === true;
 db.transaction(() => {
   if (liveDb && liveReadable) {
     for (const key of HOST_HISTORY) { const value = metaGet(liveDb, key); if (value !== null) metaSet(db, key, value); }
     if (!metaGet(db, 'database_id') && replaced?.database_id && sameDatabase === true) metaSet(db, 'database_id', replaced.database_id);
   }
+  if (closed) metaSet(db, 'runtime', JSON.stringify({ ...settingsIn(db), maintenance: true, maintenanceWindow: here.maintenanceWindow ? { ...here.maintenanceWindow, scheduledId: null } : null }));
   // A session, a link or a queued message from the backup's day would sign someone in, or send, as of then.
   for (const table of ['sessions', 'tokens', 'passkey_challenges', 'email_queue', 'oidc_states', 'connector_auth_states']) if (hasTable(table)) db.prepare(`DELETE FROM ${table}`).run();
   // An approval to change somebody's sign-in belongs to the backup's day; it is asked for again.
@@ -387,4 +398,4 @@ if (config.operations.lineageFile) {
   placed.close();
 }
 
-console.log(`${summary}\n\nRestored. ${safetyCopy ? `The database it replaced is kept as ${safetyCopy}, with its SHA-256 beside it; it holds what the restore undid. ` : ''}Start Vantage: it writes the restore into the audit trail and tells Vantage staff and every Unit Instance's Lead Unit Managers. Everyone signs in again.`);
+console.log(`${summary}\n\nRestored. ${safetyCopy ? `The database it replaced is kept as ${safetyCopy}, with its SHA-256 beside it; it holds what the restore undid. ` : ''}Start Vantage: it writes the restore into the audit trail and tells Vantage staff and every Unit Instance's Lead Unit Managers. Everyone signs in again.${closed ? ' Maintenance is still on: end it once the restored database is checked.' : ''}`);
