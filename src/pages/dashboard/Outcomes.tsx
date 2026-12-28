@@ -8,6 +8,7 @@ import { metricsPeriod } from '@/lib/periodParams';
 import { CUSTOM_PERIOD, rangeLabel } from '../../../shared/dateRange';
 import { MetricTotalsGrid } from '@/components/MetricTotals';
 import { QueryFailure } from '@/components/QueryFailure';
+import { readFailed } from '@/lib/loadState';
 import { useIdentity, useMetricsReport, usePrefs, useSavePrefs } from '@/lib/queries';
 import { DEFAULT_PERIOD, rangeForPeriod } from '../../../shared/metrics';
 
@@ -34,7 +35,7 @@ export function Outcomes() {
           <DateRangePicker value={range} ignored={range.ignored} className="w-44" onChange={(next) => { range.set(next); if (next.period !== CUSTOM_PERIOD) savePrefs.mutate({ dashboardPeriod: next.period }); }} />
         </div>
       </div>
-      {report.isPending ? <Skeleton className="h-28" /> : report.isError ? (
+      {report.isPending ? <Skeleton className="h-28" /> : readFailed(report) || !report.data ? (
         <QueryFailure error={report.error} onRetry={() => report.refetch()} what="Your outcomes" />
       ) : (
         <MetricTotalsGrid

@@ -3,6 +3,7 @@ import { Building2, Users } from 'lucide-react';
 import { Panel, Skeleton } from '@/components/ui/primitives';
 import { BarChart, FigureFrame, FigureTable, clientVisual } from '@/components/analytics';
 import { AttentionList } from '@/components/work';
+import { readFailed } from '@/lib/loadState';
 import { useWorkload } from '@/lib/queries';
 import { WAITING_LABEL, type WaitingCategory } from '../../../shared/caseModel';
 import { formatDate } from '../../../shared/metrics';
@@ -14,7 +15,7 @@ import { CountUp } from '@/components/ui/motion';
 export function SectionFigures({ unitId }: { unitId: string }) {
   const w = useWorkload(unitId);
   if (w.isPending) return <Skeleton className="mb-6 h-40" />;
-  if (w.isError || !w.data) return null;
+  if (readFailed(w) || !w.data) return null;
   const s = w.data.section;
   const unitLabel: string = w.data.unit_name || 'Your section';
   const teams: number = w.data.rolls_up || 0;
@@ -40,7 +41,7 @@ export function SectionFigures({ unitId }: { unitId: string }) {
 /** Below a leader's own list: the section's stuck work and who holds what. The same workload read as the figures. */
 export function SectionDetail({ unitId }: { unitId: string }) {
   const w = useWorkload(unitId);
-  if (w.isPending || w.isError || !w.data) return null;
+  if (w.isPending || readFailed(w) || !w.data) return null;
   // The same figure as a chart and as a table, so it can be read either way and prints with its numbers.
   const holders = clientVisual({
     id: 'holders', kind: 'bars', format: 'number', noun: 'document', question: 'Who holds what',

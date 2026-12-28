@@ -5,6 +5,7 @@ import { personName } from '@/components/work';
 import CaseDiagnosisPanel from '@/components/CaseDiagnosisPanel';
 import { Discussion } from '@/components/Comments';
 import * as api from '@/lib/api';
+import { readFailed } from '@/lib/loadState';
 import type { Stage } from '../../shared/caseModel';
 import { PROCEDURES, type CaseEvent, type Procedure } from '../../shared/procedures';
 import type { CaseEventView } from '../../shared/caseView';
@@ -40,7 +41,7 @@ export default function WorkItemPage() {
   if (detail.isPending) {
     return <div className="page space-y-3"><Skeleton className="h-6 w-40" /><Skeleton className="h-12 w-2/3" /><div className="grid gap-4 xl:grid-cols-[1fr_360px]"><Skeleton className="h-96" /><Skeleton className="h-96" /></div></div>;
   }
-  if (detail.isError || !detail.data) {
+  if (readFailed(detail) || !detail.data) {
     const status = (detail.error as { status?: number } | null)?.status;
     return (
       <div className="page"><div className="card"><EmptyState
@@ -117,6 +118,7 @@ export default function WorkItemPage() {
       <CaseHeader project={project} item={item} procedure={procedure} c={c} id={id} closed={closed} holding={holding} holder={holder} busy={busy} run={run}
         setHandoffOpen={setHandoffOpen} stageOpen={stageOpen} setStageOpen={setStageOpen} extended={extended} setExtended={setExtended} />
 
+      {detail.isRefetchError && <p className="mb-4 text-xs text-warn" role="alert">The last refresh failed, so this document may be out of date. {api.errorText(detail.error)}</p>}
       {holding && !closed && !told && <HandoffNote c={c} me={me} />}
 
       {item.source_changed_at && (

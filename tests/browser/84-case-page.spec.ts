@@ -1,4 +1,4 @@
-import { test, expect, type Browser, type Locator, type Page } from '@playwright/test';
+import { test, expect, type Browser, type Locator, type Page, type Route } from '@playwright/test';
 import { ensureSetup, joinUnit, loginAs, OPERATOR, registerAs, unique } from './fixtures';
 
 // The case page, short by default: what to do next, the whole sheet row, and the work. Extended view adds the history,
@@ -245,6 +245,120 @@ async function openHistory(page: Page, id: string) {
 async function wordsOf(page: Page, id: string, kind: string) {
   const detail = await (await page.request.get(`/api/work/items/${id}`)).json();
   return (detail.case.events as Array<{ kind: string; body: { text?: string } }>).filter((e) => e.kind === kind).map((e) => e.body.text);
+}
+
+const updating = { status: 502, contentType: 'text/html', body: '<html><body>Bad gateway</body></html>' };
+
+/**
+ * Brings the person back to the page after a while, so that what is on it is read again, and waits for the answer to
+ * each address in `read` to come with `status`.
+ */
+async function comeBack(page: Page, read: string[], status: number) {
+  await page.clock.fastForward(61_000);
+  const answers = read.map((path) => page.waitForResponse((r) => new URL(r.url()).pathname === path && r.status() === status));
+  await page.evaluate(() => window.dispatchEvent(new Event('visibilitychange')));
+  await Promise.all(answers);
+}
+
+test('coming back while the server restarts leaves the open document and what was typed on it', async ({ page }) => {
+  await page.clock.install();
+  const id = await procedureCase(page, unique('STAY-'));
+  await openHistory(page, id);
+  const invoice = page.getByRole('region', { name: 'Step: Research the award and invoices' }).getByLabel('Invoice amount');
+  const question = page.getByLabel('Your question');
+  await invoice.fill('45,000.00');
+  await question.fill('Which award does this belong to?');
+  const kept = async (when: string) => {
+    await expect(invoice, when).toHaveValue('45,000.00');
+    await expect(question, when).toHaveValue('Which award does this belong to?');
+    await expect(page.getByRole('heading', { name: /sign in/i }), when).toHaveCount(0);
+  };
+  const me = '/api/me';
+  const item = `/api/work/items/${id}`;
+  const said = `/api/work/items/${id}/comments`;
+  // Each read failing on its own, so that one failure does not stand in for another, and then all of them together.
+  for (const failing of [[me], [item], [said], [me, item, said]]) {
+    for (const path of failing) await page.route(`**${path}`, (route) => route.fulfill(updating));
+    await comeBack(page, failing, 502);
+    await kept(`${failing.join(', ')} failed`);
+    for (const path of failing) await page.unroute(`**${path}`);
+  }
+  await comeBack(page, [me, item, said], 200);
+  await kept('all three answered again');
+});
+
+for (const [status, title] of [[403, 'This work is not yours to open'], [404, 'This document is not here']] as const) {
+  test(`an open document closes when reading it again answers ${status}, and a failed read after that does not bring it back`, async ({ page }) => {
+    await page.clock.install();
+    const id = await procedureCase(page, unique('SHUT-'));
+    const item = `/api/work/items/${id}`;
+    await page.goto(`/work/items/${id}`);
+    const heading = page.getByRole('heading', { level: 1, name: 'Synthetic award check' });
+    await expect(heading).toBeVisible();
+    await page.route(`**${item}`, (route) => route.fulfill({ status, json: { error: 'Not available.' } }));
+    await comeBack(page, [item], status);
+    await expect(page.getByText(title)).toBeVisible();
+    await expect(heading).toHaveCount(0);
+
+    await page.unroute(`**${item}`);
+    await page.route(`**${item}`, (route) => route.fulfill(updating));
+    await comeBack(page, [item], 502);
+    await expect(page.getByText('This document could not load')).toBeVisible();
+    await expect(heading).toHaveCount(0);
+  });
+
+  test(`Discussion closes when reading it again answers ${status}, and a failed read after that does not bring it back`, async ({ page }) => {
+    await page.clock.install();
+    const id = await procedureCase(page, unique('HUSH-'));
+    const said = `/api/work/items/${id}/comments`;
+    await openHistory(page, id);
+    const question = page.getByLabel('Your question');
+    await expect(question).toBeVisible();
+    await page.route(`**${said}`, (route) => route.fulfill({ status, json: { error: 'Not available.' } }));
+    await comeBack(page, [said], status);
+    await expect(page.getByText(status === 403 ? 'Not yours to see' : 'Not here any more')).toBeVisible();
+    await expect(question).toHaveCount(0);
+
+    await page.unroute(`**${said}`);
+    await page.route(`**${said}`, (route) => route.fulfill(updating));
+    await comeBack(page, [said], 502);
+    await expect(page.getByText('This discussion could not load')).toBeVisible();
+    await expect(question).toHaveCount(0);
+  });
+}
+
+for (const outage of ['no connection', 'the server restarting'] as const) {
+  test(`a step sent with ${outage} keeps its form and what was typed, and goes again as the same request`, async ({ page }) => {
+    const id = await procedureCase(page, unique('DOWN-'));
+    await page.goto(`/work/items/${id}`);
+    const step = page.getByRole('region', { name: 'Step: Research the award and invoices' });
+    const record = step.getByRole('button', { name: 'Record what you found' });
+    const invoice = step.getByLabel('Invoice amount');
+    await invoice.fill('45,000.00');
+    const keys: string[] = [];
+    let reads = 0;
+    const item = `**/api/work/items/${id}`;
+    const entries = `${item}/entries`;
+    const down = (route: Route) => (outage === 'no connection' ? route.abort('internetdisconnected') : route.fulfill(updating));
+    await page.route(entries, (route) => { keys.push(route.request().headers()['idempotency-key']); return down(route); });
+    await page.route(item, (route) => { reads += 1; return down(route); });
+    await record.click();
+    const stale = page.getByRole('alert').filter({ hasText: 'The last refresh failed, so this document may be out of date.' });
+    // With no connection the document is asked for twice before the page has its answer.
+    await expect.poll(() => reads).toBe(outage === 'no connection' ? 2 : 1);
+    await expect(stale).toContainText(outage === 'no connection' ? 'Cannot reach the Vantage server.' : 'Vantage is being updated');
+    await expect(invoice).toHaveValue('45,000.00');
+
+    await page.unroute(item);
+    await page.unroute(entries);
+    const answer = await pressed(page, id, record);
+    expect(answer.status(), await answer.text()).toBe(201);
+    expect(keys).toHaveLength(1);
+    expect(answer.request().headers()['idempotency-key']).toBe(keys[0]);
+    await expect(stale).toHaveCount(0);
+    await expect(invoice).toHaveValue('');
+    expect(await standing(page, id, 'invoice_amount')).toEqual(['$45,000.00 (DAI)']);
+  });
 }
 
 test('a finding changed after a try that never heard back shows what was saved, and the next press adds it', async ({ page }) => {
