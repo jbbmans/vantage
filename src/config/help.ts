@@ -114,7 +114,7 @@ export const HELP: HelpSection[] = [
         q: 'Can I log something with no signal?',
         a: [
           'Yes, from Log activity. With no connection its button reads Queue offline: the activity waits on this device and is sent when the connection returns. The header says Offline meanwhile, and once you are back online anything still waiting shows as a count you can open.',
-          'The queue is per account on that device, so signing out does not hand your unsent entries to the next person who signs in.',
+          'Wait for the count to go before you sign out. The entries are kept on that device only, and signing out clears them so the next person there cannot read them.',
         ],
         also: ['no internet', 'airplane', 'sync', 'outbox'],
       },

@@ -47,3 +47,8 @@ test('Help and the manual call a document a document, as the screens do', () => 
   for (const { id, q, a } of ALL_ANSWERS) for (const text of [q, ...a]) assert.doesNotMatch(text, old, id);
   for (const c of MANUAL) for (const text of textsOf(c)) assert.doesNotMatch(wordsOf(text), old, c.id);
 });
+
+test('Help says that signing out clears what still waits on the device, not only that nobody else gets it', () => {
+  const offline = ALL_ANSWERS.find((a) => a.id === 'offline')!;
+  assert.match(offline.a.join(' '), /signing out clears them/i);
+});
