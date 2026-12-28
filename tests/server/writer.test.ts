@@ -431,6 +431,20 @@ test('a FITREP entry is read for the attribute it evidences, and an untagged one
     assert.equal(f.area, area, title);
     assert.ok(!f.issues.some((i) => i.code === 'no_verb'), title);
   }
+  // A credit, a certificate and correspondence are finance and admin work too. They name study only beside a verb that
+  // gains one, the Marine's own category or a word that says so; otherwise the work is Section C's.
+  for (const [title, more] of [
+    ['Processed 14 credits totaling $9,400 in DAI', { category: 'Fiscal & Financial' }], ['Processed 14 travel credits', {}], ['Processed 40 pieces of correspondence', { category: 'Administration' }],
+    ['Received 40 pieces of correspondence', {}], ['Submitted 12 funding certifications', {}], ['Cleared 9 credits', {}], ['Keyed 30 credits in SABRS', {}],
+  ] as Array<[string, Record<string, unknown>]>) {
+    const f = fit(title, more);
+    assert.equal(f.held, null, title);
+    assert.equal(f.attribute, 'Performance', title);
+  }
+  for (const [title, more] of [
+    ['Completed 6 college credits', {}], ['Completed 6 credits', {}], ['Completed a certification', {}], ['Received a certificate in Lean Six Sigma', {}], ['Obtained 3 credits', {}], ['Earned a CompTIA certification', {}],
+    ['Hazmat certification', {}], ['Finished the MOS correspondence course', {}], ['Processed 3 credits', { category: 'Training & PME' }], ['Completed the SNCO Academy Advanced Course DEP', {}],
+  ] as Array<[string, Record<string, unknown>]>) assert.equal(fit(title, more).held?.route, 'pme', title);
   // Stress shows as a second attribute; it does not take the sentence away from what the verb says.
   assert.ok(fit('Volunteered for the no-notice audit response team').attributes.includes('Effectiveness Under Stress'));
   // Tagged by the Marine, Section H is theirs to choose and is not reported as untagged.
