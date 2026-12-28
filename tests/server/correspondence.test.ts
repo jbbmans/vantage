@@ -249,6 +249,15 @@ test('a member can read shared correspondence but not move someone else’s thre
   assert.match(moved.body.error, /owns this thread/i);
 });
 
+test('a thread says whether its reader may change it: its owner and a leader who manages records may, a member may not', async () => {
+  const canEdit = async (token: string, id: string) => (await app.call('GET', `/api/correspondence/threads/${id}`, { token })).body.can_edit;
+  const theirs = await thread(peer.token);
+  assert.equal(await canEdit(peer.token, theirs.id), true, 'its owner');
+  assert.equal(await canEdit(op.token, theirs.id), true, 'a leader who manages the unit’s records');
+  const shared = await thread(op.token);
+  assert.equal(await canEdit(peer.token, shared.id), false, 'a member who only reads it');
+});
+
 test('a mailbox connector must state which Microsoft cloud it is in', async () => {
   const guess = await app.call('POST', '/api/correspondence/connectors', { token: op.token, body: { cloud: '', account_label: 'analyst@example.mil' } });
   assert.equal(guess.status, 400);

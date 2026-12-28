@@ -10,21 +10,12 @@ import { zoneOf } from '../lib/zone.ts';
 import { parseEml, looksLikeOutlookMsg, EmlError, type ParsedEmail } from '../lib/eml.ts';
 import { sanitizeEmailHtml, htmlToText } from '../lib/sanitizeHtml.ts';
 import { readable as readableWork, readableItem, type WorkItemRow } from './work.ts';
-import { CONTACT_LIMITS, ITEM_THREADS_SHOWN, MESSAGE_TEXT_MAX, THREAD_SUBJECT_MAX, THREADS_COUNTED } from '../../shared/api/correspondence.ts';
+import { CONTACT_LIMITS, ITEM_THREADS_SHOWN, MESSAGE_TEXT_MAX, THREAD_MOVES, THREAD_SUBJECT_MAX, THREADS_COUNTED } from '../../shared/api/correspondence.ts';
 import type {
   ContactRow, ImportResult, ThreadDetail, ThreadMessage, ThreadMessageRow, ThreadPage, ThreadRow, ThreadState, ThreadSummary,
 } from '../../shared/api/correspondence.ts';
 
 export const THREAD_STATES = ['draft', 'sent', 'awaiting_reply', 'response_received', 'ksd_received', 'resolved'] as const satisfies readonly ThreadState[];
-
-const TRANSITIONS: Record<ThreadState, ThreadState[]> = {
-  draft: ['sent', 'resolved'],
-  sent: ['awaiting_reply', 'response_received', 'ksd_received', 'resolved'],
-  awaiting_reply: ['response_received', 'ksd_received', 'resolved'],
-  response_received: ['awaiting_reply', 'ksd_received', 'resolved'],
-  ksd_received: ['awaiting_reply', 'resolved'],
-  resolved: ['awaiting_reply'],
-};
 
 export function assertPlacement(scope: Scope, unitId: string | null, visibility: string) {
   if (visibility === 'private') return;
@@ -319,7 +310,7 @@ export function threadDetail(ctx: AppContext, user: SessionUser, scope: Scope, i
     ? ctx.db.prepare(`SELECT c.* FROM contacts c JOIN threads t ON t.id = ? WHERE c.id = ? AND ${SAME_INSTANCE_CONTACT} AND ${contactClause.sql}`)
       .get(thread.id, thread.contact_id, ...contactClause.params) as ContactRow | undefined ?? null
     : null;
-  return { thread, messages, links, contact, contact_hidden: Boolean(thread.contact_id) && !contact };
+  return { thread, messages, links, contact, contact_hidden: Boolean(thread.contact_id) && !contact, can_edit: writable(scope, user, thread) };
 }
 
 export interface StateChange { state: ThreadState; at?: string | null; follow_up_at?: string | null; version?: number | null }
@@ -332,7 +323,7 @@ export function setThreadState(ctx: AppContext, user: SessionUser, scope: Scope,
     if (!readable(scope, user, thread)) throw forbidden('That correspondence is not yours.');
     if (!writable(scope, user, thread)) throw forbidden('Only the person who owns this thread, or a leader who can edit shared records, can move it.');
     if (change.version != null && thread.version !== change.version) throw conflict('This thread changed while you were looking at it. Reload and try again.');
-    if (thread.state !== change.state && !TRANSITIONS[thread.state].includes(change.state)) {
+    if (thread.state !== change.state && !THREAD_MOVES[thread.state].includes(change.state)) {
       throw badRequest(
         change.state === 'ksd_received' && thread.state === 'draft'
           ? 'A supporting document cannot arrive before anything was sent.'

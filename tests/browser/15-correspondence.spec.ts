@@ -1,5 +1,5 @@
 import { test, expect, type Page } from '@playwright/test';
-import { ensureSetup, loginAs, unique, OPERATOR } from './fixtures';
+import { ensureSetup, joinUnit, loginAs, registerAs, unique, OPERATOR } from './fixtures';
 
 test.beforeEach(async ({ page, request }) => { await ensureSetup(request); await loginAs(page, OPERATOR.username); });
 
@@ -246,4 +246,40 @@ test('a thread that cannot be read says why, and one that failed to load can be 
   await page.unroute(`**/api/correspondence/threads/${id}`);
   await drawer.getByRole('button', { name: 'Try again' }).click();
   await expect(page.getByRole('dialog', { name: subject }).getByText('Written, not sent.')).toBeVisible();
+});
+
+test('a thread offers only the moves it can make, and only to someone who may change it', async ({ page, browser }) => {
+  const subject = unique('Receiving report ');
+  const id = await startThread(page, subject, 'unit');
+  const H = { 'x-vantage-client': '1' };
+  const title = unique('Synthetic linked work ');
+  // Linked work is named only to someone who could open it, so the linked piece is shared with the unit.
+  const context = await browser.newContext();
+  const member = await context.newPage();
+  await registerAs(member, unique('reyes'));
+  await joinUnit(page.request, member.request);
+  const work = await page.request.post('/api/work/items', { headers: H, data: { unit_id: 'G8', visibility: 'unit', title } });
+  expect(work.ok(), await work.text()).toBeTruthy();
+  const linked = await page.request.post(`/api/correspondence/threads/${id}/links`, { headers: H, data: { work_item_id: (await work.json()).id } });
+  expect(linked.ok(), await linked.text()).toBeTruthy();
+  await page.goto(`/work/correspondence?thread=${id}`);
+  const drawer = page.getByRole('dialog', { name: subject });
+  const move = (name: string) => drawer.getByRole('button', { name, exact: true });
+  await expect(move('Sent')).toBeVisible();
+  await expect(move('Resolved')).toBeVisible();
+  for (const refused of ['Draft', 'Awaiting reply', 'Response received', 'KSD received']) await expect(move(refused), refused).toHaveCount(0);
+  await expect(move('Unlink')).toBeVisible();
+  await move('Resolved').click();
+  await expect(move('Awaiting reply')).toBeVisible();
+  for (const refused of ['Draft', 'Sent', 'Response received', 'KSD received', 'Resolved']) await expect(move(refused), refused).toHaveCount(0);
+
+  // The member reads the shared thread, and is not offered what the server would refuse them.
+  await member.goto(`/work/correspondence?thread=${id}`);
+  const theirs = member.getByRole('dialog', { name: subject });
+  await expect(theirs.getByText('The matter is closed.')).toBeVisible();
+  await expect(theirs.getByText('Nothing on this thread yet.')).toBeVisible();
+  await expect(theirs.getByText(title)).toBeVisible();
+  for (const name of ['Awaiting reply', 'Import .eml', 'Record message', 'Unlink']) await expect(theirs.getByRole('button', { name }), name).toHaveCount(0);
+  await expect(theirs.getByPlaceholder(WHAT_YOU_WROTE)).toHaveCount(0);
+  await context.close();
 });

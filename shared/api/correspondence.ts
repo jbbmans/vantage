@@ -4,6 +4,16 @@
 /** The states a thread moves through, in the order THREAD_STATES (server/services/correspondence.ts) lists them. */
 export type ThreadState = 'draft' | 'sent' | 'awaiting_reply' | 'response_received' | 'ksd_received' | 'resolved';
 
+/** Where a thread may go from each state: what the server takes and the moves the thread's drawer offers. */
+export const THREAD_MOVES: Readonly<Record<ThreadState, readonly ThreadState[]>> = {
+  draft: ['sent', 'resolved'],
+  sent: ['awaiting_reply', 'response_received', 'ksd_received', 'resolved'],
+  awaiting_reply: ['response_received', 'ksd_received', 'resolved'],
+  response_received: ['awaiting_reply', 'ksd_received', 'resolved'],
+  ksd_received: ['awaiting_reply', 'resolved'],
+  resolved: ['awaiting_reply'],
+};
+
 /** A thread or a contact is its owner's alone, or shared with one unit. */
 export type CorrespondenceVisibility = 'private' | 'unit';
 
@@ -81,8 +91,11 @@ export interface ThreadMessage extends Omit<ThreadMessageRow, 'to_emails' | 'cc_
 /** A piece of work a thread is linked to, named only to someone who could open it. */
 export interface ThreadLink { id: string; work_item_id: string; created_at: string; reference: string | null; natural_key: string; title: string; state: string }
 
-/** A thread opened: its messages, the work it is about, and its contact under the contact's own rule (ADR-0035). */
-export interface ThreadDetail { thread: ThreadRow; messages: ThreadMessage[]; links: ThreadLink[]; contact: ContactRow | null; contact_hidden: boolean }
+/**
+ * A thread opened: its messages, the work it is about, and its contact under the contact's own rule (ADR-0035).
+ * `can_edit` is whether this reader may move the thread, add to it and unlink work from it; the server checks each again.
+ */
+export interface ThreadDetail { thread: ThreadRow; messages: ThreadMessage[]; links: ThreadLink[]; contact: ContactRow | null; contact_hidden: boolean; can_edit: boolean }
 
 /** How many of the pieces of work asked for were newly linked. */
 export interface ThreadLinkResult { linked: number; requested: number }
