@@ -337,8 +337,13 @@ export function teamWorkload(ctx: AppContext, user: SessionUser, scope: Scope, u
     byProcedure.set(key, row);
   }
 
+  // Joined to the unit's documents, not checked against them entry by entry: written as a check, SQLite read every unit's
+  // entries for one unit's figures on a database with many units, or with no statistics yet.
   const sectionCount = (agg: string, where: string) =>
-    (ctx.db.prepare(`SELECT ${agg} AS n FROM work_events e WHERE e.occurred_at BETWEEN ? AND ? AND ${SHARED} AND ${where}`).get(lo, hi, units) as { n: number }).n;
+    (ctx.db.prepare(
+      `SELECT ${agg} AS n FROM work_items wi JOIN work_events e ON e.work_item_id = wi.id
+        WHERE wi.unit_id IN ${LISTED} AND wi.visibility = 'unit' AND wi.deleted_at IS NULL AND e.occurred_at BETWEEN ? AND ? AND ${where}`
+    ).get(units, lo, hi) as { n: number }).n;
   const section = {
     open: open.length,
     unassigned: open.filter((i) => !i.claimed_by).length,

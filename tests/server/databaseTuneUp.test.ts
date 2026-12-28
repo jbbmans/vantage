@@ -97,6 +97,58 @@ test('the reads that scanned a table use the index added for them, captured from
   }
 });
 
+test('the workload’s four counts for a period start from the unit’s documents, with statistics and without, and count the same work', async () => {
+  // An app of its own: statistics gathered here would change the plans the other tests read.
+  const own = await startApp();
+  try {
+    const db = own.ctx.db;
+    const owner = await own.setupOperator();
+    const day = (days: number) => `${new Date(Date.now() - days * 86_400_000).toISOString().slice(0, 10)}T15:00:00.000Z`;
+    const at = day(1);
+    const unit = db.prepare("INSERT INTO units (id, code, name, echelon, parent_id, created_at) VALUES (?, ?, ?, 'section', 'G8', ?)");
+    const document = db.prepare("INSERT INTO work_items (id, unit_id, owner_id, visibility, natural_key, row_hash, title, state, stage, data, created_at, updated_at, deleted_at) VALUES (?, ?, ?, ?, ?, 'x', 'Reconcile the travel claim', 'in_progress', 'researching', '{}', ?, ?, ?)");
+    const entry = db.prepare('INSERT INTO work_events (id, work_item_id, unit_id, actor_id, kind, body, supersedes_id, occurred_at, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)');
+    // One entry of each counted kind on every document: the small unit's 25 documents, and 500 over the 200 units beside it.
+    const kinds: Array<[string, string]> = [['observation', '{}'], ['resolved', '{}'], ['action_submitted', '{}'], ['verification', '{"check":"condition_cleared","result":"verified"}']];
+    const expected = { documents_researched: 0, resolved: 0, submitted: 0, verified: 0 };
+    db.transaction(() => {
+      for (let u = 0; u <= 200; u += 1) unit.run(`tune-${u}`, `tune-${u}`, `Section ${u}`, at);
+      for (let i = 0; i < 525; i += 1) {
+        const small = i < 25;
+        const id = `tune-doc-${i}`;
+        const place = small ? 'tune-0' : `tune-${1 + (i % 200)}`;
+        // Of the small unit's own, one is private and one is deleted, both worked in the period: neither is the unit's shared work.
+        document.run(id, place, owner.id, i === 3 ? 'private' : 'unit', id, at, at, i === 4 ? at : null);
+        const age = i === 3 || i === 4 ? 2 : 1 + ((i * 37) % 200);
+        for (const [kind, body] of kinds) entry.run(`${id}-${kind}`, id, place, owner.id, kind, body, null, day(age), day(age));
+        if (!small || i === 3 || i === 4 || age > 25) continue;
+        expected.documents_researched += 1; expected.resolved += 1; expected.submitted += 1; expected.verified += 1;
+      }
+      // A second look and a second submission on one document, and a check corrected since on another.
+      entry.run('tune-again', 'tune-doc-0', 'tune-0', owner.id, 'observation', '{}', null, at, at);
+      entry.run('tune-resent', 'tune-doc-0', 'tune-0', owner.id, 'action_submitted', '{}', null, at, at);
+      entry.run('tune-corrected', 'tune-doc-11', 'tune-0', owner.id, 'verification', '{"check":"condition_cleared","result":"not_verified"}', 'tune-doc-11-verification', at, at);
+      expected.submitted += 1; expected.verified -= 1;
+    })();
+    assert.deepEqual(expected, { documents_researched: 4, resolved: 4, submitted: 5, verified: 3 });
+    const range = `from=${day(29).slice(0, 10)}&to=${day(0).slice(0, 10)}`;
+    for (const statistics of ['without statistics', 'with statistics']) {
+      if (statistics === 'with statistics') db.exec('ANALYZE');
+      let section: Record<string, number> = {};
+      const seen = await statements(db, async () => { section = ok(await own.call('GET', `/api/work/workload?unit_id=tune-0&${range}`, { token: owner.token })).body.section; });
+      const counts = seen.filter((s) => /^SELECT COUNT\(.* AS n FROM work_(items|events) /s.test(s.sql) && /\be\.occurred_at BETWEEN/.test(s.sql) && !/e\.actor_id (=|IN)/.test(s.sql));
+      assert.equal(counts.length, 4, 'the four counts ran');
+      for (const s of counts) {
+        const plan = planOf(db, s);
+        assert.doesNotMatch(plan, /(^|\| )SCAN e\b/, `${statistics}: no count reads every unit’s entries\n${s.sql}\n${plan}`);
+        assert.match(plan, /SEARCH e USING INDEX idx_work_events_item \(work_item_id=\?\)/, `${statistics}\n${s.sql}\n${plan}`);
+      }
+      const { documents_researched, resolved, submitted, verified } = section;
+      assert.deepEqual({ documents_researched, resolved, submitted, verified }, expected, statistics);
+    }
+  } finally { await own.close(); }
+});
+
 test('the recycle bin purge reads only what is in the bin, by the index on when each row was deleted', async () => {
   const db = app.ctx.db;
   const sweep = (await statements(db, () => purgeDeleted(app.ctx))).filter((s) => /deleted_at IS NOT NULL AND deleted_at < \?/.test(s.sql));
