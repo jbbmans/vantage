@@ -1,4 +1,4 @@
-import { test, expect, type Page } from '@playwright/test';
+import { test, expect, type Locator, type Page } from '@playwright/test';
 import { ensureSetup, loginAs, OPERATOR, unique } from './fixtures';
 
 // The case page, short by default: what to do next, the whole sheet row, and the work. Extended view adds the history,
@@ -34,6 +34,39 @@ async function findInQueue(page: Page, reference: string) {
   await page.getByLabel('Search the queue').fill(reference);
   await expect(page.getByRole('checkbox', { name: /^Select / })).toHaveCount(1);
   return page.getByRole('row').filter({ hasText: reference });
+}
+
+type Sent = [path: string, data: Record<string, unknown>];
+const entry = (data: Record<string, unknown>): Sent => ['entries', data];
+
+/**
+ * A document under the 2-Way UMT procedure, held by whoever is signed in on the page, its first step recorded, and
+ * whatever else is `done` on it sent the same way.
+ */
+async function procedureCase(page: Page, reference: string, done: Sent[] = []) {
+  const made = await page.request.post('/api/work/items', { headers: H, data: { unit_id: 'G8', title: 'Synthetic award check', reference } });
+  expect(made.ok(), await made.text()).toBeTruthy();
+  const { id } = await made.json();
+  const first: Sent[] = [['procedure', { key: 'umt_2way_po_qty' }], ['claim', {}], entry({ kind: 'observation', step: 'identify', field: 'umt_amount', amount: '4,300.00' })];
+  for (const [path, data] of [...first, ...done]) {
+    const res = await page.request.post(`/api/work/items/${id}/${path}`, { headers: H, data });
+    expect(res.ok(), `${path}: ${await res.text()}`).toBeTruthy();
+  }
+  return id as string;
+}
+
+/** Presses a button that records on the document, and gives back the server's answer to the first entry it sent. */
+async function pressed(page: Page, id: string, button: Locator) {
+  const answer = page.waitForResponse((r) => r.request().method() === 'POST' && r.url().endsWith(`/api/work/items/${id}/entries`));
+  await button.click();
+  return answer;
+}
+
+/** What stands recorded for one field of a document: each value, and where it was read. */
+async function standing(page: Page, id: string, field: string) {
+  const detail = await (await page.request.get(`/api/work/items/${id}`)).json();
+  return (detail.case.events as Array<{ kind: string; superseded: boolean; body: { field?: string; display?: string; system?: string } }>)
+    .filter((e) => e.kind === 'observation' && e.body.field === field && !e.superseded).map((e) => `${e.body.display} (${e.body.system})`);
 }
 
 test('a case opens short: what to do next, the whole sheet row, and Extended view for the rest, which stays on', async ({ page }) => {
@@ -83,4 +116,92 @@ test('Preview on a queue row shows the case in a side panel, and the list stays 
   await panel.getByRole('button', { name: 'Open the document' }).click();
   await expect(page).toHaveURL(/\/work\/items\//);
   await expect(page.getByRole('heading', { level: 1, name: 'Clear an aged obligation' })).toBeVisible();
+});
+
+test('a step that saved part of what was typed shows what it saved, and the corrected rest goes through without a reload', async ({ page }) => {
+  const id = await procedureCase(page, unique('PART-'));
+  await page.goto(`/work/items/${id}`);
+  const step = page.getByRole('region', { name: 'Step: Research the award and invoices' });
+  const record = step.getByRole('button', { name: 'Record what you found' });
+  await step.getByLabel('Current award amount').fill('91,250.00');
+  await step.getByLabel('Invoice amount').fill('45,000.005');
+  await record.click();
+  await expect(page.getByRole('alert').filter({ hasText: 'Use at most two decimal places.' })).toBeVisible();
+  // The award went in by its own request before the invoice was refused: the form shows it recorded and stops asking for it.
+  await expect(step).toContainText('$91,250.00');
+  await expect(step.getByLabel('Current award amount')).toHaveCount(0);
+  await expect(step.getByLabel('Invoice amount')).toHaveValue('45,000.005');
+
+  // The invoice corrected and where it was read changed, which every value on the form would carry.
+  await step.getByLabel('Invoice amount').fill('45,000.00');
+  await step.getByLabel('Where you read it').fill('DAI report');
+  const answer = await pressed(page, id, record);
+  expect(answer.status(), await answer.text()).toBe(201);
+  await expect(page.getByRole('region', { name: 'Step: Record requisition funding' })).toBeVisible();
+  expect(await standing(page, id, 'current_award')).toEqual(['$91,250.00 (DAI)']);
+  expect(await standing(page, id, 'invoice_amount')).toEqual(['$45,000.00 (DAI report)']);
+});
+
+test('an entry recorded on a step that stays open does not stand in the way of the next one', async ({ page }) => {
+  const id = await procedureCase(page, unique('NEXT-'), [
+    entry({ kind: 'observation', step: 'research_award', field: 'current_award', amount: '91,250.00' }),
+    entry({ kind: 'observation', step: 'research_award', field: 'invoice_amount', amount: '45,000.00', reference: 'INV-1' }),
+    entry({ kind: 'observation', step: 'research_award', field: 'invoice_amount', amount: '44,725.00', reference: 'INV-2' }),
+    entry({ kind: 'observation', step: 'record_funding', field: 'requisition_funding', amount: '1,500.00' }),
+    ['calculate', { step: 'calculate' }],
+    entry({ kind: 'decision', step: 'funding_decision', decision: 'funding_decision', choice: 'amend_requisition', rationale: 'The balance does not cover the increase.' }),
+  ]);
+  await page.goto(`/work/items/${id}`);
+
+  // Prepared, then submitted: two entries from the one form, with nothing reloaded in between.
+  const amend = page.getByRole('region', { name: 'Step: Amend the requisition' });
+  await amend.getByLabel('Reference').fill('SYN-REQ-AMD-1');
+  for (const name of ['Record as prepared', 'Record as submitted']) {
+    const answer = await pressed(page, id, amend.getByRole('button', { name }));
+    expect(answer.status(), `${name}: ${await answer.text()}`).toBe(201);
+  }
+
+  // Approval and taking effect are recorded separately, each when it is seen, as the step says.
+  const effective = page.getByRole('region', { name: 'Step: Amendment approved and effective' });
+  for (const event of ['Approved', 'Effective']) {
+    await effective.getByRole('combobox', { name: 'What the system shows' }).click();
+    await page.getByRole('option', { name: event, exact: true }).click();
+    const answer = await pressed(page, id, effective.getByRole('button', { name: 'Record it' }));
+    expect(answer.status(), `${event}: ${await answer.text()}`).toBe(201);
+  }
+  await expect(page.getByRole('region', { name: 'Step: Prepare the award modification' })).toBeVisible();
+});
+
+test('a try that never heard back goes again as the same request, and what was saved is not sent a second time', async ({ page }) => {
+  const id = await procedureCase(page, unique('AGAIN-'));
+  await page.goto(`/work/items/${id}`);
+  const step = page.getByRole('region', { name: 'Step: Research the award and invoices' });
+  const record = step.getByRole('button', { name: 'Record what you found' });
+  // Named "Another invoice amount" once one is on the record.
+  const invoice = step.getByLabel('Invoice amount');
+  // The server records the first entry sent, and its answer is lost on the way back.
+  const keys: string[] = [];
+  await page.route(`**/api/work/items/${id}/entries`, async (route) => {
+    keys.push(route.request().headers()['idempotency-key']);
+    if (keys.length > 1) return route.continue();
+    await route.fetch();
+    await route.abort('connectionreset');
+  });
+  await invoice.fill('45,000.00');
+  await record.click();
+  await expect(page.getByRole('alert').filter({ hasText: 'Cannot reach the Vantage server.' })).toBeVisible();
+  await expect(invoice).toHaveValue('45,000.00');
+
+  // Pressed again unchanged, it is the same request, and the server answers with the entry it already has.
+  const again = await pressed(page, id, record);
+  expect(again.status(), await again.text()).toBe(200);
+  expect(keys[1]).toBe(keys[0]);
+  // What was saved is off the form, so the award recorded next does not carry the invoice in again.
+  await expect(invoice).toHaveValue('');
+  await step.getByLabel('Current award amount').fill('91,250.00');
+  const award = await pressed(page, id, record);
+  expect(award.status(), await award.text()).toBe(201);
+  await expect(page.getByRole('region', { name: 'Step: Record requisition funding' })).toBeVisible();
+  expect(await standing(page, id, 'invoice_amount')).toEqual(['$45,000.00 (DAI)']);
+  expect(await standing(page, id, 'current_award')).toEqual(['$91,250.00 (DAI)']);
 });

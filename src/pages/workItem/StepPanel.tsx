@@ -12,7 +12,7 @@ import {
 import { responsibilityName } from '../../../shared/fmra';
 import type { CaseView } from '../../../shared/caseView';
 import { newKey } from './newKey';
-import { GateNotice, actionStepForm, calculationForm, researchForm, resolutionForm } from './stepForms';
+import { GateNotice, actionStepForm, calculationForm, researchForm, resolutionForm, type StepEntry } from './stepForms';
 
 function StepHelp({ step, pathsLeftOut }: { step: ProcedureStep; pathsLeftOut: boolean }) {
   return (
@@ -30,11 +30,14 @@ function StepHelp({ step, pathsLeftOut }: { step: ProcedureStep; pathsLeftOut: b
   );
 }
 
-export function StepPanel({ itemId, procedure, step, status, caseData, events, canAct, focused, takeFocus = false, onBackToNext, onDone, onResolve, onAskCheck, onJump }: {
+export function StepPanel({ itemId, procedure, step, status, caseData, events, canAct, focused, takeFocus = false, onBackToNext, onDone, onFailed, onResolve, onAskCheck, onJump }: {
   itemId: string; procedure: Procedure; step: ProcedureStep; status: { status: string; note: string | null } | null; caseData: CaseView; events: CaseEvent[]; canAct: boolean; focused: boolean;
   /** True once a step has been recorded on this case in this visit: the step that opens next puts the cursor in its first field. */
   takeFocus?: boolean;
-  onBackToNext: () => void; onDone: () => void; onResolve: () => void; onAskCheck?: () => void; onJump: (key: string) => void;
+  onBackToNext: () => void; onDone: () => void;
+  /** An entry was refused or never answered: the case is read again. With `stay`, more was being recorded with it, so this step stays open. */
+  onFailed: (stay: boolean) => void;
+  onResolve: () => void; onAskCheck?: () => void; onJump: (key: string) => void;
 }) {
   const toast = useToast();
   const root = useRef<HTMLElement>(null);
@@ -48,21 +51,40 @@ export function StepPanel({ itemId, procedure, step, status, caseData, events, c
   const [notShown, setNotShown] = useState<Record<string, boolean>>({});
   const [extra, setExtra] = useState<Array<{ amount: string; reference: string }>>([]);
   const set = (k: string, v: string) => setValues((p) => ({ ...p, [k]: v }));
-  const [key] = useState(newKey);
+  // The request key of each entry this form sends, by what the entry is. A try that failed goes again under its own key,
+  // so one the server did save, its answer lost on the way, is not recorded twice. An entry that was saved is finished
+  // with its key: the next one like it is a new entry, unless it is the same press again.
+  const [keys, setKeys] = useState<Record<string, { key: string; saved?: string } | undefined>>({});
   const recorded = (field: string) => caseData.events.filter((e) => e.kind === 'observation' && e.body.field === field && !e.superseded);
   const applies = stepApplies(step, events);
   const requiresMet = step.requires ? isVerified(events, step.requires.check) : true;
   const prerequisite = step.requires ? procedure.steps.find((s) => s.kind === 'verification' && s.check === step.requires!.check) : null;
 
-  const submit = async (bodies: Array<Record<string, unknown>>, message: string) => {
-    if (!bodies.length) return;
+  const submit = async (entries: StepEntry[], message: string) => {
+    if (!entries.length) return;
     setBusy(true);
+    let sending = '';
+    const held = { ...keys };
     try {
-      for (let i = 0; i < bodies.length; i++) await api.recordEntry(itemId, { step: step.key, ...bodies[i] }, `${key}-${i}`);
+      for (const { slot, body, clear } of entries) {
+        sending = slot ?? String(body.kind);
+        const text = JSON.stringify(body);
+        const last = held[sending];
+        const { key } = held[sending] = last && (!last.saved || last.saved === text) ? last : { key: newKey() };
+        await api.recordEntry(itemId, { step: step.key, ...body }, key);
+        // Each value leaves the form as it is saved, so a refusal further down never sends it again.
+        held[sending] = clear ? undefined : { key, saved: text };
+        clear?.();
+      }
       toast.success(message);
       onDone();
-    } catch (e) { toast.error(api.errorText(e)); }
-    finally { setBusy(false); }
+    } catch (e) {
+      // The earlier try was saved and this one differs: show the case as it is, and let the change go as a new entry.
+      if (e instanceof api.ApiError && e.code === 'idempotency_conflict') held[sending] = undefined;
+      toast.error(api.errorText(e));
+      onFailed(entries.length > 1);
+    }
+    finally { setKeys(held); setBusy(false); }
   };
 
   const heading = (
@@ -112,7 +134,7 @@ export function StepPanel({ itemId, procedure, step, status, caseData, events, c
           </div>
         </fieldset>
         <Field label="Why" required hint="A reviewer reads this later."><Textarea rows={2} value={values.rationale || ''} onChange={(e) => set('rationale', e.target.value)} placeholder="What the evidence showed, and where you saw it." /></Field>
-        <div className="flex justify-end"><Button variant="primary" loading={busy} disabled={!requiresMet || !values.choice || !open(values.choice) || !values.rationale?.trim()} onClick={() => submit([{ kind: 'decision', decision: step.decision!.key, choice: values.choice, rationale: values.rationale }], 'Decision recorded.')}><Check className="h-4 w-4" />Record the decision</Button></div>
+        <div className="flex justify-end"><Button variant="primary" loading={busy} disabled={!requiresMet || !values.choice || !open(values.choice) || !values.rationale?.trim()} onClick={() => submit([{ body: { kind: 'decision', decision: step.decision!.key, choice: values.choice, rationale: values.rationale } }], 'Decision recorded.')}><Check className="h-4 w-4" />Record the decision</Button></div>
       </div>
     );
   } else if (step.kind === 'action') {
@@ -129,7 +151,7 @@ export function StepPanel({ itemId, procedure, step, status, caseData, events, c
           <Field label="Reference"><Input value={values.reference || ''} onChange={(e) => set('reference', e.target.value)} /></Field>
         </div>
         <p className="text-xs text-ink-3">Record approval and {step.observes.completesOn} separately, each when you see it.</p>
-        <div className="flex justify-end"><Button variant="primary" loading={busy} disabled={!values.event || !target} onClick={() => submit([{ kind: 'external_event', step: target, event: values.event, system: 'DAI', reference: values.reference || null, observed_on: values.on || null }], 'Recorded what the system shows.')}><Check className="h-4 w-4" />Record it</Button></div>
+        <div className="flex justify-end"><Button variant="primary" loading={busy} disabled={!values.event || !target} onClick={() => submit([{ body: { kind: 'external_event', step: target, event: values.event, system: 'DAI', reference: values.reference || null, observed_on: values.on || null }, clear: () => set('event', '') }], 'Recorded what the system shows.')}><Check className="h-4 w-4" />Record it</Button></div>
       </div>
     );
   } else if (step.kind === 'control') {
@@ -141,7 +163,7 @@ export function StepPanel({ itemId, procedure, step, status, caseData, events, c
         </div>
         <Field label="What it said"><Input value={values.text || ''} onChange={(e) => set('text', e.target.value)} /></Field>
         <p className="text-xs text-ink-3">A passed funds check does not obligate funds.</p>
-        <div className="flex justify-end"><Button variant="primary" loading={busy} disabled={!values.result} onClick={() => submit([{ kind: 'funds_check', result: values.result, system: 'DAI', reference: values.reference || null, text: values.text || null }], 'Funds check recorded.')}><Check className="h-4 w-4" />Record the check</Button></div>
+        <div className="flex justify-end"><Button variant="primary" loading={busy} disabled={!values.result} onClick={() => submit([{ body: { kind: 'funds_check', result: values.result, system: 'DAI', reference: values.reference || null, text: values.text || null }, clear: () => set('result', '') }], 'Funds check recorded.')}><Check className="h-4 w-4" />Record the check</Button></div>
       </div>
     );
   } else if (step.kind === 'verification' && step.check) {
@@ -152,7 +174,7 @@ export function StepPanel({ itemId, procedure, step, status, caseData, events, c
           <Field label="What you checked" required={values.result === 'verified'} hint="Required to mark it verified"><Input value={values.reference || ''} onChange={(e) => set('reference', e.target.value)} placeholder="Report and date, the record you looked at" /></Field>
         </div>
         <Field label="What it showed"><Input value={values.text || ''} onChange={(e) => set('text', e.target.value)} /></Field>
-        <div className="flex justify-end"><Button variant="primary" loading={busy} disabled={!values.result || (values.result === 'verified' && !values.reference?.trim())} onClick={() => submit([{ kind: 'verification', check: step.check, result: values.result, reference: values.reference || null, text: values.text || null }], 'Verification recorded.')}><Check className="h-4 w-4" />Record the verification</Button></div>
+        <div className="flex justify-end"><Button variant="primary" loading={busy} disabled={!values.result || (values.result === 'verified' && !values.reference?.trim())} onClick={() => submit([{ body: { kind: 'verification', check: step.check, result: values.result, reference: values.reference || null, text: values.text || null }, clear: () => set('result', '') }], 'Verification recorded.')}><Check className="h-4 w-4" />Record the verification</Button></div>
       </div>
     );
   } else if (step.kind === 'resolution') {

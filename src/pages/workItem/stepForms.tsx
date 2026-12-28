@@ -6,7 +6,7 @@ import { WAITING_LABEL } from '../../../shared/caseModel';
 import { FORMULAS, type Procedure, type ProcedureStep } from '../../../shared/procedures';
 import { formatCents, parseMoney } from '../../../shared/money';
 import type { CalculationBody, CaseEventView, CaseView } from '../../../shared/caseView';
-import { ResearchField } from './ResearchField';
+import { ResearchField, repeats } from './ResearchField';
 
 /** The one figure each calculation produces, so a Marine's own answer can be checked against it. */
 const HEADLINE_FIGURE: Record<string, (body: CalculationBody) => number | null> = {
@@ -22,6 +22,12 @@ const CALCULATE_LABEL: Record<string, string> = {
   lifecycle_residual: 'Calculate the open residual',
 };
 
+/**
+ * One entry a step's form sends. `slot` names the place on the form it came from, where a form sends several; `clear`
+ * takes it off the form once it is saved.
+ */
+export type StepEntry = { slot?: string; body: Record<string, unknown>; clear?: () => void };
+
 export function GateNotice({ message, action }: { message: string; action?: React.ReactNode }) {
   return (
     <div className="mt-4 flex flex-wrap items-start gap-2.5 rounded-xl bg-warn/[.07] px-3.5 py-2.5 text-sm text-ink ring-1 ring-inset ring-warn/25">
@@ -36,17 +42,23 @@ export function researchForm({ step, values, set, notShown, setNotShown, extra, 
   step: ProcedureStep; values: Record<string, string>; set: (k: string, v: string) => void;
   notShown: Record<string, boolean>; setNotShown: React.Dispatch<React.SetStateAction<Record<string, boolean>>>;
   extra: Array<{ amount: string; reference: string }>; setExtra: React.Dispatch<React.SetStateAction<Array<{ amount: string; reference: string }>>>;
-  recorded: (field: string) => CaseEventView[]; busy: boolean; submit: (bodies: Array<Record<string, unknown>>, message: string) => Promise<void>;
+  recorded: (field: string) => CaseEventView[]; busy: boolean; submit: (entries: StepEntry[], message: string) => Promise<void>;
   toast: ReturnType<typeof useToast>;
 }) {
   const fields = step.fields || [];
-  const bodies = (): Array<Record<string, unknown>> => {
-    const out: Array<Record<string, unknown>> = [];
+  const entries = (): StepEntry[] => {
+    const out: StepEntry[] = [];
     for (const f of fields) {
+      // A value on the record already has no field on the form, so nothing typed before it was recorded goes with the rest.
+      if (recorded(f.key).length && !repeats(f)) continue;
       const v = (values[f.key] || '').trim();
-      if (notShown[f.key]) { out.push({ kind: 'observation', field: f.key, label: f.label, not_shown: true, system: values.system || 'DAI' }); continue; }
-      if (v) out.push({ kind: 'observation', field: f.key, label: f.label, ...(f.money ? { amount: v } : { value_text: v }), reference: values[`${f.key}:ref`] || null, system: values.system || 'DAI' });
-      if (f.multiple) for (const inv of extra) if (inv.amount.trim()) out.push({ kind: 'observation', field: f.key, label: f.label, amount: inv.amount.trim(), reference: inv.reference || null, system: values.system || 'DAI' });
+      const clear = () => { set(f.key, ''); set(`${f.key}:ref`, ''); setNotShown((p) => ({ ...p, [f.key]: false })); };
+      if (notShown[f.key]) { out.push({ slot: f.key, clear, body: { kind: 'observation', field: f.key, label: f.label, not_shown: true, system: values.system || 'DAI' } }); continue; }
+      if (v) out.push({ slot: f.key, clear, body: { kind: 'observation', field: f.key, label: f.label, ...(f.money ? { amount: v } : { value_text: v }), reference: values[`${f.key}:ref`] || null, system: values.system || 'DAI' } });
+      // Emptied where it stands, so the ones after it keep their places.
+      if (f.multiple) extra.forEach((inv, i) => {
+        if (inv.amount.trim()) out.push({ slot: `${f.key}:${i}`, clear: () => setExtra((p) => p.map((x, j) => (j === i ? { amount: '', reference: '' } : x))), body: { kind: 'observation', field: f.key, label: f.label, amount: inv.amount.trim(), reference: inv.reference || null, system: values.system || 'DAI' } });
+      });
     }
     return out;
   };
@@ -58,9 +70,9 @@ export function researchForm({ step, values, set, notShown, setNotShown, extra, 
       <Field label="Where you read it" hint="The system of record, or the report"><Input value={values.system ?? 'DAI'} onChange={(e) => set('system', e.target.value)} /></Field>
       <div className="flex justify-end">
         <Button variant="primary" loading={busy} onClick={() => {
-          const b = bodies();
-          if (!b.length) { toast.error('Enter at least one value.'); return; }
-          void submit(b, b.length === 1 ? 'Recorded.' : `${b.length} values recorded.`);
+          const found = entries();
+          if (!found.length) { toast.error('Enter at least one value.'); return; }
+          void submit(found, found.length === 1 ? 'Recorded.' : `${found.length} values recorded.`);
         }}><Check className="h-4 w-4" />Record what you found</Button>
       </div>
     </div>
@@ -107,7 +119,7 @@ export function calculationForm({ itemId, step, status, values, set, busy, setBu
 export function actionStepForm({ step, caseData, requiresMet, prerequisite, onJump, values, set, busy, submit }: {
   step: ProcedureStep; caseData: CaseView; requiresMet: boolean; prerequisite: ProcedureStep | null | undefined; onJump: (key: string) => void;
   values: Record<string, string>; set: (k: string, v: string) => void;
-  busy: boolean; submit: (bodies: Array<Record<string, unknown>>, message: string) => Promise<void>;
+  busy: boolean; submit: (entries: StepEntry[], message: string) => Promise<void>;
 }) {
   const prepareOnly = Boolean(step.prepareOnly);
   const gated = Boolean(step.gate);
@@ -129,9 +141,9 @@ export function actionStepForm({ step, caseData, requiresMet, prerequisite, onJu
         <label className="flex items-center gap-2 text-sm text-ink"><input type="checkbox" checked={values.wait !== 'no'} onChange={(e) => set('wait', e.target.checked ? 'yes' : 'no')} />Then wait on {WAITING_LABEL[step.waitsOn].toLowerCase()}</label>
       )}
       <div className="flex flex-wrap justify-end gap-2">
-        <Button loading={busy} onClick={() => submit([{ kind: 'action_prepared', reference: values.reference || null, text: values.text || null }], 'Recorded as prepared. Nothing is submitted yet.')}>Record as prepared</Button>
+        <Button loading={busy} onClick={() => submit([{ body: { kind: 'action_prepared', reference: values.reference || null, text: values.text || null } }], 'Recorded as prepared. Nothing is submitted yet.')}>Record as prepared</Button>
         {!prepareOnly && (
-          <Button variant="primary" loading={busy} disabled={blocked} onClick={() => submit([{ kind: 'action_submitted', reference: values.reference || null, text: values.text || null, control_acknowledgement: values.ack || null, then_wait: step.waitsOn && values.wait !== 'no' ? step.waitsOn : null }], 'Recorded as submitted. Submitted is not approved.')}>
+          <Button variant="primary" loading={busy} disabled={blocked} onClick={() => submit([{ body: { kind: 'action_submitted', reference: values.reference || null, text: values.text || null, control_acknowledgement: values.ack || null, then_wait: step.waitsOn && values.wait !== 'no' ? step.waitsOn : null } }], 'Recorded as submitted. Submitted is not approved.')}>
             <Send className="h-4 w-4" />Record as submitted
           </Button>
         )}

@@ -82,6 +82,7 @@ export default function WorkItemPage() {
       takeFocus={recordedOn === id}
       onBackToNext={() => setFocusStep(null)}
       onDone={() => { setFocusStep(null); setRecordedOn(id); refresh(); }}
+      onFailed={(stay) => { if (stay) setFocusStep(activeStep.key); refresh(); }}
       onResolve={() => setStageOpen('resolved')}
       onAskCheck={() => setStageOpen('verification_required')}
       onJump={(k) => setFocusStep(k)}
