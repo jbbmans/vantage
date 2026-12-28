@@ -142,7 +142,8 @@ What every one of them keeps (ADR-0032, `tests/browser/56-keyboard.spec.ts`):
 - **A `Table` has a `label`**, its caption (hidden unless `showCaption`). While it is wider than its box its scroller is
   a named region that takes a Tab stop (`ScrollRegion`, `useOverflow`).
 - **A `Dialog`** gives focus back to what opened it, even when its owner unmounts it; a body longer than the dialog takes
-  a Tab stop.
+  a Tab stop. Its buttons stay put under the body, except on a screen as narrow as a phone and 480 px high or less, where
+  they scroll with it.
 - **`Tabs`** take a `label` and the id of their `TabPanel`, and move with the arrow keys, Home and End.
 - **A busy `Button`** stays focusable (`aria-disabled`, `aria-busy`) and ignores presses.
 - **A refused save** puts each message on its `Field` and focus on the first (`useRefusal`, `missing()`).

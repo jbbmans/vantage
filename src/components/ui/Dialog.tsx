@@ -12,6 +12,7 @@ export function Dialog({ open, onOpenChange, title, description, children, foote
   const titleId = React.useId();
   // A body longer than the dialog takes a Tab stop, so its end can be read with the keyboard (WCAG 2.1.1).
   const [body, overflows] = useOverflow<HTMLDivElement>('y');
+  const [whole, wholeOverflows] = useOverflow<HTMLDivElement>('y');
   return (
     <DialogPrimitive.Root open={open} onOpenChange={onOpenChange}>
       <DialogPrimitive.Portal>
@@ -19,7 +20,7 @@ export function Dialog({ open, onOpenChange, title, description, children, foote
             browser drawing without graphics acceleration each frame then cost seven times as much. */}
         <DialogPrimitive.Overlay className="fixed inset-0 z-40 bg-deep/60" />
         <DialogPrimitive.Content aria-labelledby={titleId} aria-describedby={description ? undefined : ''} className={cn(
-          // Clipped, never scrolled itself: only the body scrolls, and what is below its fold still counts as on the page.
+          // Clipped, never scrolled itself: what is inside scrolls, and what is below its fold still counts as on the page.
           'fixed z-50 flex flex-col overflow-clip bg-surface shadow-modal focus:outline-none',
           drawer
             ? 'inset-x-0 bottom-0 max-h-[92dvh] rounded-t-2xl data-[state=open]:animate-slide-up sm:inset-y-0 sm:left-auto sm:right-0 sm:max-h-none sm:w-[min(46vw,600px)] sm:rounded-none sm:rounded-l-2xl sm:data-[state=open]:animate-slide-in-right'
@@ -33,11 +34,17 @@ export function Dialog({ open, onOpenChange, title, description, children, foote
             </div>
             <DialogPrimitive.Close className="-mr-1.5 -mt-0.5 rounded-lg p-1.5 text-ink-3 transition-colors hover:bg-surface-2 hover:text-ink" aria-label="Close"><X className="h-4 w-4" /></DialogPrimitive.Close>
           </header>
-          <div ref={body} className="min-h-0 flex-1 overflow-y-auto px-5 py-3 [overscroll-behavior:contain]" tabIndex={overflows ? 0 : undefined}>{children}</div>
-          {/* On a narrow phone the buttons fill the row between them, each as wide as its words at least, and go to a second
-              row before a word breaks. Only the buttons: a note beside them keeps its own width, so one that asks for a row
-              to itself has it. Stretched like a button, the note was left a column one word wide. */}
-          {footer && <footer className="flex flex-wrap items-center justify-end gap-2 border-t border-line bg-surface-2/60 px-5 pb-[max(.875rem,env(safe-area-inset-bottom))] pt-3.5 max-[420px]:[&>a]:flex-auto max-[420px]:[&>button]:flex-auto">{footer}</footer>}
+          {/* Only the body scrolls, above buttons that stay put. On a screen as narrow as a phone and 480 px high or less (a page
+              at four times its size, a small window) the buttons stack and can take more than half the dialog, so there they
+              scroll with the body, after it. On any other screen this box is not drawn. Most phones held sideways are one of
+              those: their buttons fit on a line or two, and a form cut off above them would look as if it had none. */}
+          <div ref={whole} className="contents max-sm:[@media(max-height:480px)]:block max-sm:[@media(max-height:480px)]:min-h-0 max-sm:[@media(max-height:480px)]:flex-1 max-sm:[@media(max-height:480px)]:overflow-y-auto max-sm:[@media(max-height:480px)]:[overscroll-behavior:contain]" tabIndex={wholeOverflows ? 0 : undefined}>
+            <div ref={body} className="min-h-0 flex-1 overflow-y-auto px-5 py-3 [overscroll-behavior:contain] max-sm:[@media(max-height:480px)]:overflow-visible" tabIndex={overflows ? 0 : undefined}>{children}</div>
+            {/* On a narrow phone the buttons fill the row between them, each as wide as its words at least, and go to a second
+                row before a word breaks. Only the buttons: a note beside them keeps its own width, so one that asks for a row
+                to itself has it. Stretched like a button, the note was left a column one word wide. */}
+            {footer && <footer className="flex flex-wrap items-center justify-end gap-2 border-t border-line bg-surface-2/60 px-5 pb-[max(.875rem,env(safe-area-inset-bottom))] pt-3.5 max-[420px]:[&>a]:flex-auto max-[420px]:[&>button]:flex-auto">{footer}</footer>}
+          </div>
         </DialogPrimitive.Content>
       </DialogPrimitive.Portal>
     </DialogPrimitive.Root>
