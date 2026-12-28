@@ -146,8 +146,8 @@ in a later change.
 **What it is.** `/work/correspondence`: threads of correspondence with contacts, each moving from draft through sent and
 awaiting a reply to resolved, with replies owed counted in the menu; messages imported from `.eml` files; a thread can be
 linked to a case as its follow-up record. Mailbox connections to Microsoft 365 (read-only, national clouds named) are
-built but **not wired to live syncing in this build** (`docs/security.md`); whether they are wanted on MCEN is open
-question I-22 in `docs/engineering/INFRASTRUCTURE_QUESTIONS.md`.
+built, with their sign-in and syncing, and **off unless `VANTAGE_M365_CLIENT_ID` is set** (`docs/security.md`); whether
+they are wanted on MCEN is open question I-22 in `docs/engineering/INFRASTRUCTURE_QUESTIONS.md`.
 
 **What it overlaps.** Nothing else in Vantage tracks correspondence. Outside Vantage, Outlook does most of it.
 

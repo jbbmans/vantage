@@ -2,6 +2,7 @@ import { test, before, after, mock } from 'node:test';
 import assert from 'node:assert/strict';
 import { createServer, type Server } from 'node:http';
 import { createHash } from 'node:crypto';
+import { readFileSync } from 'node:fs';
 import { startApp, type TestApp } from './helpers.ts';
 import { loadConfig } from '../../server/config.ts';
 import { encryptSecret } from '../../server/lib/crypto.ts';
@@ -444,4 +445,12 @@ test('the stand-in endpoint is refused outside the test suite, and a bad registr
   assert.throws(() => loadConfig({ ...base, VANTAGE_M365_CLIENT_ID: 'not-a-guid', VANTAGE_M365_CLIENT_SECRET: 'x' }), /GUID/);
   assert.throws(() => loadConfig({ ...base, VANTAGE_M365_CLIENT_ID: CLIENT_ID }), /CLIENT_SECRET is required/);
   assert.throws(() => loadConfig({ ...base, VANTAGE_ACCESS_MODE: 'demo', VANTAGE_M365_CLIENT_ID: CLIENT_ID, VANTAGE_M365_CLIENT_SECRET: 'x' }), /reads no mailboxes/);
+});
+
+test('the documents describe the mailbox sign-in this build has, and say that it is off until it is set up', () => {
+  for (const path of ['docs/security.md', 'docs/security/ASVS.md', 'docs/product/FEATURE_AUDIT.md']) {
+    const doc = readFileSync(new URL(`../../${path}`, import.meta.url), 'utf8').replace(/\s+/g, ' ');
+    assert.ok(!doc.includes('not wired'), `${path} says the sign-in is not there`);
+    assert.ok(/off unless [^.;]*`VANTAGE_M365_CLIENT_ID`/.test(doc), `${path} says what turns it on`);
+  }
 });

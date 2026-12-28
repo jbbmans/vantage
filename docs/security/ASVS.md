@@ -179,7 +179,7 @@ are under `tests/browser`.
 
 | Section | Status | Evidence | Gaps |
 |---|---|---|---|
-| V10.1 Generic OAuth and OIDC security | Partly | Tokens stay on the server; PKCE and state on every flow; an organization sign-in is bound to the browser that began it by a host-only cookie whose hash is stored with the state (ADR-0035); tests `oidc` (F03) | Mailbox connector tokens are not wired in this build (`docs/security.md`, Correspondence). |
+| V10.1 Generic OAuth and OIDC security | Partly | Tokens stay on the server; PKCE and state on every flow; an organization sign-in is bound to the browser that began it by a host-only cookie whose hash is stored with the state (ADR-0035); tests `oidc` (F03), `mailboxAuthorization` | Mailbox sign-in is off unless `VANTAGE_M365_CLIENT_ID` is set, and is tested against a stand-in for Microsoft (`docs/security.md`, Correspondence and mailboxes). |
 | V10.2 OAuth client | Met | Code flow with PKCE, single-use hashed state bound to the initiating browser and console, checked before the state is spent; a start under another name for the server first moves to the configured address the provider returns to (`server/auth/oidc.ts`, `server/routes/auth.ts`, ADR-0035); tests `oidc` ("a return carried to another browser is refused before anything is spent, linked or opened, and still finishes where it began", "a sign-in begun under another name for the server moves to the configured address before anything is set or spent") | Until 2026-11-18 the callback completed in any browser that presented its URL (review finding F03). |
 | V10.3 OAuth resource server | Not applicable | Vantage accepts no OAuth access tokens | None |
 | V10.4 OAuth authorization server | Not applicable | Vantage is not an authorization server | None |
