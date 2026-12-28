@@ -511,7 +511,7 @@ orgsRouter.post('/:orgId/retention/run', inOrg('org.retention'), wrap((req, res)
   res.json({ applied: apply && !result.blocked, ...result } satisfies DispositionRunResult);
 }));
 
-/** Whom a hold may name, by name: a Records Officer places holds and does not hold the member list. */
+/** Whom a hold may name, by name, whoever has left among them: a Records Officer places holds and does not hold the member list. */
 orgsRouter.get('/:orgId/holds/people', inOrg('org.holds'), wrap((req, res) => {
   const { q } = parse(z.object({ q: z.string().max(120).optional() }), req.query);
   res.json(holdPeople(req.ctx, orgOf(req).id, q ?? '') satisfies HoldPeople);

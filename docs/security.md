@@ -443,6 +443,9 @@ about, never in a chat, and gives every notice the record it is about (`server/s
   recorded and a duty they recorded or reviewed are counted as held, and neither anonymized, destroyed nor purged until
   the release, no matter whose record it is (`heldWritingClause` in `server/services/holds.ts`). The record's files, and
   anything else said on it, stay with it.
+- **A hold may name somebody who has left.** A Unit Instance holds one of its members, a former member, or whoever
+  shared a record with it, since it keeps and disposes of those records after they leave. It is offered nobody else. A
+  hold on a person counts for every Unit Instance's schedules, so it also keeps what they share where they serve now.
 - **One Unit Instance.** A `BEFORE INSERT` trigger on `comments` (`comments_same_org_insert`) refuses an entry whose
   unit is in another Unit Instance than its record's. There is no update trigger, because a Marine's own comments
   travel with their record (ADR-0008); `instanceBoundaryViolations` counts live entries by anyone but the record's

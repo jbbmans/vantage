@@ -4,6 +4,7 @@ import { startApp, enroll } from './helpers.ts';
 import { saveSchedule, placeHold, releaseHold, runDisposition, REDACTED } from '../../server/services/retention.ts';
 import { buildInventory, inventoryMarkdown, DECLARATIONS } from '../../server/services/privacyInventory.ts';
 import { purgeDeleted } from '../../server/services/records.ts';
+import { removeMember } from '../../server/services/org.ts';
 import { pruneSources } from '../../server/services/intake.ts';
 
 const daysAgo = (n: number) => new Date(Date.now() - n * 86_400_000).toISOString().slice(0, 10);
@@ -511,5 +512,45 @@ test('a hold on a leader keeps whole what they wrote, recorded, amended or revie
     const released = purgeDeleted(app.ctx);
     assert.deepEqual([released.records, released.held], [6, 0], 'released, they go');
     assert.deepEqual(everything(), []);
+  } finally { await app.close(); }
+});
+
+test('a Unit Instance can hold somebody who has left it, whose shared records it still keeps, and nobody who never served there', async () => {
+  const app = await startApp();
+  try {
+    const op = await app.setupOperator();
+    const rivera = await app.register('rivera');
+    const sato = await app.register('sato');
+    await enroll(app, op.token, 'G8', rivera.id);
+    const token = (await app.login('rivera')).body.token as string;
+    const made = await app.call('POST', '/api/records/activities', { token, body: { title: 'Reconciled the ledger', date: daysAgo(900), category: 'Fiscal & Financial', eval_area: 'MOS / Mission Accomplishment', visibility: 'unit', unit_id: 'G8' } });
+    assert.equal(made.status, 201, JSON.stringify(made.body));
+    removeMember(app.ctx, rivera.id, 'G8', op.id);
+    const people = async (q: string) => (await app.call('GET', `/api/orgs/G8/holds/people?q=${q}`, { token: op.token })).body.people;
+    const hold = () => placeHold(app.ctx, 'G8', { scope: 'user', subject_id: rivera.id, reason: 'IG inquiry 2026-14' }, op.id);
+    const open = async () => ((await app.call('GET', '/api/orgs/G8/retention', { token: op.token })).body.holds as Array<{ id: string; subject_name: string | null }>).map((h) => [h.id, h.subject_name]);
+
+    const placed = hold();
+    const [found] = await people('rivera');
+    assert.deepEqual([found.id, found.left], [rivera.id, true], 'the form offers them, marked as having left');
+    assert.deepEqual(await open(), [[placed.id, `${found.rank} ${found.name}`]], 'and the open hold says who it covers');
+    saveSchedule(app.ctx, 'G8', { record_type: 'activities', retain_days: 365, disposition: 'anonymize', enabled: true }, op.id);
+    const line = runDisposition(app.ctx, { orgId: 'G8', dryRun: false, actorId: op.id }).lines.find((l) => l.record_type === 'activities')!;
+    assert.deepEqual([line.eligible, line.acted, line.held], [0, 0, 1]);
+    releaseHold(app.ctx, 'G8', placed.id, op.id);
+
+    // Memberships that ended before their history was kept have no period: what they shared there still says they served.
+    app.ctx.db.prepare('DELETE FROM unit_membership_periods WHERE user_id = ?').run(rivera.id);
+    assert.equal((await people('rivera')).length, 1);
+    releaseHold(app.ctx, 'G8', hold().id, op.id);
+    app.ctx.db.prepare("UPDATE activities SET visibility = 'private'").run();
+    assert.throws(hold, /A hold can name only a person in this Unit Instance\./, 'a private entry is no tie to the Unit Instance');
+
+    assert.throws(() => placeHold(app.ctx, 'G8', { scope: 'user', subject_id: sato.id, reason: 'IG inquiry 2026-14' }, op.id), /A hold can name only a person in this Unit Instance\./);
+    assert.deepEqual(await people('sato'), []);
+    // Vantage staff may hold them everywhere. That is listed here without a name, as it was.
+    const everywhere = placeHold(app.ctx, null, { scope: 'user', subject_id: rivera.id, reason: 'IG inquiry 2026-15' }, op.id);
+    app.ctx.db.prepare("UPDATE activities SET visibility = 'unit'").run();
+    assert.deepEqual(await open(), [[everywhere.id, null]]);
   } finally { await app.close(); }
 });

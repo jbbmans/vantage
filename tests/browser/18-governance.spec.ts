@@ -138,6 +138,9 @@ test('a Records Officer places a hold over one person found by name, and the ope
   const granted = await page.request.post('/api/orgs/G8/roles', { headers: H, data: { user_id: officerId, role: 'records' } });
   expect(granted.ok(), await granted.text()).toBeTruthy();
   await chief.close();
+  // The section chief leaves. What they shared stays with the Unit Instance, so a hold may still name them.
+  const left = await page.request.delete(`/api/org/units/G8/members/${chiefId}`, { headers: H });
+  expect(left.ok(), await left.text()).toBeTruthy();
 
   const officer = await browser.newPage();
   await loginAs(officer, username);
@@ -147,6 +150,8 @@ test('a Records Officer places a hold over one person found by name, and the ope
   const form = officer.getByRole('dialog', { name: 'Place a legal hold' });
   const covers = async (what: string) => { await form.getByRole('combobox', { name: 'Covers' }).click(); await officer.getByRole('option', { name: what }).click(); };
   await covers('One person');
+  await form.getByRole('combobox', { name: 'Person' }).fill('section chief');
+  await expect(form.getByRole('option', { name: /Section Chief \(has left\)$/ }).first()).toBeVisible();
   await form.getByRole('combobox', { name: 'Person' }).fill('pat quill');
   await form.getByRole('option', { name: 'Sgt Pat Quill' }).click();
   // Somebody chosen, then something else covered: the choice is let go, never sent with a hold it is not about.

@@ -262,11 +262,11 @@ export interface LegalHold {
   /** The organization the hold is for; none for a platform-wide hold, which covers every organization. */
   org_id: string | null;
 }
-/** An open hold as its Unit Instance reads it: the rank and name of the person it covers, only where they are a member there. */
+/** An open hold as its Unit Instance reads it: the rank and name of the person it covers. A platform-wide hold names only a member there. */
 export interface OrgHold extends LegalHold { subject_name: string | null }
-/** Someone a hold may name. */
-export interface HoldPerson { id: string; rank: string | null; name: string }
-/** The members a name found. `more`: others matched too, so typing more of a name may find them. */
+/** Someone a hold may name. `left`: they have left the Unit Instance, which still keeps what they shared there. */
+export interface HoldPerson { id: string; rank: string | null; name: string; left?: true }
+/** The people a name found. `more`: others matched too, so typing more of a name may find them. */
 export interface HoldPeople { people: HoldPerson[]; more: boolean }
 /** What a hold can keep: every kind of record, and the saved forms, work, files and team messages beside them. */
 export type HoldableType = RecordTable | 'work_items' | 'source_files' | 'form_drafts' | 'team_messages';

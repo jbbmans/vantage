@@ -93,13 +93,27 @@ export function openHolds(ctx: AppContext, orgId?: string | null): LegalHold[] {
 const MEMBER_OF = 'IN (SELECT um.user_id FROM unit_members um JOIN units un ON un.id = um.unit_id WHERE un.org_id = ?)';
 
 /**
- * The open holds that bind an organization, each over one of its own members with their rank and name. A platform-wide
- * hold can cover somebody who serves elsewhere: it is listed without a name, since who they are is not this one's to learn.
+ * Whom an organization may hold: its members, whoever was one, and whoever owns a record shared with it. A Marine who
+ * leaves takes neither their shared records nor its schedules' reach over them with them (ADR-0006), so a hold has to
+ * reach them too. The records are asked for as well because a membership that had ended before its history was kept
+ * (migration 018) has no period to show.
+ */
+const HOLDABLE_IN = `IN (WITH here AS (SELECT id FROM units WHERE org_id = ?)
+  SELECT user_id FROM unit_members WHERE unit_id IN (SELECT id FROM here)
+  UNION SELECT user_id FROM unit_membership_periods WHERE unit_id IN (SELECT id FROM here)
+  ${RECORD_TABLE_NAMES.map((t) => `UNION SELECT user_id FROM ${t} WHERE visibility = 'unit' AND unit_id IN (SELECT id FROM here)`).join(' ')})`;
+
+/**
+ * The open holds that bind an organization, its own over one person with their rank and name, whether or not they have
+ * left since. A platform-wide hold can cover somebody who serves elsewhere: it names only a member, since who else is
+ * held is not this one's to learn.
  */
 export function namedHolds(ctx: AppContext, orgId: string): OrgHold[] {
-  const nameOf = ctx.db.prepare(`SELECT rk.abbr AS rank, u.first_name || ' ' || u.last_name AS name FROM users u LEFT JOIN ranks rk ON rk.id = u.rank_id WHERE u.id = ? AND u.id ${MEMBER_OF}`);
+  const name = (whom: string) => ctx.db.prepare(`SELECT rk.abbr AS rank, u.first_name || ' ' || u.last_name AS name FROM users u LEFT JOIN ranks rk ON rk.id = u.rank_id WHERE u.id = ? AND u.id ${whom}`);
+  const ours = name(HOLDABLE_IN);
+  const member = name(MEMBER_OF);
   return openHolds(ctx, orgId).map((h) => {
-    const person = h.subject_id ? nameOf.get(h.subject_id, orgId) as Omit<HoldPerson, 'id'> | undefined : undefined;
+    const person = h.subject_id ? (h.org_id ? ours : member).get(h.subject_id, orgId) as Omit<HoldPerson, 'id'> | undefined : undefined;
     return { ...h, subject_name: person ? `${person.rank ? `${person.rank} ` : ''}${person.name}` : null };
   });
 }
@@ -108,16 +122,16 @@ export function namedHolds(ctx: AppContext, orgId: string): OrgHold[] {
 const HOLD_PEOPLE = 20;
 
 /**
- * The organization's own members by name, for choosing whom a hold covers. Whoever places holds need not hold the member
+ * The people an organization may hold, by name, its members first and whoever has left marked so. Whoever places holds need not hold the member
  * list, so this says only what choosing takes: an id, a rank and a name, never an EDIPI, an address or a sign-in state.
  * The name is matched here rather than in the statement, so either database reads it alike (ADR-0069).
  */
 export function holdPeople(ctx: AppContext, orgId: string, q: string): HoldPeople {
   const term = q.trim().toLowerCase();
-  const members = ctx.db.prepare(`SELECT u.id, rk.abbr AS rank, u.first_name, u.last_name FROM users u LEFT JOIN ranks rk ON rk.id = u.rank_id
-     WHERE u.id ${MEMBER_OF} ORDER BY lower(u.last_name), lower(u.first_name), u.id`).all(orgId) as Array<{ id: string; rank: string | null; first_name: string; last_name: string }>;
-  const found = members.filter((m) => [`${m.first_name} ${m.last_name}`, `${m.last_name}, ${m.first_name}`].some((name) => name.toLowerCase().includes(term)));
-  return { people: found.slice(0, HOLD_PEOPLE).map((m) => ({ id: m.id, rank: m.rank, name: `${m.first_name} ${m.last_name}` })), more: found.length > HOLD_PEOPLE };
+  const everyone = ctx.db.prepare(`SELECT u.id, rk.abbr AS rank, u.first_name, u.last_name, CASE WHEN u.id ${MEMBER_OF} THEN 0 ELSE 1 END AS gone FROM users u LEFT JOIN ranks rk ON rk.id = u.rank_id
+     WHERE u.id ${HOLDABLE_IN} ORDER BY gone, lower(u.last_name), lower(u.first_name), u.id`).all(orgId, orgId) as Array<{ id: string; rank: string | null; first_name: string; last_name: string; gone: number }>;
+  const found = everyone.filter((m) => [`${m.first_name} ${m.last_name}`, `${m.last_name}, ${m.first_name}`].some((name) => name.toLowerCase().includes(term)));
+  return { people: found.slice(0, HOLD_PEOPLE).map((m) => ({ id: m.id, rank: m.rank, name: `${m.first_name} ${m.last_name}`, ...(m.gone ? { left: true as const } : {}) })), more: found.length > HOLD_PEOPLE };
 }
 
 export function placeHold(ctx: AppContext, orgId: string | null, input: { scope: LegalHold['scope']; subject_id?: string | null; record_type?: string | null; reason: string }, actorId: string): LegalHold {
@@ -126,7 +140,7 @@ export function placeHold(ctx: AppContext, orgId: string | null, input: { scope:
   if (input.scope === 'record_type' && !input.record_type) throw badRequest('A record-type hold needs the record type it covers.');
   if (input.scope === 'record_type' && !(HOLDABLE_TYPES as readonly string[]).includes(String(input.record_type))) throw badRequest(`A hold cannot name ${input.record_type}: nothing by that name is kept here.`);
   const id = newId(); const at = now();
-  if (orgId && input.scope === 'user' && !ctx.db.prepare('SELECT 1 FROM unit_members um JOIN units u ON u.id = um.unit_id WHERE um.user_id = ? AND u.org_id = ?').get(input.subject_id, orgId)) {
+  if (orgId && input.scope === 'user' && !ctx.db.prepare(`SELECT 1 FROM users u WHERE u.id = ? AND u.id ${HOLDABLE_IN}`).get(input.subject_id, orgId)) {
     throw badRequest('A hold can name only a person in this Unit Instance.');
   }
   ctx.db.prepare(`INSERT INTO legal_holds (id, scope, subject_id, record_type, reason, placed_by, placed_at, org_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`)

@@ -26,9 +26,9 @@ export function LegalHolds({ orgId, holds, holdableTypes, refresh }: { orgId: st
     key: ['org', orgId, 'hold-people'],
     load: async (q) => {
       const found = await withSudo(() => api.orgHoldPeople(orgId, q));
-      return { people: found.people.map((p) => ({ id: p.id, username: '', name: `${p.rank ? `${p.rank} ` : ''}${p.name}`, rank: p.rank })), more: found.more };
+      return { people: found.people.map((p) => ({ id: p.id, username: '', name: `${p.rank ? `${p.rank} ` : ''}${p.name}${p.left ? ' (has left)' : ''}`, rank: p.rank })), more: found.more };
     },
-    none: 'No member by that name.',
+    none: 'Nobody by that name has served in this Unit Instance.',
   }), [orgId]);
   const release = async () => {
     if (!releasing) return;
@@ -80,7 +80,7 @@ export function LegalHolds({ orgId, holds, holdableTypes, refresh }: { orgId: st
                 <span className="font-medium text-ink">{draft.who.name}</span>
                 <Button size="xs" variant="ghost" aria-label={`Change from ${draft.who.name} to someone else`} onClick={() => setDraft({ ...draft, who: null })}>Change</Button>
               </div>
-            ) : <PersonPicker search={search} label="Person" hint="A member of the Unit Instance" onChoose={(p) => setDraft({ ...draft, who: { id: p.id, name: p.name } })} />)}
+            ) : <PersonPicker search={search} label="Person" hint="A member of the Unit Instance, or somebody who has left it" onChoose={(p) => setDraft({ ...draft, who: { id: p.id, name: p.name } })} />)}
             <Field label="Reason" required><Textarea rows={2} maxLength={1000} value={draft.reason} onChange={(e) => setDraft({ ...draft, reason: e.target.value })} placeholder="IG inquiry 2026-14" /></Field>
             {refused && <p role="alert" className="text-sm text-bad">{refused}</p>}
           </div>

@@ -131,7 +131,7 @@ export const SECURITY: ManualChapter = {
           needs: ['What the hold covers, and the authority or matter it serves.'],
           steps: [
             { text: 'In the Unit Manager console, select **Retention** under Data, then **Place a hold**.' },
-            { text: 'Choose what it **Covers**: everything the Unit Instance holds, one kind of record, or one person, whom you find by name among the Unit Instance’s members. Give the reason and authority.' },
+            { text: 'Choose what it **Covers**: everything the Unit Instance holds, one kind of record, or one person, whom you find by name among the Unit Instance’s members and those who have left it. What somebody shared stays with the Unit Instance after they leave, and a hold keeps it. Give the reason and authority.' },
             { text: 'Select **Place the hold**.' },
             { text: 'When the matter closes and you are told to, select **Release** beside the hold, read what it covers, and select **Release** again.' },
           ],
