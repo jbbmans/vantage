@@ -69,7 +69,8 @@ export default function Team({ section }: { section: TeamSection }) {
   // Meet your team (Your first week) is done once there is a team to meet: not on the page that says there is none.
   useEffect(() => { if (views.length) markTeamSeen(identity?.user.id); }, [identity?.user.id, views.length]);
   const units = org?.units || [];
-  const unitLabel = (id: string) => { const u = units.find((x) => x.id === id); return u ? u.short_name || u.name : id; };
+  // The views come with the session, so they name a unit before the list of every unit has answered.
+  const unitLabel = (id: string) => { const u = views.find((x) => x.id === id) ?? units.find((x) => x.id === id); return u ? u.short_name || u.name : id; };
   // Accounts and membership are closed in the synthetic demo, so it offers none of the actions that change them.
   const demo = Boolean(identity?.demo);
   const leads = unitsWith(identity, PERMISSIONS.MANAGE_MEMBERS);

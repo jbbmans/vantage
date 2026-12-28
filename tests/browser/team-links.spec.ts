@@ -73,6 +73,16 @@ test('a link to a team the reader does not view says so above the page it opens,
     await expect(main.getByRole('combobox', { name: 'View' })).toContainText('G8');
     await expect(main.locator('.eyebrow').first(), 'with no link too').toHaveText(`Administration · Bravo${tag}`);
 
+    // The list of every unit can be slow to answer: the line names the team meanwhile, never the id it is kept under.
+    let answer = () => {};
+    const held = new Promise<void>((go) => { answer = go; });
+    await reader.route((url) => url.pathname === '/api/me/org', async (route) => { await held; await route.continue(); });
+    await reader.goto('/team/access-log');
+    await expect(main.getByRole('heading', { level: 1 })).toHaveText('Access log');
+    await expect(main.locator('.eyebrow').first(), 'while the list of units is on its way').toHaveText(`Administration · Bravo${tag}`);
+    answer();
+    await reader.unrouteAll({ behavior: 'wait' });
+
     // Invitations go the same way: a leader who manages their team's members alone is inviting to that team.
     const members = await page.request.post(`/api/org/team/${me.user.id}/roles`, { headers: H, data: { role_id: `${bravo}:sncoic`, unit_id: bravo } });
     expect(members.ok(), await members.text()).toBeTruthy();
