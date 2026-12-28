@@ -186,6 +186,24 @@ test('a draft is built only from the person’s own facts, cites them, and is in
   assert.deepEqual((await get(newcomer.token, '/api/record/practice')).body.procedures, [], 'read from the caller’s own case history alone');
 });
 
+test('a draft worded longer than an entry holds is refused by name, not cut on its way into the record', async () => {
+  const id = await item('SYN-R-LONG');
+  await post(avery.token, `/api/work/items/${id}/claim`);
+  await post(avery.token, `/api/work/items/${id}/entries`, { kind: 'observation', field: 'current_award', amount: '91250', system: 'DAI' });
+  const draft = (await post(avery.token, '/api/record/drafts/from-work', { work_item_id: id })).body;
+  const worded = (n: number) => app.call('PUT', `/api/record/drafts/${draft.id}`, { token: avery.token, body: { wording: `${'a'.repeat(n - 4)} end` } });
+  assert.equal((await worded(2001)).status, 200, 'the draft itself keeps longer words');
+  const refused = await post(avery.token, `/api/record/drafts/${draft.id}/save`);
+  assert.equal(refused.status, 400, JSON.stringify(refused.body));
+  assert.match(refused.body.error, /2,000 characters.*2,001/);
+  assert.ok(refused.body.fieldErrors.wording);
+  assert.equal((await worded(2000)).status, 200);
+  const saved = await post(avery.token, `/api/record/drafts/${draft.id}/save`);
+  assert.equal(saved.status, 201, JSON.stringify(saved.body));
+  const kept = app.ctx.db.prepare('SELECT result FROM activities WHERE id = ?').get(saved.body.activity_id) as { result: string };
+  assert.ok(kept.result.length === 2000 && kept.result.endsWith(' end'), 'every word of it');
+});
+
 test('career steps and plans belong to their owner alone', async () => {
   const step = await post(avery.token, '/api/record/career/steps', { title: 'Complete Corporals Course DEP', category: 'pme', status: 'in_progress', source_label: 'MarineNet catalog', source_url: 'https://www.marinenet.usmc.mil' });
   assert.equal(step.status, 201, JSON.stringify(step.body));

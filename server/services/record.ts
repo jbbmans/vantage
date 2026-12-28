@@ -11,9 +11,10 @@ import { audit } from './audit.ts';
 import { draftCount } from './drafts.ts';
 import { NOT_CONTRIBUTION_KINDS, RESEARCH_KINDS, describeEvent, humanKey, type Stage } from '../../shared/caseModel.ts';
 import { PROCEDURES, progress, stepObject, actedOn, midSentence } from '../../shared/procedures.ts';
-import { capitalize } from '../../shared/metrics.ts';
+import { capitalize, formatNumber } from '../../shared/metrics.ts';
 import { CONTRIBUTION_DEFINITIONS, WORKLOAD_LIMITATIONS } from '../../shared/record.ts';
 import { draftUpdateSchema } from '../../shared/recordSchemas.ts';
+import { RESULT_MAX } from '../../shared/schemas.ts';
 import { parse } from '../lib/http.ts';
 import { eventsFor, eventsForEach, caseEventsOf, stageOf, procedureOf, type EventRow } from './cases.ts';
 import { readable, type WorkItemRow } from './work.ts';
@@ -559,6 +560,10 @@ export function saveDraftToRecord(ctx: AppContext, user: SessionUser, scope: Sco
   if (row.activity_id) throw conflict('This draft is already in your record.');
   if (!row.facts.length) throw conflict('This draft has no recorded facts behind it, so it cannot become a completed entry. Delete it, or draft again once you have recorded work on the document.', 'nothing_to_draft');
   if (!row.wording.trim()) throw badRequest('Write the entry before saving it to your record.');
+  if (row.wording.length > RESULT_MAX) {
+    const wording = `An entry in your record holds ${formatNumber(RESULT_MAX)} characters, and this wording has ${formatNumber(row.wording.length)}. Shorten it before you keep it.`;
+    throw badRequest(wording, { fieldErrors: { wording } });
+  }
   const date = row.facts.map((f) => f.date).sort().at(-1) || zonedDay(zoneOf(ctx, user));
   const item = row.work_item_id ? (ctx.db.prepare('SELECT * FROM work_items WHERE id = ?').get(row.work_item_id) as ItemRow | undefined) : undefined;
   const fingerprint = row.work_item_id ? `case:${row.work_item_id}` : `draft:${id}`;
@@ -601,7 +606,7 @@ export function saveDraftToRecord(ctx: AppContext, user: SessionUser, scope: Sco
     ctx.db.prepare(
       `INSERT INTO activities (id, user_id, unit_id, visibility, date, title, category, quantity, unit_label, dollar_amount, dollar_type, result, status, notes, evidence_links, fingerprint, version, created_at, updated_at)
        VALUES (?, ?, NULL, 'private', ?, ?, NULL, ?, ?, ?, ?, ?, 'completed', ?, ?, ?, 1, ?, ?)`
-    ).run(activityId, user.id, date, row.title.slice(0, 300), quantity, unitLabel, dollars, dollarType, row.wording.slice(0, 2000), notes, JSON.stringify(links), fingerprint, at, at);
+    ).run(activityId, user.id, date, row.title.slice(0, 300), quantity, unitLabel, dollars, dollarType, row.wording, notes, JSON.stringify(links), fingerprint, at, at);
     ctx.db.prepare('UPDATE record_drafts SET activity_id = ?, facts = ?, wording = ?, version = version + 1, updated_at = ? WHERE id = ?').run(activityId, JSON.stringify(row.facts), row.wording, at, id);
   })();
   return { draft: draftRow(ctx, user.id, id), activity_id: activityId };
