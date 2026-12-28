@@ -121,7 +121,7 @@ export default function AuditTrail({ queryKey, load, exportUrl, fileStem = 'vant
     const result = await trail.fetchNextPage();
     // Focus moves to the first entry the page added, so it is not lost when the button goes after the last page.
     const added = (result.data?.pages ?? []).flatMap((p) => p.rows)[before];
-    if (added) window.requestAnimationFrame(() => document.getElementById(rowId(added.id))?.focus());
+    if (added) focusWhenShown(rowId(added.id));
   };
   const download = async (format: 'csv' | 'json') => {
     if (!exportUrl) return;
