@@ -7,6 +7,8 @@ import { totpCode } from '../../server/auth/totp.ts';
 import { sanitizeEmailHtml } from '../../server/lib/sanitizeHtml.ts';
 import { parseMaradminFeed } from '../../server/services/maradmins.ts';
 import { resetLimiters } from '../../server/auth/limiter.ts';
+import { scheduledJobs } from '../../server/app.ts';
+import { healthReport } from '../../server/services/operations.ts';
 
 let app: TestApp;
 let op: { token: string; id: string; unitId: string };
@@ -172,6 +174,29 @@ test('the public health address says only that the service answers, and which cl
   assert.equal(r.status, 200);
   assert.deepEqual(Object.keys(r.body).sort(), ['client', 'ok']);
   assert.equal(r.headers.get('x-vantage-build'), null);
+});
+
+test('the run book names the fields the health address answers with, when email needs attention and how often the bin is purged', async () => {
+  const guide = readFileSync(new URL('../../docs/operations.md', import.meta.url), 'utf8');
+  const fields = /`GET \/api\/health` returns `\{ ([^}]+) \}`/.exec(guide)?.[1].split(', ').sort();
+  assert.deepEqual(fields, Object.keys((await app.call('GET', '/api/health')).body).sort());
+
+  // One failed message among several sent, and a provider chosen without its key: the console warns about both.
+  const { db, config } = app.ctx;
+  const log = db.prepare("INSERT INTO email_log (id, to_address, kind, subject, status, created_at) VALUES (?, 'marine@example.mil', 'reset', 'Reset', ?, ?)");
+  const at = new Date().toISOString();
+  for (const [id, status] of [['doc-1', 'sent'], ['doc-2', 'sent'], ['doc-3', 'failed']]) log.run(id, status, at);
+  const email = (over: Partial<typeof app.ctx>) => healthReport({ ...app.ctx, ...over }).checks.find((c) => c.id === 'email')?.status;
+  assert.equal(email({ mailer: { ...app.ctx.mailer, enabled: true } }), 'warn');
+  assert.equal(email({ mailer: { ...app.ctx.mailer, enabled: false }, config: { ...config, email: { ...config.email, provider: 'resend' } } }), 'warn');
+  db.prepare("DELETE FROM email_log WHERE id LIKE 'doc-%'").run();
+  const row = /^\| Email in the last day \| ([^|]+) \|/m.exec(guide)?.[1] ?? '';
+  assert.match(row, /any message failed/);
+  assert.match(row, /a provider chosen without its key/);
+
+  const purge = scheduledJobs(app.ctx).find((j) => j.name === 'recycle_bin');
+  assert.equal(purge?.everyMs, 6 * 60 * 60_000);
+  assert.match(/^- Deleted records sit in a recycle bin[^\n]*/m.exec(guide)?.[0] ?? '', /every six hours/);
 });
 
 test('someone reporting a vulnerability is not sent to the health address for a version it does not give', () => {

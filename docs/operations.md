@@ -467,7 +467,7 @@ Staff never see inside an organization by holding a platform role. **Vantage Adm
 | Schema against this build | the database is newer than the build | the database is older |
 | Audit trail | forwarding off on MCEN, or dropping entries | the chain does not verify |
 | Backups | older than `VANTAGE_BACKUP_MAX_AGE_HOURS`, or none | |
-| Email in the last day | more failed than sent, or mail queued over six hours | |
+| Email in the last day | any message failed, mail queued over six hours, or a provider chosen without its key (`RESEND_API_KEY` or `SMTP_URL`) | |
 | Scheduled jobs | none running, overdue, or failing | |
 | Database upkeep | the last run stopped, or none for twice `VANTAGE_DB_UPKEEP_HOURS` | the integrity check found damage |
 | Sign-in | a CRL within 48 hours of its next update, a CA expired or within 30 days of expiry, revocation checking off, staff with no second factor | no CRL, an unreadable one, or one past its next update; every CA expired |
@@ -480,6 +480,6 @@ The same page shows the build and when each build first served this database, ev
 
 ## Retention
 
-- Deleted records sit in a recycle bin for 30 days, then purge nightly.
+- Deleted records sit in a recycle bin for 30 days, then are purged by a job that runs every six hours.
 - Sessions expire after 15 minutes idle (10 for Vantage staff and the consoles) and 12 hours absolute (`VANTAGE_IDLE_MINUTES`, `VANTAGE_STAFF_IDLE_MINUTES`, whose old name `VANTAGE_OPERATOR_IDLE_MINUTES` is read only when it is not set, `VANTAGE_SESSION_HOURS`). Background polls do not count as activity.
 - The audit log is append-only and never purged.
