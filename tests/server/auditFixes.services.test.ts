@@ -81,6 +81,25 @@ test('B22: the same .eml imported twice is one thread, and a reply joins the thr
   assert.notEqual(theirs.body.thread.id, first.body.thread.id);
 });
 
+test('a reply asked to be private stays with the person who imported it, though it answers a thread the unit reads', async () => {
+  const send = (raw: Buffer, visibility: string) => app.call('POST', '/api/correspondence/messages/import', { token: op.token, raw, headers: { 'content-type': 'message/rfc822', 'x-unit-id': 'G8', 'x-visibility': visibility } });
+  const message = (id: string, answers: string | null, body: string) => eml(['From: "Vendor" <ap@vendor.com>', 'To: bolger@example.mil', 'Subject: Invoice 5120', `Message-ID: <${id}@vendor.com>`,
+    ...(answers ? [`In-Reply-To: <${answers}@vendor.com>`] : []), 'Date: Fri, 2 Oct 2026 10:00:00 -0400'], body);
+  const held = (id: string) => (app.ctx.db.prepare('SELECT COUNT(*) AS n FROM thread_messages WHERE thread_id = ?').get(id) as { n: number }).n;
+
+  const shared = await send(message('inv5120', null, 'Please see attached.'), 'unit');
+  assert.equal(shared.body.thread.visibility, 'unit', JSON.stringify(shared.body));
+  const mine = await send(message('inv5120-2', 'inv5120', 'For you only.'), 'private');
+  assert.equal(mine.status, 201, JSON.stringify(mine.body));
+  assert.equal(mine.body.created, true);
+  assert.deepEqual({ owner: mine.body.thread.owner_id, visibility: mine.body.thread.visibility }, { owner: op.id, visibility: 'private' });
+  assert.equal(held(shared.body.thread.id), 1, 'nothing was added where the unit reads');
+
+  // A private reply still joins a private thread of the person's own.
+  const next = await send(message('inv5120-3', 'inv5120-2', 'And this.'), 'private');
+  assert.deepEqual({ created: next.body.created, thread: next.body.thread.id }, { created: false, thread: mine.body.thread.id });
+});
+
 test('B9: the weekly digest counts every overdue task, not just the five it lists', async () => {
   for (let i = 0; i < 9; i += 1) {
     const r = await app.call('POST', '/api/records/tasks', { token: op.token, body: { title: `Overdue task ${i}`, due_date: `2026-01-0${i + 1}`, status: 'active' } });

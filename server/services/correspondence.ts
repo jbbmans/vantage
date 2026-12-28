@@ -443,7 +443,8 @@ export function storeParsedMessage(
  * Whether the caller may put a saved message where the request says, decided from the request alone before its file is
  * read: a conversation they name must be one they may add to, and otherwise the unit and visibility they give must be
  * somewhere they may place a new one. importEml decides again once it has the message, which may join a conversation
- * it answers instead; a request that says nothing the caller may do is refused either way.
+ * it answers instead (asked to be private, only a private one of the caller's own); a request that says nothing the
+ * caller may do is refused either way.
  */
 export function assertEmlTarget(ctx: AppContext, user: SessionUser, scope: Scope, opts: { threadId?: string | null; unitId?: string | null; visibility?: 'private' | 'unit' }): void {
   if (opts.threadId) {
@@ -489,8 +490,10 @@ export function importEml(
         return { thread: already, message: existing, created: false, replayed: true };
       }
       // A reply joins the conversation it answers (nearest reference first), when that is one this person can add to.
+      // Asked to be private, it joins only a private one of their own: anywhere else, others could read it.
+      const joins = (t: ThreadRow) => writable(scope, user, t) && (opts.visibility !== 'private' || (t.visibility === 'private' && t.owner_id === user.id));
       for (const ref of [parsed.inReplyTo, ...[...parsed.references].reverse()]) {
-        thread = (ref && holding(ref).find((t) => writable(scope, user, t))) || null;
+        thread = (ref && holding(ref).find(joins)) || null;
         if (thread) break;
       }
     }
