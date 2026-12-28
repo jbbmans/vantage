@@ -23,7 +23,7 @@ if (!args.includes('--by') || !by || !file) {
 }
 
 let ctx: AppContext;
-try { ctx = openForScript(loadConfig(), { dryRun }); } catch (e) { console.error((e as Error).message); process.exit(1); }
+try { ctx = openForScript(loadConfig(), { dryRun, existing: true }); } catch (e) { console.error((e as Error).message); process.exit(1); }
 try {
   const actor = provisioningActor(ctx, by);
   const result = provisionUnitInstance(ctx, actor, JSON.parse(readFileSync(file, 'utf8')), { dryRun });

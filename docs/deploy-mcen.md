@@ -183,7 +183,8 @@ Adding a unit never needs a source change.
   Vantage Administrator who ran it. The script runs beside the server and leaves its imports and
   messages alone, and `--dry-run` changes nothing. Run it from the build the server is running: a
   newer one is refused until that build is deployed or the server is stopped, and a dry run is
-  refused where the database still has to be upgraded.
+  refused where the database still has to be upgraded. With no database at `VANTAGE_DB` it says so and
+  makes none.
 - **Dedicated topology.** A new Unit Instance is a new deployment of the same build, with its own
   database and `VANTAGE_TOPOLOGY=dedicated`.
 

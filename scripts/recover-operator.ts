@@ -15,7 +15,7 @@ const option = (name: string) => { const i = args.indexOf(name); return i >= 0 ?
 const username = String(args.find((a, i) => !a.startsWith('--') && !['--edipi', '--email'].includes(args[i - 1] ?? '')) || '').toLowerCase();
 if (!username) { console.error('Usage: VANTAGE_RECOVERY=1 node scripts/recover-operator.ts <username> [--edipi <ten digits>] [--email <address>]'); process.exit(1); }
 let ctx: AppContext;
-try { ctx = openForScript(loadConfig()); } catch (error) { console.error((error as Error).message); process.exit(1); }
+try { ctx = openForScript(loadConfig(), { existing: true }); } catch (error) { console.error((error as Error).message); process.exit(1); }
 try {
   const recovery = await recoverOperator(ctx, username, { edipi: option('--edipi'), email: option('--email') });
   console.log(recovery.password ? `${recovery.message}\n${recovery.password}` : recovery.message);

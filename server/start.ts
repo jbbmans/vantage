@@ -1,3 +1,4 @@
+import { existsSync } from 'node:fs';
 import type { AppConfig } from './config.ts';
 import type { AppContext } from './context.ts';
 import { createContext } from './app.ts';
@@ -21,9 +22,12 @@ export async function openAsOnlyServer(config: AppConfig, wait: LeaseWait = {}):
  * settling work, which would mark the imports and messages that server has under way as failed, and it takes no lease,
  * so the server carries on. With no server running it opens the database as a start does. A dry run never settles
  * anything. Where opening the database would upgrade it under a running server, or for a dry run, the script is refused
- * before anything is written.
+ * before anything is written. A script that works on what the database already holds passes `existing`: run in a shell
+ * without the service's settings, it would otherwise make an empty database and answer from that. Only whether the file
+ * is there is asked, so one this build cannot read is still explained as a start explains it.
  */
-export function openForScript(config: AppConfig, { dryRun = false }: { dryRun?: boolean } = {}): AppContext {
+export function openForScript(config: AppConfig, { dryRun = false, existing = false }: { dryRun?: boolean; existing?: boolean } = {}): AppContext {
+  if (existing && !existsSync(config.databasePath)) throw new Error(`There is no Vantage database at ${config.databasePath}. Nothing was changed. Set VANTAGE_DB to the service's own database and run this again.`);
   const served = readServedAt(config.databasePath);
   const holder = served?.lease;
   if (!holder && !dryRun) return createContext(config);

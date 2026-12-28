@@ -202,3 +202,22 @@ test('an operator script newer than the running server is refused before it upgr
     assert.equal(existsSync(missing), false, 'a dry run makes no database');
   } finally { served.done(); }
 });
+
+test('a recovery or a provisioning that finds no database says so and makes none', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'vantage-no-database-'));
+  try {
+    const manifest = join(dir, 'g1.json');
+    writeFileSync(manifest, JSON.stringify({ name: 'Example Command G-1', code: 'G1' }));
+    const path = join(dir, 'none', 'vantage.db');
+    // They used to make an empty database there and answer that the account does not exist.
+    const [recovery, provision] = await Promise.all([
+      runScript('recover-operator.ts', ['bolger'], path, { VANTAGE_RECOVERY: '1' }),
+      runScript('provision-instance.ts', ['--by', 'bolger', manifest], path, { VANTAGE_PROVISION: '1' }),
+    ]);
+    for (const run of [recovery, provision]) {
+      assert.equal(run.status, 1, run.stdout);
+      assert.match(run.stderr, /^There is no Vantage database at .*none.vantage\.db\. Nothing was changed\..*VANTAGE_DB/);
+    }
+    assert.equal(existsSync(join(dir, 'none')), false, 'neither the file nor its directory was made');
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});
