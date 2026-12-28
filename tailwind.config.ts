@@ -14,6 +14,8 @@ export default {
         'surface-3': token('--surface-3'),
         line: token('--line'),
         'line-strong': token('--line-strong'),
+        // The edge of a field and of a switch that is off: 3:1 on whatever a form stands on, in every palette.
+        control: token('--control'),
         ink: token('--ink'),
         'ink-2': token('--ink-2'),
         'ink-3': token('--ink-3'),

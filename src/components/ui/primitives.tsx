@@ -379,8 +379,8 @@ export function Switch({ checked, onChange, label, description, disabled }: { ch
         {description && <span className="mt-0.5 block text-xs leading-relaxed text-ink-3">{description}</span>}
       </span>
       <button type="button" role="switch" aria-checked={checked} disabled={disabled} onClick={() => onChange(!checked)}
-        className={cn('relative mt-0.5 h-5 w-9 shrink-0 rounded-full border transition-colors', checked ? 'border-accent bg-accent' : 'border-line-strong bg-surface-3', disabled && 'opacity-50')}>
-        <span className={cn('absolute top-[2px] h-[14px] w-[14px] rounded-full shadow-card transition-[left] duration-150', checked ? 'left-[18px] bg-accent-ink' : 'left-[2px] bg-surface')} />
+        className={cn('relative mt-0.5 h-5 w-9 shrink-0 rounded-full border transition-colors', checked ? 'border-accent bg-accent' : 'border-control bg-surface', disabled && 'opacity-50')}>
+        <span className={cn('absolute top-[2px] h-[14px] w-[14px] rounded-full shadow-card transition-[left] duration-150', checked ? 'left-[18px] bg-accent-ink' : 'left-[2px] bg-control')} />
       </button>
     </label>
   );

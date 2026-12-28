@@ -72,6 +72,21 @@ for (const theme of ['light', 'dark'] as const) {
   });
 }
 
+for (const theme of ['light', 'dark'] as const) {
+  test(`the edge of a field and an off switch reads at 3:1 on every ${theme} palette`, () => {
+    for (const { id, palette, grounds: under } of grounds(theme)) {
+      assert.ok(palette.control, `${theme} ${id} has a colour for the edge of a control`);
+      for (const { name, rgb } of under) {
+        const edge = contrast(palette.control, rgb);
+        assert.ok(edge >= 3, `${theme} ${id}: a control's edge on ${name} is ${edge.toFixed(2)}:1`);
+      }
+      // Under the pointer the edge takes the muted text's colour, which stands further out.
+      const [rest, hover] = [contrast(palette.control, palette.surface), contrast(palette['ink-3'], palette.surface)];
+      assert.ok(hover > rest, `${theme} ${id}: a field under the pointer (${hover.toFixed(2)}:1) stands out more than one at rest (${rest.toFixed(2)}:1)`);
+    }
+  });
+}
+
 test('mail and the public page use the application’s light green', () => {
   const good = `#${rule(/:root, \[data-theme='light'\]/).good.map((c) => c.toString(16).padStart(2, '0')).join('')}`.toUpperCase();
   const mail = readFileSync(new URL('../../server/services/mailLayout.ts', import.meta.url), 'utf8');

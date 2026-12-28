@@ -149,6 +149,46 @@ test('F10, F11: text keeps 4.5:1 in every accent, light and dark, including over
   }
 });
 
+test('a field, a field under the pointer and an off switch are drawn at 3:1 in every palette, light and dark', async ({ page, request }) => {
+  await ensureSetup(request);
+  await loginAs(page, OPERATOR.username);
+  await page.goto('/settings?tab=appearance');
+  const field = page.getByRole('combobox', { name: 'New entries are' });
+  const off = page.getByRole('switch', { checked: false }).first();
+  await expect(field).toBeVisible();
+  await expect(off).toBeVisible();
+  await page.waitForLoadState('networkidle');
+  // Axe measures text and not the edge of a control (WCAG 1.4.11), so the colours the browser drew are compared here.
+  const ratio = (control: Locator, part: 'edge' | 'knob') => control.evaluate((el, what) => {
+    const parts = (color: string) => color.match(/[\d.]+/g)!.map(Number);
+    const luminance = (color: string) => {
+      const [r, g, b] = parts(color).slice(0, 3).map((c) => { const s = c / 255; return s <= 0.03928 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4; });
+      return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+    };
+    const painted = (from: Element | null): string => {
+      if (!from) return getComputedStyle(document.body).backgroundColor;
+      const color = getComputedStyle(from).backgroundColor;
+      return (parts(color)[3] ?? 1) === 1 ? color : painted(from.parentElement);
+    };
+    const [front, behind] = what === 'edge'
+      ? [getComputedStyle(el).borderTopColor, painted(el.parentElement)]
+      : [getComputedStyle(el.firstElementChild!).backgroundColor, painted(el)];
+    if ((parts(front)[3] ?? 1) < 1) throw new Error(`the ${what} is see-through (${front}), so its colour is not the one a person sees`);
+    const [x, y] = [luminance(front), luminance(behind)];
+    return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05);
+  }, part);
+  for (const theme of ['light', 'dark']) {
+    for (const { id } of ACCENTS) {
+      await page.evaluate(([t, a]) => { document.documentElement.setAttribute('data-theme', t); document.documentElement.setAttribute('data-accent', a); }, [theme, id]);
+      await page.mouse.move(0, 0);
+      const seen = { edge: await ratio(field, 'edge'), track: await ratio(off, 'edge'), knob: await ratio(off, 'knob') };
+      for (const [what, value] of Object.entries(seen)) expect(value, `${what} in ${id} ${theme}`).toBeGreaterThanOrEqual(3);
+      await field.hover();
+      expect(await ratio(field, 'edge'), `a field under the pointer in ${id} ${theme}`).toBeGreaterThan(seen.edge);
+    }
+  }
+});
+
 test('a document keeps a stale figure and a corrected entry readable, and dims only the circle of a choice it closes', async ({ page, request }) => {
   test.setTimeout(120_000);
   await ensureSetup(request);
