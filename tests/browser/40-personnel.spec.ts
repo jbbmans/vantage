@@ -667,3 +667,35 @@ test('a leader whose form is older than another leader’s change is told both c
   await expect(row).toContainText(vance);
   await expect(row, 'the other change is kept').toContainText('In 01 Oct 26');
 });
+
+test('choosing more Marines than one change takes says so in the selection bar before the form is filled in', async ({ page, browser }) => {
+  await loginAs(page, OPERATOR.username);
+  const last = `Avery${unique('')}`;
+  await marineInG8(page, browser, last);
+  // The roster as the server gives it, made long: two hundred and fifty Marines the reader manages.
+  await page.route('**/api/org/units/G8/personnel', async (route) => {
+    const res = await route.fetch();
+    const body = await res.json();
+    const one = body.rows.find((r: { last_name: string }) => r.last_name === last);
+    body.rows = Array.from({ length: 250 }, (_, i) => ({ ...one, id: `${one.id}-${i}`, last_name: `Roster${String(i).padStart(3, '0')}` }));
+    await route.fulfill({ response: res, json: body });
+  });
+  await page.goto('/team/roster?unit=G8');
+  await page.getByRole('button', { name: 'Show 100 more' }).click();
+  await page.getByRole('button', { name: 'Show 50 more' }).click();
+  await page.getByRole('checkbox', { name: 'Select everyone shown' }).check();
+  const bar = page.getByRole('region', { name: 'Selected Marines' });
+  const limit = bar.getByText('Select up to 200 Marines to change together.');
+  await expect(bar).toContainText('250 selected');
+  await expect(limit).toBeVisible();
+  await expect(bar.getByRole('button', { name: 'Change all 250' })).toBeDisabled();
+  expect(serious((await new AxeBuilder({ page }).include('[aria-label="Selected Marines"]').analyze()).violations), 'the selection bar').toEqual([]);
+  // Nobody is left out unless the reader says so, and the keyboard stays with the bar when that button goes.
+  await bar.getByRole('button', { name: 'Keep the first 200' }).click();
+  await expect(bar).toBeFocused();
+  await expect(bar).toContainText('200 selected');
+  await expect(limit).toHaveCount(0);
+  await expect(bar.getByRole('button', { name: 'Change all 200' })).toBeEnabled();
+  await expect(page.getByRole('checkbox', { name: 'Select LCpl Roster199' })).toBeChecked();
+  await expect(page.getByRole('checkbox', { name: 'Select LCpl Roster200' })).not.toBeChecked();
+});

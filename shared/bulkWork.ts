@@ -2,6 +2,8 @@
 export const BULK_WORK_LIMIT = 100;
 /** The most cases one delete or restore names; clearing the whole queue asks for all instead. */
 export const BULK_DELETE_LIMIT = 1000;
+/** The most Marines one roster change takes; it applies to all of them or none (ADR-0017 §7). */
+export const BULK_PERSONNEL_LIMIT = 200;
 export type BulkWorkAction = 'claim' | 'release' | 'assign';
 export interface BulkWorkInput {
   action: BulkWorkAction;

@@ -8,6 +8,7 @@ import { notify } from './notifications.ts';
 import { getUnit, moveMember, primaryOrgOf, setPrimaryUnit } from './org.ts';
 import { membershipHistory, noteMembershipChangesBy } from './membership.ts';
 import { sourcedFieldsFor } from './personnel.ts';
+import { BULK_PERSONNEL_LIMIT } from '../../shared/bulkWork.ts';
 import { isoDate } from '../../shared/schemas.ts';
 import { ORG_ROLES, type OrgRole } from '../../shared/permissions.ts';
 import { timeframeProblems, type TimeframedTable } from '../../shared/timeframe.ts';
@@ -695,7 +696,7 @@ export function endSupervisionsOf(ctx: AppContext, userId: string, actorId: stri
 
 export const BULK_ACTIONS = ['supervisor', 'checked_in', 'assignment_start', 'assignment_end', 'billet', 'responsibility', 'move'] as const;
 export const bulkSchema = z.object({
-  items: z.array(z.object({ user_id: z.string().max(64), unit_id: z.string().max(64) })).min(1, 'Choose at least one Marine.').max(200, 'At most 200 Marines at once.'),
+  items: z.array(z.object({ user_id: z.string().max(64), unit_id: z.string().max(64) })).min(1, 'Choose at least one Marine.').max(BULK_PERSONNEL_LIMIT, `At most ${BULK_PERSONNEL_LIMIT} Marines at once.`),
   action: z.enum(BULK_ACTIONS),
   /** A user id (supervisor), a date (checked_in, assignment_start, assignment_end), a billet id, a responsibility's title or a unit id (move); null clears. */
   value: z.string().trim().max(80).nullable(),

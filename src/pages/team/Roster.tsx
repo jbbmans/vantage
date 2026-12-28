@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Users, UserPlus, UserMinus, Search, ArrowRightLeft, PenLine, ListChecks } from 'lucide-react';
@@ -11,6 +11,7 @@ import { QueryFailure } from '@/components/QueryFailure';
 import { Table } from '@/components/common';
 import { invalidateRoster, keys } from '@/lib/queries';
 import * as api from '@/lib/api';
+import { BULK_PERSONNEL_LIMIT } from '../../../shared/bulkWork';
 import { formatDate } from '../../../shared/metrics';
 import { cn, isoDay, shortName, useMediaQuery } from '@/lib/utils';
 import { calendarNow } from '@/lib/calendar';
@@ -42,6 +43,7 @@ export function Roster({ unit, unitLabel, canManage, subtree, moveTargets }: { u
   // One layout at a time: a phone gets the list, anything wider the table, never both in the page.
   const wide = useMediaQuery('(min-width: 640px)');
   const [selected, setSelected] = useState<Set<string>>(new Set());
+  const bar = useRef<HTMLDivElement>(null);
   const [bulk, setBulk] = useState(false);
   const [enroll, setEnroll] = useState(false);
   const [editing, setEditing] = useState<AssignmentTarget | null>(null);
@@ -115,10 +117,15 @@ export function Roster({ unit, unitLabel, canManage, subtree, moveTargets }: { u
       </div>
       {data && data.rows.length > 0 && <Segmented className="mb-3" size="sm" label="Show" value={filter} onChange={setFilter} options={ROSTER_FILTERS.map((f) => ({ value: f.value, label: f.value === 'all' ? f.label : `${f.label} (${counts(f)})` }))} />}
       {manage && chosen.length > 0 && (
-        <div role="region" aria-label="Selected Marines" className="mb-3 flex flex-wrap items-center gap-2 rounded-md border border-accent/30 bg-accent-soft px-3 py-2 text-sm">
+        <div ref={bar} tabIndex={-1} role="region" aria-label="Selected Marines" className="mb-3 flex flex-wrap items-center gap-2 rounded-md border border-accent/30 bg-accent-soft px-3 py-2 text-sm">
           <span className="font-medium text-ink">{chosen.length} selected</span>
-          <Button size="sm" variant="primary" onClick={() => setBulk(true)}><ListChecks className="h-4 w-4" />Change {chosen.length === 1 ? 'one' : `all ${chosen.length}`}</Button>
+          <Button size="sm" variant="primary" onClick={() => setBulk(true)} disabled={chosen.length > BULK_PERSONNEL_LIMIT}><ListChecks className="h-4 w-4" />Change {chosen.length === 1 ? 'one' : `all ${chosen.length}`}</Button>
           <Button size="sm" variant="ghost" onClick={() => setSelected(new Set())}>Clear selection</Button>
+          {chosen.length > BULK_PERSONNEL_LIMIT && <>
+            <p className="text-xs text-ink-2">Select up to {BULK_PERSONNEL_LIMIT} Marines to change together.</p>
+            {/* It goes away once it has done its work, so focus moves to the bar rather than falling to the page. */}
+            <Button size="sm" onClick={() => { setSelected(new Set(chosen.slice(0, BULK_PERSONNEL_LIMIT).map((r) => r.id))); bar.current?.focus(); }}>Keep the first {BULK_PERSONNEL_LIMIT}</Button>
+          </>}
         </div>
       )}
       <p role="status" aria-live="polite" className={cn('mb-2 text-xs text-ink-3', !showing && 'sr-only')}>{showing}</p>
