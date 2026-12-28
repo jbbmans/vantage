@@ -183,9 +183,9 @@ function removeUpgradeCopy(dir: string, file: string) {
  * Before a start upgrades a database from schema `from` to `to`, it checks the database and keeps a copy of it as it is
  * (ADR-0041): `quick_check` on the database, then a copy vacuumed into a private file in the copy directory
  * (copyDatabaseInto), which is checked in turn (sound, at schema `from`, holding every audit entry) and gets its
- * `.sha256`. Only the newest `keep` of these copies stay; the others go once the new one has passed, or before it when
- * the disk is too short for it. Anything that goes wrong throws, before a single migration runs: a database that fails
- * the check is not migrated, and neither is one that cannot be copied.
+ * `.sha256`. Only the newest `keep` of these copies stay. The others, and any a stopped start left half written, go once
+ * the new one has passed, or before it when the disk is too short for it. Anything that goes wrong throws, before a
+ * single migration runs: a database that fails the check is not migrated, and neither is one that cannot be copied.
  */
 export function copyBeforeUpgrade(db: Db, path: string, from: number, to: number, options: UpgradeCopyOptions & { kept?: UpgradeCopy | null; protect?: readonly string[] } = {}): UpgradeCopy {
   const dir = resolve(options.dir || dirname(path));
@@ -203,22 +203,24 @@ export function copyBeforeUpgrade(db: Db, path: string, from: number, to: number
   const read = options.disk ?? ((at: string) => statfsSync(at));
   const freeNow = (): number | null => { try { const fs = read(dir); return Number(fs.bavail) * Number(fs.bsize); } catch { return null; } };
   const protect = new Set(options.protect ?? []);
+  // A copy gets its `.sha256` once it has passed its check: one without was cut off partway and holds nothing to go back to.
+  const finished = (f: string) => existsSync(checksumFileOf(join(dir, f)));
   let free = freeNow();
   const short = () => free !== null && free < needed + (1 << 20);
   if (short()) {
     // A start that stops here leaves the service down, so older copies of this database make room for the new one: the
     // oldest first and no more than it takes, never the newest and never one a failed start named. When all of them
-    // together would not be enough, none goes. One a killed start left half written has no `.sha256` and holds nothing to
-    // go back to: it goes before any other, and is not the newest that stays.
+    // together would not be enough, none goes. One a killed start left half written goes before any other, and is not the
+    // newest that stays.
     const mine = upgradeCopiesIn(dir, path);
-    const finished = mine.filter((f) => existsSync(checksumFileOf(join(dir, f))));
-    const spare = [...mine.filter((f) => !finished.includes(f)), ...finished.slice(0, -1)].filter((f) => !protect.has(f));
+    const spare = [...mine.filter((f) => !finished(f)), ...mine.filter(finished).slice(0, -1)].filter((f) => !protect.has(f));
     const held = spare.reduce((sum, f) => sum + (statSync(join(dir, f), { throwIfNoEntry: false })?.size ?? 0), 0);
     if ((free ?? 0) + held >= needed + (1 << 20)) {
       for (const old of spare) {
         if (!short()) break;
+        const had = finished(old);
         removeUpgradeCopy(dir, old);
-        console.log(`Removed ${old}, ${finished.includes(old) ? 'an older copy kept before an upgrade' : 'a copy a start left half written'}, to make room for the copy this upgrade needs.`);
+        console.log(`Removed ${old}, ${had ? 'an older copy kept before an upgrade' : 'a copy a start left half written'}, to make room for the copy this upgrade needs.`);
         free = freeNow();
       }
     }
@@ -245,9 +247,11 @@ export function copyBeforeUpgrade(db: Db, path: string, from: number, to: number
   const sha256 = sha256File(dest);
   writeChecksumFile(dest, sha256);
   // This database's copies only, never the one just made, and never one a failed start since the last upgrade that
-  // completed named: one of those is the database as the previous build left it. The newest keep - 1 others stay.
+  // completed named: one of those is the database as the previous build left it. The newest keep - 1 finished others stay;
+  // one left half written counts for nothing, and goes.
   const others = upgradeCopiesIn(dir, path).filter((f) => f !== basename(dest) && !protect.has(f));
-  for (const old of others.slice(0, Math.max(0, others.length - (keep - 1)))) removeUpgradeCopy(dir, old);
+  const whole = others.filter(finished);
+  for (const old of [...others.filter((f) => !finished(f)), ...whole.slice(0, Math.max(0, whole.length - (keep - 1)))]) removeUpgradeCopy(dir, old);
   // Said before a single migration runs. The upgrade still goes ahead: the trail was broken before it, and refusing would
   // stop every later upgrade too, since nothing mends an append-only chain.
   if (trail && !trail.ok) {

@@ -168,6 +168,7 @@ test('only the newest copies of each database are kept, the one just made always
     // A copy of this database stamped later than now (a clock once set wrong) never makes a start prune the copy it made.
     const later = `vantage-before-upgrade-14-to-${SCHEMA_VERSION}-20991231T000000000-${copyTagOf(mine.path)}.db`;
     writeFileSync(join(copies, later), 'a copy from a wrong clock');
+    writeFileSync(join(copies, `${later}.sha256`), 'its checksum');
     const made: string[] = [];
     for (let i = 0; i < 3; i += 1) {
       putBack(v5, mine.path);
@@ -203,7 +204,7 @@ test('a disk too short for the copy gives up this database\u2019s older copies f
   const [named, second, third, newest] = ['01', '02', '03', '04'].map((day) => `vantage-before-upgrade-13-to-14-202611${day}T080000000-${copyTagOf(path)}.db`);
   const others = `vantage-before-upgrade-13-to-14-20261001T080000000-${copyTagOf(join(dir, 'other.db'))}.db`;
   /** A start of the last build's database with these copies there, on a disk with this much free beside them; `cut` names one a killed start left half written. */
-  const start = (there: string[], free: number, cut?: string) => {
+  const start = (there: string[], free: number, cut?: string, keep = 10) => {
     putBack(v5, path);
     const d = new Database(path);
     metaSet(d, 'upgrade_history', JSON.stringify([{ id: 'failed-start', at: '2026-11-01T08:00:00.000Z', from: 14, to: SCHEMA_VERSION, status: 'failed', copy: { file: named } }]));
@@ -213,7 +214,7 @@ test('a disk too short for the copy gives up this database\u2019s older copies f
     const held = () => readdirSync(copies).reduce((sum, f) => sum + statSync(join(copies, f)).size, 0);
     const size = held() + free;
     const disk = () => ({ bsize: 1, bavail: size - held() });
-    openDatabase(path, { upgradeCopy: { dir: copies, keep: 10, disk } }).close();
+    openDatabase(path, { upgradeCopy: { dir: copies, keep, disk } }).close();
   };
   try {
     start([others, named, second, third, newest], MB / 2);
@@ -238,6 +239,12 @@ test('a disk too short for the copy gives up this database\u2019s older copies f
     // With room, none goes before the new one is made.
     start([second, third, newest], room);
     assert.equal(upgradeCopiesIn(copies, path).length, 4);
+    // Nor does one cut off partway take a finished one's place among those kept, although there was room for them all.
+    start([second, third, newest], room, newest, 2);
+    const two = upgradeCopiesIn(copies, path);
+    assert.equal(two.length, 2);
+    assert.equal(two[0], third, 'the newest finished copy is kept beside the new one');
+    assert.ok(!two.includes(newest), 'the half-written one is not counted, and goes');
   } finally { for (const d of [copies, dir]) rmSync(d, { recursive: true, force: true }); }
 });
 

@@ -184,7 +184,8 @@ trail and its `.sha256`) without upgrading it, then put it back with this build'
   much it needs.
 - `VANTAGE_UPGRADE_COPIES_KEPT`: how many of each database's copies stay there, newest first (default 3, 1 to 20).
   The copy just made always stays. Older ones the service made of the same database are removed once it has passed its
-  check, or before it when the disk is too short for it (above); nothing else in the directory is touched.
+  check, or before it when the disk is too short for it (above). One a stopped start left half written is not counted,
+  and goes with them. Nothing else in the directory is touched.
 
 These copies are for undoing an upgrade on this host. They do not replace the weekly backup off the host.
 
