@@ -202,10 +202,11 @@ const FIGURES: ReadonlyArray<readonly unknown[]> = [
 
 // A project on its list counts the tasks and activities filed under it (ADR-0032 §1): a change to either reads it again.
 // A unit's overview counts shared activities and lists unit goals, so those two read it again; a roster change does
-// too, through invalidateRoster. A Marine's page lists what they shared of every kind but projects, and its Records
-// panel counts them from the personnel record, so a change to any of those reads both again; each read is logged, so
-// the page asks for none of its own after such a change. An entry changes nothing on the roster itself, so most name
-// the personnel record alone and leave an open roster as it is.
+// too, through invalidateRoster. Who can take a document leaves out whoever holds it, so claiming, assigning or
+// releasing one reads those names again. A Marine's page lists what they shared of every kind but projects, and its
+// Records panel counts them from the personnel record, so a change to any of those reads both again; each read is
+// logged, so the page asks for none of its own after such a change. An entry changes nothing on the roster itself, so
+// most name the personnel record alone and leave an open roster as it is.
 const AFFECTS: Record<Domain, ReadonlyArray<readonly unknown[]>> = {
   activity: [['records', 'activities'], ['record', 'activities'], ['records', 'projects'], ...FIGURES, ['unit-overview'], ['record-timeline'], ['member'], ['personnel', 'record'], ['move-candidates'], ['duty-candidates']],
   training: [['records', 'trainings'], ['record', 'trainings'], ...FIGURES, ['career'], ['readiness'], ['record-timeline'], ['member'], ['personnel', 'record'], ['drafts']],
@@ -215,7 +216,7 @@ const AFFECTS: Record<Domain, ReadonlyArray<readonly unknown[]>> = {
   goal: [['records', 'goals'], ['record', 'goals'], ['goal-contributors'], ['dashboard'], ['unit-overview'], ['report'], ['statistics'], ['delta'], ['record-timeline'], ['member'], ['personnel', 'record'], ['drafts']],
   task: [['records', 'tasks'], ['record', 'tasks'], ['records', 'projects'], ['dashboard'], ['member'], ['personnel', 'record'], ['project-work'], ['drafts']],
   project: [['records', 'projects'], ['record', 'projects'], ['records', 'tasks'], ['records', 'activities'], ['project-work'], ['work-items'], ['dashboard']],
-  work: [['work-items'], ['unit-analytics'], ['record-summary'], ['record-assigned'], ['record-contributions'], ['record-drafts'], ['workload'], ['notifications'], ['project-work'], ['item-threads']],
+  work: [['work-items'], ['unit-analytics'], ['record-summary'], ['record-assigned'], ['record-contributions'], ['record-drafts'], ['workload'], ['notifications'], ['project-work'], ['item-threads'], ['bulk-candidates'], ['handoff-candidates']],
   draft: [['record-drafts'], ['drafts'], ['form-draft'], ['record-summary']],
   career: [['career']],
   correspondence: [['threads'], ['item-threads'], ['connectors'], ['drafts'], ['record-summary']],

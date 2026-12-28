@@ -81,6 +81,25 @@ test('a leader assigns a case from its row: the name under Held by, then a perso
   await page.getByRole('menuitem', { name: 'Back to the queue' }).click();
   await expect(row.getByRole('button', { name: `Held by Nobody. Assign ${reference}` })).toBeVisible();
   expect((await caseOf(page, item.id)).item.claimed_by).toBeNull();
+  // Read while they held it, the names left that Marine out. Nobody holds it now, so they are offered again.
+  await holder.click();
+  await expect(page.getByRole('menuitem', { name: new RegExp(last) })).toBeVisible();
+});
+
+test('a row whose names could not be read asks for them again when its menu is opened again', async ({ page, browser }) => {
+  const last = `Alder${unique('')}`;
+  await enrolledMarine(page, browser, last);
+  const reference = unique('ROW-AGAIN-');
+  await makeCase(page, reference);
+  await queueFor(page, reference, 1);
+  await page.route('**/api/work/bulk/candidates', (route) => route.fulfill({ status: 503, contentType: 'application/json', body: JSON.stringify({ error: 'The list of people is not available.' }) }), { times: 1 });
+  const holder = page.getByRole('row').filter({ hasText: reference }).getByRole('button', { name: `Held by Nobody. Assign ${reference}` });
+  await holder.click();
+  await expect(page.getByRole('menu').getByRole('alert')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('menu')).toHaveCount(0);
+  await holder.click();
+  await expect(page.getByRole('menuitem', { name: new RegExp(last) })).toBeVisible();
 });
 
 test('the selection is assigned from the bar above the queue in two clicks', async ({ page, browser }) => {

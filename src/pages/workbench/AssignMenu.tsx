@@ -28,7 +28,12 @@ export function AssignMenu({ ids, heading, onAssign, onRelease, disabled, busy =
   const [open, setOpen] = useState(false);
   const people = useQuery({ queryKey: ['bulk-candidates', ids], queryFn: () => api.bulkHandoffCandidates(ids), enabled: wanted && ids.length > 0, staleTime: 60_000, retry: false });
   return (
-    <Menu open={open} onOpenChange={(to) => { if (to && busy) return; if (to) setWanted(true); setOpen(to); }}>
+    <Menu open={open} onOpenChange={(to) => {
+      if (to && busy) return;
+      // Names that could not be read are asked for again, rather than the same refusal shown until something else asks.
+      if (to) { setWanted(true); if (people.isError) void people.refetch(); }
+      setOpen(to);
+    }}>
       <MenuTrigger asChild disabled={disabled}>{children}</MenuTrigger>
       <MenuContent align="start" className="max-h-80 w-64 overflow-y-auto">
         <p className="px-2.5 pb-1 pt-1.5 text-xs font-semibold text-ink-3">{heading}</p>

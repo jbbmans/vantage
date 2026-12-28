@@ -229,7 +229,7 @@ export function useQueueRows({ toast, qc, query, setQuery, search, openItem, imp
   const clearSelection = useCallback(() => setSelected(new Set()), [setSelected]);
   const { canDelete, remove, removeMany } = useQueueDelete({ toast, identity, refresh, clearSelection });
 
-  const { canAssign, assign } = useQueueAssign({ toast, qc, identity, refresh, setSelected });
+  const { canAssign, assign } = useQueueAssign({ toast, identity, refresh, setSelected });
 
   // Anywhere on the page: ⌘C or Ctrl+C copies the selection and Escape clears it (neither is a single character key), and
   // Escape leaves a field. The single keys are the rows' own (onRowsKey).
@@ -415,7 +415,7 @@ function useQueueClaim({ toast, identity, refresh }: Pick<ReturnType<typeof useQ
  * Putting work in someone's hands from the queue: one case from its row, or the selection, in one request and with no
  * form. What could not be assigned is said, and stays selected.
  */
-function useQueueAssign({ toast, qc, identity, refresh, setSelected }: Pick<ReturnType<typeof useQueueQuery>, 'toast' | 'qc' | 'identity'> & { refresh: () => void; setSelected: (ids: Set<string>) => void }) {
+function useQueueAssign({ toast, identity, refresh, setSelected }: Pick<ReturnType<typeof useQueueQuery>, 'toast' | 'identity'> & { refresh: () => void; setSelected: (ids: Set<string>) => void }) {
   // Whoever holds the case, brought it in, or may reassign work or manage records in its unit. The server holds the rule
   // and names who can take it; this only decides whether the row offers the menu.
   const canAssign = useCallback((row: WorkItemListEntry) => {
@@ -433,11 +433,8 @@ function useQueueAssign({ toast, qc, identity, refresh, setSelected }: Pick<Retu
       // Assigned from the selection, what went through leaves it. A row assigned from its own menu leaves the selection be.
       if (fromSelection) setSelected(new Set(refused.map((r) => r.id)));
     } catch (e) { toast.error(api.errorText(e)); }
-    // Who can take a case changes with who holds it.
-    qc.invalidateQueries({ queryKey: ['bulk-candidates'] });
-    qc.invalidateQueries({ queryKey: ['handoff-candidates'] });
     refresh();
-  }, [toast, refresh, qc, setSelected]);
+  }, [toast, refresh, setSelected]);
   return { canAssign, assign };
 }
 

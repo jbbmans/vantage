@@ -53,7 +53,6 @@ export function useWorkItemPage() {
   const refused = async (e: unknown) => {
     if (!(e instanceof api.ApiError && e.code === 'version_conflict')) { toast.error(api.errorText(e)); return; }
     refresh();
-    void qc.invalidateQueries({ queryKey: ['handoff-candidates', id] });
     await detail.refetch({ cancelRefetch: false });
     toast.error('This work changed while you were looking at it. What you typed is still here. Check the page behind this, then try again.');
   };
