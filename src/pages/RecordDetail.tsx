@@ -5,6 +5,7 @@ import { ArrowLeft, Copy, Paperclip, Trash2, RotateCcw, ExternalLink, Lock, User
 import { Button, Badge, Panel, EmptyState, Skeleton, Segmented, Tooltip } from '@/components/ui/primitives';
 import { ConfirmDialog } from '@/components/ui/Dialog';
 import { useToast } from '@/components/ui/toast';
+import { QueryFailure } from '@/components/QueryFailure';
 import RecordDialog from '@/components/RecordDialog';
 import { ActivityFields, toActivityDraft, type ActivityDraft } from '@/components/ActivityForm';
 import { AiAction, AiResult } from '@/components/AiPanel';
@@ -43,7 +44,7 @@ export default function RecordDetail() {
   const [movedAway, setMovedAway] = useState<string | null>(null);
   const gone = movedAway === id;
   const { data: a, isPending, error } = useQuery({ queryKey: keys.record('activities', id), queryFn: () => api.getRecord('activities', id), retry: false, enabled: !gone });
-  const { data: files, refetch: refetchFiles } = useQuery({ queryKey: ['attachments', 'activities', id], queryFn: () => api.attachments('activities', id), enabled: Boolean(a) && Boolean(identity?.instance.attachmentsEnabled) });
+  const { data: files, isPending: filesPending, error: filesError, refetch: refetchFiles } = useQuery({ queryKey: ['attachments', 'activities', id], queryFn: () => api.attachments('activities', id), enabled: Boolean(a) && Boolean(identity?.instance.attachmentsEnabled) });
   // Withheld from this record's Unit Instance (ADR-0014): files attached stay readable; nothing new is added.
   const filesWithheld = Boolean(identity?.instance.attachmentsEnabled) && files?.enabled === false;
   const remove = useDeleteRecord('activities');
@@ -149,7 +150,7 @@ export default function RecordDetail() {
         <div className="space-y-4">
           <Panel title="Attachments" subtitle={filesWithheld ? 'turned off for this Unit Instance' : identity?.instance.attachmentsEnabled ? 'PDFs and images, kept in Vantage' : 'turned off on Vantage'} action={canEdit && identity?.instance.attachmentsEnabled && !filesWithheld && !a.deleted_at ? <Button size="sm" loading={uploading} onClick={() => fileInput.current?.click()}><Paperclip className="h-3.5 w-3.5" />Add</Button> : undefined}>
             <input ref={fileInput} type="file" className="sr-only" aria-label="Attach a file" tabIndex={-1} accept={(files?.allowedTypes || []).join(',')} onChange={(e) => { const f = e.target.files?.[0]; if (f) upload(f); }} />
-            {!identity?.instance.attachmentsEnabled ? <p className="text-sm text-ink-3">Use evidence links instead.</p> : !files?.attachments?.length ? <p className="text-sm text-ink-3">{filesWithheld ? 'No files. Vantage has turned attachments off for this Unit Instance; use evidence links instead.' : `No files yet. Attach the LOA, the screenshot, or the signed sheet. Max ${Math.round((files?.maxBytes || 0) / 1_048_576) || 8} MB each.`}</p> : (
+            {!identity?.instance.attachmentsEnabled ? <p className="text-sm text-ink-3">Use evidence links instead.</p> : filesPending ? <Skeleton className="h-8" /> : readFailed({ data: files, error: filesError }) ? <QueryFailure error={filesError} onRetry={() => refetchFiles()} what="Attachments" className="py-2" /> : !files?.attachments?.length ? <p className="text-sm text-ink-3">{filesWithheld ? 'No files. Vantage has turned attachments off for this Unit Instance; use evidence links instead.' : `No files yet. Attach the LOA, the screenshot, or the signed sheet. Max ${Math.round((files?.maxBytes || 0) / 1_048_576) || 8} MB each.`}</p> : (
               <ul className="space-y-1.5">{files.attachments.map((f) => (
                 <li key={f.id} className="flex items-center gap-2 text-sm"><a href={api.attachmentUrl('activities', id, f.id)} className="link min-w-0 flex-1 truncate">{f.original_name}</a><ScanBadge status={f.scan_status} /><span className="fig text-2xs text-ink-3">{Math.max(1, Math.round(f.size_bytes / 1024))} KB</span>{canEdit && <button type="button" className="text-ink-3 hover:text-bad" aria-label={`Remove ${f.original_name}`} onClick={async () => { try { await api.deleteAttachment('activities', id, f.id); refetchFiles(); } catch (e) { toast.error(api.errorText(e)); } }}>×</button>}</li>
               ))}</ul>

@@ -3,8 +3,10 @@ import { useQuery } from '@tanstack/react-query';
 import { Plus, FileSpreadsheet, PenLine } from 'lucide-react';
 import { Panel, Button, Input, Field, Badge, Skeleton, EmptyState } from '@/components/ui/primitives';
 import { useToast } from '@/components/ui/toast';
+import { QueryFailure } from '@/components/QueryFailure';
 import { DateText, StatusBadge } from '@/components/common';
 import * as api from '@/lib/api';
+import { readFailed } from '@/lib/loadState';
 
 export function ProjectWork({ projectId, unitId, canAdd }: { projectId: string; unitId: string | null; canAdd: boolean }) {
   const toast = useToast();
@@ -12,7 +14,7 @@ export function ProjectWork({ projectId, unitId, canAdd }: { projectId: string; 
   const [adding, setAdding] = useState(false);
   const [busy, setBusy] = useState(false);
 
-  const { data, isLoading, refetch } = useQuery({
+  const { data, isLoading, error, refetch } = useQuery({
     queryKey: ['project-work', projectId],
     queryFn: () => api.listWorkItems({ project_id: projectId, unit_id: unitId || undefined, limit: 200 }),
     enabled: Boolean(projectId),
@@ -52,6 +54,7 @@ export function ProjectWork({ projectId, unitId, canAdd }: { projectId: string; 
       )}
 
       {isLoading ? <Skeleton className="h-24" />
+        : readFailed({ data, error }) ? <QueryFailure error={error} onRetry={() => refetch()} what="The work under this project" className="py-2" />
         : !items.length ? (
           <EmptyState
             title="Nothing filed under this project yet"

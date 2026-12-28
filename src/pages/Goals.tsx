@@ -15,6 +15,7 @@ import { useGoalContributors } from '@/lib/queries';
 import { useModulesOff } from '@/lib/useNav';
 import { OnlyItsRecord } from '@/components/ModuleGate';
 import * as api from '@/lib/api';
+import { readFailed } from '@/lib/loadState';
 import { GOAL_TYPES, GOAL_STATUS, categoryNames } from '../../shared/constants';
 import { formatNumber, formatDollars } from '../../shared/metrics';
 import { PERMISSIONS } from '../../shared/permissions';
@@ -207,6 +208,8 @@ function WhatCounted({ goal, onClose }: { goal: any; onClose: () => void }) {
     >
       {query.isPending ? (
         <div className="space-y-2">{[0, 1, 2].map((i) => <Skeleton key={i} className="h-11" />)}</div>
+      ) : readFailed(query) ? (
+        <QueryFailure error={query.error} onRetry={() => query.refetch()} what="What counted" className="py-2" />
       ) : rows.length === 0 ? (
         <EmptyState title="Nothing has counted yet" description="No outcome in this goal's period matches what it measures." />
       ) : (

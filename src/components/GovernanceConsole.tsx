@@ -3,6 +3,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { IdCard, Upload, ShieldAlert, FileSearch, Download, AlertTriangle, Play } from 'lucide-react';
 import { Button, Field, Input, Textarea, Panel, Badge, Skeleton, Stat, EmptyState } from '@/components/ui/primitives';
 import { ConfirmDialog } from '@/components/ui/Dialog';
+import { Failed } from '@/components/Failed';
 import { useToast } from '@/components/ui/toast';
 import { withSudo } from '@/components/SudoDialog';
 import { DateText, ScrollRegion, Table } from '@/components/common';
@@ -138,11 +139,11 @@ export function PersonnelConsole({ orgId }: { orgId: string }) {
       )}
 
       <Panel title="Where the roster and the accounts disagree" subtitle="Each of these is somebody whose record could drift. None of them is fixed automatically.">
-        {gaps.isPending ? <Skeleton className="h-24" /> : (
+        {gaps.isPending ? <Skeleton className="h-24" /> : readFailed(gaps) || !gaps.data ? <Failed error={gaps.error} retry={() => gaps.refetch()} /> : (
           <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
-            <GapList title="Accounts with no EDIPI" rows={gaps.data?.accountsWithoutEdipi || []} render={(r) => `${r.last_name}, ${r.first_name} (@${r.username})`} empty="Every account is linked." />
-            <GapList title="Accounts the roster does not list" rows={gaps.data?.accountsWithoutRoster || []} render={(r) => `${r.last_name}, ${r.first_name} (${r.edipi})`} empty="Every linked account is on the roster." />
-            <GapList title="On the roster with no account" rows={gaps.data?.rosterWithoutAccount || []} render={(r) => `${r.last_name}, ${r.first_name} (${r.rank_id || 'no grade'})`} empty="Everyone on the roster has an account." />
+            <GapList title="Accounts with no EDIPI" rows={gaps.data.accountsWithoutEdipi} render={(r) => `${r.last_name}, ${r.first_name} (@${r.username})`} empty="Every account is linked." />
+            <GapList title="Accounts the roster does not list" rows={gaps.data.accountsWithoutRoster} render={(r) => `${r.last_name}, ${r.first_name} (${r.edipi})`} empty="Every linked account is on the roster." />
+            <GapList title="On the roster with no account" rows={gaps.data.rosterWithoutAccount} render={(r) => `${r.last_name}, ${r.first_name} (${r.rank_id || 'no grade'})`} empty="Everyone on the roster has an account." />
           </div>
         )}
       </Panel>

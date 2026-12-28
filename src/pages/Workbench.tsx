@@ -10,6 +10,7 @@ import BulkWorkDialog from '@/components/BulkWorkDialog';
 import { useItemThreadCount, useItemThreads, useThreadChoices, invalidateCorrespondence } from '@/lib/queries';
 import { ITEM_THREADS_SHOWN, THREADS_COUNTED } from '../../shared/api/correspondence';
 import * as api from '@/lib/api';
+import { readFailed } from '@/lib/loadState';
 import { formatNumber } from '../../shared/metrics';
 import { cn } from '@/lib/utils';
 import { track } from '@/lib/telemetry';
@@ -245,7 +246,7 @@ export function ThreadsForItem({ itemId }: { itemId: string }) {
           ) : <p className="text-sm text-ink-3">{query ? 'No other thread matches that subject.' : 'No other threads to link. Start one under Correspondence.'}</p>}
         </div>
       )}
-      {linked.data?.length ? (
+      {linked.isPending ? <Skeleton className="h-8" /> : readFailed(linked) ? <QueryFailure error={linked.error} onRetry={() => linked.refetch()} what="Linked email" className="py-2" /> : (linked.data?.length ? (
         <>
           <ul className="space-y-1 text-sm">
             {linked.data.map((t) => (
@@ -262,7 +263,7 @@ export function ThreadsForItem({ itemId }: { itemId: string }) {
             <p role="status" className="mt-2 text-xs text-ink-3">Showing the first {formatNumber(shown)} linked threads, earliest follow-up first.{linkedCount.isError ? ' How many there are in all could not be counted.' : ''}</p>
           )}
         </>
-      ) : <p className="text-sm text-ink-3">No email is linked to this row yet.</p>}
+      ) : <p className="text-sm text-ink-3">No email is linked to this row yet.</p>)}
     </div>
   );
 }

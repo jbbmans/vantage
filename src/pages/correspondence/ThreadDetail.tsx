@@ -9,6 +9,7 @@ import { QueryFailure } from '@/components/QueryFailure';
 import { AiAction, AiResult } from '@/components/AiPanel';
 import { useThread, invalidateCorrespondence } from '@/lib/queries';
 import * as api from '@/lib/api';
+import { readFailed } from '@/lib/loadState';
 import { cn } from '@/lib/utils';
 import { documentNumber } from '../../../shared/documentName';
 import { MESSAGE_TEXT_MAX, THREAD_MOVES } from '../../../shared/api/correspondence';
@@ -23,7 +24,9 @@ export function ThreadDetail({ id, onClose }: { id: string | null; onClose: () =
   const [reply, setReply] = useState('');
   const [aiOut, setAiOut] = useState<{ output: Record<string, unknown>; meta: { model: string; tokens: number } } | null>(null);
 
-  const thread = detail.data?.thread;
+  // A later read refused, or answered that it is gone, closes the thread; any other failure leaves it as it was.
+  const failed = readFailed(detail);
+  const thread = failed ? undefined : detail.data?.thread;
   const state = (thread?.state || 'draft') as State;
   // The server decides who may change a thread; a reader who may not is shown it without the controls.
   const canEdit = Boolean(detail.data?.can_edit);
@@ -71,7 +74,7 @@ export function ThreadDetail({ id, onClose }: { id: string | null; onClose: () =
       title={thread?.subject || 'Thread'}
       description={thread ? STATE_MEANING[state] : undefined}
     >
-      {detail.isError && !thread ? (
+      {failed ? (
         <QueryFailure error={detail.error} onRetry={() => detail.refetch()} what="This thread" denied={{ title: 'Not yours to see', description: api.errorText(detail.error) }} className="py-2" />
       ) : detail.isPending || !thread ? (
         <div className="space-y-3"><Skeleton className="h-10" /><Skeleton className="h-32" /></div>

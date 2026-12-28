@@ -172,21 +172,22 @@ function UnitOutput({ unitId, unitLabel, from, to, canExport, canDetail }: { uni
     <div className="space-y-4">
       <div>
         <h3 className="eyebrow mb-2">What the unit produced in this window</h3>
-        <MetricTotalsGrid
+        {unitMetrics.isPending ? <Skeleton className="h-28" /> : readFailed(unitMetrics) ? <QueryFailure error={unitMetrics.error} onRetry={() => unitMetrics.refetch()} what="These figures" /> : <MetricTotalsGrid
           headline={unitMetrics.data?.headline || []}
           tracked={unitMetrics.data?.tracked || []}
           prior={unitMetrics.data?.priorHeadline || []}
           params={unitMetricParams}
           emptyTitle="Nothing measurable shared in this window"
           emptyDescription="Members have shared no entry carrying a quantity, a value, or logged hours."
-        />
+        />}
       </div>
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-3">
         <Stat label="Members" value={t.members} hint={`${t.contributors} shared something`} />
         <Stat label="Outcomes with a result" value={`${t.completeness}%`} hint={t.completeness >= 100 ? 'every one says what came of it' : 'the rest need a result written'} tone={t.completeness < 60 ? 'warn' : undefined} />
         <Stat label="Needs attention" value={t.overdue_tasks + t.counseling_due} hint={`${t.overdue_tasks} overdue tasks, ${t.counseling_due} counselings due`} tone={t.overdue_tasks + t.counseling_due ? 'warn' : 'good'} />
       </div>
-      {months && categories ? (
+      {/* The charts are drawn from the same read as the figures above, which says when it is out or has failed. */}
+      {unitMetrics.isPending || readFailed(unitMetrics) ? null : months && categories ? (
         <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
           <VisualView className="lg:col-span-2" visual={months} onDrill={onMonth} first="Month" actions={picker} />
           <VisualView visual={categories} onDrill={onCategory} first="Category" />

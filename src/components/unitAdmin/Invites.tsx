@@ -1,17 +1,19 @@
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Link2, Mail, Copy } from 'lucide-react';
-import { Button, Field, Input, Select, EmptyState, Badge, Panel } from '@/components/ui/primitives';
+import { Button, Field, Input, Select, EmptyState, Badge, Panel, Skeleton } from '@/components/ui/primitives';
 import { useToast } from '@/components/ui/toast';
+import { QueryFailure } from '@/components/QueryFailure';
 import { DateText, Table } from '@/components/common';
 import { useIdentity, useOrg, useRoles } from '@/lib/queries';
 import * as api from '@/lib/api';
+import { readFailed } from '@/lib/loadState';
 import { copyToClipboard } from '@/lib/utils';
 import type { InviteCreated } from '../../../shared/api/org';
 
 export function Invites({ unitId, unitLabel }: { unitId: string; unitLabel: (id: string) => string }) {
   const toast = useToast(); const { data: identity } = useIdentity(); const { data: org } = useOrg(); const { data: rolesData } = useRoles();
-  const { data, refetch } = useQuery({ queryKey: ['invites', unitId], queryFn: () => api.listInvites(unitId), enabled: Boolean(unitId) });
+  const { data, isPending, error, refetch } = useQuery({ queryKey: ['invites', unitId], queryFn: () => api.listInvites(unitId), enabled: Boolean(unitId) });
   const [form, setForm] = useState({ email: '', first_name: '', last_name: '', rank_id: '', billet: '', role_id: '' });
   const [busy, setBusy] = useState(false); const [created, setCreated] = useState<InviteCreated | null>(null);
   const roles = (rolesData?.roles || []).filter((r) => r.unit_id === unitId && r.key !== 'unit-leader' && !r.is_default);
@@ -29,7 +31,7 @@ export function Invites({ unitId, unitLabel }: { unitId: string; unitLabel: (id:
         </div>
       </Panel>
       <Panel title="Open invitations" className="lg:col-span-2" padded={false}>
-        {!data?.invites?.length ? <EmptyState title="No open invitations" /> : (
+        {isPending ? <Skeleton className="m-4 h-24" /> : readFailed({ data, error }) ? <QueryFailure error={error} onRetry={() => refetch()} what="Open invitations" className="py-2" /> : !data?.invites?.length ? <EmptyState title="No open invitations" /> : (
           <Table label="Open invitations" head={<><th scope="col">Invitee</th><th scope="col">Role · billet</th><th scope="col" className="w-28">Expires</th><th scope="col" className="w-28">By</th><th scope="col" className="relative w-20"><span className="sr-only">Actions</span></th></>}>
             {data.invites.map((i) => <tr key={i.id}><td><span className="block text-ink">{i.email || i.payload.username || 'Link invitation'}</span><span className="block text-xs text-ink-3">{[i.payload.first_name, i.payload.last_name].filter(Boolean).join(' ')}</span></td><td className="text-xs text-ink-2">{roles.find((r) => r.id === i.payload.role_id)?.name || 'Marine'}{i.payload.billet ? ` · ${i.payload.billet}` : ''}</td><td className="text-xs"><DateText value={i.expires_at} /></td><td className="text-xs text-ink-3">{i.by_last || ''}</td><td className="text-right">{i.payload.revoked ? <Badge tone="neutral">Revoked</Badge> : i.used_at ? <Badge tone="good">Used</Badge> : <Button size="xs" variant="ghost" onClick={async () => { try { await api.revokeInvite(i.id); refetch(); } catch (e) { toast.error(api.errorText(e)); } }}>Revoke</Button>}</td></tr>)}
           </Table>

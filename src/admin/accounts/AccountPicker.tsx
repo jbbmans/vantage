@@ -1,8 +1,10 @@
 import { useEffect, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Button, Field, Input } from '@/components/ui/primitives';
+import { Failed } from '@/components/Failed';
 import { withSudo } from '@/components/SudoDialog';
 import * as api from '@/lib/api';
+import { readFailed } from '@/lib/loadState';
 import { personName, type PlatformAccount } from '@/lib/tenancy';
 
 /** Find an account by username, name, email or EDIPI, for naming a Lead Unit Manager or a staff member. */
@@ -26,7 +28,7 @@ export function AccountPicker({ value, onChange, label = 'Account' }: { value: P
     <Field label={label} hint="username, name, email or EDIPI">
       <div>
         <Input autoFocus value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search accounts…" />
-        {debounced.length >= 2 && (
+        {debounced.length >= 2 && (readFailed(results) ? <div className="mt-1"><Failed error={results.error} retry={() => results.refetch()} /></div> : (
           <ul className="mt-1 max-h-56 overflow-y-auto rounded-md border border-line">
             {results.isPending ? <li className="px-3 py-2 text-xs text-ink-3">Searching…</li>
               : !found.length ? <li className="px-3 py-2 text-xs text-ink-3">No active account matches.</li>
@@ -39,7 +41,7 @@ export function AccountPicker({ value, onChange, label = 'Account' }: { value: P
                   </li>
                 ))}
           </ul>
-        )}
+        ))}
       </div>
     </Field>
   );

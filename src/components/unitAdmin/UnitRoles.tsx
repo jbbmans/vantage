@@ -1,10 +1,12 @@
 import { useMemo, useRef, useState } from 'react';
 import { CalendarClock, Save, Shield, UserPlus } from 'lucide-react';
-import { Badge, Button, EmptyState, Field, Input, NumberInput, Select, Textarea, useRefusal } from '@/components/ui/primitives';
+import { Badge, Button, EmptyState, Field, Input, NumberInput, Select, Skeleton, Textarea, useRefusal } from '@/components/ui/primitives';
 import { ConfirmDialog, Dialog } from '@/components/ui/Dialog';
+import { QueryFailure } from '@/components/QueryFailure';
 import { useToast } from '@/components/ui/toast';
 import * as api from '@/lib/api';
 import { localTomorrow } from '@/lib/calendar';
+import { readFailed } from '@/lib/loadState';
 import { endOfDay, personName } from '@/lib/tenancy';
 import { useUntilDate } from '@/lib/useUntilDate';
 import { cn } from '@/lib/utils';
@@ -41,7 +43,7 @@ const fixed = (r: { is_default?: number; key?: string | null }) => Boolean(r.is_
  * Instance and a unit's Roles page for the unit in view, so the two cannot drift. The server decides every change, and
  * asks for the password again where it wants it; this offers what the server says the reader may do.
  */
-export function UnitRolesManager({ roles, unitId, refresh, canCreate, canGrant = false, candidates = [], position, picker, note }: {
+export function UnitRolesManager({ roles, unitId, refresh, canCreate, canGrant = false, candidates = [], candidatesRead, position, picker, note }: {
   /** Every role the reader was given; those of `unitId` are shown. */
   roles: ShownRole[];
   unitId: string;
@@ -52,6 +54,8 @@ export function UnitRolesManager({ roles, unitId, refresh, canCreate, canGrant =
   canGrant?: boolean;
   /** The unit's members, to grant a role to. */
   candidates?: RoleCandidate[];
+  /** The read `candidates` came from, where it is not the page's own: until it is answered, nobody is offered. */
+  candidatesRead?: { data: unknown; error: unknown; isPending: boolean; refetch: () => unknown };
   /** The reader's own position in the unit: they manage the roles beneath it, and a new role starts below it. */
   position?: number;
   /** Controls above the roles, such as the choice of unit. */
@@ -177,7 +181,8 @@ export function UnitRolesManager({ roles, unitId, refresh, canCreate, canGrant =
         }}>Add</Button></>}>
         {granting && (
           <div className="space-y-3">
-            <Field label="Member"><Select value={granting.userId} onValueChange={(v) => setGranting({ ...granting, userId: v })} placeholder="Choose a member" options={candidates.filter((m) => !(granting.role.holders ?? []).some((h) => h.user_id === m.id)).map((m) => ({ value: m.id, label: m.username ? `${personName(m)} (@${m.username})` : personName(m) }))} /></Field>
+            {candidatesRead?.isPending ? <Skeleton className="h-16" /> : candidatesRead && readFailed(candidatesRead) ? <QueryFailure error={candidatesRead.error} onRetry={() => { candidatesRead.refetch(); }} what="The members" className="" />
+              : <Field label="Member"><Select value={granting.userId} onValueChange={(v) => setGranting({ ...granting, userId: v })} placeholder="Choose a member" options={candidates.filter((m) => !(granting.role.holders ?? []).some((h) => h.user_id === m.id)).map((m) => ({ value: m.id, label: m.username ? `${personName(m)} (@${m.username})` : personName(m) }))} /></Field>}
             <Field label="Until" hint="optional: an acting billet or a leave period, up to a year" error={untilError}><Input ref={untilRef} type="date" min={localTomorrow()} value={granting.until} onChange={(e) => { clearUntil(); setGranting({ ...granting, until: e.target.value }); }} /></Field>
           </div>
         )}

@@ -4,6 +4,7 @@ import { LogOut, Download, Upload, Printer } from 'lucide-react';
 import { Button, Field, Select, Panel, Badge, Skeleton } from '@/components/ui/primitives';
 import { ConfirmDialog } from '@/components/ui/Dialog';
 import { useToast } from '@/components/ui/toast';
+import { QueryFailure } from '@/components/QueryFailure';
 import { withSudo } from '@/components/SudoDialog';
 import CsvImportDialog from '@/components/CsvImportDialog';
 import RecordImportDialog from '@/components/RecordImportDialog';
@@ -11,6 +12,7 @@ import { importOutcome, outcomeText } from '@/components/recordImportDialog/impo
 import { useParam } from '@/components/common';
 import { invalidateImported, signOutEverywhere } from '@/lib/queries';
 import * as api from '@/lib/api';
+import { readFailed } from '@/lib/loadState';
 import { formatStamp } from '@/lib/utils';
 import { DEFAULT_PERIOD, PERIOD_OPTIONS } from '../../../shared/metrics';
 import { TRANSFER_CATEGORIES, categoryOf, type ImportSummary } from '../../../shared/recordTransfer';
@@ -25,7 +27,7 @@ export function DataTab() {
   const [sections, setSections] = useState<string[]>([]);
   const [format, setFormat] = useState<'json' | 'xlsx' | 'zip' | 'csv'>('xlsx');
   const [undoing, setUndoing] = useState<ImportSummary | null>(null);
-  const { data: imports } = useQuery({ queryKey: ['record-imports'], queryFn: api.recordImports });
+  const { data: imports, error: importsError, refetch: refetchImports } = useQuery({ queryKey: ['record-imports'], queryFn: api.recordImports });
   const download = async (key: string, url: string, fallback: string) => {
     setExporting(key);
     try { const n = await withSudo(() => api.downloadFile(url, fallback)); toast.success(`Downloaded ${n}.`); }
@@ -77,7 +79,7 @@ export function DataTab() {
         <p className="mt-3 text-xs leading-relaxed text-ink-3">Import records reads a Vantage export (JSON or ZIP), a CSV, or an Excel workbook, and shows what each row is, where it goes and what looks like something you already have. Nothing is written until you import, and an import can be undone.</p>
       </Panel>
       <Panel title="Recent imports" subtitle="What each one did">
-        {!imports ? <Skeleton className="h-16" /> : !recent.length ? <p className="text-sm text-ink-3">No imports yet.</p> : (
+        {readFailed({ data: imports, error: importsError }) ? <QueryFailure error={importsError} onRetry={() => refetchImports()} what="Recent imports" className="py-2" /> : !imports ? <Skeleton className="h-16" /> : !recent.length ? <p className="text-sm text-ink-3">No imports yet.</p> : (
           <ul className="divide-y divide-line text-sm">
             {recent.map((i) => {
               const made = Object.values(i.results?.created ?? {}).reduce((n, v) => n + v, 0);

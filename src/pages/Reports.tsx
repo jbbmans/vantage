@@ -19,6 +19,7 @@ import { metricsPeriod, periodQuery } from '@/lib/periodParams';
 import { trackMeta, type Track } from '../../shared/evaluationTracks';
 import { copyToClipboard } from '@/lib/utils';
 import { readFailed } from '@/lib/loadState';
+import { QueryFailure } from '@/components/QueryFailure';
 import ReportAnalysis from './ReportAnalysis';
 import NarrativeStudio, { choicesToParams, editStateOf, keyPart, useNarrativeChoices } from '@/components/NarrativeStudio';
 import { usePlace } from '@/lib/place';
@@ -175,14 +176,14 @@ export default function Reports({ embedded }: { embedded?: boolean } = {}) {
           )}
           <div className="mb-4">
             <h2 className="eyebrow mb-2">What the work produced, {report.label}</h2>
-            <MetricTotalsGrid
+            {reportMetrics.isPending ? <Skeleton className="h-28" /> : readFailed(reportMetrics) ? <QueryFailure error={reportMetrics.error} onRetry={() => reportMetrics.refetch()} what="These figures" /> : <MetricTotalsGrid
               headline={reportMetrics.data?.headline || []}
               tracked={reportMetrics.data?.tracked || []}
               prior={reportMetrics.data?.priorHeadline || []}
               params={metricParams}
               emptyTitle="Nothing measurable in this period"
               emptyDescription="Widen the period, or add a quantity or a value to the work you logged."
-            />
+            />}
             <div className="mt-3 grid grid-cols-2 gap-3 lg:grid-cols-2">
               <Stat label="Awards in period" value={report.counts.awards} />
               <Stat label="Training hours in period" value={formatNumber(report.counts.trainingHours)} />

@@ -4,8 +4,10 @@ import { useQuery } from '@tanstack/react-query';
 import { Mail } from 'lucide-react';
 import { Button, Field, Select, Panel, Switch, Skeleton } from '@/components/ui/primitives';
 import { useToast } from '@/components/ui/toast';
+import { QueryFailure } from '@/components/QueryFailure';
 import { useIdentity, usePrefs, useSavePrefs } from '@/lib/queries';
 import * as api from '@/lib/api';
+import { readFailed } from '@/lib/loadState';
 import { zoneLabel } from '@/lib/zoneLabel';
 import { GROUP_HINTS, GROUP_LABELS, NOTICE_GROUPS, isMutableGroup, type MutableGroup } from '../../../shared/notifications';
 
@@ -65,7 +67,7 @@ function NoticeGroups() {
 function Digest() {
   const { data: identity } = useIdentity(); const prefs = usePrefs(); const toast = useToast(); const save = useSavePrefs({ onRefused: (e) => toast.error(api.errorText(e)) });
   const digest = prefs.digest || { enabled: false, weekday: 1, hour: 6 };
-  const { data: preview, isPending } = useQuery({ queryKey: ['digest-preview'], queryFn: api.digestPreview });
+  const { data: preview, isPending, error, refetch } = useQuery({ queryKey: ['digest-preview'], queryFn: api.digestPreview });
   const [sending, setSending] = useState(false);
   // The hour is read on the zone they chose, else the unit's (server/lib/zone.ts); an email has no device to ask.
   const chosen = identity!.user.timezone;
@@ -78,7 +80,7 @@ function Digest() {
         <div className="mt-3 grid grid-cols-2 items-end gap-3"><Field label="Day"><Select value={String(digest.weekday)} onValueChange={(v) => save.mutate({ digest: { ...digest, weekday: Number(v) } })} options={days.map((d, i) => ({ value: String(i), label: d }))} /></Field><Field label="Hour" hint={zone}><Select value={String(digest.hour)} onValueChange={(v) => save.mutate({ digest: { ...digest, hour: Number(v) } })} options={Array.from({ length: 24 }, (_, h) => ({ value: String(h), label: `${String(h).padStart(2, '0')}:00` }))} /></Field></div>
         <Button className="mt-3" onClick={async () => { setSending(true); try { await api.digestSendNow(); toast.success('Digest sent.'); } catch (e) { toast.error(api.errorText(e)); } finally { setSending(false); } }} loading={sending} disabled={!identity!.instance.emailEnabled || !identity!.user.email}><Mail className="h-4 w-4" />Send one now</Button>
       </Panel>
-      <Panel title="Preview" subtitle={preview?.subject}>{isPending ? <Skeleton className="h-40" /> : <pre className="whitespace-pre-wrap font-mono text-xs leading-relaxed text-ink-2">{preview?.text}</pre>}</Panel>
+      <Panel title="Preview" subtitle={preview?.subject}>{isPending ? <Skeleton className="h-40" /> : readFailed({ data: preview, error }) ? <QueryFailure error={error} onRetry={() => refetch()} what="The preview" className="py-2" /> : <pre className="whitespace-pre-wrap font-mono text-xs leading-relaxed text-ink-2">{preview?.text}</pre>}</Panel>
     </div>
   );
 }

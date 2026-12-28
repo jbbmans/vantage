@@ -12,6 +12,7 @@ import { can, useIdentity, useMetrics, useTeam } from '@/lib/queries';
 import { usePlace } from '@/lib/place';
 import { cn, formatRange, humanize } from '@/lib/utils';
 import * as api from '@/lib/api';
+import { readFailed } from '@/lib/loadState';
 import { PERMISSIONS } from '../../shared/permissions';
 import { EVAL_AREAS, TRAINING_TYPES } from '../../shared/constants';
 import { PROCEDURE_LIST } from '../../shared/procedures';
@@ -86,7 +87,7 @@ export default function ReportLibrary() {
   const qc = useQueryClient();
   const { data: identity } = useIdentity();
   const metrics = useMetrics();
-  const { data: team } = useTeam(Boolean(identity?.canLead));
+  const { data: team, error: teamError } = useTeam(Boolean(identity?.canLead));
   const [search, setSearch] = useSearchParams();
   const initialType = isReportType(search.get('type')) ? (search.get('type') as ReportType) : 'individual';
   const [form, setForm] = useState<Params>(() => Object.fromEntries(search.entries()));
@@ -163,6 +164,7 @@ export default function ReportLibrary() {
                   }))} options={subjects.map((s) => ({ value: s, label: SUBJECT_LABEL[s] }))} />
                 </div>
               ) : null}
+              {spec.subjects.includes('member') && readFailed({ data: team, error: teamError }) ? <p role="alert" className="text-sm text-ink-2 sm:col-span-2 xl:col-span-3">Your Marines could not load, so a report about one of them is not offered. Reload the page to try again.</p> : null}
               {f.subject === 'member' ? <Field label="Marine" error={fe.user_id}><Select value={f.user_id} onValueChange={(v) => setForm((p) => ({ ...p, user_id: v, unit_id: '' }))} options={marines} placeholder="Choose a Marine" /></Field> : null}
               {f.subject === 'unit' ? <Field label="Unit" hint="With the units beneath it" error={fe.unit_id}><Select value={f.unit_id} onValueChange={(v) => setForm((p) => ({ ...p, unit_id: v, error_type: '', snapshot: '', against: '' }))} options={units.map((u) => ({ value: u.id, label: `${' '.repeat(Math.min(u.depth, 4))}${u.short_name || u.name}` }))} placeholder="Choose a unit" /></Field> : null}
               {spec.filters.includes('period') ? (
@@ -182,7 +184,7 @@ export default function ReportLibrary() {
               {spec.filters.includes('overdue') ? <div className="self-end"><Switch checked={f.overdue === '1'} onChange={(v) => set('overdue', v ? '1' : '')} label="Only overdue documents" /></div> : null}
               {comparing ? (
                 <>
-                  <Field label="Error report" hint={choices.data && !choices.data.types.length ? 'This unit has filed no error report yet.' : undefined}>
+                  <Field label="Error report" hint={readFailed(choices) ? 'The error reports could not load. Reload the page to try again.' : choices.data && !choices.data.types.length ? 'This unit has filed no error report yet.' : undefined}>
                     <Select value={f.error_type} onValueChange={(v) => setForm((p) => ({ ...p, error_type: v, snapshot: '', against: '' }))} placeholder="Every series, in brief"
                       options={[{ value: '', label: 'Every series, in brief' }, ...(choices.data?.types || []).map((t) => ({ value: t.id, label: `${t.code} · ${t.name}` }))]} />
                   </Field>

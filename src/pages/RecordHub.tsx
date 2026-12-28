@@ -246,6 +246,8 @@ function Drafts() {
   const [confirm, setConfirm] = useState<Discarding | null>(null);
   const editor = useRef<HTMLDivElement>(null);
   const open = (entries.data || []).find((d) => d.id === openId) || null;
+  // Opened by its link while the entries could not be read: it may well be there, so the page says so and offers them again.
+  const unread = Boolean(openId) && !open && readFailed(entries);
   // Read here too, so this page knows when the form it reads has arrived (the same query as the panel's).
   const reading = useFormDraft(readId || null);
   const focused = useRef<string | null>(null);
@@ -270,7 +272,7 @@ function Drafts() {
       <span>Saved forms and entries drawn from your work are yours alone. No leader, reviewer or administrator can open them, and nothing is sent anywhere. Counselings, written reports and correspondence say below who else can read them.</span>
     </p>
   );
-  if (!data.total && !open) return (
+  if (!data.total && !open && !unread) return (
     <div>
       {privacy}
       <div className="card"><EmptyState icon={PenLine} title="No drafts" description="Anything you save as a draft waits here until you finish it."
@@ -283,7 +285,7 @@ function Drafts() {
   const shown = data.items.filter((d) => active === 'all' || d.kind === active);
   const waiting = shown.filter((d) => d.waiting);
   const resting = shown.filter((d) => !d.waiting);
-  const side = Boolean(open || readId);
+  const side = Boolean(open || unread || readId);
   const discard = async () => {
     const d = confirm;
     if (!d) return;
@@ -341,6 +343,7 @@ function Drafts() {
         <div ref={editor} className="min-w-0">
           {open ? <DraftEditor key={open.id} draft={open} onUnsaved={setUnsaved} leaving={Boolean(next)} onStay={() => setNext(null)} onLeave={leave} onAway={away}
             onChanged={() => invalidateDomains(qc, 'draft')} onDelete={() => setConfirm({ key: `entry:${open.id}`, id: open.id, source: 'entry', kind: 'entry', title: open.title } as DraftItem)} />
+            : unread ? <QueryFailure error={entries.error} what="This draft" onRetry={() => entries.refetch()} />
             : readId ? <SavedFormView id={readId} onClose={() => setReadId('')} onDiscard={(d) => setConfirm(d)} /> : null}
         </div>
       )}

@@ -37,12 +37,13 @@ export function Billets({ org }: { org: OrgSummary }) {
   const refresh = () => qc.invalidateQueries({ queryKey: ['org', org.id] });
   if (config.isPending || units.isPending) return <Skeleton className="h-64" />;
   if (readFailed(config) || !config.data) return <Failed error={config.error} retry={() => config.refetch()} />;
-  const active = (units.data?.units ?? []).filter((u) => u.active);
-  const nameOf = (id: string | null) => (id ? unitName(units.data?.units ?? [], id) : 'Any unit');
+  if (readFailed(units) || !units.data) return <Failed error={units.error} retry={() => units.refetch()} />;
+  const active = units.data.units.filter((u) => u.active);
+  const nameOf = (id: string | null) => (id ? unitName(units.data.units, id) : 'Any unit');
   const shownUnit = unitId || org.root_unit_id || active[0]?.id || '';
   const billets = config.data.billets;
   const forUnit = billets.filter((b) => b.active && (!b.unit_id || b.unit_id === shownUnit));
-  const people = (members.data?.members ?? []).filter((m) => m.active && m.units.some((u) => u.unit_id === shownUnit));
+  const people = (readFailed(members) ? [] : members.data?.members ?? []).filter((m) => m.active && m.units.some((u) => u.unit_id === shownUnit));
   const membershipHere = (m: OrgMember) => m.units.find((u) => u.unit_id === shownUnit);
   const billetHere = (m: OrgMember) => membershipHere(m)?.billet || null;
   const offList = people.filter((m) => !forUnit.some((b) => holds(membershipHere(m), b)));
@@ -93,7 +94,8 @@ export function Billets({ org }: { org: OrgSummary }) {
 
       {seeRoster && (
         <Panel title="Billet roster" subtitle="Who holds each listed billet in a unit, and which are vacant." action={<Select aria-label="Unit" value={shownUnit} onValueChange={setUnitId} className="w-56" options={unitOptions(active)} />}>
-          {members.isPending ? <Skeleton className="h-32" /> : !forUnit.length ? <p className="text-sm text-ink-3">No billets are listed for this unit.</p> : (
+          {/* With nobody read, every billet would show as vacant. */}
+          {members.isPending ? <Skeleton className="h-32" /> : readFailed(members) ? <Failed error={members.error} retry={() => members.refetch()} /> : !forUnit.length ? <p className="text-sm text-ink-3">No billets are listed for this unit.</p> : (
             <ul className="divide-y divide-line" aria-label="Billet roster">
               {forUnit.map((b) => {
                 const held = people.filter((m) => holds(membershipHere(m), b));

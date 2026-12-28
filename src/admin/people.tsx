@@ -362,6 +362,7 @@ export function Access() {
           <Button size="sm" variant="primary" disabled={!pick} onClick={() => { const o = orgs.data?.organizations.find((x) => x.id === pick); if (o) setAsking({ id: o.id, name: o.name }); }}><KeyRound className="h-4 w-4" />Ask</Button>
         </span>) : undefined}>
         {!open.length ? <p className="text-sm text-ink-3">No access is open or waiting.</p> : <div className="-mx-4 -mt-1"><Table label="Open Vantage access" minWidth={760} head={head}>{open.map(row)}</Table></div>}
+        {can('platform.access') && readFailed(orgs) && <p className="mt-2 text-sm text-ink-2" role="alert">The Unit Instances could not load. Reload the page to try again.</p>}
       </Panel>
       <Panel title="History" subtitle="Every request, decision and end is also in each Unit Instance’s own audit trail.">
         {!past.length ? <p className="text-sm text-ink-3">None yet.</p> : <div className="-mx-4 -mt-1"><Table label="Vantage access history" minWidth={760} head={head}>{past.map(row)}</Table></div>}

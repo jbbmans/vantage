@@ -4,9 +4,11 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { ArrowLeft, Lock, Send } from 'lucide-react';
 import { PageHeader, Panel, Button, Field, Input, Select, Textarea, Badge, EmptyState, Skeleton, Tabs, Switch, type Tone } from '@/components/ui/primitives';
 import { useToast } from '@/components/ui/toast';
+import { QueryFailure } from '@/components/QueryFailure';
 import { Table, useParam } from '@/components/common';
 import { useIdentity } from '@/lib/queries';
 import * as api from '@/lib/api';
+import { readFailed } from '@/lib/loadState';
 import { cn, humanize, timeAgo } from '@/lib/utils';
 import type { SupportMessage } from '../../shared/api/support';
 
@@ -47,7 +49,7 @@ function SupportHome() {
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
         <NewRequest units={identity?.memberships || []} />
         <Panel title={shown === 'queue' ? 'The queue' : 'Your requests'} className="lg:col-span-2" padded={false}>
-          {list.isPending ? <Skeleton className="m-4 h-32" /> : !tickets.length ? <EmptyState title={shown === 'queue' ? 'Nothing waiting' : 'No requests yet'} description={shown === 'queue' ? 'New requests appear here, and you are told when one arrives.' : 'When you send one, it is listed here with every answer.'} /> : (
+          {list.isPending ? <Skeleton className="m-4 h-32" /> : readFailed(list) ? <QueryFailure error={list.error} onRetry={() => list.refetch()} what={shown === 'queue' ? 'The queue' : 'Your requests'} className="py-2" /> : !tickets.length ? <EmptyState title={shown === 'queue' ? 'Nothing waiting' : 'No requests yet'} description={shown === 'queue' ? 'New requests appear here, and you are told when one arrives.' : 'When you send one, it is listed here with every answer.'} /> : (
             <Table label={shown === 'queue' ? 'The queue' : 'Your requests'} minWidth={520} head={<><th>Request</th>{shown === 'queue' && <th className="w-40">From</th>}<th className="w-44">State</th><th className="w-28">Updated</th></>}>
               {tickets.map((t) => (
                 <tr key={t.id}>

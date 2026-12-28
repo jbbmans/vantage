@@ -1,5 +1,5 @@
-import { test, expect, type Page } from '@playwright/test';
-import { ensureSetup, loginAs, registerAs, unique, OPERATOR, PASSWORD } from './fixtures';
+import { test, expect, type Locator, type Page } from '@playwright/test';
+import { confirmSudoIfAsked, ensureSetup, joinUnit, loginAs, registerAs, unique, OPERATOR, PASSWORD } from './fixtures';
 
 /**
  * A read that got no answer says nothing about what it asked for. A page says so and offers to try again, and never
@@ -67,4 +67,275 @@ test('an invitation opened while the service cannot answer is not called expired
   await member.getByRole('button', { name: 'Try again' }).click();
   await expect(member.getByRole('button', { name: /^Join / })).toBeVisible();
   await member.context().close();
+});
+
+/**
+ * A panel whose own read got no answer, on a page that is otherwise fine. The read is first left waiting, then answered
+ * with a failure: neither is an answer, so the panel says none of `never`. It offers to try again, and then shows `right`.
+ */
+async function secondRead(page: Page, panel: {
+  read: string | RegExp;
+  /** Goes to the page, and opens what asks for the read. */
+  open: () => Promise<unknown>;
+  never: Array<string | RegExp>;
+  failed: string | RegExp;
+  /** "Try again" in the app, "Retry" in the consoles. */
+  button?: 'Try again' | 'Retry';
+  right: () => Locator;
+}) {
+  await test.step(String(panel.failed), async () => {
+    let asked = () => {};
+    const waiting = new Promise<void>((resolve) => { asked = resolve; });
+    let fail = () => {};
+    const answered = new Promise<void>((resolve) => { fail = resolve; });
+    let down = true;
+    const reads = (url: URL) => (typeof panel.read === 'string' ? url.pathname === panel.read : panel.read.test(url.pathname + url.search));
+    await page.route(reads, async (route) => {
+      if (!down || route.request().method() !== 'GET') return route.continue();
+      asked();
+      await answered;
+      return route.fulfill({ status: 500, json: { error: 'Synthetic failure.', code: 'internal' } });
+    });
+    await panel.open();
+    await waiting;
+    for (const words of panel.never) await expect(page.getByText(words), 'nothing is said while the read is out').toHaveCount(0);
+    fail();
+    // The nearest thing that holds both the failure and its button: a page may have more than one failure on it.
+    const button = page.getByRole('button', { name: panel.button ?? 'Try again', exact: true });
+    const failure = page.locator('div').filter({ has: page.getByText(panel.failed) }).filter({ has: button }).last();
+    await expect(failure).toBeVisible();
+    for (const words of panel.never) await expect(page.getByText(words), 'a failed read is not an answer').toHaveCount(0);
+    down = false;
+    await failure.getByRole('button', { name: panel.button ?? 'Try again', exact: true }).click();
+    await expect(panel.right()).toBeVisible();
+    await page.unroute(reads);
+  });
+}
+
+test('a Unit Manager is not told a billet is vacant, or the roster agrees, when who is there could not be read', async ({ page, request }) => {
+  await loginAs(page, OPERATOR.username);
+  const last = unique('Posted');
+  const reg = await request.post('/api/auth/register', { headers: H, data: { username: last.toLowerCase(), password: PASSWORD, first_name: 'Pat', last_name: last, rank_id: 'LCpl' } });
+  expect(reg.ok(), await reg.text()).toBeTruthy();
+  const { user: { id } } = await (await request.get('/api/me')).json();
+  await joinUnit(page.request, request);
+  const title = unique('Budget Analyst ');
+  const made = await page.request.post('/api/orgs/G8/billets', { headers: H, data: { title, unit_id: 'G8' } });
+  expect(made.ok(), await made.text()).toBeTruthy();
+  const config = await (await page.request.get('/api/orgs/G8/configuration')).json() as { billets: Array<{ id: string; title: string }> };
+  const billet = config.billets.find((b) => b.title === title)!;
+  const given = await page.request.put(`/api/org/units/G8/members/${id}`, { headers: H, data: { billet_id: billet.id } });
+  expect(given.ok(), await given.text()).toBeTruthy();
+  const course = unique('Fiscal Law ');
+  const required = await page.request.post('/api/orgs/G8/training-requirements', { headers: H, data: { title: course, type: 'training', interval_months: 12, unit_id: 'G8' } });
+  expect(required.ok(), await required.text()).toBeTruthy();
+  const console = (path: string) => async () => { await page.goto(`/console/G8/${path}`); await confirmSudoIfAsked(page); };
+
+  const roster = page.locator('ul[aria-label="Billet roster"] > li').filter({ hasText: title });
+  await secondRead(page, {
+    read: /^\/api\/orgs\/G8\/members\?.*unit=/, open: console('billets'), button: 'Retry', failed: 'Could not load',
+    never: [/^Vacant$/, /Not in a listed billet here/], right: () => roster.filter({ hasText: last }),
+  });
+  await secondRead(page, {
+    read: '/api/orgs/G8/units', open: console('billets'), button: 'Retry', failed: 'Could not load',
+    never: [/^Vacant$/], right: () => roster.filter({ hasText: last }),
+  });
+  await secondRead(page, {
+    read: '/api/orgs/G8/units', open: console('training'), button: 'Retry', failed: 'Could not load',
+    never: [], right: () => page.getByRole('row').filter({ hasText: course }).filter({ hasText: OPERATOR.unit_short_name }),
+  });
+  await secondRead(page, {
+    read: '/api/orgs/G8/personnel/divergence', open: console('personnel'), button: 'Retry', failed: 'Could not load',
+    never: ['Every account is linked.', 'Every linked account is on the roster.', 'Everyone on the roster has an account.'],
+    right: () => page.getByText(`${last}, Pat (@${last.toLowerCase()})`),
+  });
+  await secondRead(page, {
+    read: /^\/api\/orgs\/G8\/members\?.*unit=/, failed: 'The members could not load', never: ['Choose a member'],
+    open: async () => {
+      await console('unit-roles')();
+      await page.getByRole('button', { name: /^Add person to / }).first().click();
+    },
+    right: () => page.getByRole('dialog').getByRole('combobox', { name: 'Member' }),
+  });
+});
+
+test('a Unit Manager who does not grant Unit Instance roles is told when who holds them could not be read', async ({ page }) => {
+  await loginAs(page, OPERATOR.username);
+  // The operator, as somebody whose role reads the list and grants none.
+  await page.route('**/api/me', async (route) => {
+    const res = await route.fetch();
+    const me = await res.json();
+    await route.fulfill({ response: res, json: { ...me, orgs: me.orgs.map((o: { permissions: string[] }) => ({ ...o, permissions: o.permissions.filter((p) => p !== 'org.owners') })) } });
+  });
+  await secondRead(page, {
+    read: '/api/orgs/G8/roles', button: 'Retry', failed: 'Could not load', never: ['Nobody holds a Unit Instance role.'],
+    open: async () => { await page.goto('/console/G8/people'); await confirmSudoIfAsked(page); },
+    right: () => page.getByRole('table', { name: 'Unit Instance roles' }),
+  });
+});
+
+test('a Vantage Administrator is not told that nobody matches when the search for an account failed', async ({ page }) => {
+  await loginAs(page, OPERATOR.username);
+  await secondRead(page, {
+    read: '/api/platform/accounts', button: 'Retry', failed: 'Could not load', never: ['No active account matches.'],
+    open: async () => {
+      await page.goto('/admin/staff');
+      await confirmSudoIfAsked(page);
+      await page.getByRole('button', { name: 'Add', exact: true }).click();
+      await page.getByPlaceholder('Search accounts…').fill(OPERATOR.username);
+    },
+    right: () => page.getByRole('dialog').getByRole('button', { name: new RegExp(`@${OPERATOR.username}`) }),
+  });
+  // Where only the choices are missing, the control says so.
+  const mend = await failRead(page, '/api/platform/orgs');
+  const missing = page.getByText('The Unit Instances could not load. Reload the page to try again.');
+  for (const path of ['access', 'flags']) {
+    await page.goto(`/admin/${path}`);
+    await confirmSudoIfAsked(page);
+    await expect(missing).toBeVisible();
+  }
+  mend();
+  await page.reload();
+  await confirmSudoIfAsked(page);
+  await expect(page.getByText('Withheld from one Unit Instance').first()).toBeVisible();
+  await expect(missing).toHaveCount(0);
+});
+
+test('a panel in the app whose own read failed says so, and never that there is nothing in it', async ({ page }) => {
+  test.setTimeout(120_000);
+  await registerAs(page, unique('second'));
+  const make = async (path: string, data: Record<string, unknown>) => {
+    const res = await page.request.post(path, { headers: H, data });
+    expect(res.ok(), await res.text()).toBeTruthy();
+    return res.json();
+  };
+  const goal = unique('Clear aged items ');
+  await make('/api/records/goals', { title: goal, visibility: 'private', status: 'active', metric_id: 'quantity:aged item', direction: 'increase', baseline_value: 0, target_value: 50, unit_label: 'aged items' });
+  await secondRead(page, {
+    read: /^\/api\/records\/goals\/[^/]+\/contributors/, failed: 'What counted could not load', never: ['Nothing has counted yet'],
+    open: async () => { await page.goto('/goals'); await page.getByRole('button', { name: 'What counted?' }).click(); },
+    right: () => page.getByText('Nothing has counted yet'),
+  });
+
+  const item = await make('/api/work/items', { title: unique('Invoice '), visibility: 'private' }) as { id: string };
+  await secondRead(page, {
+    read: `/api/correspondence/items/${item.id}/threads`, failed: 'Linked email could not load', never: ['No email is linked to this row yet.'],
+    open: () => page.goto(`/work/items/${item.id}`), right: () => page.getByText('No email is linked to this row yet.'),
+  });
+
+  await make('/api/support/tickets', { subject: 'The export stopped', body: 'It stopped half way.', category: 'bug', unit_id: null });
+  await secondRead(page, {
+    read: '/api/support/tickets', failed: 'Your requests could not load', never: ['No requests yet'],
+    open: () => page.goto('/support'), right: () => page.getByRole('link', { name: 'The export stopped' }),
+  });
+
+  const project = await make('/api/records/projects', { name: unique('Year-end review '), visibility: 'private', status: 'active' }) as { id: string };
+  await make('/api/work/items', { title: 'Reconcile the ledger', visibility: 'private', project_id: project.id });
+  await secondRead(page, {
+    read: /^\/api\/work\/items\?.*project_id=/, failed: 'The work under this project could not load', never: ['Nothing filed under this project yet'],
+    open: () => page.goto(`/records/projects/${project.id}`), right: () => page.getByText('Reconcile the ledger'),
+  });
+
+  const entry = await make('/api/records/activities', { title: 'Trained two Marines', date: '2026-01-05', visibility: 'private' }) as { id: string };
+  await secondRead(page, {
+    read: `/api/records/activities/${entry.id}/attachments`, failed: 'Attachments could not load', never: [/No files/],
+    open: () => page.goto(`/records/${entry.id}`), right: () => page.getByText(/No files yet/),
+  });
+  await secondRead(page, {
+    read: '/api/metrics', failed: 'These figures could not load', never: ['Nothing measurable in this period'],
+    open: () => page.goto('/reports/analysis'), right: () => page.getByText('Nothing measurable in this period'),
+  });
+
+  await make(`/api/work/items/${item.id}/entries`, { kind: 'finding', text: 'The line was paid twice.' });
+  await make('/api/record/drafts/from-work', { work_item_id: item.id });
+  const [draft] = await (await page.request.get('/api/record/drafts')).json() as Array<{ id: string }>;
+  await secondRead(page, {
+    read: '/api/record/drafts', failed: 'This draft could not load', never: ['No drafts'],
+    open: () => page.goto(`/record/drafts?open=${draft.id}`), right: () => page.getByLabel('Wording'),
+  });
+});
+
+test('a thread closed to its reader on a later read is taken off the screen', async ({ page }) => {
+  await registerAs(page, unique('thread'));
+  const subject = unique('Vendor inquiry ');
+  const made = await page.request.post('/api/correspondence/threads', { headers: H, data: { subject, visibility: 'private', unit_id: null } });
+  expect(made.ok(), await made.text()).toBeTruthy();
+  const { id } = await made.json() as { id: string };
+  await page.goto(`/work/correspondence?thread=${id}`);
+  const drawer = page.getByRole('dialog', { name: subject });
+  await expect(drawer.getByText('Where it stands')).toBeVisible();
+  await page.route(`**/api/correspondence/threads/${id}`, (route) => (route.request().method() === 'GET'
+    ? route.fulfill({ status: 403, json: { error: 'This thread is private to its author.', code: 'forbidden' } }) : route.continue()));
+  // Recording a message reads the thread again.
+  await drawer.getByRole('textbox').fill('Asked for the receiving report.');
+  await drawer.getByRole('button', { name: 'Record message' }).click();
+  await expect(page.getByRole('dialog').getByText('Not yours to see')).toBeVisible();
+  await expect(page.getByText('Where it stands')).toHaveCount(0);
+  await expect(drawer).toHaveCount(0);
+});
+
+test('a leader is not told that nothing was shared, or nobody invited, when the read failed', async ({ page }) => {
+  test.setTimeout(90_000);
+  await loginAs(page, OPERATOR.username);
+  await secondRead(page, {
+    read: '/api/metrics', failed: 'These figures could not load', never: ['Nothing measurable shared in this window', 'Not enough shared outcomes for a chart yet'],
+    open: () => page.goto('/team/dashboard?unit=G8&days=7'), right: () => page.getByRole('heading', { name: 'What the unit produced in this window' }),
+  });
+  const invited = unique('Stone');
+  expect((await page.request.post('/api/org/units/G8/invites', { headers: H, data: { first_name: 'Avery', last_name: invited } })).ok()).toBeTruthy();
+  const note = unique('Second squad ');
+  expect((await page.request.post('/api/org/units/G8/join-codes', { headers: H, data: { max_uses: 1, note } })).ok()).toBeTruthy();
+  await secondRead(page, {
+    read: '/api/org/units/G8/invites', failed: 'Open invitations could not load', never: ['No open invitations'],
+    open: () => page.goto('/team/invitations?unit=G8'), right: () => page.getByRole('row').filter({ hasText: invited }),
+  });
+  await secondRead(page, {
+    read: '/api/org/units/G8/join-codes', failed: 'Join codes could not load', never: ['No join codes'],
+    open: () => page.goto('/team/invitations?unit=G8'), right: () => page.getByRole('row').filter({ hasText: note }),
+  });
+  await secondRead(page, {
+    read: '/api/org/units/G8/message', failed: 'Who it goes to could not load', never: [/Nobody else is on this roster/],
+    open: async () => { await page.goto('/team?unit=G8'); await page.getByRole('button', { name: 'Email the team' }).click(); },
+    right: () => page.getByRole('dialog').getByText(/\d+ Marines?[:,]|Nobody else is on this roster/),
+  });
+});
+
+test('Settings does not show a failed read as no passkey, no device, no import or an empty digest', async ({ page }) => {
+  await registerAs(page, unique('settings'));
+  await secondRead(page, {
+    read: '/api/me/passkeys', failed: 'Your passkeys could not load', never: ['0 registered'],
+    open: () => page.goto('/settings?tab=security'), right: () => page.getByText('0 registered'),
+  });
+  await secondRead(page, {
+    read: '/api/me/sessions', failed: 'Your signed-in devices could not load', never: [],
+    open: () => page.goto('/settings?tab=security'), right: () => page.getByText('This device'),
+  });
+  await secondRead(page, {
+    read: '/api/me/imports', failed: 'Recent imports could not load', never: ['No imports yet.'],
+    open: () => page.goto('/settings?tab=data'), right: () => page.getByText('No imports yet.'),
+  });
+  await secondRead(page, {
+    read: '/api/me/digest/preview', failed: 'The preview could not load', never: [],
+    open: () => page.goto('/settings?tab=notifications'), right: () => page.locator('pre'),
+  });
+});
+
+test('the Report library says when the Marines or the error reports to choose from could not be read', async ({ page }) => {
+  await loginAs(page, OPERATOR.username);
+  const people = await failRead(page, '/api/org/team');
+  const reports = await failRead(page, '/api/error-reports/choices');
+  const noMarines = page.getByText('Your Marines could not load, so a report about one of them is not offered.');
+  const noReports = page.getByText('The error reports could not load.');
+  await page.goto('/reports/library?type=individual');
+  await expect(noMarines).toBeVisible();
+  await page.goto('/reports/library?type=comparison&subject=unit&unit_id=G8');
+  await expect(noReports).toBeVisible();
+  await expect(page.getByText('This unit has filed no error report yet.')).toHaveCount(0);
+  people(); reports();
+  await page.reload();
+  await expect(page.getByRole('combobox', { name: 'Error report' })).toBeVisible();
+  await expect(noReports).toHaveCount(0);
+  await page.goto('/reports/library?type=individual');
+  await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+  await expect(noMarines).toHaveCount(0);
 });
