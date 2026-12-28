@@ -281,6 +281,33 @@ test('an amendment refused for a field takes the counselor to that field, and sa
   await lead.context.close();
 });
 
+test('a counselor keeps the signed worksheet with a final counseling, and its Marine opens it and cannot remove it', async ({ page, browser }) => {
+  test.setTimeout(90_000);
+  const lead = await leader(browser);
+  const id = await marine(page, lead.page);
+  const summary = `Initial counseling on the approving official role ${unique('s')}`;
+  const made = await lead.page.request.post('/api/records/counselings', { headers: H, data: { user_id: id, unit_id: 'G8', visibility: 'unit', summary, date: '2026-11-01', type: 'initial', stage: 'final' } });
+  expect(made.ok(), await made.text()).toBeTruthy();
+  const link = `/career/counseling?open=${(await made.json()).id}`;
+
+  await lead.page.goto(link);
+  const view = lead.page.getByRole('dialog', { name: /counseling/i });
+  const files = view.getByRole('group', { name: 'Files' });
+  await expect(files).toContainText('No files yet.');
+  await expect(view).not.toContainText('managed by the leader who recorded it');
+  await files.locator('input[type=file]').setInputFiles({ name: 'signed-worksheet.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.7\n% synthetic signed worksheet\ntrailer<<>>\n%%EOF\n') });
+  await toast(lead.page, 'Attached signed-worksheet.pdf.');
+  await expect(files.getByRole('link', { name: 'signed-worksheet.pdf' })).toBeVisible();
+  await expect(files.getByRole('button', { name: 'Remove signed-worksheet.pdf' })).toBeVisible();
+  expect(await axe(lead.page), 'a counseling with its signed worksheet').toEqual([]);
+
+  await page.goto(link);
+  const theirs = page.getByRole('dialog', { name: /counseling/i }).getByRole('group', { name: 'Files' });
+  await expect(theirs.getByRole('link', { name: 'signed-worksheet.pdf' })).toBeVisible();
+  await expect(theirs.getByRole('button')).toHaveCount(0);
+  await lead.context.close();
+});
+
 test('a counseling still in draft is no such record to its Marine, and their own notes keep no workflow', async ({ page, browser }) => {
   test.setTimeout(120_000);
   const lead = await leader(browser);

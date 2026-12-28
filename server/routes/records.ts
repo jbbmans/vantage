@@ -224,7 +224,8 @@ recordsRouter.get('/counselings/:id/worksheet', wrap((req, res) => {
 
 // Files on records, and a training's evidence (ADR-0025). Whoever may open the record may list and open its files;
 // whoever may edit it may add one, correct what is said about one, and remove one. Nothing here asks for a permission
-// of its own: a file is exactly as reachable as the record it hangs on.
+// of its own: a file is exactly as reachable as the record it hangs on. A counseling's files, a signed worksheet among
+// them, are the exception: they are for whoever may take its worksheet out (ADR-0027 §6a).
 const attachmentBody = (req: express.Request, res: express.Response, next: express.NextFunction) =>
   express.raw({ type: () => true, limit: limitOf(req.ctx, 'attachmentMaxBytes') })(req, res, next);
 
@@ -237,6 +238,7 @@ function attachableRecord(req: express.Request, needEdit = false, again = false)
   const scope = again ? scopeFor(req.ctx, req.user) : scopeFor(req.ctx, req.user, req);
   // A counseling draft, or one shared for review, is not there for anyone else: the same 404 as an id that is not (ADR-0027).
   if (!canRead(scope, req.user.id, row)) throw unfinalized(row) ? notFound('No such record.') : forbidden('You cannot read attachments for that record.');
+  if (table === 'counselings') assertTakesOutCounseling(req.ctx, req.user, row, again ? {} : req);
   // A final counseling's counselor keeps its files, a signed worksheet among them, though its words no longer change (ADR-0027).
   if (needEdit && !(table === 'counselings' ? mayManageCounselingFiles(req.ctx, scope, req.user.id, row) : canEdit(scope, req.user.id, row))) throw forbidden('That record is not yours to update.');
   return { table, row };

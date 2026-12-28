@@ -75,8 +75,8 @@ export function editRefusal(ctx: AppContext, scope: Scope, userId: string, row: 
 }
 
 /**
- * Who takes a counseling out of Vantage as a document: its worksheet in print, its PDF, its export as a file (ADR-0027
- * §6a). Its Marine, its counselor, and whoever may open that Marine's records: Open member records in a unit the Marine
+ * Who takes a counseling out of Vantage as a document: its worksheet in print, its PDF, its export as a file, and the
+ * files kept with it, a signed copy of that worksheet among them (ADR-0027 §6a). Its Marine, its counselor, and whoever may open that Marine's records: Open member records in a unit the Marine
  * serves in, above them there, in the counseling's own Unit Instance. That is what every other document about one
  * Marine takes (the input, the analysis, a report about them). Reading a final counseling shared with the unit takes
  * only View shared records, so before this any such reader, Vantage support on read-only access among them, could
@@ -87,7 +87,7 @@ export function takesOutCounseling(ctx: AppContext, scope: Scope, userId: string
   const instance = row.unit_id ? orgOfUnit(ctx, row.unit_id) : undefined;
   return detailUnitsFor(ctx, scope, row.user_id, subjectScope).some((u) => instance === undefined || orgOfUnit(ctx, u) === instance);
 }
-const noDocument = () => forbidden('Printing or downloading a counseling takes the right to open that Marine’s records. You can read it here.', 'counseling_document');
+const noDocument = () => forbidden('Printing or downloading a counseling, or opening its files, takes the right to open that Marine’s records. You can read it here.', 'counseling_document');
 
 /** What the reader holds over one counseling (shared/counseling.ts CounselingAuthority). */
 export function counselingAuthority(ctx: AppContext, scope: Scope, userId: string, row: RecordRow): CounselingAuthority {
@@ -118,7 +118,7 @@ export function mayManageCounselingFiles(ctx: AppContext, scope: Scope, userId: 
  * A counseling as its reader is given it: whom it is about (to its counselor), who counseled (to its Marine), and what
  * the reader may do with it. One lookup for the names, and one authority check per Marine on the page.
  */
-export function withCounselingDetail<T extends Row>(ctx: AppContext, viewerId: string, rows: T[], scope: Scope = scopeFor(ctx, { id: viewerId })): Array<T & { subject_name?: string; counselor_display?: string; workflow: CounselingOptions; takes_out: boolean }> {
+export function withCounselingDetail<T extends Row>(ctx: AppContext, viewerId: string, rows: T[], scope: Scope = scopeFor(ctx, { id: viewerId })): Array<T & { subject_name?: string; counselor_display?: string; workflow: CounselingOptions; takes_out: boolean; manage_files: boolean }> {
   if (!rows.length) return [];
   const ids = [...new Set(rows.flatMap((r) => [String(r.user_id), r.counselor_id ? String(r.counselor_id) : '']).filter((id) => id && id !== viewerId))];
   const names = new Map(ids.length ? (ctx.db.prepare(`SELECT u.id, u.first_name, u.last_name, r.abbr FROM users u LEFT JOIN ranks r ON r.id = u.rank_id WHERE u.id IN (SELECT value FROM json_each(?))`)
@@ -136,7 +136,10 @@ export function withCounselingDetail<T extends Row>(ctx: AppContext, viewerId: s
   };
   return rows.map((r) => {
     const row = r as unknown as CounselingRow;
-    const out: T & { subject_name?: string; counselor_display?: string; workflow: CounselingOptions; takes_out: boolean } = { ...r, workflow: optionsFor(ctx, scope, viewerId, row), takes_out: takes(row) };
+    const takes_out = takes(row);
+    const out: T & { subject_name?: string; counselor_display?: string; workflow: CounselingOptions; takes_out: boolean; manage_files: boolean } = {
+      ...r, workflow: optionsFor(ctx, scope, viewerId, row), takes_out, manage_files: takes_out && mayManageCounselingFiles(ctx, scope, viewerId, row),
+    };
     if (r.user_id !== viewerId && names.has(String(r.user_id))) out.subject_name = names.get(String(r.user_id));
     if (counselorWritten(row) && row.counselor_id !== viewerId && !anonymized(r) && names.has(String(row.counselor_id))) out.counselor_display = names.get(String(row.counselor_id));
     return out;
@@ -382,7 +385,7 @@ export function assertCounselingStillReadable(ctx: AppContext, user: SessionUser
   if (!takesOutCounseling(ctx, scope, user.id, row)) throw noDocument();
 }
 
-/** A counseling its reader may open, refused unless they may also take it out as a file (the record's export, ADR-0027 §6a). */
+/** A counseling its reader may open, refused unless they may also take it out as a file (its export and its own files, ADR-0027 §6a). */
 export function assertTakesOutCounseling(ctx: AppContext, user: SessionUser, row: RecordRow, reqKey: object) {
   if (!takesOutCounseling(ctx, scopeFor(ctx, user, reqKey), user.id, row)) throw noDocument();
 }

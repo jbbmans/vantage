@@ -95,7 +95,7 @@ export const HELP: HelpSection[] = [
         q: 'Who can see my records?',
         a: [
           'A new entry starts private, so only you can see it, unless you set New entries are to shared in Settings → Appearance; you choose for each entry under Who can see this. Leaders, Unit Managers and Vantage staff cannot read a private entry through the application.',
-          'Choosing Share with unit under Who can see this makes a record visible to members of that unit who hold a role carrying the View shared records permission, and feeds the unit dashboard. Files on it, such as a training’s certificate, are open to exactly the same people. Some records are shared from the start: duty, with the unit it was stood for, and a counseling or award recommendation a leader writes for you, with the unit it was written in.',
+          'Choosing Share with unit under Who can see this makes a record visible to members of that unit who hold a role carrying the View shared records permission, and feeds the unit dashboard. Files on it, such as a training’s certificate, are open to exactly the same people; a counseling’s files are open only to its Marine, its counselor and those who may open that Marine’s records. Some records are shared from the start: duty, with the unit it was stood for, and a counseling or award recommendation a leader writes for you, with the unit it was written in.',
           'Every time a leader opens your record the access is written to an audit log you can read yourself under Settings → Security, in Who has looked at your record. You do not have to ask anyone what they looked at.',
         ],
         also: ['privacy', 'visibility', 'private', 'share', 'leader see'],

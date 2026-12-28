@@ -1,6 +1,6 @@
 import { lazy, Suspense, useId } from 'react';
 import { Link } from 'react-router-dom';
-import { Plus, GraduationCap, Award as AwardIcon, MessageSquare, CheckCircle2, Paperclip, ArrowRightLeft, Upload, Printer } from 'lucide-react';
+import { Plus, GraduationCap, Award as AwardIcon, MessageSquare, CheckCircle2, ArrowRightLeft, Upload, Printer } from 'lucide-react';
 import { PageHeader, Button, Field, Input, Select, Textarea, EmptyState, NumberInput, Segmented } from '@/components/ui/primitives';
 import { Figures, type Figure } from '@/components/ui/Figures';
 import { ConfirmDialog, Dialog } from '@/components/ui/Dialog';
@@ -225,7 +225,7 @@ export default function Career({ section }: { section: CareerSection }) {
       <Dialog open={Boolean(view)} onOpenChange={(o) => { if (!o) { setView(null); setOpenId(''); } }} size={shownCounseling && counselingPane === 'worksheet' ? 'lg' : 'md'} title={view?.kind === 'award' ? view.row.name : view?.kind === 'training' ? view.row.title : `${humanize(view?.row?.type || '')} counseling`} description={view?.kind === 'training' || view?.kind === 'award' ? formatTimeframe(view.kind === 'award' ? 'awards' : 'trainings', view.row, { pattern: 'd MMMM yyyy' }) || undefined : view?.row?.date ? formatDate(view.row.date, 'd MMMM yyyy') : undefined}
         footer={shownCounseling ? <>{shownCounseling.workflow?.acknowledge && <span className="mr-auto basis-full text-xs text-ink-3 sm:basis-auto">Acknowledging confirms you read it, not that you agree.</span>}{shownCounseling.takes_out
           ? <><DownloadMenu size="sm" choices={counselingDownloads(shownCounseling, null, () => edipiGate.ask(shownCounseling))} /><Button size="sm" onClick={() => openCounselingPrint(shownCounseling.id)}><Printer className="h-4 w-4" aria-hidden />Print</Button></>
-          : <span className="mr-auto basis-full text-xs text-ink-3 sm:basis-auto">Printing or downloading it takes the right to open this Marine’s records.</span>}
+          : <span className="mr-auto basis-full text-xs text-ink-3 sm:basis-auto">Printing or downloading it, or opening its files, takes the right to open this Marine’s records.</span>}
           <CounselingActions row={shownCounseling} size="sm" onEdit={() => editCounseling(shownCounseling)} onAmend={() => setAmending(shownCounseling)} /></>
           : view ? <><DownloadMenu size="sm" choices={recordDownloads(view.kind === 'award' ? 'awards' : 'trainings', view.row.id, true)} />{canMove(view.row) ? <Button onClick={() => startMove(view.kind === 'award' ? 'awards' : 'trainings', view.row)}><ArrowRightLeft className="h-4 w-4" />Move to…</Button> : undefined}</> : undefined}>
         {view?.kind === 'award' && <DescriptionList items={[['Status', <StatusBadge value={view.row.status} />], ['Type', humanize(view.row.type)], ['Recorded by', view.row.recorder_name || null], ['Recommending official', view.row.recommending_official], ['Approving authority', view.row.approving_authority], ['Submitted', <DateText value={view.row.submitted_at} fallback="" />], ['Approved', <DateText value={view.row.approved_at} fallback="" />], ['Presented', <DateText value={view.row.presented_at} fallback="" />], ['Citation', view.row.citation ? <span className="whitespace-pre-wrap">{view.row.citation}</span> : null], ['Notes', view.row.notes]]} />}
@@ -243,7 +243,8 @@ export default function Career({ section }: { section: CareerSection }) {
             {[['Summary', shownCounseling.summary], ['Strengths', shownCounseling.strengths], ['Areas to improve', shownCounseling.improvements], ['Goals set', shownCounseling.goals_set]].filter(([, v]) => v).map(([k, v]) => <section key={k}><h4 className="eyebrow mb-1">{k}</h4><p className="whitespace-pre-wrap text-sm leading-relaxed text-ink-2">{v}</p></section>)}
           </>}
           <CounselingHistory row={shownCounseling} />
-          <p className="flex items-center gap-1 text-2xs text-ink-3"><Paperclip className="h-3 w-3" />Attachments for counselings are managed by the leader who recorded it.</p>
+          {/* A signed copy of its worksheet is kept with it. Its files are for whoever may take that worksheet out (ADR-0027 §6a). */}
+          {shownCounseling.takes_out && <Attachments table="counselings" id={shownCounseling.id} canEdit={Boolean(shownCounseling.manage_files)} />}
         </div>}
         {view && <div className="mt-4"><Discussion host={{ kind: 'record', table: view.kind === 'award' ? 'awards' : view.kind === 'training' ? 'trainings' : 'counselings', id: view.row.id }} canModerate={Boolean(view.row.unit_id) && can(identity, PERMISSIONS.MANAGE_RECORDS, view.row.unit_id)}
           between={shownCounseling ? (shownCounseling.user_id === me ? shownCounseling.counselor_display || shownCounseling.counselor_name || 'your counselor' : shownCounseling.subject_name || 'its Marine') : undefined}

@@ -122,7 +122,9 @@ A Unit Instance is what this section calls an organization ([ADR-0007](engineeri
   A configuration file never loads a scoring version that would reach back over duty already stood.
 - **A file is exactly as reachable as the record it hangs on** (ADR-0025). Listing and downloading a record's files
   takes `canRead` on the record; adding one, correcting what it is or its description, and removing one take `canEdit`
-  as well. There is no permission for files alone, a file's id under another record or record type is not found, and
+  as well. A counseling's files are narrower: they also take what taking its worksheet out takes
+  (`takesOutCounseling`, ADR-0027 §6a), so a reader who holds only `VIEW_RECORDS` neither lists nor downloads a signed
+  copy. There is no permission for files alone, a file's id under another record or record type is not found, and
   an upload's authorization is decided before its body is read, whatever type the body is declared as, and again
   after the malware scan: the session that sent it must still stand, and the caller's roles and memberships are read
   afresh, so a sign-out, a deactivation or a role removed while the scanner holds the file leaves nothing stored. A

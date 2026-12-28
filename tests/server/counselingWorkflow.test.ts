@@ -844,11 +844,33 @@ test('a counseling leaves Vantage as a document only for its Marine, its counsel
   const pdf = await file(reyes.token, `${path}/export?format=pdf`);
   assert.equal(pdf.buffer!.subarray(0, 5).toString('latin1'), '%PDF-');
 
+  // The signed worksheet its counselor keeps with it is the same paper, so its files follow the same rule: neither named
+  // nor sent to a reader who may not take the unsigned one. Each reader is told whether its files are theirs to change.
+  const signed = await app.call('POST', `${path}/attachments`, { token: lopez.token, raw: Buffer.from('%PDF-1.7\n% synthetic signed worksheet\ntrailer<<>>\n%%EOF\n'), headers: { 'content-type': 'application/pdf', 'x-vantage-filename': 'signed-worksheet.pdf' } });
+  assert.equal(signed.status, 201, JSON.stringify(signed.body));
+  for (const [name, who] of outside) {
+    const seq = lastSeq();
+    for (const way of [`${path}/attachments`, `${path}/attachments/${signed.body.id}`]) {
+      const res = await get(who.token, way);
+      assert.equal(res.status, 403, `${name}: ${way} is refused`);
+      assert.equal(res.body.code, 'counseling_document', 'and says why');
+    }
+    assert.deepEqual(auditSince(seq).filter((a) => a.action === 'download_attachment'), [], `${name}: no file was taken, so none is on the trail as taken`);
+    assert.equal((await get(who.token, path)).body.manage_files, false, `${name} is offered no change to its files`);
+  }
+  for (const [name, who] of inside) {
+    assert.deepEqual((await get(who.token, `${path}/attachments`)).body.attachments.map((a: { original_name: string }) => a.original_name), ['signed-worksheet.pdf'], `${name} sees its file`);
+    assert.equal((await file(who.token, `${path}/attachments/${signed.body.id}`)).status, 200, `${name} opens it`);
+    assert.equal((await get(who.token, path)).body.manage_files, who === lopez, `${name}: only its counselor changes a final counseling’s files`);
+  }
+  assert.equal((await del(diaz.token, `${path}/attachments/${signed.body.id}`)).status, 403, 'its Marine does not remove it');
+
   // Opening the Marine's records is what it takes, not the role's name: an NCO given that right, above the Marine, draws it.
   app.ctx.db.prepare("UPDATE roles SET permissions = permissions | ? WHERE id = 'G8:nco'").run(PERMISSIONS.VIEW_MEMBER_DETAIL);
   try {
     assert.equal((await get(nguyen.token, path)).body.takes_out, true);
     assert.equal((await file(nguyen.token, `${path}/export?format=pdf`)).status, 200);
+    assert.equal((await file(nguyen.token, `${path}/attachments/${signed.body.id}`)).status, 200, 'and its files with it');
     // And not over a Marine at their own level: Nguyen's counseling is not a fellow NCO's to take out.
     await enroll(app, op.token, 'G8', kim.id, 'nco');
     const peers = await finalize(await written({}, lopez.token, nguyen.id));

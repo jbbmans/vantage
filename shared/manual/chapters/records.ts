@@ -133,7 +133,7 @@ export const RECORDS: ManualChapter = {
       id: 'files-and-evidence',
       title: 'Files and evidence',
       paragraphs: [
-        'An entry can carry evidence links, each a web address with a label, and files, such as a signed memorandum or a certificate. Files on an entry are seen by exactly the people who may read the entry. By default a file may be up to 10 megabytes, with up to ten files on one entry; your deployment may set other limits, or turn files off and leave evidence links.',
+        'An entry can carry evidence links, each a web address with a label, and files, such as a signed memorandum or a certificate. Files on an entry are seen by exactly the people who may read the entry; a counseling’s files, only by its Marine, its counselor and those who may open that Marine’s records. By default a file may be up to 10 megabytes, with up to ten files on one entry; your deployment may set other limits, or turn files off and leave evidence links.',
         'Where the deployment has a malware scanner, every file is checked as it is added, and one the scanner finds something in is never kept. **Not scanned** on a file means it was kept without a result; open it only if you know where it came from.',
       ],
       workflows: [
