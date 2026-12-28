@@ -183,7 +183,7 @@ removed and the run shows as failed under Scheduled jobs in the console. One cut
 or by its 30-minute limit, is not counted as a copy: the next look takes another and removes what was left.
 
 - `VANTAGE_BACKUP_DIR`: where the copies go, named `vantage-scheduled-<UTC time>.db`. Unset (the default), nothing is
-  scheduled. On Render, a folder on the service's disk, such as `/var/data/backups`: the disk then holds the database
+  scheduled. On Render, a folder on the service's disk, such as `/data/backups`: the disk then holds the database
   and its copies, so leave room for as many copies as are kept.
 - `VANTAGE_BACKUP_EVERY_HOURS`: how old the newest copy may get (default 24, 1 to 168).
 - `VANTAGE_BACKUPS_KEPT`: how many scheduled copies stay, newest first (default 7, 1 to 60). Older ones are removed

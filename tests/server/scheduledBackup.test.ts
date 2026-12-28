@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { loadConfig } from '../../server/config.ts';
@@ -73,6 +73,13 @@ test('a copy cut off partway is not a backup: the next look takes one, and what 
     assert.match(await takeScheduledBackup(app.ctx, new Date('2026-12-19T03:00:00Z')), /1 older scheduled copy removed/);
     assert.deepEqual(scheduled(), ['vantage-scheduled-20261219T030000Z.db', 'vantage-scheduled-20261219T030000Z.db.sha256']);
   } finally { await app.close(); rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('the run book’s example folder is on the disk the blueprint gives the service', () => {
+  const read = (file: string) => readFileSync(new URL(`../../${file}`, import.meta.url), 'utf8');
+  const disk = /mountPath: (\S+)/.exec(read('render.yaml'))![1];
+  const example = /`VANTAGE_BACKUP_DIR`:[\s\S]*?such as `([^`]+)`/.exec(read('docs/operations.md'))![1];
+  assert.ok(example.startsWith(`${disk}/`), `${example} is not on ${disk}, the only place there the service account may write`);
 });
 
 test('a backup that cannot be written fails the run and leaves the copies already there', async () => {
