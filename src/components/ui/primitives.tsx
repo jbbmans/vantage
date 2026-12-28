@@ -89,6 +89,8 @@ export function Field({ label, hint, error, children, className, required }: { l
   const described = [children.props['aria-describedby'], hint ? hintId : null, error ? errorId : null].filter(Boolean).join(' ');
   if (described) extra['aria-describedby'] = described;
   if (error) extra['aria-invalid'] = true;
+  // The asterisk is only drawn, so the control says it too. Not the native attribute: the form checks its own fields.
+  if (required) extra['aria-required'] = true;
   return (
     <div className={cn('min-w-0', className)}>
       <div className="mb-1.5 flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5">

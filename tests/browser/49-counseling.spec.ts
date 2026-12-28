@@ -124,6 +124,9 @@ test('a counselor drafts, shares, finalizes and amends a counseling; its Marine 
   await lead.page.reload();
   await card.getByRole('button', { name: 'Amend…' }).click();
   const amend = lead.page.getByRole('dialog', { name: 'Amend counseling' });
+  // A field with the asterisk is read out as required, and one without is not.
+  await expect(amend.getByLabel('Why it is amended')).toHaveAttribute('aria-required', 'true');
+  await expect(amend.getByLabel('Goals set')).not.toHaveAttribute('aria-required');
   await amend.getByRole('button', { name: 'Amend' }).click();
   await expect(amend.getByRole('alert')).toContainText('Nothing in the counseling changed.');
   // Checked on a tall screen, where the whole form shows: axe reads a label scrolled out of a dialog's view as no label.
