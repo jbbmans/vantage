@@ -3,6 +3,7 @@ import { issueToken, revokeTokens } from '../auth/tokens.ts';
 import { SIGN_IN_SUBJECT, signInMessage } from './mailMessages.ts';
 import { notSentMessage } from './email.ts';
 import { audit } from './audit.ts';
+import { restoreHistory } from './restoreLog.ts';
 import type { SignInAudience, SignInResult } from '../../shared/api/orgs.ts';
 
 /**
@@ -27,7 +28,11 @@ const IN_ORG = 'AND u.id IN (SELECT um.user_id FROM unit_members um JOIN units u
 /** Every active member of the organization but the sender, split by whether there is an address to send to. */
 export function signInAudience(ctx: AppContext, actorId: string, orgId: string): SignInAudience {
   const rows = ctx.db.prepare(`${ACCOUNT_SQL} ${IN_ORG} AND u.id <> ? ORDER BY u.last_name COLLATE NOCASE, u.first_name COLLATE NOCASE`).all(orgId, actorId) as Account[];
-  const shape = (a: Account) => ({ id: a.id, username: a.username, name: `${a.rank_abbr ? `${a.rank_abbr} ` : ''}${a.last_name}, ${a.first_name}`, email: a.email, last_login_at: a.last_login_at, must_change_password: Boolean(a.must_change_password), sent_at: a.sent_at });
+  // A restore, or an archive loaded here, ends every open link: details sent before it still count only for whoever
+  // signed in with them. One put back by hand kept the links in its file.
+  const restoredAt = restoreHistory(ctx.db).filter((r) => r.method !== 'detected').at(-1)?.at;
+  const sentAt = (a: Account) => (restoredAt && a.sent_at && a.sent_at < restoredAt && !(a.last_login_at && a.last_login_at > a.sent_at) ? null : a.sent_at);
+  const shape = (a: Account) => ({ id: a.id, username: a.username, name: `${a.rank_abbr ? `${a.rank_abbr} ` : ''}${a.last_name}, ${a.first_name}`, email: a.email, last_login_at: a.last_login_at, must_change_password: Boolean(a.must_change_password), sent_at: sentAt(a) });
   return {
     emailEnabled: ctx.mailer.enabled,
     provider: ctx.mailer.provider,

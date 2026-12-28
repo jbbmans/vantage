@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { startApp, PASSWORD, type TestApp } from './helpers.ts';
 import { layout } from '../../server/services/mailLayout.ts';
+import { appendRestore, chainPoint } from '../../server/services/restoreLog.ts';
 import { PROJECT_ROOT } from '../../server/config.ts';
 import { FAQS } from '../../src/config/site.ts';
 
@@ -91,6 +92,22 @@ test('sending again replaces the earlier link, and the audience remembers who wa
   const audience = await app.call('GET', '/api/orgs/G8/accounts/sign-in-details', { token: op.token });
   const blake = audience.body.recipients.find((p: { username: string }) => p.username === 'blake.rivers');
   assert.ok(blake.sent_at);
+});
+
+test('a restore ends the links sent before it, so whoever had not used theirs reads as not sent', async () => {
+  const sentAt = async (username: string) => (await app.call('GET', '/api/orgs/G8/accounts/sign-in-details', { token: op.token })).body.recipients.find((p: { username: string }) => p.username === username).sent_at;
+  const before = { avery: await sentAt('avery.stone'), blake: await sentAt('blake.rivers') };
+  assert.ok(before.avery && before.blake);
+  const point = chainPoint(app.ctx.db);
+  const record = { by: null, hostUser: null, reason: null, change: null, restored: { ...point, file: null, bytes: null }, replaced: null, sameDatabase: null, lost: null, undone: null, safetyCopy: null, audited: true };
+  // One put back by hand keeps the links the file held.
+  appendRestore(app.ctx.db, { ...record, method: 'detected' });
+  assert.equal(await sentAt('blake.rivers'), before.blake);
+  appendRestore(app.ctx.db, { ...record, method: 'script' });
+  assert.equal(await sentAt('blake.rivers'), null, 'the link they hold opens nothing now');
+  assert.equal(await sentAt('avery.stone'), before.avery, 'who signed in with theirs has had them');
+  await app.call('POST', '/api/orgs/G8/accounts/sign-in-details', { token: op.token, body: { userIds: [idOf('blake.rivers')] } });
+  assert.ok(await sentAt('blake.rivers'), 'sent again since');
 });
 
 test('someone who already signs in is told their password still works', async () => {
