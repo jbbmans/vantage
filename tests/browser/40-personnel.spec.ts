@@ -172,6 +172,36 @@ test('a blank name in Edit profile is marked at its field, and saves once it is 
   await expect(page.getByRole('heading', { name: new RegExp(`${last}a`), level: 1 })).toBeVisible();
 });
 
+test('a leader is told when a Marine’s records could not load, with a way to try again, and not that they may not open them', async ({ page, browser }) => {
+  await loginAs(page, OPERATOR.username);
+  const last = `Avery${unique('')}`;
+  const { id } = await marineInG8(page, browser, last);
+  const records = `**/api/org/team/${id}`;
+  const access = page.getByText(/Their entries stay with those who may read them/);
+  const failed = page.getByRole('alert').filter({ hasText: 'This Marine’s records could not load' });
+  const activities = page.getByRole('tab', { name: /Activities/ });
+
+  await page.route(records, (route) => route.fulfill({ status: 500, json: { error: 'Something went wrong.' } }));
+  await page.goto(`/team/${id}`);
+  await expect(page.getByRole('heading', { name: new RegExp(last), level: 1 })).toBeVisible();
+  await expect(failed).toBeVisible();
+  await expect(access).toHaveCount(0);
+  await expect(activities).toHaveCount(0);
+  const { violations } = await new AxeBuilder({ page }).analyze();
+  expect(serious(violations)).toEqual([]);
+  await page.unroute(records);
+  await failed.getByRole('button', { name: 'Try again' }).click();
+  await expect(activities).toBeVisible();
+  await expect(failed).toHaveCount(0);
+
+  // Refused, it is a limit on what they may read: the page says so and has nothing to try again.
+  await page.route(records, (route) => route.fulfill({ status: 403, json: { error: 'Not available.' } }));
+  await page.reload();
+  await expect(access).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Try again' })).toHaveCount(0);
+  await expect(activities).toHaveCount(0);
+});
+
 test('a Unit Manager manages the roster without opening a record, and a Marine reads their own from Settings, on a phone too', async ({ page, browser }) => {
   test.setTimeout(120_000);
   await loginAs(page, OPERATOR.username);

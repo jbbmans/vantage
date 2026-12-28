@@ -429,6 +429,7 @@ test('whoever reads a unit’s shared records opens a Marine’s training eviden
   // The page behind has nothing to list, and the open training is not taken for one that was un-shared.
   const behind = lead.page.locator('li').filter({ hasText: `Sergeants Course ${tag}` });
   await expect(behind).toHaveCount(0);
+  await expect(lead.page.getByText('This Marine’s records could not load')).toBeVisible();
   await expect(open).toBeVisible();
   await expect(existing).toContainText('Completion certificate, verified against the roster');
   // The Marine takes the training back while the leader has it open. Read again when the leader comes back to the

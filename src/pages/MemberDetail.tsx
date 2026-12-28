@@ -16,10 +16,11 @@ import { TimeframeText, timeframeCheck } from '@/components/Timeframe';
 import { can, canCorrectDuty, invalidateRoster, keys } from '@/lib/queries';
 import { MetricTotalsGrid } from '@/components/MetricTotals';
 import * as api from '@/lib/api';
-import { readFailed } from '@/lib/loadState';
+import { isWithdrawn, readFailed } from '@/lib/loadState';
 import { DEFAULT_PERIOD, formatDollars, formatNumber } from '../../shared/metrics';
 import { trackMeta, mapAreaToTrack } from '../../shared/evaluationTracks';
 import { humanize, fullName } from '@/lib/utils';
+import { QueryFailure } from '@/components/QueryFailure';
 import { PersonnelPanel } from '@/components/PersonnelRecord';
 import MarineStatisticsView from '@/components/MarineStatistics';
 import { endOfDay } from '@/lib/tenancy';
@@ -51,6 +52,8 @@ export default function MemberDetail() {
   // Their records, when this reader may open them; otherwise the Personnel tab alone.
   const records = record.canOpenRecords && !error ? data ?? null : null;
   const recordsLoading = record.canOpenRecords && isPending;
+  // A read that failed is not a limit on what this reader may open: the page says so and offers it again.
+  const recordsFailed = record.canOpenRecords && Boolean(error) && !isWithdrawn(error);
   const shownTab = records || recordsLoading || tab === 'personnel' ? tab : 'personnel';
   // A list longer than the page lists is cut to its newest, and says so.
   const cut = (listed: number, total: number, what: string) => (total > listed ? <p className="mb-2 text-xs text-ink-3">Showing the newest {listed} of {total} {what}.</p> : null);
@@ -94,7 +97,8 @@ export default function MemberDetail() {
         ))}
         {auditUnit && <Button asChild><Link to={`/team/access-log?${new URLSearchParams({ unit: auditUnit, person: id })}`}><ScrollText className="h-4 w-4" aria-hidden />Access log</Link></Button>}
       </PageHeader>
-      {!isSelf && <p className="mb-4 flex items-center gap-2 rounded-md border border-line bg-surface-2 px-3 py-2 text-xs text-ink-2"><ShieldCheck className="h-4 w-4 text-ink-3" />{records ? `You are seeing only what this Marine shared with ${records.detailUnits.map(unitLabel).join(', ')}. This view was logged to the unit access log.` : recordsLoading ? 'You are seeing their personnel record. What they shared with your units is loading. Each view is logged.' : 'You are seeing their personnel record: where they serve, in what billet and under whom. Their entries stay with those who may read them. This view was logged.'}</p>}
+      {recordsFailed && <QueryFailure className="card mb-4" error={error} what={isSelf ? 'Your records' : 'This Marine’s records'} onRetry={() => refetch()} />}
+      {!isSelf && !recordsFailed && <p className="mb-4 flex items-center gap-2 rounded-md border border-line bg-surface-2 px-3 py-2 text-xs text-ink-2"><ShieldCheck className="h-4 w-4 text-ink-3" />{records ? `You are seeing only what this Marine shared with ${records.detailUnits.map(unitLabel).join(', ')}. This view was logged to the unit access log.` : recordsLoading ? 'You are seeing their personnel record. What they shared with your units is loading. Each view is logged.' : 'You are seeing their personnel record: where they serve, in what billet and under whom. Their entries stay with those who may read them. This view was logged.'}</p>}
       {records && <>
       <div className="mb-4">
         <h2 className="eyebrow mb-2">{`Shared outcomes${instances.length > 1 ? ` in ${instances[0].units.map((u) => u.short_name || u.name).join(', ')}` : ''}, ${figurePeriod.charAt(0).toLowerCase()}${figurePeriod.slice(1)}`}</h2>
