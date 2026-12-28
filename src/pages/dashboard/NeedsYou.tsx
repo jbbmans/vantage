@@ -26,8 +26,8 @@ function CutNote({ cut }: { cut: Cut }) {
   if (!cut.tasks && !cut.goals) return null;
   return (
     <div className="space-y-1 border-t border-line px-4 py-2 text-xs text-ink-3">
-      {cut.tasks && <p>You hold {howManyHeld(cut.tasks)} open tasks. Today reads the {formatNumber(RECORD_PAGE_MAX)} due soonest. <Link to="/work/tasks" className="text-accent hover:underline">See them all on Tasks</Link></p>}
-      {cut.goals && <p>You have {howManyHeld(cut.goals)} active goals. Today reads the {formatNumber(RECORD_PAGE_MAX)} ending soonest. <Link to="/goals" className="text-accent hover:underline">See them all on Goals</Link></p>}
+      {cut.tasks && <p>You hold {howManyHeld(cut.tasks)} open tasks. Today reads the {formatNumber(RECORD_PAGE_MAX)} due soonest. <Link to="/work/tasks" className="link">See them all on Tasks</Link></p>}
+      {cut.goals && <p>You have {howManyHeld(cut.goals)} active goals. Today reads the {formatNumber(RECORD_PAGE_MAX)} ending soonest. <Link to="/goals" className="link">See them all on Goals</Link></p>}
     </div>
   );
 }

@@ -156,6 +156,8 @@ test('the task groups count every task, not only the page loaded, and Today says
   // It reads the 100 goals ending soonest, all closing soon, so its reminder is a floor, not a count of them all.
   await expect(page.getByText('You have 101 active goals. Today reads the 100 ending soonest.')).toBeVisible();
   await expect(page.getByText('100 or more goals closing within 14 days', { exact: true })).toBeVisible();
+  // Inside a sentence a link is underlined: its blue and the sentence's grey are too close to tell it by color alone.
+  for (const name of ['See them all on Tasks', 'See them all on Goals']) await expect(page.getByRole('link', { name })).toHaveCSS('text-decoration-line', 'underline');
   await page.getByRole('link', { name: 'See them all on Goals' }).click();
   await expect(page).toHaveURL(/\/goals$/);
   await page.goto('/');
