@@ -2,7 +2,7 @@ import { Router } from 'express';
 import { z } from 'zod';
 import { wrap, parse, clientIp } from '../lib/http.ts';
 import { badRequest, conflict, forbidden, notFound, tooMany, unauthorized, HttpError } from '../lib/errors.ts';
-import { registrationSchema, setupSchema, passwordField, usernameField, emailField } from '../../shared/schemas.ts';
+import { registrationSchema, setupSchema, passwordField, requiredText, usernameField, emailField } from '../../shared/schemas.ts';
 import { hashPassword, verifyPassword, burnVerification, safeEqual, decryptSecret, sha256, needsRehash } from '../lib/crypto.ts';
 import { assertNotLocked, assertNameNotLocked, assertSignInNotLocked, recordFailure, recordNameFailure, recordSignInFailure, clearFailures } from '../auth/lockout.ts';
 import { assertStaffSignInFactor } from '../auth/staffFactor.ts';
@@ -535,7 +535,7 @@ authRouter.post('/invite/accept', wrap(async (req, res) => {
   // A new account here is a password account. Where only a card or the provider signs in, the invited person signs in
   // that way and accepts the invitation into the account it opens (POST /invite/claim).
   assertPasswordsAccepted(ctx, 'Vantage requires a CAC here. Sign in with your card, then accept the invitation.');
-  const body = parse(z.object({ token: z.string().max(200), username: usernameField, password: passwordField, first_name: z.string().trim().min(1).max(80), last_name: z.string().trim().min(1).max(80), rank_id: z.string().max(12).nullish(), mos: z.string().max(12).nullish(), email: emailField.optional() }), req.body);
+  const body = parse(z.object({ token: z.string().max(200), username: usernameField, password: passwordField, first_name: requiredText(80), last_name: requiredText(80), rank_id: z.string().max(12).nullish(), mos: z.string().max(12).nullish(), email: emailField.optional() }), req.body);
   const pending = peekToken(ctx, 'invite', body.token);
   if (!pending) throw badRequest('That invitation is invalid or has expired. Ask your leader for a new one.');
   const refuse = () => {

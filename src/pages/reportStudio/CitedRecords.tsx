@@ -3,6 +3,7 @@ import { Button, Field, Input, EmptyState, Panel } from '@/components/ui/primiti
 import { DateText } from '@/components/common';
 import { formatDollars, formatNumber } from '../../../shared/metrics';
 import { cn } from '@/lib/utils';
+import { REPORT_LIMITS } from '../../../shared/api/misc';
 import type { EditorState } from './useEditor';
 
 export function CitedRecords({ chosen, versions, setPeek, toggle, setPicker, note, setNote }:
@@ -35,7 +36,7 @@ export function CitedRecords({ chosen, versions, setPeek, toggle, setPicker, not
         </ul>
       )}
       <Field label="What changed in this revision" className="mt-4">
-        <Input value={note} onChange={(e) => setNote(e.target.value)} placeholder="Tightened the mission section" />
+        <Input value={note} maxLength={REPORT_LIMITS.note} onChange={(e) => setNote(e.target.value)} placeholder="Tightened the mission section" />
       </Field>
     </Panel>
   );

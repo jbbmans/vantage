@@ -193,6 +193,23 @@ test('a cited award or counseling is named when it changed, and a counseling is 
   assert.deepEqual(refused.body.stale.map((s: { title: string }) => s.title), ['Certificate of Commendation', 'Monthly counseling']);
 });
 
+test('a title, heading, section or revision note past its limit is refused in plain words, naming the limit', async () => {
+  const report = await draft(op.token);
+  const refused = await app.call('POST', `/api/studio/reports/${report.id}/revisions`, {
+    token: op.token,
+    body: { title: 't'.repeat(201), note: 'n'.repeat(501), sections: [{ heading: 'h'.repeat(201), body: 'b'.repeat(20_001), source_ids: [] }], sources: [] },
+  });
+  assert.equal(refused.status, 400, JSON.stringify(refused.body));
+  assert.deepEqual(refused.body.fieldErrors, {
+    title: 'Too long (limit 200 characters).',
+    note: 'Too long (limit 500 characters).',
+    'sections.0.heading': 'Too long (limit 200 characters).',
+    'sections.0.body': 'Too long (limit 20000 characters).',
+  });
+  const created = await app.call('POST', '/api/studio/reports', { token: op.token, body: { title: 't'.repeat(201), period_start: day(-30), period_end: day(1) } });
+  assert.deepEqual([created.status, created.body.fieldErrors], [400, { title: 'Too long (limit 200 characters).' }]);
+});
+
 test('two saves from the same starting revision do not overwrite each other', async () => {
   const record = await activity(op.token, 'A record two people cite');
   const report = await draft(op.token);

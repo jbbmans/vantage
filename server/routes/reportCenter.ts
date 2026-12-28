@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import { z } from 'zod';
+import { text } from '../../shared/schemas.ts';
 import { wrap, parse, clientIp } from '../lib/http.ts';
 import { requireAuth } from '../auth/middleware.ts';
 import { scopeFor } from '../authz/scope.ts';
@@ -35,7 +36,7 @@ reportCenterRouter.get('/export', wrap(async (req, res) => {
 // Saved reports: the choices, never the data
 
 const definitionSchema = z.object({
-  name: z.string().max(200),
+  name: text(200),
   type: z.enum(REPORT_TYPES),
   params: z.record(z.string(), z.unknown()).default({}),
   visibility: z.enum(['private', 'unit']).optional(),

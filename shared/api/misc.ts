@@ -32,6 +32,9 @@ export interface ReportDraftPage { drafts: ReportDraft[]; next_cursor: string | 
 /** A section as a save sends it. */
 export interface Section { heading: string; body: string; source_ids?: string[] }
 
+/** What a written report's own text takes at most, in characters: its title, each section's heading and text, and a revision's note. */
+export const REPORT_LIMITS = { title: 200, heading: 200, body: 20_000, note: 500 } as const;
+
 /** A section as saved: the save always writes the records it cites, an empty list when it cites none. */
 export interface SavedSection extends Section { source_ids: string[] }
 

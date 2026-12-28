@@ -21,6 +21,8 @@ import { VERSION } from '../version.ts';
 import { comparePeriods } from '../../shared/delta.ts';
 import { DEFAULT_PERIOD, dayKey, previousRange, rangeForPeriod } from '../../shared/metrics.ts';
 import { rangeOfDays } from '../../shared/dateRange.ts';
+import { text } from '../../shared/schemas.ts';
+import { REPORT_LIMITS } from '../../shared/api/misc.ts';
 import { checkRange, periodField, rangeDay, rangeFields } from '../lib/dateRange.ts';
 import { areasFor } from '../../shared/evaluationTracks.ts';
 import { printable } from '../../shared/writer/realize.ts';
@@ -143,7 +145,7 @@ function stillReportable(ctx: AppContext, now: Authority, userId: string, unitId
 
 // The period's days stay plain text here, so a bad one reaches the range rule, which names its field (ADR-0039).
 const draftSchema = z.object({
-  title: z.string().max(200),
+  title: text(REPORT_LIMITS.title),
   period_start: rangeDay,
   period_end: rangeDay,
   subject_id: z.string().max(64).nullable().optional(),
@@ -188,12 +190,12 @@ miscRouter.get('/studio/reports/:id', wrap((req, res) => {
 }));
 
 const revisionSchema = z.object({
-  title: z.string().max(200).optional(),
+  title: text(REPORT_LIMITS.title).optional(),
   period_start: rangeDay,
   period_end: rangeDay,
-  note: z.string().max(500).nullable().optional(),
+  note: text(REPORT_LIMITS.note).nullable().optional(),
   base_revision: z.coerce.number().int().nullable().optional(),
-  sections: z.array(z.object({ heading: z.string().max(200), body: z.string().max(20000), source_ids: z.array(z.string().max(64)).max(200).optional() })).max(40),
+  sections: z.array(z.object({ heading: text(REPORT_LIMITS.heading), body: text(REPORT_LIMITS.body), source_ids: z.array(z.string().max(64)).max(200).optional() })).max(40),
   sources: z.array(z.object({ table: z.string().max(40), id: z.string().max(64), version: z.coerce.number().int() })).max(400),
 });
 

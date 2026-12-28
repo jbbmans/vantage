@@ -1,4 +1,4 @@
-import type { SavedSection as Section } from '../../../shared/api/misc';
+import { REPORT_LIMITS, type SavedSection as Section } from '../../../shared/api/misc';
 
 export const BLANK_SECTIONS: Section[] = [
   { heading: 'Mission accomplishment', body: '', source_ids: [] },
@@ -15,3 +15,7 @@ const SECTION_PROMPTS: Array<[RegExp, string]> = [
   [/evaluation|fulfillment/i, 'Reports you wrote or reviewed: on time, accurate, and what they said about your Marines.'],
 ];
 export const sectionPrompt = (heading: string) => SECTION_PROMPTS.find(([re]) => re.test(heading))?.[1] ?? 'Write what changed because of the work, in the units it was measured in.';
+
+/** Why a section cannot be saved as it stands, naming it: the server's own refusal says the limit and not which section. */
+export const sectionTooLong = ({ heading, body }: Section) => (body.length > REPORT_LIMITS.body
+  ? `${heading || 'A section'} takes ${REPORT_LIMITS.body.toLocaleString()} characters at most. Shorten it, then save.` : undefined);

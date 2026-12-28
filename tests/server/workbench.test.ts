@@ -186,6 +186,24 @@ test('a note longer than an entry takes is refused while it is to go into the re
   await app.call('POST', '/api/work/items/delete', { token: op.token, body: { ids: [made.body.id] } });
 });
 
+test('what is typed past its limit is refused in plain words, naming the limit', async () => {
+  const past = (max: number) => 'x'.repeat(max + 1);
+  const tooLong = (max: number) => `Too long (limit ${max} characters).`;
+  for (const [path, body, errors] of [
+    [`/api/work/items/${ulo1.id}/actions`, { kind: 'worked', unit_label: past(60), note: past(5000) }, { unit_label: tooLong(60), note: tooLong(5000) }],
+    ['/api/work/items', { unit_id: 'G8', title: past(300), reference: past(200) }, { title: tooLong(300), reference: tooLong(200) }],
+    ['/api/work/views', { name: past(80) }, { name: tooLong(80) }],
+    ['/api/org/units/G8/invites', { first_name: past(80), last_name: past(80), billet: past(80) }, { first_name: tooLong(80), last_name: tooLong(80), billet: tooLong(80) }],
+    ['/api/org/roles', { unit_id: 'G8', name: past(60), description: past(300), position: 1, permissions: 0 }, { name: tooLong(60), description: tooLong(300) }],
+    ['/api/support/tickets', { subject: past(200), body: past(8000) }, { subject: tooLong(200), body: tooLong(8000) }],
+    // Trimmed as it is read, so it is counted without the spaces around it.
+    ['/api/org/units/G8/message', { subject: past(120), body: 'Synthetic message.' }, { subject: 'Keep it under 120 characters.' }],
+  ] as const) {
+    const refused = await app.call('POST', path, { token: op.token, body });
+    assert.deepEqual([refused.status, refused.body.fieldErrors], [400, errors], `${path} ${JSON.stringify(refused.body)}`);
+  }
+});
+
 test('an unlabelled value is refused, because an amount with no type cannot be counted', async () => {
   const target = await byKey(op.token, 'ULO-1');
   await app.call('POST', `/api/work/items/${target.id}/claim`, { token: alex.token, body: {} });

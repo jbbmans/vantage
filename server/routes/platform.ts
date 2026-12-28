@@ -61,7 +61,7 @@ import { editAnnouncement, listAnnouncements, postAnnouncement, withdrawAnnounce
 import { cancelScheduledMaintenance, rescheduleMaintenance, scheduleMaintenance } from '../services/maintenanceSchedule.ts';
 import { isLimitKey, type LimitKey } from '../../shared/limits.ts';
 import { ANNOUNCEMENTS_OPEN_MAX } from '../../shared/announcements.ts';
-import { announcementEditSchema, announcementSchema, approvalNoteSchema, latestSettingsQuery, limitApprovalSchema, limitChangeSchema, scheduledMaintenanceEditSchema, scheduledMaintenanceSchema, settingHistoryQuery } from '../../shared/schemas.ts';
+import { announcementEditSchema, announcementSchema, approvalNoteSchema, latestSettingsQuery, limitApprovalSchema, limitChangeSchema, optionalText, requiredText, scheduledMaintenanceEditSchema, scheduledMaintenanceSchema, settingHistoryQuery, text } from '../../shared/schemas.ts';
 import { addEnterpriseGuidance, enterpriseGuidance, retireEnterpriseGuidance } from '../services/caseGuidance.ts';
 import { guidanceInputSchema, retireSchema, type GuidanceInput } from '../../shared/caseGuidance.ts';
 import { applyCatalog, browseCatalog, discardCatalog, listCourseSources, registerCourseSource, stageCatalog, withdrawCourseSource } from '../services/courseCatalog.ts';
@@ -354,7 +354,7 @@ platformRouter.get('/flags', requirePlatform('platform.view'), wrap((req, res) =
 platformRouter.put('/orgs/:orgId/features/:flag', requirePlatform('platform.settings'), wrap((req, res) => {
   const flag = String(req.params.flag);
   if (!isInstanceFlag(flag)) throw notFound('No such feature.');
-  const body = parse(z.object({ withheld: z.boolean(), reason: z.string().max(500).nullish() }), req.body ?? {});
+  const body = parse(z.object({ withheld: z.boolean(), reason: text(500).nullish() }), req.body ?? {});
   res.json({ withheld: setInstanceFlag(req.ctx, req.user, String(req.params.orgId), flag, { withheld: body.withheld, reason: body.reason ?? null }, ip(req)) } satisfies WithheldFlags);
 }));
 
@@ -381,10 +381,10 @@ platformRouter.get('/maintenance', requirePlatform('platform.view'), wrap((req, 
 
 const maintenanceBody = z.object({
   enabled: z.boolean(),
-  reason: z.string().max(300).optional(),
-  message: z.string().max(240).nullish(),
+  reason: text(300).optional(),
+  message: text(240).nullish(),
   until: z.string().max(40).nullish(),
-  note: z.string().max(300).nullish(),
+  note: text(300).nullish(),
 });
 platformRouter.post('/maintenance', requirePlatform('platform.maintenance'), wrap((req, res) => {
   const body = parse(maintenanceBody, req.body);
@@ -553,7 +553,7 @@ platformRouter.post('/email/test', requirePlatform('platform.email'), wrap(async
 
 platformRouter.get('/orgs', requirePlatform('platform.view'), wrap((req, res) => res.json({ organizations: listOrganizations(req.ctx) } satisfies PlatformOrgs)));
 
-const orgCreate = z.object({ name: z.string().max(120), short_name: z.string().max(40).nullish(), code: z.string().max(40).nullish(), owner_user_id: z.string().max(64).nullish() });
+const orgCreate = z.object({ name: text(120), short_name: text(40).nullish(), code: text(40).nullish(), owner_user_id: z.string().max(64).nullish() });
 platformRouter.post('/orgs', requirePlatform('platform.orgs'), wrap((req, res) => {
   res.status(201).json(createOrganization(req.ctx, req.user, parse(orgCreate, req.body), ip(req)) satisfies PublicOrg);
 }));
@@ -566,12 +566,12 @@ platformRouter.get('/orgs/:orgId', requirePlatform('platform.view'), wrap((req, 
 }));
 
 platformRouter.patch('/orgs/:orgId', requirePlatform('platform.orgs'), wrap((req, res) => {
-  const body = parse(z.object({ name: z.string().max(120).optional(), short_name: z.string().max(40).nullish() }), req.body);
+  const body = parse(z.object({ name: text(120).optional(), short_name: text(40).nullish() }), req.body);
   res.json(updateOrganization(req.ctx, req.user, String(req.params.orgId), body, ip(req), 'enterprise') satisfies PublicOrg);
 }));
 
 platformRouter.post('/orgs/:orgId/status', requirePlatform('platform.orgs'), wrap((req, res) => {
-  const body = parse(z.object({ status: z.enum(['active', 'suspended', 'archived']), reason: z.string().max(500).nullish() }), req.body);
+  const body = parse(z.object({ status: z.enum(['active', 'suspended', 'archived']), reason: text(500).nullish() }), req.body);
   res.json(setOrgStatus(req.ctx, req.user, String(req.params.orgId), body.status, body.reason ?? null, ip(req)) satisfies PublicOrg);
 }));
 
@@ -584,11 +584,11 @@ platformRouter.post('/orgs/:orgId/owner', requirePlatform('platform.orgs'), wrap
 // Vantage Administrator adds to it, each until a date. A fresh copy archives it and starts another with the same people.
 platformRouter.get('/demo-instances', requirePlatform('platform.orgs'), wrap((req, res) => res.json(listDemoInstances(req.ctx) satisfies DemoInstances)));
 platformRouter.post('/demo-instances', requirePlatform('platform.orgs'), wrap((req, res) => {
-  const body = parse(z.object({ name: z.string().max(120).nullish() }), req.body ?? {});
+  const body = parse(z.object({ name: text(120).nullish() }), req.body ?? {});
   res.status(201).json(createDemoInstance(req.ctx, req.user, body, ip(req)) satisfies DemoInstance);
 }));
 const demoPeople = z.object({
-  people: z.array(z.object({ rank: z.string().max(20).nullish(), first_name: z.string().max(60), last_name: z.string().max(60), email: z.string().max(254) })).min(1).max(DEMO_MAX_PEOPLE),
+  people: z.array(z.object({ rank: z.string().max(20).nullish(), first_name: text(60), last_name: text(60), email: z.string().max(254) })).min(1).max(DEMO_MAX_PEOPLE),
   access: z.enum(['manager_and_leader', 'manager', 'leader', 'member']),
   days: z.number().int().min(1).max(DEMO_MAX_DAYS).nullish(),
 });
@@ -737,7 +737,7 @@ platformRouter.post('/accounts/:userId/reset-mfa', requirePlatform('platform.acc
 platformRouter.post('/accounts/:userId/edipi', requirePlatform('platform.accounts'), wrap((req, res) => {
   const ctx = req.ctx;
   const target = accountTarget(req);
-  const { edipi, reason, approvalId } = parse(z.object({ edipi: z.string().trim().max(32).nullable(), reason: z.string().trim().min(10).max(300), approvalId: z.string().trim().min(1).max(64).optional() }), req.body);
+  const { edipi, reason, approvalId } = parse(z.object({ edipi: z.string().trim().max(32).nullable(), reason: requiredText(300).min(10), approvalId: z.string().trim().min(1).max(64).optional() }), req.body);
   if (edipi !== null && !isEdipi(edipi)) throw badRequest('An EDIPI is exactly ten digits.', { fieldErrors: { edipi: 'Ten digits.' } });
   const before = (ctx.db.prepare('SELECT edipi FROM users WHERE id = ?').get(target.id) as { edipi: string | null }).edipi;
   if (edipi === before) return res.json({ ok: true, changed: false, sessionsRevoked: 0 } satisfies EdipiCorrected);
@@ -794,12 +794,12 @@ platformRouter.post('/accounts/:userId/credential-approvals', requirePlatform('p
 }));
 
 platformRouter.post('/credential-approvals/:id/approve', requirePlatform('platform.accounts'), wrap((req, res) => {
-  const { note } = parse(z.object({ note: z.string().trim().max(300).optional() }), req.body ?? {});
+  const { note } = parse(z.object({ note: optionalText(300) }), req.body ?? {});
   res.json({ approval: decideApproval(req.ctx, req.user, String(req.params.id), true, note ?? null, ip(req)) } satisfies CredentialApprovalAnswer);
 }));
 
 platformRouter.post('/credential-approvals/:id/deny', requirePlatform('platform.accounts'), wrap((req, res) => {
-  const { note } = parse(z.object({ note: z.string().trim().max(300).optional() }), req.body ?? {});
+  const { note } = parse(z.object({ note: optionalText(300) }), req.body ?? {});
   res.json({ approval: decideApproval(req.ctx, req.user, String(req.params.id), false, note ?? null, ip(req)) } satisfies CredentialApprovalAnswer);
 }));
 
@@ -885,7 +885,7 @@ platformRouter.get('/access', requirePlatform('platform.view'), wrap((req, res) 
 }));
 
 platformRouter.post('/access', requirePlatform('platform.access'), wrap((req, res) => {
-  const body = parse(z.object({ org_id: z.string().max(64), reason: z.string().max(1000), minutes: z.coerce.number().int().min(15).max(ACCESS_MAX_MINUTES).optional() }), req.body);
+  const body = parse(z.object({ org_id: z.string().max(64), reason: text(1000), minutes: z.coerce.number().int().min(15).max(ACCESS_MAX_MINUTES).optional() }), req.body);
   res.status(201).json(requestAccess(req.ctx, req.user, body.org_id, body, ip(req)) satisfies AccessGrant);
 }));
 
@@ -1013,7 +1013,7 @@ platformRouter.get('/holds', requirePlatform('platform.data'), wrap((req, res) =
 }));
 
 platformRouter.post('/holds', requirePlatform('platform.data'), wrap((req, res) => {
-  const body = parse(z.object({ scope: z.enum(['instance', 'user', 'record_type']), subject_id: z.string().max(64).nullable().optional(), record_type: z.string().max(40).nullable().optional(), reason: z.string().min(1).max(1000) }), req.body);
+  const body = parse(z.object({ scope: z.enum(['instance', 'user', 'record_type']), subject_id: z.string().max(64).nullable().optional(), record_type: z.string().max(40).nullable().optional(), reason: text(1000).min(1) }), req.body);
   res.json(placeHold(req.ctx, null, body, req.user.id) satisfies LegalHold);
 }));
 

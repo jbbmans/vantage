@@ -16,7 +16,7 @@ import { consumeDraft, draftParam } from '../services/drafts.ts';
 import { issueToken, endToken } from '../auth/tokens.ts';
 import { notSentMessage } from '../services/email.ts';
 import { inviteMessage } from '../services/mailMessages.ts';
-import { emailField, profileSchema } from '../../shared/schemas.ts';
+import { emailField, optionalText, profileSchema, requiredText, text } from '../../shared/schemas.ts';
 import { hydrate, withEvidenceCounts, withGoalProgress } from '../services/records.ts';
 import { withCourseDetail } from '../services/courses.ts';
 import { canRead, type RecordRow } from '../authz/records.ts';
@@ -237,7 +237,7 @@ orgRouter.post('/units/:unitId/members', wrap((req, res) => {
   const ctx = req.ctx;
   const unitId = String(req.params.unitId);
   const scope = scopeFor(ctx, req.user, req);
-  const { user_id, role_id, billet, primary } = parse(z.object({ user_id: z.string().max(64), role_id: z.string().max(120).nullish(), billet: z.string().max(80).nullish(), primary: z.boolean().optional() }), req.body);
+  const { user_id, role_id, billet, primary } = parse(z.object({ user_id: z.string().max(64), role_id: z.string().max(120).nullish(), billet: text(80).nullish(), primary: z.boolean().optional() }), req.body);
   if (!getUnit(ctx, unitId)) throw notFound('No such unit.');
   stepUpOnInstanceAuthority(req, scope, [unitId]);
   if (!can(scope, PERMISSIONS.MANAGE_MEMBERS, unitId)) throw forbidden('You cannot add members to that unit.');
@@ -280,7 +280,7 @@ orgRouter.post('/units/:unitId/members/by-username', wrap((req, res) => {
   if (!unit) throw notFound('No such unit.');
   if (!can(scope, PERMISSIONS.MANAGE_MEMBERS, unitId)) throw forbidden('You cannot add members to that unit.');
   stepUpOnInstanceAuthority(req, scope, [unitId]);
-  const { username, mode, role_id, billet } = parse(z.object({ username: z.string().trim().min(1).max(40), mode: z.enum(['invite', 'add']), role_id: z.string().max(120).nullish(), billet: z.string().max(80).nullish() }), req.body);
+  const { username, mode, role_id, billet } = parse(z.object({ username: requiredText(40), mode: z.enum(['invite', 'add']), role_id: z.string().max(120).nullish(), billet: text(80).nullish() }), req.body);
   const target = ctx.db.prepare('SELECT id, first_name, last_name, email FROM users WHERE lower(username) = ? AND active = 1').get(username.toLowerCase()) as { id: string; first_name: string; last_name: string; email: string | null } | undefined;
   if (!target) throw notFound('No active account has that username. Check it with the person, or send an invitation link instead.');
   if (target.id === req.user.id) throw forbidden('A second authorized person must change your own membership.', 'self_membership_change');
@@ -370,7 +370,7 @@ orgRouter.post('/responsibilities/:id/end', wrap((req, res) => {
   const scope = scopeFor(ctx, req.user, req);
   // Authority first: someone who manages no members anywhere learns nothing about which responsibilities exist.
   if (!unitsWith(scope, PERMISSIONS.MANAGE_MEMBERS).length) throw forbidden('You cannot manage members.');
-  const { reason } = parse(z.object({ reason: z.string().trim().max(200).nullish() }), req.body || {});
+  const { reason } = parse(z.object({ reason: optionalText(200) }), req.body || {});
   endResponsibility(ctx, { actor: req.user, scope, stepUp: (units) => stepUpOnInstanceAuthority(req, scope, units) }, String(req.params.id), reason || null, clientIp(req));
   res.json({ ok: true } satisfies Ok);
 }));
@@ -420,8 +420,8 @@ const teamMessageBody = (req: Request, res: Response, next: NextFunction) => {
 };
 // How many files, and whether each decodes, are the service's to refuse, with a reason and an entry in the trail.
 const teamMessageSchema = z.object({
-  subject: z.string().trim().min(1).max(120),
-  body: z.string().trim().min(1).max(5000),
+  subject: requiredText(120),
+  body: requiredText(5000),
   files: z.array(z.object({ name: z.string().max(1000), type: z.string().max(200), content: z.string() })).optional(),
   confirmFiles: z.boolean().optional(),
 });
@@ -444,7 +444,7 @@ orgRouter.post('/units/:unitId/members/:userId/move', wrap((req, res) => {
   const ctx = req.ctx;
   const unitId = String(req.params.unitId);
   const userId = String(req.params.userId);
-  const body = parse(z.object({ to: z.string().max(64), entries: z.enum(['stay', 'move']).optional(), billet: z.string().max(80).nullish() }), req.body);
+  const body = parse(z.object({ to: z.string().max(64), entries: z.enum(['stay', 'move']).optional(), billet: text(80).nullish() }), req.body);
   const scope = scopeFor(ctx, req.user, req);
   // A move needs authority in both teams; resting on the instance's in either asks.
   stepUpOnInstanceAuthority(req, scope, [unitId]);
@@ -484,7 +484,7 @@ orgRouter.post('/units/:unitId/invites', wrap(async (req, res) => {
   const ctx = req.ctx;
   const unitId = String(req.params.unitId);
   const scope = scopeFor(ctx, req.user, req);
-  const body = parse(z.object({ email: emailField.optional(), first_name: z.string().max(80).optional(), last_name: z.string().max(80).optional(), rank_id: z.string().max(12).nullish(), billet: z.string().max(80).nullish(), role_id: z.string().max(120).nullish() }), req.body);
+  const body = parse(z.object({ email: emailField.optional(), first_name: text(80).optional(), last_name: text(80).optional(), rank_id: z.string().max(12).nullish(), billet: text(80).nullish(), role_id: z.string().max(120).nullish() }), req.body);
   const unit = getUnit(ctx, unitId);
   if (!unit) throw notFound('No such unit.');
   if (!can(scope, PERMISSIONS.MANAGE_MEMBERS, unitId)) throw forbidden('You cannot invite members to that unit.');
@@ -546,7 +546,7 @@ orgRouter.get('/roles', wrap((req, res) => {
   res.json(body);
 }));
 
-const roleBody = z.object({ unit_id: z.string().max(64), name: z.string().max(60), description: z.string().max(300).nullish(), color: z.string().max(20).nullish(), position: z.coerce.number().int(), permissions: z.coerce.number().int() });
+const roleBody = z.object({ unit_id: z.string().max(64), name: text(60), description: text(300).nullish(), color: z.string().max(20).nullish(), position: z.coerce.number().int(), permissions: z.coerce.number().int() });
 
 orgRouter.post('/roles', wrap((req, res) => {
   const ctx = req.ctx;
@@ -874,7 +874,7 @@ orgRouter.put('/team/:userId/profile', wrap((req, res) => {
 
 const joinCodeSchema = z.object({
   role_id: z.string().max(120).nullish(),
-  note: z.string().max(200).nullish(),
+  note: text(200).nullish(),
   max_uses: z.number().int().min(1).max(1000).nullish(),
   expires_in_hours: z.number().int().min(1).max(24 * 365).nullish(),
 });

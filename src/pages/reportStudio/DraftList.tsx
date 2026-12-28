@@ -11,6 +11,7 @@ import { invalidateDomains, useIdentity, useReportDrafts } from '@/lib/queries';
 import * as api from '@/lib/api';
 import { rangeForPeriod, dayKey } from '../../../shared/metrics';
 import { CUSTOM_PERIOD, rangeLabel, rangeProblems } from '../../../shared/dateRange';
+import { REPORT_LIMITS } from '../../../shared/api/misc';
 import DateRangePicker from '@/components/DateRangePicker';
 import { timeAgo } from '@/lib/utils';
 import { calendarNow } from '@/lib/calendar';
@@ -140,7 +141,7 @@ export function DraftList({ onOpen, embedded }: { onOpen: (id: string) => void; 
         description="Name it and pick the period it covers. The title can change later; the period stays as you set it here, and only records with at least one day inside it can be cited."
         footer={<><Button variant="ghost" onClick={() => setCreating(false)}>Cancel</Button><Button variant="primary" loading={busy} disabled={Boolean(problem)} onClick={create}>Start</Button></>}
       >
-        <Field label="Title"><Input autoFocus value={title} onChange={(e) => setTitle(e.target.value)} placeholder={`${named} input`} /></Field>
+        <Field label="Title"><Input autoFocus value={title} maxLength={REPORT_LIMITS.title} onChange={(e) => setTitle(e.target.value)} placeholder={`${named} input`} /></Field>
         <Field label="Period" hint={custom ? undefined : `${days.from} to ${days.to}`}>
           <DateRangePicker stacked everyEdit presets={STUDIO_PERIODS} seed={studioSeed} value={choice} errors={dayErrors} onChange={choose} className="w-full" />
         </Field>

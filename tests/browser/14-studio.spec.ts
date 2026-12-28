@@ -291,6 +291,31 @@ test('moving through the browser history from one open report to another shows t
   await expect(text).toHaveValue('Written in the second report.');
 });
 
+test('a section past its limit says so and keeps the whole paste, and the short boxes stop at theirs', async ({ page }) => {
+  const report = await savedReport(page, 'Long text check');
+  await page.goto(`/reports?open=${report.id}`);
+  const text = page.getByLabel('Mission accomplishment text');
+  await expect(text).toHaveValue('Written first.');
+  await expect(page.getByLabel('Report title')).toHaveAttribute('maxlength', '200');
+  await expect(page.getByLabel('Section 1 heading')).toHaveAttribute('maxlength', '200');
+  await expect(page.getByLabel('What changed in this revision')).toHaveAttribute('maxlength', '500');
+
+  const long = 'w'.repeat(20_001);
+  const problem = 'Mission accomplishment takes 20,000 characters at most. Shorten it, then save.';
+  await text.fill(long);
+  await expect(page.getByText('20,001 of 20,000 characters')).toBeVisible();
+  await expect(page.getByRole('alert').filter({ hasText: problem })).toHaveCount(1);
+  await page.getByRole('button', { name: 'Save revision' }).click();
+  await expect(page.getByText(problem)).toHaveCount(2);
+  await expect(text).toHaveValue(long);
+
+  await text.fill(long.slice(1));
+  await expect(page.getByText('20,000 of 20,000 characters')).toBeVisible();
+  await page.getByRole('button', { name: 'Save revision' }).click();
+  await expect(page.getByText('Saved through revision 2.')).toBeVisible();
+  expect((await report.latest()).sections[0].body.length).toBe(20_000);
+});
+
 test('an exported revision carries the facts as they were, not as they are now', async ({ page }) => {
   const record = await seedRecord(page, 'Original wording of the source', { quantity: 11 });
   const draft = await (await page.request.post('/api/studio/reports', {

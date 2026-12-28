@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { wrap, parse, clientIp } from '../lib/http.ts';
 import { requireAuth } from '../auth/middleware.ts';
 import { scopeFor } from '../authz/scope.ts';
-import { isoDate } from '../../shared/schemas.ts';
+import { isoDate, text } from '../../shared/schemas.ts';
 import { COLUMN_ROLES, DRILLS, DRILL_GROUPS, type FilingPlan, type LastLayout } from '../../shared/errorReports.ts';
 import {
   DRILL_PAGE, DRILL_PAGE_MAX, drillRows, errorReportsOverview, fileSnapshot, lastLayout, previewSnapshot, reportChoices, viewComparison, withdrawSnapshot,
@@ -47,7 +47,7 @@ const planSchema = z.object({
   columns: z.record(header, z.enum(COLUMN_ROLES)).default({}),
   // Null: close the statuses that usually mean closed, so a series' first preview needs one request, not two.
   closed_statuses: z.array(z.string().max(80)).max(100).nullable().default([]),
-  note: z.string().max(500).nullish(),
+  note: text(500).nullish(),
 });
 
 errorReportsRouter.post('/preview', wrap((req, res) => {
@@ -59,7 +59,7 @@ errorReportsRouter.post('/snapshots', wrap((req, res) => {
 }));
 
 errorReportsRouter.post('/snapshots/:id/withdraw', wrap((req, res) => {
-  const body = parse(z.object({ reason: z.string().max(500) }), req.body);
+  const body = parse(z.object({ reason: text(500) }), req.body);
   res.json(withdrawSnapshot(req.ctx, req.user, scopeFor(req.ctx, req.user, req), String(req.params.id), body.reason, clientIp(req)));
 }));
 

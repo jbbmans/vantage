@@ -64,7 +64,7 @@ export function ActionForm({ itemId, item, canResolve, onDone }: { canResolve: b
           <Select value={kind} onValueChange={setKind} options={['worked', 'contacted', 'escalated', 'corrected', 'reconciled', 'validated', 'resolved', 'noted'].filter((k) => canResolve || k !== 'resolved').map((k) => ({ value: k, label: k[0].toUpperCase() + k.slice(1) }))} />
         </Field>
         <Field label="How many" hint="Leave blank if this did not move a countable amount." error={countError}><NumberInput value={quantity} onChange={(e) => setQuantity(e.target.value)} placeholder="30" /></Field>
-        <Field label="Of what"><Input value={unitLabel} onChange={(e) => setUnitLabel(e.target.value)} placeholder={item.unit_label || 'ULOs'} list="work-units" /></Field>
+        <Field label="Of what"><Input value={unitLabel} maxLength={ACTION_LIMITS.unit_label} onChange={(e) => setUnitLabel(e.target.value)} placeholder={item.unit_label || 'ULOs'} list="work-units" /></Field>
         <datalist id="work-units">{cfg.unit_suggestions.map((u) => <option key={u} value={u} />)}</datalist>
         <div><Field label={`${cfg.currency_label} moved`} error={amountError}><NumberInput value={amount} onChange={(e) => setAmount(e.target.value)} placeholder="1118.38" /></Field>
           {item.source_file_id && item.amount != null && !amount && (

@@ -241,7 +241,7 @@ function OpenCase({ procedure, input, method }: { procedure: string; input: Bala
       <p className="text-sm font-semibold text-ink">Work it as a document</p>
       <p className="mt-0.5 text-xs text-ink-3">Opens a document under <span className="font-medium text-ink-2">{def.title}</span>, with {LIFECYCLE_PROCEDURES.has(procedure) ? 'these figures recorded as read from OAS' : 'its steps ready'}, in your hands. The procedure keeps the order; you decide.</p>
       <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-[1fr_12rem_auto] sm:items-end">
-        <Field label="Document number"><Input value={reference} onChange={(e) => setReference(e.target.value)} placeholder="e.g. M67854-26-RC-00112" /></Field>
+        <Field label="Document number"><Input maxLength={200} value={reference} onChange={(e) => setReference(e.target.value)} placeholder="e.g. M67854-26-RC-00112" /></Field>
         <Field label="Where it goes">
           <Select value={unit} onValueChange={setUnit} options={[{ value: 'private', label: 'Private to me' }, ...units.map((m) => ({ value: m.unit_id, label: m.unit_short || m.unit_name }))]} />
         </Field>

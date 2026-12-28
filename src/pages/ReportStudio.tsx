@@ -2,6 +2,7 @@ import { AlertTriangle, ArrowLeft, Check, Download, History, ShieldCheck } from 
 import { PageHeader, Button, EmptyState, Skeleton } from '@/components/ui/primitives';
 import { useParam } from '@/components/common';
 import { formatRange } from '@/lib/utils';
+import { REPORT_LIMITS } from '../../shared/api/misc';
 import { DraftList } from './reportStudio/DraftList';
 import { CitedEntry } from './reportStudio/CitedEntry';
 import { useEditor } from './reportStudio/useEditor';
@@ -32,7 +33,7 @@ function Editor({ id, onBack }: { id: string; onBack: () => void }) {
       <button type="button" onClick={onBack} className="mb-3 inline-flex items-center gap-1 text-xs text-ink-3 hover:text-ink"><ArrowLeft className="h-3.5 w-3.5" />All reports</button>
       <PageHeader
         eyebrow={formatRange(draft.period_start, draft.period_end)}
-        title={<input aria-label="Report title" value={title} onChange={(e) => setTitle(e.target.value)} className="doc-title w-full bg-transparent" />}
+        title={<input aria-label="Report title" value={title} maxLength={REPORT_LIMITS.title} onChange={(e) => setTitle(e.target.value)} className="doc-title w-full bg-transparent" />}
         lede={draft.latest_revision ? `Saved through revision ${draft.latest_revision}.` : 'Not saved yet. Pick the records this report is built from, then save a revision.'}
       >
         <Button onClick={() => setHistory(true)}><History className="h-4 w-4" />History</Button>

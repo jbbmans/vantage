@@ -33,7 +33,7 @@ import { discardDrafts, listDrafts, publishDrafts, putDraft } from '../services/
 import type { SettingDraft, SettingDrafts, SettingRestored, SettingsPublished } from '../../shared/settings.ts';
 import { editAnnouncement, listAnnouncements, postAnnouncement, withdrawAnnouncement } from '../services/announcements.ts';
 import { ANNOUNCEMENTS_OPEN_MAX } from '../../shared/announcements.ts';
-import { announcementEditSchema, announcementSchema, latestSettingsQuery, settingHistoryQuery } from '../../shared/schemas.ts';
+import { announcementEditSchema, announcementSchema, latestSettingsQuery, settingHistoryQuery, text } from '../../shared/schemas.ts';
 import { AUDIT_CSV_COLUMNS, SUBJECT_NAME, activityFeed, assertAuditExportFits, auditActions, auditDay, auditFilterLabel, auditQuery, auditRows, carriesActionList, drawAuditFile, type AuditTrail } from '../services/auditQuery.ts';
 import { sendExport } from '../services/exportLane.ts';
 import {
@@ -134,8 +134,8 @@ orgsRouter.get('/:orgId/home', inOrg('org.view'), wrap((req, res) => {
 
 orgsRouter.patch('/:orgId', inOrg('org.settings', 'org.owners'), wrap((req, res) => {
   const body = parse(z.object({
-    name: z.string().max(120).optional(),
-    short_name: z.string().max(40).nullish(),
+    name: text(120).optional(),
+    short_name: text(40).nullish(),
     settings: z.object({ vantageAccess: z.enum(['approval', 'notify']).optional() }).optional(),
   }), req.body);
   const scope = scopeFor(req.ctx, req.user, req);
@@ -178,7 +178,7 @@ orgsRouter.put('/:orgId/today-layout', inOrg('org.settings'), wrap((req, res) =>
 
 // What the Unit Instance says to its members on Today: plain text, blank for none. Its history is the settings history's.
 orgsRouter.put('/:orgId/welcome', inOrg('org.settings'), wrap((req, res) => {
-  const body = parse(z.object({ message: z.string().max(4000) }), req.body);
+  const body = parse(z.object({ message: text(4000) }), req.body);
   res.json({ message: setWelcomeMessage(req.ctx, req.user, orgOf(req).id, body.message, ip(req)) });
 }));
 
@@ -498,8 +498,8 @@ orgsRouter.put('/:orgId/retention/schedule', inOrg('org.retention'), wrap((req, 
     record_type: z.string().max(40),
     retain_days: z.coerce.number().int().min(1).max(36_500),
     disposition: z.enum(['destroy', 'anonymize', 'review']),
-    authority: z.string().max(300).nullable().optional(),
-    notes: z.string().max(1000).nullable().optional(),
+    authority: text(300).nullable().optional(),
+    notes: text(1000).nullable().optional(),
     enabled: z.boolean().optional(),
   }), req.body);
   res.json(saveSchedule(req.ctx, orgOf(req).id, body, req.user.id) satisfies RetentionSchedule);
@@ -516,7 +516,7 @@ orgsRouter.post('/:orgId/holds', inOrg('org.holds'), wrap((req, res) => {
     scope: z.enum(['instance', 'user', 'record_type']),
     subject_id: z.string().max(64).nullable().optional(),
     record_type: z.string().max(40).nullable().optional(),
-    reason: z.string().min(1).max(1000),
+    reason: text(1000).min(1),
   }), req.body);
   res.json(placeHold(req.ctx, orgOf(req).id, body, req.user.id) satisfies LegalHold);
 }));
@@ -689,7 +689,6 @@ orgsRouter.get('/:orgId/unit-roles', inOrg('org.roles', 'org.members', 'org.owne
 
 orgsRouter.get('/:orgId/configuration', inOrg('org.view'), wrap((req, res) => res.json(unitConfiguration(req.ctx, orgOf(req).id) satisfies Configuration)));
 
-const text = (max: number) => z.string().max(max);
 const billetBody = z.object({ unit_id: z.string().max(64).nullish(), title: text(80).optional(), code: text(20).nullish(), description: text(300).nullish(), active: z.boolean().optional() });
 const dutyTypeBody = z.object({ code: text(20).optional(), name: text(60).optional(), description: text(300).nullish(), active: z.boolean().optional() });
 const errorTypeBody = z.object({ code: text(20).optional(), name: text(80).optional(), description: text(300).nullish(), active: z.boolean().optional() });
@@ -794,7 +793,7 @@ orgsRouter.get('/:orgId/configuration/export', inOrg('org.export'), wrap(async (
 const configurationFile = z.object({
   format: z.literal(UNIT_CONFIG_FORMAT),
   generated_at: z.string().max(40).optional(),
-  organization: z.object({ id: z.string().max(64), name: z.string().max(120) }).optional(),
+  organization: z.object({ id: z.string().max(64), name: text(120) }).optional(),
   billets: z.array(z.object({ unit_id: z.string().max(64).nullish(), title: text(80).trim().min(1), code: text(20).nullish(), description: text(300).nullish() })).max(2000).default([]),
   dutyTypes: z.array(z.object({ code: text(20).default(''), name: text(60).trim().min(1), description: text(300).nullish() })).max(500).default([]),
   trainingRequirements: z.array(z.object({
@@ -836,12 +835,12 @@ orgsRouter.post('/:orgId/configuration/import', inOrg('org.config'), wrap((req, 
 orgsRouter.get('/:orgId/access', inOrg('org.access', 'org.audit'), wrap((req, res) => res.json({ grants: accessForOrg(req.ctx, orgOf(req).id) } satisfies OrgAccess)));
 
 orgsRouter.post('/:orgId/access/:id/approve', inOrg('org.access'), wrap((req, res) => {
-  const { note } = parse(z.object({ note: z.string().max(500).nullish() }), req.body ?? {});
+  const { note } = parse(z.object({ note: text(500).nullish() }), req.body ?? {});
   res.json(decideAccess(req.ctx, req.user, orgOf(req).id, String(req.params.id), true, note ?? null, ip(req)) satisfies AccessGrant);
 }));
 
 orgsRouter.post('/:orgId/access/:id/deny', inOrg('org.access'), wrap((req, res) => {
-  const { note } = parse(z.object({ note: z.string().max(500).nullish() }), req.body ?? {});
+  const { note } = parse(z.object({ note: text(500).nullish() }), req.body ?? {});
   res.json(decideAccess(req.ctx, req.user, orgOf(req).id, String(req.params.id), false, note ?? null, ip(req)) satisfies AccessGrant);
 }));
 

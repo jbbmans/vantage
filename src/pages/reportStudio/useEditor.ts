@@ -6,7 +6,7 @@ import { editorClock, track } from '@/lib/telemetry';
 import * as api from '@/lib/api';
 import { formatDollars, formatNumber } from '../../../shared/metrics';
 import type { SavedSection as Section, SourceSnapshot, StaleSource } from '../../../shared/api/misc';
-import { BLANK_SECTIONS } from './sections';
+import { BLANK_SECTIONS, sectionTooLong } from './sections';
 
 /** What the author can change, as one string, so a report nobody has edited is told from one somebody has. */
 const written = (title: string, sections: Section[], cited: Iterable<string>, versions: Record<string, number>) =>
@@ -117,6 +117,8 @@ export function useEditor(id: string) {
   };
 
   const save = async () => {
+    const tooLong = sections.map(sectionTooLong).find(Boolean);
+    if (tooLong) { toast.error(tooLong); return; }
     setBusy(true);
     setStale(null);
     try {

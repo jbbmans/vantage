@@ -146,6 +146,7 @@ test('what happened says how much the record takes before it is sent, and a long
   const form = page.getByRole('region', { name: 'What did you do?' });
   const what = form.getByLabel('What happened');
   await expect(form.getByText('0 of 2,000 characters')).toBeVisible();
+  await expect(form.getByLabel('Of what')).toHaveAttribute('maxlength', '60');
 
   const note = 'n'.repeat(2400);
   const problem = 'Your own record takes 2,000 characters at most.';

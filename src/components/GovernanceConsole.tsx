@@ -326,7 +326,7 @@ export function RetentionConsole({ orgId }: { orgId: string }) {
                 <Select value={draft.disposition} onValueChange={(v) => setDraft({ ...draft, disposition: v as Disposition })}
                   options={[{ value: 'review', label: 'Report only: never acts on its own' }, { value: 'anonymize', label: 'Anonymize: keep the counts, drop the words' }, { value: 'destroy', label: 'Destroy: remove the row' }]} />
               </Field>
-              <Field label="Authority" hint="the schedule this comes from"><Input value={draft.authority || ''} onChange={(e) => setDraft({ ...draft, authority: e.target.value })} placeholder="NARA GRS 2.2, item 010" /></Field>
+              <Field label="Authority" hint="the schedule this comes from"><Input maxLength={300} value={draft.authority || ''} onChange={(e) => setDraft({ ...draft, authority: e.target.value })} placeholder="NARA GRS 2.2, item 010" /></Field>
               <Switch checked={Boolean(draft.enabled)} onChange={(v) => setDraft({ ...draft, enabled: v })} label="Enabled" description="Off means this schedule is recorded but never runs." />
             </div>
           }

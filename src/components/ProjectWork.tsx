@@ -41,7 +41,7 @@ export function ProjectWork({ projectId, unitId, canAdd }: { projectId: string; 
       {adding && (
         <div className="mb-3 flex flex-wrap items-end gap-2">
           <Field label="What needs doing?" className="min-w-[16rem] flex-1">
-            <Input value={title} autoFocus onChange={(e) => setTitle(e.target.value)}
+            <Input value={title} maxLength={300} autoFocus onChange={(e) => setTitle(e.target.value)}
               onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); void add(); } if (e.key === 'Escape') setAdding(false); }} />
           </Field>
           <span className="flex gap-2 pb-0.5">

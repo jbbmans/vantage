@@ -30,7 +30,8 @@ import { teamWorkload, parseWindow } from '../services/record.ts';
 import { PROCEDURES, PROCEDURE_LIST, PROCEDURE_VERSIONS, suggestProcedure } from '../../shared/procedures.ts';
 import { SIMPLE_STAGES, STAGES } from '../../shared/caseModel.ts';
 import { zoneOf } from '../lib/zone.ts';
-import { isoDate } from '../../shared/schemas.ts';
+import { isoDate, text } from '../../shared/schemas.ts';
+import { ACTION_LIMITS } from '../../shared/api/work.ts';
 import { parseBulkWork, previewBulkWork, runBulkWork, bulkHandoffCandidates } from '../services/bulkWork.ts';
 import { BULK_WORK_LIMIT } from '../../shared/bulkWork.ts';
 import { limitOf } from '../services/limits.ts';
@@ -168,8 +169,8 @@ const optionalDay = isoDate.or(z.literal('')).nullable().optional();
 
 const createSchema = z.object({
   unit_id: z.string().max(64).nullable().optional(),
-  title: z.string().max(300),
-  reference: z.string().max(200).nullable().optional(),
+  title: text(300),
+  reference: text(200).nullable().optional(),
   due_date: optionalDay,
   project_id: z.string().max(64).nullable().optional(),
   visibility: z.enum(['private', 'unit']).optional(),
@@ -273,8 +274,8 @@ workRouter.get('/clearable', wrap((req, res) => {
 const patchSchema = z.object({
   state: z.enum(WORK_STATES).optional(),
   acknowledge_source_change: z.boolean().optional(),
-  title: z.string().max(300).optional(),
-  reference: z.string().max(200).nullable().optional(),
+  title: text(300).optional(),
+  reference: text(200).nullable().optional(),
   due_date: optionalDay,
   project_id: z.string().max(64).nullable().optional(),
   version: z.coerce.number().int().optional(),
@@ -291,10 +292,10 @@ workRouter.patch('/items/:id', wrap((req, res) => {
 
 const actionSchema = z.object({
   kind: z.enum(ACTION_KINDS).default('worked'),
-  note: z.string().max(5000).nullable().optional(),
+  note: text(ACTION_LIMITS.note).nullable().optional(),
   occurred_at: optionalDay,
   quantity: z.coerce.number().nullable().optional(),
-  unit_label: z.string().max(60).nullable().optional(),
+  unit_label: text(ACTION_LIMITS.unit_label).nullable().optional(),
   dollar_amount: z.coerce.number().nullable().optional(),
   dollar_type: z.string().max(60).nullable().optional(),
   draft_record: z.boolean().default(false),
@@ -388,7 +389,7 @@ workRouter.get('/views', wrap((req, res) => {
 
 const viewSchema = z.object({
   id: z.string().max(64).nullable().optional(),
-  name: z.string().max(80),
+  name: text(80),
   unit_id: z.string().max(64).nullable().optional(),
   shared: z.boolean().optional(),
   config: z.unknown().optional(),
