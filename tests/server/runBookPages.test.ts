@@ -81,3 +81,10 @@ test('the Render page restores into a new file, since its Shell goes when the se
   assert.match(restore, /Rehearse this on a throwaway service first/);
   assert.ok(read('docs/operations.md').includes('(deploy-render.md#restoring-a-backup)'));
 });
+
+test('the Render page keeps connected mailboxes through a change of secret, as the run book does', () => {
+  const mailboxes = read('docs/deploy-render.md').split('\n').find((l) => l.startsWith('- **Microsoft 365 mailboxes**'))!;
+  assert.ok(mailboxes.includes('(operations.md#changing-the-secret)'));
+  assert.doesNotMatch(mailboxes, /makes stored tokens unreadable|every mailbox has to be authorized again/);
+  assert.match(section(read('docs/operations.md'), 'Changing the secret'), /mailbox tokens/);
+});
