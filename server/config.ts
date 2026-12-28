@@ -516,6 +516,11 @@ function resolveTrustProxy(raw: string | undefined, production: boolean): boolea
   return raw;
 }
 
+/** What seals a workstation's values when VANTAGE_SECRET is not set. Anyone can read it here. */
+const DEVELOPMENT_SECRET = 'vantage-development-secret-not-for-production-use';
+/** Secrets this repository publishes, the second in .env.example: long enough to pass for one, and no secret at all. */
+const PUBLISHED_SECRETS: readonly string[] = [DEVELOPMENT_SECRET, 'change-me-to-a-long-random-string-of-at-least-32-characters'];
+
 export function loadConfig(env = process.env): AppConfig {
   const production = env.NODE_ENV === 'production';
   const test = env.VANTAGE_TEST === '1';
@@ -537,7 +542,11 @@ export function loadConfig(env = process.env): AppConfig {
   let secret = String(env.VANTAGE_SECRET || '');
   if (secret.length < 32) {
     if (production) throw new Error('VANTAGE_SECRET must be at least 32 characters in production.');
-    secret = env.VANTAGE_SECRET || 'vantage-development-secret-not-for-production-use';
+    secret = env.VANTAGE_SECRET || DEVELOPMENT_SECRET;
+  }
+  // Refused only as the current secret: a service already sealed under one names it as the earlier secret to change it.
+  if (production && PUBLISHED_SECRETS.includes(secret.trim())) {
+    throw new Error('VANTAGE_SECRET is a value published with Vantage (the placeholder in .env.example or the development secret), so it protects nothing. Set a random one of at least 32 characters. If this service already ran with the published value, put that value in VANTAGE_SECRET_PREVIOUS for one start (docs/operations.md, Changing the secret).');
   }
   const previousSecrets = envList(env, 'VANTAGE_SECRET_PREVIOUS', []).filter((s) => s !== secret);
   if (production && previousSecrets.some((s) => s.length < 32)) throw new Error('VANTAGE_SECRET_PREVIOUS must hold the earlier secret exactly, at least 32 characters.');

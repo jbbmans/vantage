@@ -292,6 +292,10 @@ because it may have been exposed:
    which does not change.
 3. Remove `VANTAGE_SECRET_PREVIOUS` and restart.
 
+A production start refuses the placeholder in `.env.example` and the development secret as `VANTAGE_SECRET`, since both
+are published. A service that already ran with one of them changes it by the same steps: the published value goes in
+`VANTAGE_SECRET_PREVIOUS`, which still takes it.
+
 Started with a secret that opens nothing in the database, Vantage refuses to start and says which variable to set.
 Exports taken before the change still import while `VANTAGE_SECRET_PREVIOUS` holds the old value.
 

@@ -1,5 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { loadConfig } from '../../server/config.ts';
 import { startApp } from './helpers.ts';
 
@@ -16,6 +17,18 @@ test('browser backups are off unless a deployment asks for them', () => {
 test('the legacy public profile will not run outside production, where it would use the built-in secret', () => {
   assert.throws(() => loadConfig({ NODE_ENV: 'development', VANTAGE_DEPLOYMENT_PROFILE: 'legacy-public' }), /legacy-public needs NODE_ENV=production/);
   assert.equal(loadConfig({ NODE_ENV: 'development' }).deployment.profile, 'development', 'a workstation is still development');
+});
+
+test('production refuses a secret this repository publishes, and still takes it as the earlier secret so a service can change it', () => {
+  const example = readFileSync(new URL('../../.env.example', import.meta.url), 'utf8').match(/^VANTAGE_SECRET=(.*)$/m)![1];
+  assert.ok(example.length >= 32, 'long enough to pass for a secret');
+  const builtIn = loadConfig({ NODE_ENV: 'development' }).secret;
+  const production = { NODE_ENV: 'production', VANTAGE_SETUP_TOKEN: 't'.repeat(24), VANTAGE_PUBLIC_URL: 'https://vantage.example.com' };
+  for (const published of [example, builtIn]) {
+    assert.throws(() => loadConfig({ ...production, VANTAGE_SECRET: published }), (e: Error) => /^VANTAGE_SECRET /.test(e.message) && e.message.includes('VANTAGE_SECRET_PREVIOUS') && !e.message.includes(published));
+    assert.deepEqual(loadConfig({ ...production, VANTAGE_SECRET: SECRET, VANTAGE_SECRET_PREVIOUS: published }).previousSecrets, [published]);
+    assert.equal(loadConfig({ NODE_ENV: 'development', VANTAGE_SECRET: published }).secret, published, 'a workstation may keep it');
+  }
 });
 
 test('a username reserved for a configured owner cannot be registered by anyone else', async () => {
