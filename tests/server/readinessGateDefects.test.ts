@@ -105,6 +105,35 @@ test('team workload, and its report and export, read the units beneath only wher
   assert.equal((leader.body.members as Array<{ id: string; assigned: number }>).find((m) => m.id === kid.id)?.assigned, 1);
 });
 
+test('each document a leader’s workload lists says whether the leader may open it: a team’s own documents open to that team', async () => {
+  // Whoever creates a unit is a member of it, so this leader is another: G8's, with a role that reaches down to FISCAL.
+  const role = await app.call('POST', '/api/org/roles', { token: op.token, body: { unit_id: 'G8', name: 'Staff Lead', position: 50, permissions: PERMISSIONS.VIEW_UNIT | PERMISSIONS.VIEW_RECORDS } });
+  assert.equal(role.status, 201, JSON.stringify(role.body));
+  const u = await app.register('stafflead');
+  await enroll(app, op.token, 'G8', u.id);
+  assert.equal((await app.call('POST', `/api/org/team/${u.id}/roles`, { token: op.token, body: { role_id: role.body.id, unit_id: 'G8' } })).status, 200);
+  const lead = (await app.login('stafflead')).body.token as string;
+  const late = async (unit_id: string) => {
+    const made = await app.call('POST', '/api/work/items', { token: op.token, body: { title: `${unit_id} late case`, unit_id, visibility: 'unit', due_date: day(-9) } });
+    assert.equal(made.status, 201, JSON.stringify(made.body));
+    return made.body.id as string;
+  };
+  const theirs = await late('FISCAL');
+  const ours = await late('G8');
+
+  const read = await app.call('GET', '/api/work/workload?unit_id=G8', { token: lead });
+  assert.equal(read.status, 200, JSON.stringify(read.body));
+  for (const list of ['unassigned', 'attention'] as const) {
+    const rows = read.body[list] as Array<{ id: string; title: string; open?: boolean }>;
+    assert.equal(rows.find((r) => r.id === theirs)?.open, false, `${list}: the team’s document is listed, and marked as not the leader’s to open`);
+    assert.equal(rows.find((r) => r.id === ours)?.open, true, `${list}: the leader’s own unit’s document opens`);
+    for (const r of rows) {
+      const page = await app.call('GET', `/api/work/items/${r.id}`, { token: lead });
+      assert.equal(page.status, r.open ? 200 : 403, `${list}: ${r.title} answers as it was marked`);
+    }
+  }
+});
+
 test('a unit-measured goal reads the units beneath only where its setter does, and its contributors only where their reader does', async () => {
   const goal = (token: string, visibility: 'private' | 'unit') => app.call('POST', '/api/records/goals', {
     token, body: { title: 'G8 obligations', status: 'active', visibility, unit_id: 'G8', measure_scope: 'unit', metric_id: 'money:obligated', direction: 'increase', target_value: 1, period_start: day(-30), period_end: day(30), filters: { user_id: kid.id } },

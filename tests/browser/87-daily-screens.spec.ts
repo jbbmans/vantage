@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
-import { ensureSetup, loginAs, OPERATOR, registerAs, unique } from './fixtures';
+import { ensureSetup, joinUnit, loginAs, OPERATOR, registerAs, unique } from './fixtures';
+import { PERMISSIONS } from '../../shared/permissions';
 
 /**
  * The screens a section works in every day, start to finish in as few steps as the work allows. A sheet Vantage can read
@@ -396,4 +397,41 @@ test('compact rows fit one line to a case, the whole cell around a tick box answ
   await expect.poll(height).toBe(36);
   await page.getByLabel(/^Compact rows/).uncheck();
   await expect.poll(height).toBe(52);
+});
+
+test('Workload links a document only where its reader can open it: a team’s own document is listed without a link', async ({ page, browser }) => {
+  const short = `W${unique('').slice(-4).toUpperCase()}`;
+  const post = async (path: string, data: Record<string, unknown>) => {
+    const made = await page.request.post(path, { headers: H, data });
+    expect(made.ok(), await made.text()).toBeTruthy();
+    return (await made.json()).id as string;
+  };
+  const teamId = await post('/api/org/units', { name: `Workload Team ${short}`, short_name: short, parent_id: 'G8' });
+  // Due long ago, so both are first in lists that other tests have filled.
+  const add = (unit: string, reference: string) => post('/api/work/items', { unit_id: unit, visibility: 'unit', title: 'Synthetic workload check', reference, due_date: '1999-01-01' });
+  const theirs = await add(teamId, `${short}-TEAM`);
+  const ours = await add('G8', `${short}-OWN`);
+
+  // Whoever creates a unit is a member of it, so the page is read by another leader: G8's, with a role that reaches down.
+  const context = await browser.newContext({ reducedMotion: 'reduce' });
+  const lead = await context.newPage();
+  try {
+    await registerAs(lead, unique('worklead'));
+    await joinUnit(page.request, lead.request);
+    const me = await (await lead.request.get('/api/me')).json();
+    const role = await post('/api/org/roles', { unit_id: 'G8', name: `Lead ${short}`, position: 50, permissions: PERMISSIONS.VIEW_UNIT | PERMISSIONS.VIEW_RECORDS });
+    const given = await page.request.post(`/api/org/team/${me.user.id}/roles`, { headers: H, data: { role_id: role, unit_id: 'G8' } });
+    expect(given.ok(), await given.text()).toBeTruthy();
+    expect((await lead.request.get(`/api/work/items/${theirs}`)).status(), 'the leader is not a member of the team').toBe(403);
+
+    await lead.goto('/team/workload');
+    const row = (reference: string) => lead.locator('section.card').filter({ has: lead.getByRole('heading', { name: 'Unassigned', exact: true }) }).getByRole('listitem').filter({ hasText: reference });
+    await expect(row(`${short}-OWN`).getByRole('link')).toHaveAttribute('href', `/work/items/${ours}`);
+    await expect(row(`${short}-TEAM`)).toContainText('Synthetic workload check');
+    await expect(row(`${short}-TEAM`).getByRole('link')).toHaveCount(0);
+  } finally {
+    await context.close();
+    // Taken away again, so the lists other tests read do not start with them.
+    await page.request.post('/api/work/items/delete', { headers: H, data: { ids: [theirs, ours] } });
+  }
 });

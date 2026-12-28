@@ -265,11 +265,14 @@ export function teamWorkload(ctx: AppContext, user: SessionUser, scope: Scope, u
     submitted: sectionCount('COUNT(*)', "e.kind = 'action_submitted'"),
   };
 
+  // The counts reach the units beneath; a shared document opens only to a member of its unit. Each row listed says which it
+  // is, by the rule the document's own page asks, so no row links to a page that turns its reader away.
+  const listed = (i: ItemRow): AssignedItem => ({ ...summarizeItem(ctx, i), open: readable(scope, user, i) });
   const unassigned = open.filter((i) => !i.claimed_by)
     .sort((a, b) => (a.due_date || '9999').localeCompare(b.due_date || '9999'))
-    .slice(0, 12).map((i) => summarizeItem(ctx, i));
+    .slice(0, 12).map(listed);
   const attention = open.filter((i) => stageOf(i) === 'blocked' || (i.due_date && i.due_date < today) || stageOf(i) === 'verification_required')
-    .slice(0, 12).map((i) => summarizeItem(ctx, i));
+    .slice(0, 12).map(listed);
 
   let members: WorkloadMember[] = [];
   if (includeMembers) {

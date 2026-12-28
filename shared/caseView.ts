@@ -182,6 +182,8 @@ export interface AssignedItem {
   amount: number | null; amount_type: string | null; procedure_key: string | null; procedure_short: string | null;
   next_step: { key: string; title: string; status: string; note: string | null } | null;
   version: number;
+  /** Whether the reader may open the case. Sent by the workload, whose lists reach units the reader is not a member of. */
+  open?: boolean;
 }
 
 /** One person's recorded contribution in a window; CONTRIBUTION_DEFINITIONS says what each count means. */
