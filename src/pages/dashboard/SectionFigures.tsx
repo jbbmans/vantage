@@ -2,7 +2,7 @@ import { Link } from 'react-router-dom';
 import { Building2, Users } from 'lucide-react';
 import { Panel, Skeleton } from '@/components/ui/primitives';
 import { BarChart, FigureFrame, FigureTable, clientVisual } from '@/components/analytics';
-import { WorkRow } from '@/components/work';
+import { AttentionList } from '@/components/work';
 import { useWorkload } from '@/lib/queries';
 import { WAITING_LABEL, type WaitingCategory } from '../../../shared/caseModel';
 import { formatDate } from '../../../shared/metrics';
@@ -52,9 +52,7 @@ export function SectionDetail({ unitId }: { unitId: string }) {
   return (
     <div className="mt-6 grid grid-cols-1 gap-4 lg:grid-cols-2">
       <Panel title="Needs a decision" subtitle="Blocked, overdue, or waiting on verification in your section" padded={false}>
-        {w.data.attention.length === 0 ? <p className="px-4 py-3 text-sm text-ink-3">Nothing is stuck.</p> : (
-          <ul className="divide-y divide-line">{w.data.attention.slice(0, 5).map((item) => <WorkRow key={item.id} item={item} />)}</ul>
-        )}
+        <AttentionList items={w.data.attention} total={w.data.attention_total} />
       </Panel>
       <FigureFrame
         question="Who holds what"

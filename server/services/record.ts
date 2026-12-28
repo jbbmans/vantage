@@ -246,6 +246,26 @@ export function contributionHistory(ctx: AppContext, user: SessionUser, scope: S
   });
 }
 
+/** How many of the documents that need a decision a leader's screens list, and how many of those places are kept for work with no due date. */
+const ATTENTION_LISTED = 6;
+const UNDATED_KEPT = 2;
+
+/** Soonest due first, work with no due date after it, and then whatever was brought in first, so a cut is always the same. */
+const soonestFirst = (a: ItemRow, b: ItemRow) =>
+  (a.due_date || '9999').localeCompare(b.due_date || '9999') || a.created_at.localeCompare(b.created_at) || a.id.localeCompare(b.id);
+
+/**
+ * The first rows of work that needs a decision. Blocked or unverified work with no due date keeps a place or two at the
+ * end, or a section with a few overdue documents would never be shown it.
+ */
+function firstToDecide(rows: ItemRow[]): ItemRow[] {
+  const sorted = [...rows].sort(soonestFirst);
+  const dated = sorted.filter((i) => i.due_date);
+  const undated = sorted.filter((i) => !i.due_date);
+  const places = ATTENTION_LISTED - Math.min(undated.length, UNDATED_KEPT);
+  return [...dated.slice(0, places), ...undated].slice(0, ATTENTION_LISTED);
+}
+
 export function teamWorkload(ctx: AppContext, user: SessionUser, scope: Scope, unitId: string, w: Window): WorkloadResponse {
   if (!can(scope, PERMISSIONS.VIEW_RECORDS, unitId)) throw forbidden('You cannot view workload for that unit.');
   const includeMembers = can(scope, PERMISSIONS.VIEW_MEMBER_DETAIL, unitId);
@@ -314,10 +334,10 @@ export function teamWorkload(ctx: AppContext, user: SessionUser, scope: Scope, u
   // is, by the rule the document's own page asks, so no row links to a page that turns its reader away.
   const listed = (rows: ItemRow[]): AssignedItem[] => summarizeItems(ctx, rows).map((item, n) => ({ ...item, open: readable(scope, user, rows[n]) }));
   const unassigned = listed(open.filter((i) => !i.claimed_by)
-    .sort((a, b) => (a.due_date || '9999').localeCompare(b.due_date || '9999'))
+    .sort(soonestFirst)
     .slice(0, 12));
-  const attention = listed(open.filter((i) => stageOf(i) === 'blocked' || (i.due_date && i.due_date < today) || stageOf(i) === 'verification_required')
-    .slice(0, 12));
+  const toDecide = open.filter((i) => stageOf(i) === 'blocked' || (i.due_date && i.due_date < today) || stageOf(i) === 'verification_required');
+  const attention = listed(firstToDecide(toDecide));
 
   let members: WorkloadMember[] = [];
   if (includeMembers) {
@@ -348,7 +368,7 @@ export function teamWorkload(ctx: AppContext, user: SessionUser, scope: Scope, u
 
   const unit = ctx.db.prepare('SELECT name, short_name FROM units WHERE id = ?').get(unitId) as { name: string; short_name: string | null } | undefined;
   return {
-    unit_id: unitId, unit_name: unit ? unit.short_name || unit.name : null, rolls_up: unitIds.length - 1, window: w, section, unassigned, attention, members, members_visible: includeMembers,
+    unit_id: unitId, unit_name: unit ? unit.short_name || unit.name : null, rolls_up: unitIds.length - 1, window: w, section, unassigned, attention, attention_total: toDecide.length, members, members_visible: includeMembers,
     definitions: CONTRIBUTION_DEFINITIONS, limitations: WORKLOAD_LIMITATIONS,
   };
 }

@@ -47,6 +47,17 @@ export const personName = (p: { name: string; rank?: string | null } | undefined
 export type WorkRowItem = Pick<AssignedItem, 'id' | 'title' | 'reference' | 'natural_key' | 'due_date' | 'stage'>
   & Partial<Pick<AssignedItem, 'waiting_category' | 'waiting_since' | 'blocked_reason' | 'next_step' | 'open'>>;
 
+/** The rows of "Needs a decision", on Today and Team workload, saying how many more there are when the list is cut. */
+export function AttentionList({ items, total }: { items: WorkRowItem[]; total: number }) {
+  if (!items.length) return <p className="px-4 py-3 text-sm text-ink-3">Nothing is stuck.</p>;
+  return (
+    <>
+      <ul className="divide-y divide-line">{items.map((i) => <WorkRow key={i.id} item={i} />)}</ul>
+      {total > items.length && <p className="border-t border-line px-4 py-2 text-xs text-ink-3">Showing {items.length} of {total}, soonest due first.</p>}
+    </>
+  );
+}
+
 export function WorkRow({ item, showNext = true, trailing, action }: {
   item: WorkRowItem; showNext?: boolean; trailing?: React.ReactNode;
   /** A button for the one move the row offers without opening it (Claim, Done). It sits beside the link, never inside it. */

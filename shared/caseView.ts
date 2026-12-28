@@ -212,7 +212,9 @@ export interface WorkloadResponse {
     documents_researched: number; resolved: number; verified: number; submitted: number;
   };
   unassigned: AssignedItem[];
+  /** The first of the blocked, overdue and unverified work, soonest due first, and how much of it there is. */
   attention: AssignedItem[];
+  attention_total: number;
   members: WorkloadMember[];
   members_visible: boolean;
   definitions: typeof CONTRIBUTION_DEFINITIONS;

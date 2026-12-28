@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowDown, ArrowUp, Info } from 'lucide-react';
 import { Panel, Progress, Skeleton, Tooltip } from '@/components/ui/primitives';
-import { WorkRow, StageBadge } from '@/components/work';
+import { AttentionList, WorkRow, StageBadge } from '@/components/work';
 import { useWorkload } from '@/lib/queries';
 import { STAGE_LABEL, WAITING_LABEL, type WaitingCategory } from '../../shared/caseModel';
 import { cn, formatRange } from '@/lib/utils';
@@ -163,7 +163,7 @@ export default function TeamWorkload({ unitId }: { unitId: string }) {
           {d.unassigned.length === 0 ? <p className="px-4 py-3 text-sm text-ink-3">Everything open has someone on it.</p> : <ul className="divide-y divide-line">{d.unassigned.slice(0, 6).map((i) => <WorkRow key={i.id} item={i} showNext={false} />)}</ul>}
         </Panel>
         <Panel title="Needs a decision" subtitle={`${STAGE_LABEL.blocked as string}, overdue, or waiting on verification`} padded={false}>
-          {d.attention.length === 0 ? <p className="px-4 py-3 text-sm text-ink-3">Nothing is stuck.</p> : <ul className="divide-y divide-line">{d.attention.slice(0, 6).map((i) => <WorkRow key={i.id} item={i} />)}</ul>}
+          <AttentionList items={d.attention} total={d.attention_total} />
         </Panel>
       </div>
 

@@ -242,3 +242,23 @@ test('importing a sheet again credits nothing on the documents it changed to who
   assert.ok(await listed(op.token), 'a hand-off is still listed for whoever made it');
   assert.equal(await practiced(op.token), undefined, 'and is not practice');
 });
+
+test('work that needs a decision comes soonest due first, says how much there is, and keeps a place for stuck work with no due date', async () => {
+  assert.equal((await post(op.token, '/api/org/units', { name: 'G8 Fiscal', short_name: 'FISCAL', code: 'fiscal', parent_id: 'G8' })).status, 201);
+  const add = async (reference: string, stage: string, state: string, due: string | null) => {
+    const made = await post(op.token, '/api/work/items', { unit_id: 'FISCAL', title: 'Synthetic aged obligation', reference });
+    assert.equal(made.status, 201, JSON.stringify(made.body));
+    app.ctx.db.prepare('UPDATE work_items SET stage = ?, state = ?, due_date = ? WHERE id = ?').run(stage, state, due, made.body.id);
+  };
+  for (let n = 1; n <= 12; n += 1) await add(`SYN-D-${String(n).padStart(2, '0')}`, 'researching', 'in_progress', `2026-02-${String(n).padStart(2, '0')}`);
+  await add('SYN-D-BLOCKED', 'blocked', 'in_progress', null);
+  await add('SYN-D-OPEN', 'researching', 'in_progress', null);
+  // The one that has waited longest was brought in last, and stands at another stage than the rest.
+  await add('SYN-D-ZZ', 'waiting', 'waiting', '2025-06-01');
+
+  const read = (await get(op.token, '/api/work/workload?unit_id=FISCAL')).body;
+  const listed = read.attention.map((i: any) => i.reference);
+  assert.deepEqual(listed.slice(0, 4), ['SYN-D-ZZ', 'SYN-D-01', 'SYN-D-02', 'SYN-D-03']);
+  assert.equal(listed.at(-1), 'SYN-D-BLOCKED', 'overdue work does not push it off the list');
+  assert.equal(read.attention_total, 14, 'and the count is of all of it');
+});

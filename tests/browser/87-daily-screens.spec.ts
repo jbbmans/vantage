@@ -452,6 +452,30 @@ test('Workload links a document only where its reader can open it: a team’s ow
   }
 });
 
+test('Needs a decision says how much it leaves out, on Workload and on Today', async ({ page }) => {
+  const short = `N${unique('').slice(-4).toUpperCase()}`;
+  const made = await page.request.post('/api/org/units', { headers: H, data: { name: `Decision Team ${short}`, short_name: short, parent_id: 'G8' } });
+  expect(made.ok(), await made.text()).toBeTruthy();
+  const team = (await made.json()).id as string;
+  const ids: string[] = [];
+  try {
+    for (let n = 1; n <= 7; n += 1) {
+      const item = await page.request.post('/api/work/items', { headers: H, data: { unit_id: team, visibility: 'unit', title: 'Synthetic overdue check', reference: `${short}-${n}`, due_date: `1998-01-0${8 - n}` } });
+      expect(item.ok(), await item.text()).toBeTruthy();
+      ids.push((await item.json()).id);
+    }
+    const panel = page.locator('section.card').filter({ has: page.getByRole('heading', { name: 'Needs a decision', exact: true }) });
+    await page.goto(`/team/workload?unit=${team}`);
+    await expect(panel.getByRole('listitem')).toHaveCount(6);
+    await expect(panel.getByRole('listitem').first()).toContainText(`${short}-7`);
+    await expect(panel).toContainText('Showing 6 of 7, soonest due first.');
+    await page.goto('/');
+    await expect(panel).toContainText(/Showing 6 of \d+, soonest due first\./);
+  } finally {
+    await page.request.post('/api/work/items/delete', { headers: H, data: { ids } });
+  }
+});
+
 test('a sixty-character document number with no space in it wraps on a phone, on Today, in Deleted work and in what the source said', async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 640 });
   const tag = unique('WIDE').toUpperCase();
