@@ -246,3 +246,71 @@ test('Search leaves out the FMRA reference while Reference is off, and lists it 
     await context.close();
   }
 });
+
+test('a draft kept in a module that is off opens from Drafts over the card, and Today does not ask for it', async ({ page, browser }) => {
+  test.setTimeout(150_000);
+  await loginAs(page, OPERATOR.username);
+  const context = await browser.newContext({ reducedMotion: 'reduce' });
+  const member = await context.newPage();
+  await registerAs(member, unique('unsent'));
+  await joinUnit(page.request, member.request);
+  const tag = unique('Example ');
+  const post = async (path: string, data: Record<string, unknown>) => {
+    const res = await member.request.post(path, { headers: H, data });
+    expect(res.ok(), await res.text()).toBeTruthy();
+  };
+  await post('/api/correspondence/threads', { subject: `${tag} obligation review`, visibility: 'private' });
+  await post('/api/drafts/forms', { kind: 'goal', payload: { title: `${tag} goal`, type: 'quarterly' } });
+  await post('/api/drafts/forms', { kind: 'training', payload: { title: `${tag} course`, type: 'course' } });
+  await post('/api/drafts/forms', { kind: 'award', payload: { name: `${tag} award`, type: 'loa' } });
+  await post('/api/drafts/forms', { kind: 'task', payload: { title: `${tag} task` } });
+  const card = (id: string) => member.locator(`[data-module-off="${id}"]`);
+  const fromDrafts = (title: string) => member.getByRole('main').getByRole('link', { name: new RegExp(`^${title}`) });
+  try {
+    await member.goto('/');
+    const needs = member.getByRole('region', { name: 'Needs you' });
+    await expect(needs.getByText(`${tag} obligation review`), 'Today asks for it while Correspondence is on').toBeVisible();
+
+    const off = await page.request.put('/api/orgs/G8/modules', { headers: H, data: { modules: { correspondence: false, goals: false, training: false, awards: false } } });
+    expect(off.ok(), await off.text()).toBeTruthy();
+    await member.goto('/');
+    await expect(needs.getByText(`${tag} task`), 'a draft of a page still offered stays').toBeVisible();
+    for (const what of ['obligation review', 'goal', 'course', 'award']) {
+      await expect(needs.getByText(`${tag} ${what}`), `Today says nothing of the ${what}`).toHaveCount(0);
+    }
+
+    await member.goto('/record/drafts');
+    await expect(member.getByRole('heading', { name: /^Waiting on you/ }), 'Drafts still lists and counts every one').toHaveText('Waiting on you (5)');
+    await fromDrafts(`${tag} obligation review`).click();
+    const thread = member.getByRole('dialog', { name: `${tag} obligation review` });
+    await expect(thread, 'the unsent thread opens').toBeVisible();
+    await expect(thread.getByRole('button', { name: 'Sent', exact: true }), 'and can be finished').toBeVisible();
+    await expect(card('correspondence')).toBeAttached();
+    await member.keyboard.press('Escape');
+    await expect(thread).toHaveCount(0);
+    await expect(card('correspondence').getByText('Correspondence is not offered here')).toBeVisible();
+    await expect(member.getByRole('button', { name: 'New thread' }), 'none of the page’s own controls').toHaveCount(0);
+    await expect(member.getByRole('tablist', { name: 'Correspondence' })).toHaveCount(0);
+    await axe(member, 'the card after the thread is closed');
+
+    for (const [id, what, form, label] of [
+      ['goals', 'goal', 'New goal', 'Goal'], ['training', 'course', 'New training', 'Title'], ['awards', 'award', 'New award', 'Award'],
+    ] as const) {
+      await member.goto('/record/drafts');
+      await fromDrafts(`${tag} ${what}`).click();
+      const dialog = member.getByRole('dialog', { name: form });
+      await expect(dialog, `${id}: the saved form opens`).toBeVisible();
+      await expect(dialog.getByLabel(label).first()).toHaveValue(`${tag} ${what}`);
+      await member.keyboard.press('Escape');
+      await expect(dialog).toHaveCount(0);
+      await expect(card(id).getByText(/is not offered here/)).toBeVisible();
+      await expect(member.getByRole('button', { name: form, exact: true })).toHaveCount(0);
+    }
+    // An address with no record in it is the page, and the page is not offered.
+    await member.goto('/goals');
+    await expect(card('goals').getByText('Goals is not offered here')).toBeVisible();
+  } finally {
+    await page.request.put('/api/orgs/G8/modules', { headers: H, data: { modules: {} } });
+    await context.close();
+  }
+});

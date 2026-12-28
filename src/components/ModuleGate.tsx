@@ -6,8 +6,13 @@ import { useIdentity } from '@/lib/queries';
 import { useModulesOff } from '@/lib/useNav';
 import { moduleLabel, type ModuleId } from '../../shared/modules';
 
-/** The modules whose records open on the module's own page, from the ?open= that a timeline entry or a notification carries. */
-const OPENS_RECORDS: ReadonlySet<ModuleId> = new Set<ModuleId>(['awards', 'training', 'counseling', 'duty']);
+/**
+ * The modules whose records open on the module's own page, and how an address names one: ?open= from a timeline entry or a
+ * notification, ?thread= for correspondence, and ?draft= from the Drafts page for a form saved to finish later.
+ */
+const NAMED_BY: Partial<Record<ModuleId, readonly string[]>> = {
+  awards: ['open', 'draft'], training: ['open', 'draft'], counseling: ['open'], duty: ['open'], goals: ['draft'], correspondence: ['thread'],
+};
 
 /**
  * A module's page (ADR-0079): the page itself where the person's own Unit Instance offers the module (or the service,
@@ -21,7 +26,7 @@ const OPENS_RECORDS: ReadonlySet<ModuleId> = new Set<ModuleId>(['awards', 'train
 export function ModuleGate({ id, children }: { id: ModuleId; children: ReactNode }) {
   const off = useModulesOff();
   const [params] = useSearchParams();
-  const linked = OPENS_RECORDS.has(id) && Boolean(params.get('open'));
+  const linked = (NAMED_BY[id] ?? []).some((name) => params.get(name));
   const [cameFor, setCameFor] = useState<ModuleId | null>(null);
   if (linked && cameFor !== id) setCameFor(id);
   return off.has(id) && !linked && cameFor !== id ? <NotOffered id={id} /> : <>{children}</>;

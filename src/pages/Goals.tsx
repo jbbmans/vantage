@@ -13,6 +13,7 @@ import { QueryFailure } from '@/components/QueryFailure';
 import { PagedFooter, RefreshFailed } from '@/components/PagedList';
 import { useGoalContributors } from '@/lib/queries';
 import { useModulesOff } from '@/lib/useNav';
+import { OnlyItsRecord } from '@/components/ModuleGate';
 import * as api from '@/lib/api';
 import { GOAL_TYPES, GOAL_STATUS, categoryNames } from '../../shared/constants';
 import { formatNumber, formatDollars } from '../../shared/metrics';
@@ -39,10 +40,14 @@ export default function Goals() {
   } = useGoalsPage();
   // Goals and the career plan differ in who sees them and whether they are measured; each page says so and points to
   // the other, unless the Unit Instance turned the other off (ADR-0081).
-  const careerPlanOn = !useModulesOff().has('careerPlan');
+  const modulesOff = useModulesOff();
+  const careerPlanOn = !modulesOff.has('careerPlan');
+  // Reached while Goals is off only by a link to one saved form: that form, and none of the page's own (ADR-0079).
+  const offered = !modulesOff.has('goals');
 
   return (
     <div className="page">
+      {!offered ? <OnlyItsRecord id="goals" opening={resume.reading} /> : <>
       <PageHeader eyebrow={place.group} title="Goals" lede={<>What you are aiming for, measured from where you started.{careerPlanOn && <> Your next career steps, which only you see, go in your <Link to="/career" className="link">career plan</Link>.</>}</>}>
         <Segmented value={filter} onChange={setFilter} options={[{ value: 'active', label: 'Active' }, { value: 'all', label: 'All' }]} label="Filter" />
         <Button variant="primary" onClick={newGoal}><Plus className="h-4 w-4" />New goal</Button>
@@ -60,6 +65,7 @@ export default function Goals() {
         </div>
         <PagedFooter list={goalList} shown={list.length} order="those ending soonest first" more="More goals" onMore={showMore} className="card mt-3" /></>
       )}
+      </>}
 
       <RecordDialog<GoalDraft>
         store="goals" open={Boolean(draft)} onOpenChange={(o) => { if (!o) { setDraft(null); resume.done(); } }} initial={draft}

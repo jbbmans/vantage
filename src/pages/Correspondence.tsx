@@ -4,6 +4,8 @@ import { Mail, MailPlus, Search as SearchIcon, UserRound, ShieldAlert, Clock } f
 import { Button, Input, Select, Field, EmptyState, Skeleton, Tabs } from '@/components/ui/primitives';
 import { useToast } from '@/components/ui/toast';
 import { PageShell, useParam } from '@/components/common';
+import { OnlyItsRecord } from '@/components/ModuleGate';
+import { useModulesOff } from '@/lib/useNav';
 import { useIdentity, useContacts, useThreadPages, invalidateCorrespondence, correspondenceKeys } from '@/lib/queries';
 import * as api from '@/lib/api';
 import { cn, todayIso } from '@/lib/utils';
@@ -24,6 +26,7 @@ export default function Correspondence({ embedded }: { embedded?: boolean } = {}
   const toast = useToast();
   const qc = useQueryClient();
   const { data: identity } = useIdentity();
+  const offered = !useModulesOff().has('correspondence');
   const [tab, setTab] = useParam('mail', 'threads');
   const [stateFilter, setStateFilter] = useParam('state', '');
   const [dueOnly, setDueOnly] = useState(false);
@@ -79,6 +82,10 @@ export default function Correspondence({ embedded }: { embedded?: boolean } = {}
     const from = rows.length;
     threads.fetchNextPage().then((r) => { if (!r.isFetchNextPageError) setMoreFrom(from); });
   };
+
+  const thread = <ThreadDetail key={drawerFor || 'none'} id={openId || null} onClose={() => setOpenId('')} />;
+  // Reached while Correspondence is off only by a link to one thread: that thread, and none of the page's own (ADR-0079).
+  if (!offered) return <div className="page"><OnlyItsRecord id="correspondence" opening={false} />{thread}</div>;
 
   return (
     <PageShell
@@ -181,7 +188,7 @@ export default function Correspondence({ embedded }: { embedded?: boolean } = {}
         defaultUnit={primaryUnit}
         onSaved={() => { qc.invalidateQueries({ queryKey: correspondenceKeys.contacts }); setContactOpen(false); setEditingContact(null); toast.success('Contact saved.'); }}
       />
-      <ThreadDetail key={drawerFor || 'none'} id={openId || null} onClose={() => setOpenId('')} />
+      {thread}
     </PageShell>
   );
 }

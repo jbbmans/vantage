@@ -77,6 +77,8 @@ export function useResumeDraft(kind: FormDraftKind, open: (d: FormDraft, done: (
   return {
     saved,
     done,
+    /** The draft in the address is still being read: nothing is open yet, and nothing is known to be missing. */
+    reading: opts.enabled !== false && Boolean(id) && query.isPending,
     /** Open one of this page's drafts; the one already named is read again (its last read may have failed). */
     open: (draftId: string) => {
       if (draftId !== id) { opened.current = null; setId(draftId); return; }

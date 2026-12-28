@@ -8,6 +8,7 @@ import {
 } from '@/lib/queries';
 import { RECORD_PAGE_MAX, type GoalListFilters, type TaskListFilters } from '../../shared/recordLists';
 import { todayActions } from '../../shared/health';
+import { draftModule } from '../../shared/draftKinds';
 import { todayList, needsLede, waitingCount, type NeedStep } from '../../shared/today';
 import { cn, todayIso } from '@/lib/utils';
 import { effectiveTodayLayout, panelsIn, type TodayPanelId, type TodayZone } from '../../shared/todayLayout';
@@ -79,7 +80,7 @@ export default function Dashboard() {
   };
   const goalsCut = Boolean(cut.goals);
   const today = todayIso();
-  // A module the person's Unit Instance does not offer (ADR-0079) asks nothing of them here: no step, duty or reminder.
+  // A module the person's Unit Instance does not offer (ADR-0079) asks nothing of them here: no step, duty, draft or reminder.
   const off = useModulesOff();
   const list = useMemo(() => todayList({
     today, me,
@@ -87,7 +88,7 @@ export default function Dashboard() {
     assigned: assigned.data,
     tasks,
     steps: off.has('careerPlan') ? null : career.data?.steps,
-    drafts: drafts.data?.items,
+    drafts: drafts.data?.items.filter((d) => { const on = draftModule(d); return !on || !off.has(on); }),
     dutyReturned: off.has('duty') ? null : duty.data?.mine.returned,
     actions: todayActions({ goals: ownGoals, profile: readiness || null, track, fitrepPeriodEnd: readiness?.fitrep_period_end })
       .filter((a) => !(a.key === 'goals-due' && off.has('goals')) && !(a.key === 'readiness' && off.has('readiness')))
