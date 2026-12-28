@@ -245,13 +245,16 @@ test('casework past the read cap: the section says its figures count only the do
     assert.equal(openNow(full), 50_000);
     assert.equal(cuts(full).length, 1, 'every open document was read, and only the window was cut');
     assert.match(cuts(full)[0], /open in the window/);
+    assert.match(cuts(full)[0], /Narrow the window/, 'a shorter window leaves out what was resolved before it');
 
     bulk(1, 50_000, '2019-12-01T00:00:00.000Z');
     const cut = await read();
     assert.equal(openNow(cut), 50_000, 'the figure is what the drill can list');
     assert.equal(cuts(cut).length, 2, cut.notes.join('\n'));
     assert.match(cuts(cut)[0], /open now/);
-    assert.equal(cuts(cut)[1], cuts(full)[0]);
+    assert.match(cuts(cut)[1], /open in the window/);
+    // A document still open is in every window that ends today, so no shorter one brings the rest into the read.
+    assert.ok(cut.notes.every((n) => !/Narrow the window/.test(n)), 'it does not advise what cannot help');
     assert.ok(cuts(cut).every((n) => /count only the documents read/.test(n)), 'it never claims the figures count every one');
   } finally { db.prepare("DELETE FROM work_items WHERE id LIKE 'cut-%'").run(); }
   assert.deepEqual(cuts(await read()), []);

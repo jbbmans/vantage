@@ -187,7 +187,8 @@ function buildWork(r: Reading): Built {
       sourceNote(r), 'Open now, the amount open, overdue and age are as of today. Amounts are added as each document records them.',
       // A figure here is what its drill lists, so a cut read is said rather than totalled apart as the financial report does.
       ...(openRead.cut ? [`Only the ${SCAN_LIMIT.toLocaleString('en-US')} open documents due soonest were read, so open now, the amount open, overdue, age and stage count only the documents read.`] : []),
-      ...(liveRead.cut ? [`Only the ${SCAN_LIMIT.toLocaleString('en-US')} documents due soonest of those open in the window were read, so the figures for the window count only the documents read. Narrow the window to see the rest.`] : []),
+      // A document still open is in every window that ends today, so when those alone pass the cap no shorter window helps.
+      ...(liveRead.cut ? [`Only the ${SCAN_LIMIT.toLocaleString('en-US')} documents due soonest of those open in the window were read, so the figures for the window count only the documents read.${openRead.cut ? '' : ' Narrow the window to see the rest.'}`] : []),
     ],
   };
 }
