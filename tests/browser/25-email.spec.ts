@@ -67,3 +67,51 @@ test('canceling a test email password confirmation does not reopen the dialog', 
   await expect(dialog).toHaveCount(0);
   expect(settingsReads).toBe(readsBeforeCancel);
 });
+
+test('the password prompt opens empty each time, and only a wrong password leaves what was typed with its error', async ({ page, request }) => {
+  await ensureSetup(request);
+  await loginAs(page, OPERATOR.username);
+  await page.route('**/api/platform/email', (route) => route.fulfill({ json: {
+    provider: 'memory', from: 'Vantage <no-reply@example.test>', domain: 'example.test', replyTo: null,
+    helo: null, records: [], path: null, queue: { waiting: 0, oldest: null }, recent: [],
+  } }));
+  await page.route('**/api/platform/email/test', (route) => route.fulfill({ status: 403, json: { error: 'Confirm your password to continue.', code: 'sudo_required' } }));
+  let answer: () => void = () => undefined;
+  let held = false;
+  await page.route('**/api/auth/sudo', async (route) => {
+    if (held) await new Promise<void>((resolve) => { answer = resolve; });
+    await route.fulfill({ status: 403, json: { error: 'That password is not correct.' } });
+  });
+  await page.goto('/operator?tab=email');
+  const send = page.getByRole('button', { name: 'Send test', exact: true });
+  const dialog = page.getByRole('dialog', { name: 'Confirm it is you' });
+  const password = dialog.getByLabel('Current password');
+  const confirm = dialog.getByRole('button', { name: 'Confirm', exact: true });
+  const opensEmpty = async () => {
+    await send.click();
+    await expect(password).toHaveValue('');
+    await expect(confirm).toBeDisabled();
+    await expect(dialog.getByText('That password is not correct.')).toHaveCount(0);
+  };
+
+  // A wrong password leaves the prompt open, with what was typed and why it was refused.
+  await opensEmpty();
+  await password.fill('not-the-password');
+  await confirm.click();
+  await expect(dialog.getByText('That password is not correct.')).toBeVisible();
+  await expect(password).toHaveValue('not-the-password');
+  await dialog.getByRole('button', { name: 'Cancel', exact: true }).click();
+  await expect(dialog).toHaveCount(0);
+
+  // Canceled while the answer is on its way: the refusal arrives with the prompt closed, and is not there at the next.
+  held = true;
+  await opensEmpty();
+  await password.fill('still-not-it');
+  await confirm.click();
+  await page.keyboard.press('Escape');
+  await expect(dialog).toHaveCount(0);
+  const refused = page.waitForResponse('**/api/auth/sudo');
+  answer();
+  await refused;
+  await opensEmpty();
+});
