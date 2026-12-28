@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useToast } from '@/components/ui/toast';
+import { useRefusal } from '@/components/ui/primitives';
 import { keys, useFitnessReports, useOwnActivities, useReadiness, useTrack } from '@/lib/queries';
 import * as api from '@/lib/api';
 import { recommend, EFFORT_ORDER } from '../../../shared/jepes';
@@ -33,7 +34,12 @@ export function useReadinessPage() {
   const [whatIf, setWhatIf] = useState<Record<string, string>>({});
   const whatIfResult = useRef<HTMLParagraphElement>(null);
   useEffect(() => { if (readiness) { setForm(Object.fromEntries(Object.entries(readiness).map(([k, v]) => [k, v == null ? '' : String(v)]))); setDirty(false); } }, [readiness]);
-  const save = useMutation({ mutationFn: (payload: unknown) => api.saveReadiness(payload), onSuccess: (data) => { qc.setQueryData(keys.readiness, data); qc.invalidateQueries({ queryKey: keys.readiness }); toast.success('Readiness saved.'); setDirty(false); }, onError: (e) => toast.error(api.errorText(e)) });
+  // A refused save marks its figures and focus goes to the first; a refusal no figure on this track shows is a toast.
+  // Only the "Your figures" panel is searched: the FITREP page has other fields that can be marked.
+  const [errors, setErrors] = useState<Record<string, string>>({});
+  const figures = useRef<HTMLDivElement>(null);
+  const refuse = useRefusal(figures, toast.error);
+  const save = useMutation({ mutationFn: (payload: unknown) => api.saveReadiness(payload), onMutate: () => setErrors({}), onSuccess: (data) => { qc.setQueryData(keys.readiness, data); qc.invalidateQueries({ queryKey: keys.readiness }); toast.success('Readiness saved.'); setDirty(false); }, onError: (e) => { setErrors((e instanceof api.ApiError && e.fieldErrors) || {}); refuse(api.errorText(e)); } });
   const set = (k: string) => (v: string) => { setForm((f) => ({ ...f, [k]: v })); setDirty(true); };
   const submit = () => save.mutate(Object.fromEntries(SAVED.map((k) => [k, form[k] === '' || form[k] == null ? null : FLAGS.has(k) ? (form[k] === '1' ? 1 : 0) : form[k]])));
 
@@ -82,7 +88,7 @@ export function useReadinessPage() {
   };
 
   return {
-    place, track, readiness, isPending, ownList, own, fitness, form, dirty, whatIf, setWhatIf, whatIfResult, save, set, submit, cut, est, tried, triedEst, trying,
+    place, track, readiness, isPending, ownList, own, fitness, form, errors, figures, dirty, whatIf, setWhatIf, whatIfResult, save, set, submit, cut, est, tried, triedEst, trying,
     reports, staleEnd, period, evidence, daysToEnd, annual, recs, ref, effortSort, setEffortSort, byEffort, levers, coaching, bonuses, tryLever,
   };
 }

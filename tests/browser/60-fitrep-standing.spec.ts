@@ -172,3 +172,34 @@ test('a Staff Sergeant adds their reports, sees where each stands and what the c
   await expect(theirs).not.toContainText('Maj Okafor');
   await axe(page, 'main');
 });
+
+test('a refused figure is marked with the reason, and a refusal the page has no figure for is still said', async ({ page }) => {
+  await registerAs(page, unique('fitrep'), { rank_id: 'SSgt' });
+  await page.goto('/career/readiness');
+  await expect(page.getByRole('heading', { level: 1, name: /FITREP readiness/ })).toBeVisible();
+  const figures = panel(page, 'Your figures');
+  const pft = figures.getByLabel('PFT', { exact: true });
+  const cft = figures.getByLabel('CFT', { exact: true });
+  const save = page.getByRole('button', { name: 'Save' });
+  await pft.fill('285');
+  await cft.fill('3000');
+  await save.click();
+  await expect(cft).toBeFocused();
+  await expect(cft).toHaveAttribute('aria-invalid', 'true');
+  await expect(cft).toHaveAccessibleDescription(/Must be at most 300\.$/);
+  await expect(pft).not.toHaveAttribute('aria-invalid', 'true');
+
+  // Save sends every stored figure, also those only the JEPES track shows. A refusal of one of them has no field here.
+  const readiness = (url: URL) => url.pathname === '/api/me/readiness';
+  await page.route(readiness, (route) => (route.request().method() === 'GET' ? route.continue()
+    : route.fulfill({ status: 400, json: { error: 'college_credits: Must be at most 1000.', fieldErrors: { college_credits: 'Must be at most 1000.' } } })));
+  await cft.fill('280');
+  await save.click();
+  await expect(page.getByText('Must be at most 1000.')).toBeVisible();
+  await expect(figures.locator('[aria-invalid="true"]')).toHaveCount(0);
+  await page.unroute(readiness);
+
+  await save.click();
+  await expect(page.getByText('Readiness saved.')).toBeVisible();
+  await expect(cft).toHaveValue('280');
+});

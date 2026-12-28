@@ -111,3 +111,39 @@ test('a Lance Corporal sees the estimate, the reason for each line, a what-if th
   await expect(theirs.locator('.text-3xl')).toHaveText('657');
   await expect(theirs).toContainText('The score of record is the one on MOL.');
 });
+
+test('a refused figure is marked with the reason, and the mark goes once it is corrected and saved', async ({ page }) => {
+  await registerAs(page, unique('jepes'));
+  await page.goto('/career/readiness');
+  await expect(page.getByRole('heading', { level: 1, name: /JEPES readiness/ })).toBeVisible();
+  const figures = panel(page, 'Your figures');
+  const pft = figures.getByLabel('PFT', { exact: true });
+  const cft = figures.getByLabel('CFT', { exact: true });
+  const save = page.getByRole('button', { name: 'Save' });
+  // PFT and CFT share the limit, so the message alone does not say which of the two is wrong.
+  await pft.fill('3000');
+  await cft.fill('280');
+  await save.click();
+  await expect(pft).toBeFocused();
+  await expect(pft).toHaveAttribute('aria-invalid', 'true');
+  await expect(pft).toHaveAccessibleDescription(/Must be at most 300\.$/);
+  await expect(cft).not.toHaveAttribute('aria-invalid', 'true');
+  // Said once, beside the figure, and not again in a toast.
+  await expect(page.getByText('Must be at most 300.')).toHaveCount(1);
+
+  // The rifle figures are a part of their own, shown on both tracks.
+  const destroys = figures.getByLabel('Rifle destroys', { exact: true });
+  await pft.fill('285');
+  await destroys.fill('51');
+  await save.click();
+  await expect(destroys).toBeFocused();
+  await expect(destroys).toHaveAccessibleDescription(/Must be at most 50\.$/);
+  await expect(pft).not.toHaveAttribute('aria-invalid', 'true');
+
+  await destroys.fill('30');
+  await save.click();
+  await expect(page.getByText('Readiness saved.')).toBeVisible();
+  await expect(figures.locator('[aria-invalid="true"]')).toHaveCount(0);
+  await expect(figures.getByText(/Must be at most/)).toHaveCount(0);
+  await expect(pft).toHaveValue('285');
+});

@@ -45,7 +45,7 @@ function difference(now: JepesEstimate, then: JepesEstimate): string {
 
 export default function Readiness({ embedded }: { embedded?: boolean } = {}) {
   const {
-    place, track, readiness, isPending, ownList, own, fitness, form, dirty, whatIf, setWhatIf, whatIfResult, save, set, submit, cut, est, tried, triedEst, trying,
+    place, track, readiness, isPending, ownList, own, fitness, form, errors, figures, dirty, whatIf, setWhatIf, whatIfResult, save, set, submit, cut, est, tried, triedEst, trying,
     reports, staleEnd, period, evidence, daysToEnd, annual, recs, ref, effortSort, setEffortSort, byEffort, levers, coaching, bonuses, tryLever,
   } = useReadinessPage();
 
@@ -79,14 +79,14 @@ export default function Readiness({ embedded }: { embedded?: boolean } = {}) {
         <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
           <div className="space-y-4 lg:col-span-2">
             <Panel title="Your figures" subtitle="Enter what MOL shows; leave unknowns blank">
-              <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
-                <Field label="PFT" hint={fitnessClass(form.pft_score) || undefined}><NumberInput value={form.pft_score || ''} onChange={(e) => set('pft_score')(e.target.value)} placeholder="0-300" /></Field>
-                <Field label="CFT" hint={fitnessClass(form.cft_score) || undefined}><NumberInput value={form.cft_score || ''} onChange={(e) => set('cft_score')(e.target.value)} placeholder="0-300" /></Field>
-                <ArqFields form={form} set={set} />
-                <Field label="MCMAP belt"><Select value={form.mcmap_belt || ''} onValueChange={set('mcmap_belt')} options={MCMAP_BELTS.map((r) => ({ value: r, label: r }))} placeholder="Not entered" /></Field>
-                <Field label="PME for grade"><Select value={form.pme_complete || ''} onValueChange={set('pme_complete')} options={PME_STATUS.map((r) => ({ value: r, label: humanize(r) }))} placeholder="Not entered" /></Field>
+              <div ref={figures} className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+                <Field label="PFT" hint={fitnessClass(form.pft_score) || undefined} error={errors.pft_score}><NumberInput value={form.pft_score || ''} onChange={(e) => set('pft_score')(e.target.value)} placeholder="0-300" /></Field>
+                <Field label="CFT" hint={fitnessClass(form.cft_score) || undefined} error={errors.cft_score}><NumberInput value={form.cft_score || ''} onChange={(e) => set('cft_score')(e.target.value)} placeholder="0-300" /></Field>
+                <ArqFields form={form} errors={errors} set={set} />
+                <Field label="MCMAP belt" error={errors.mcmap_belt}><Select value={form.mcmap_belt || ''} onValueChange={set('mcmap_belt')} options={MCMAP_BELTS.map((r) => ({ value: r, label: r }))} placeholder="Not entered" /></Field>
+                <Field label="PME for grade" error={errors.pme_complete}><Select value={form.pme_complete || ''} onValueChange={set('pme_complete')} options={PME_STATUS.map((r) => ({ value: r, label: humanize(r) }))} placeholder="Not entered" /></Field>
                 <div>
-                  <Field label="Reporting period ends" hint={daysToEnd == null ? undefined : daysToEnd < 0 ? `Ended ${-daysToEnd}d ago` : daysToEnd === 0 ? 'Ends today' : `${daysToEnd}d left`}>
+                  <Field label="Reporting period ends" hint={daysToEnd == null ? undefined : daysToEnd < 0 ? `Ended ${-daysToEnd}d ago` : daysToEnd === 0 ? 'Ends today' : `${daysToEnd}d left`} error={errors.fitrep_period_end}>
                     <Input type="date" value={form.fitrep_period_end || ''} onChange={(e) => set('fitrep_period_end')(e.target.value)} />
                   </Field>
                   {!form.fitrep_period_end && annual && <button type="button" className="mt-1 text-2xs text-accent hover:underline" title={annual.text} onClick={() => set('fitrep_period_end')(annual.date)}>Use the annual date, {annual.date}</button>}
@@ -146,7 +146,7 @@ export default function Readiness({ embedded }: { embedded?: boolean } = {}) {
           </Panel>
 
           <Panel title="Your figures" subtitle="Enter what MOL and MCTIMS show; leave unknowns blank">
-            <JepesFigures form={form} set={set} bonuses={bonuses} est={est} />
+            <div ref={figures}><JepesFigures form={form} errors={errors} set={set} bonuses={bonuses} est={est} /></div>
           </Panel>
 
           <Panel title="What if" subtitle="Change a figure to see what it does. Nothing here is saved." action={trying ? <button type="button" className="inline-flex items-center gap-1 text-xs text-accent hover:underline" onClick={() => { setWhatIf({}); requestAnimationFrame(() => whatIfResult.current?.focus()); }}><RotateCcw className="h-3 w-3" aria-hidden />Start over</button> : undefined}>
