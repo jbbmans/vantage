@@ -1,4 +1,4 @@
-import { test, before, after } from 'node:test';
+import { test, before, after, mock } from 'node:test';
 import assert from 'node:assert/strict';
 import { createServer, type Server } from 'node:http';
 import { createHash } from 'node:crypto';
@@ -16,6 +16,8 @@ let holdDelta: { reached: () => void; release: Promise<void> } | null = null;
 let holdToken: { reached: () => void; release: Promise<void> } | null = null;
 /** When set, the next answer from that endpoint is this status, once: an outage at Microsoft, or a place that expired. */
 let deltaFailsOnce: number | null = null;
+/** When set, the next delta page fails in this way instead, once: no answer at all, a cut line, or an answer that is not a page. */
+let deltaBreaksOnce: 'silent' | 'cut' | 'not a page' | null = null;
 let tokenFailsOnce: { status: number; body: unknown } | null = null;
 let app: TestApp;
 let op: { token: string; id: string };
@@ -66,7 +68,12 @@ function microsoft(): Promise<typeof ms> {
         if (!['Bearer at-1', 'Bearer at-2'].includes(String(req.headers.authorization))) return json(401, {});
         const failure = deltaFailsOnce;
         deltaFailsOnce = null;
-        if (failure) return json(failure, {});
+        if (failure) return json(failure, { error: { message: 'Words from the other service.' } });
+        const broken = deltaBreaksOnce;
+        deltaBreaksOnce = null;
+        if (broken === 'silent') return;
+        if (broken === 'cut') return void req.socket.destroy();
+        if (broken === 'not a page') { res.writeHead(200, { 'content-type': 'text/html' }); return void res.end('<p>Words from the other service.</p>'); }
         const hold = holdDelta;
         holdDelta = null;
         const answer = () => json(200, {
@@ -318,6 +325,51 @@ test('a sync Microsoft could not answer can be tried again with the stored sign-
   const refused = await sync();
   assert.equal(refused.status, 409);
   assert.equal(refused.body.code, 'connector_not_authorized');
+});
+
+test('a sync that fails at Microsoft says so to the person who pressed Sync, and is not counted as a failure of Vantage', async () => {
+  const { connector, state } = await begin('analyst@example.mil');
+  await callback(op.token, { code: 'good', state });
+  const sync = () => post(op.token, `/api/correspondence/connectors/${connector.id}/sync`, { visibility: 'private' });
+  const failedRequests = () => (app.ctx.db.prepare("SELECT COUNT(*) AS n FROM product_events WHERE name = 'reliability.request_failed'").get() as { n: number }).n;
+  const recorded = () => (app.ctx.db.prepare('SELECT last_error FROM connectors WHERE id = ?').get(connector.id) as { last_error: string | null }).last_error;
+  const counted = failedRequests();
+
+  // The twenty seconds a sync waits for a page pass at once here; every other timer keeps its time.
+  const realTimeout = globalThis.setTimeout;
+  const timers = mock.method(globalThis, 'setTimeout', ((fn: () => void, ms?: number) => realTimeout(fn, ms === 20_000 ? 200 : ms)) as typeof setTimeout);
+  try {
+    for (const [arrange, says, onTheMailbox] of [
+      [() => { deltaFailsOnce = 503; }, 'Microsoft answered with an error (503), so the sync did not finish. Vantage kept the sign-in, so you can sync again.', 'Microsoft Graph answered 503.'],
+      [() => { deltaFailsOnce = 410; }, 'Microsoft no longer recognises where the last sync stopped. Sync again to read the mailbox from the start.', 'Microsoft Graph no longer recognises where the last sync stopped. The next sync reads the mailbox again from the start.'],
+      [() => { deltaBreaksOnce = 'silent'; }, 'Microsoft did not answer in time, so the sync did not finish. Vantage kept the sign-in, so you can sync again.', null],
+      [() => { deltaBreaksOnce = 'cut'; }, 'Microsoft could not be reached, so the sync did not finish. Vantage kept the sign-in, so you can sync again.', null],
+      [() => { deltaBreaksOnce = 'not a page'; }, 'Microsoft’s answer could not be read, so the sync did not finish. Vantage kept the sign-in, so you can sync again.', null],
+    ] as Array<[() => void, string, string | null]>) {
+      arrange();
+      const failed = await sync();
+      assert.deepEqual({ status: failed.status, body: failed.body }, { status: 409, body: { error: says, code: 'connector_unreachable' } });
+      if (onTheMailbox) assert.equal(recorded(), onTheMailbox, 'the mailbox keeps the reason as it was recorded');
+      else assert.ok(recorded(), 'the mailbox says why');
+      assert.equal((await sync()).status, 200, 'and the next sync works');
+    }
+    // A page that sends the sync on to another host is refused: the sign-in goes to Microsoft and nowhere else.
+    app.ctx.db.prepare('UPDATE connectors SET delta_token = ? WHERE id = ?').run('https://elsewhere.example/v1.0/me/messages/delta', connector.id);
+    const elsewhere = await sync();
+    assert.deepEqual({ status: elsewhere.status, body: elsewhere.body },
+      { status: 409, body: { error: 'Microsoft sent the sync on to an address this mailbox is not read from, so it stopped there.', code: 'connector_unreachable' } });
+    app.ctx.db.prepare('UPDATE connectors SET delta_token = NULL WHERE id = ?').run(connector.id);
+    assert.equal(failedRequests(), counted, 'none of them is a failed request of the service');
+  } finally { timers.mock.restore(); }
+
+  // A fault of our own is still one: here the database refuses the message Microsoft sent.
+  app.ctx.db.exec("CREATE TEMP TRIGGER message_refused BEFORE INSERT ON main.thread_messages BEGIN SELECT RAISE(ABORT, 'not stored'); END");
+  try {
+    const ours = await sync();
+    assert.equal(ours.status, 500);
+    assert.equal(ours.body.code, 'server_error');
+    assert.equal(failedRequests(), counted + 1);
+  } finally { app.ctx.db.exec('DROP TRIGGER temp.message_refused'); }
 });
 
 test('a sign-in Microsoft could not renew for the moment is kept, and one it refuses is not', async () => {

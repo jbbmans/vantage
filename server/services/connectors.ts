@@ -447,20 +447,36 @@ function storeGraphMessage(
   })();
 }
 
+/**
+ * A sync that failed at Microsoft rather than here. `message` is the reason kept on the mailbox; `told` is what the
+ * person who pressed Sync reads, in our own words: nothing the other service wrote is repeated in it.
+ */
+const failedAtMicrosoft = (message: string, told: string, more: { restart?: boolean } = {}) => Object.assign(new Error(message), { told, ...more });
+const syncAgain = (what: string) => `${what}, so the sync did not finish. Vantage kept the sign-in, so you can sync again.`;
+
 export function graphFetcher(connector: ConnectorRow, accessToken: string, timeoutMs = 20_000, graphHost: string = MICROSOFT_CLOUDS[connector.cloud].graph): GraphFetcher {
   return async (url: string) => {
     if (!url.startsWith(`${graphHost}/`)) {
-      throw new Error(`Refusing to call ${new URL(url).host}: this connector reads only from ${new URL(graphHost).host}.`);
+      throw failedAtMicrosoft(`Refusing to call ${new URL(url).host}: this connector reads only from ${new URL(graphHost).host}.`,
+        'Microsoft sent the sync on to an address this mailbox is not read from, so it stopped there.');
     }
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), timeoutMs);
+    // The wait covers the answer's body too, so either can end by running out of time.
+    const unanswered = (what: string) => (e: Error): never => {
+      throw failedAtMicrosoft(e.message, syncAgain(controller.signal.aborted ? 'Microsoft did not answer in time' : what));
+    };
     try {
-      const res = await fetch(url, { headers: { authorization: `Bearer ${accessToken}`, accept: 'application/json' }, redirect: 'error', signal: controller.signal });
+      const res = await fetch(url, { headers: { authorization: `Bearer ${accessToken}`, accept: 'application/json' }, redirect: 'error', signal: controller.signal })
+        .catch(unanswered('Microsoft could not be reached'));
       if (res.status === 401) throw Object.assign(new Error('Microsoft Graph no longer accepts this connection’s sign-in.'), { reauthorize: true });
       // The saved place in the mailbox has expired on Microsoft's side. The next sync starts from the top again.
-      if (res.status === 410) throw Object.assign(new Error('Microsoft Graph no longer recognises where the last sync stopped. The next sync reads the mailbox again from the start.'), { restart: true });
-      if (!res.ok) throw new Error(`Microsoft Graph answered ${res.status}.`);
-      return (await res.json()) as DeltaPage;
+      if (res.status === 410) {
+        throw failedAtMicrosoft('Microsoft Graph no longer recognises where the last sync stopped. The next sync reads the mailbox again from the start.',
+          'Microsoft no longer recognises where the last sync stopped. Sync again to read the mailbox from the start.', { restart: true });
+      }
+      if (!res.ok) throw failedAtMicrosoft(`Microsoft Graph answered ${res.status}.`, syncAgain(`Microsoft answered with an error (${res.status})`));
+      return (await res.json().catch(unanswered('Microsoft’s answer could not be read'))) as DeltaPage;
     } finally { clearTimeout(timer); }
   };
 }

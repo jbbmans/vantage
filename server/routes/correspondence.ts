@@ -1,7 +1,7 @@
 import express, { Router } from 'express';
 import { z } from 'zod';
 import { wrap, parse, clientIp } from '../lib/http.ts';
-import { badRequest, unauthorized } from '../lib/errors.ts';
+import { badRequest, conflict, unauthorized } from '../lib/errors.ts';
 import { sessionStands } from '../auth/sessions.ts';
 import { freshAuthority } from '../auth/fresh.ts';
 import { infrastructureFileProblem } from '../../shared/dataTransfer.ts';
@@ -286,6 +286,9 @@ correspondenceRouter.post('/connectors/:id/sync', wrap(async (req, res) => {
       res.status(409).json({ error: 'Microsoft stopped accepting this mailbox connection. Authorize it again.', code: 'connector_reauthorize' });
       return;
     }
+    // Microsoft failing is answered as it is while a sign-in is renewed: a refusal with the reason, not a fault here.
+    const told = (e as { told?: string }).told;
+    if (told) throw conflict(told, 'connector_unreachable');
     throw e;
   }
 }));
