@@ -343,3 +343,25 @@ test.describe('what is sent from the queue, and when', () => {
     await discardQueued(page, 'Walked the flight line with the server restarting');
   });
 });
+
+test('a new service worker brings up the update notice only on a page that is older than the server', async ({ page, request }) => {
+  await ensureSetup(request);
+  await loginAs(page, OPERATOR.username);
+  await page.evaluate(async () => { await navigator.serviceWorker.ready; });
+  await expect.poll(() => page.evaluate(() => Boolean(navigator.serviceWorker.controller)), { timeout: 15_000 }).toBe(true);
+  const notice = page.getByText('A new version of Vantage is ready.');
+  // What src/main.tsx says when a worker installs under a page the last one controls.
+  const installed = () => page.evaluate(() => { window.dispatchEvent(new CustomEvent('vantage:update-available')); });
+  // Opened after the release, the page came from the network and is the new build already: only its worker was old.
+  await installed();
+  await page.waitForTimeout(500);
+  await expect(notice).toHaveCount(0);
+
+  // Left open across the release, it is the older one, and is told at once.
+  await page.route('**/api/health', async (route) => {
+    const answer = await route.fetch();
+    return route.fulfill({ response: answer, json: { ...(await answer.json()), client: 'a-later-build' } });
+  });
+  await installed();
+  await expect(notice).toBeVisible();
+});
