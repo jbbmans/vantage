@@ -163,6 +163,27 @@ test('Today opens on Start here, and each choice does what it says', async ({ pa
   await expect(page.getByRole('dialog', { name: 'Log activity' })).toBeVisible();
 });
 
+test('coming back to Today does not read the section’s workload again, and claiming a document still does', async ({ page }) => {
+  // Each read of a section's workload is written to the unit's audit trail, so a change of tab must not ask for another.
+  const reference = unique('RETURN-');
+  const made = await page.request.post('/api/work/items', { headers: H, data: { unit_id: 'G8', title: 'Synthetic return check', reference, due_date: '2001-01-01' } });
+  expect(made.ok(), await made.text()).toBeTruthy();
+  await page.clock.install();
+  let asked = 0;
+  page.on('request', (r) => { if (new URL(r.url()).pathname === '/api/work/workload') asked += 1; });
+  await page.goto('/');
+  await expect(page.getByRole('link', { name: 'Full workload' })).toBeVisible();
+  expect(asked, 'read once on opening').toBe(1);
+
+  await page.clock.fastForward(45_000);
+  await page.evaluate(() => window.dispatchEvent(new Event('visibilitychange')));
+  await page.waitForTimeout(500);
+  expect(asked, 'no second read on coming back').toBe(1);
+
+  await page.getByRole('button', { name: `Claim ${reference}`, exact: true }).click();
+  await expect.poll(() => asked, { message: 'the leader’s own change reads it again' }).toBe(2);
+});
+
 test('a page is drawn where it stands: nothing in it fades or slides in, and nothing is blurred behind a dialog', async ({ page }) => {
   // The browser's own setting is left alone here: this is what everyone gets, not only those who asked for less motion.
   await page.goto('/work/tasks');
