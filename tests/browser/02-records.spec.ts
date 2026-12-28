@@ -165,6 +165,19 @@ test('the task groups count every task, not only the page loaded, and Today says
   await expect(page).toHaveURL(/\/work\/tasks$/);
 });
 
+test('What you can do says when it could not load, and tries again', async ({ page }) => {
+  await page.route('**/api/record/practice', (route) => route.fulfill({ status: 500, json: { error: 'The server could not answer.' } }));
+  await page.goto('/record');
+  const panel = page.getByRole('main').locator('section, .card').filter({ has: page.getByRole('heading', { name: 'What you can do' }) }).last();
+  await expect(panel.getByText('Your procedures could not load')).toBeVisible();
+  await expect(panel.getByText('No procedures worked yet')).toHaveCount(0);
+  await page.unroute('**/api/record/practice');
+  const read = page.waitForResponse((r) => r.url().includes('/api/record/practice'));
+  await panel.getByRole('button', { name: 'Try again' }).click();
+  expect((await read).ok()).toBeTruthy();
+  await expect(panel.getByText('Your procedures could not load')).toHaveCount(0);
+});
+
 test('a project counts what is filed under it on the server, and its tasks open on Tasks with the project and done filters on the server', async ({ page }) => {
   test.setTimeout(120_000);
   await logout(page);

@@ -87,14 +87,16 @@ function Figure({ label, value, definition, to }: { label: string; value: number
 
 /** Evidence of what the Marine can do, read from the cases they worked. It stays true without Vantage in the room. */
 function Practiced() {
-  const { data, isPending } = useQuery({ queryKey: ['record', 'practice'], queryFn: api.recordPractice, staleTime: 60_000 });
-  const rows = data?.procedures || [];
+  const practice = useQuery({ queryKey: ['record', 'practice'], queryFn: api.recordPractice, staleTime: 60_000 });
+  const rows = practice.data?.procedures || [];
   // No way to a page the person's Unit Instance does not offer (ADR-0079).
   const referenceOn = !useModulesOff().has('reference');
   return (
     <Panel title="What you can do" subtitle="Procedures you have worked, from the document histories. Yours to cite, and to keep practising." padded={false}
       action={referenceOn && <Link to="/reference?tab=diagnose" className="text-xs text-accent hover:underline">Practise reading balances</Link>}>
-      {isPending ? <Skeleton className="m-4 h-20" /> : !rows.length ? (
+      {practice.isPending ? <Skeleton className="m-4 h-20" /> : readFailed(practice) ? (
+        <QueryFailure className="" error={practice.error} what="Your procedures" onRetry={() => practice.refetch()} />
+      ) : !rows.length ? (
         <EmptyState title="No procedures worked yet" description="Work a document through its procedure and it is counted here: how many you acted on, and how many reached a verified outcome." />
       ) : (
         <ul className="stagger divide-y divide-line">
