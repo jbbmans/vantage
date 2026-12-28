@@ -788,3 +788,59 @@ test('hiding a card on Today moves focus to what follows it', async ({ page, req
   await expect(list).toHaveCount(0);
   await expect(page.getByRole('heading', { name: 'Needs you', exact: true })).toBeFocused();
 });
+
+test('in a list of people, the arrow keys keep the highlighted person in view, and a resting pointer does not take the highlight back', async ({ page, request }) => {
+  await ensureSetup(request);
+  await loginAs(page, OPERATOR.username);
+  const made = await page.request.post('/api/records/tasks', { headers: H, data: { title: unique('Synthetic people check '), visibility: 'unit', unit_id: 'G8' } });
+  expect(made.ok(), await made.text()).toBeTruthy();
+  const { id } = (await made.json()) as { id: string };
+  // As many people as the server ever lists at once: more than the list shows.
+  const people = Array.from({ length: 10 }, (_, i) => ({ id: `person-${i + 1}`, username: `example${i + 1}`, name: `Example ${i + 1}`, rank: null }));
+  await page.route(/\/api\/records\/tasks\/[^/]+\/people\?/, (route) => route.fulfill({ json: { people, more: false } }));
+  for (const [width, height] of [[1366, 768], [390, 844]]) {
+    await page.setViewportSize({ width, height });
+    await page.goto(`/records/tasks/${id}`);
+    await page.locator('label').filter({ hasText: 'Ask a question' }).click();
+    const whom = page.getByRole('combobox', { name: 'Ask whom' });
+    const list = page.getByRole('listbox', { name: 'Ask whom' });
+    const options = list.getByRole('option');
+    await whom.focus();
+    await page.keyboard.press('ArrowDown');
+    await expect(options).toHaveCount(10);
+    expect(await list.evaluate((el) => el.scrollHeight > el.clientHeight), 'more people than the list shows at once').toBeTruthy();
+    const ids = await options.evaluateAll((rows) => rows.map((row) => row.id));
+    /** The person the field names is the one expected, and all of their row can be seen, clear of the header and the tab bar. */
+    const named = async (at: number, press: string) => {
+      await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+      await expect(whom, press).toHaveAttribute('aria-activedescendant', ids[at], { timeout: 1000 });
+      await expect(options.nth(at), press).toBeInViewport({ ratio: 1 });
+      expect(await options.nth(at).evaluate((el) => {
+        const row = el.getBoundingClientRect();
+        return [row.top + 2, row.bottom - 2].every((y) => el.contains(document.elementFromPoint(row.left + row.width / 2, y)));
+      }), `${press}: nothing is drawn over it`).toBe(true);
+    };
+    for (let press = 1; press <= 10; press += 1) {
+      await page.keyboard.press('ArrowDown');
+      await named(press - 1, `${width} px, ArrowDown press ${press}`);
+    }
+    // Down from the last goes to the first, and Up from the first to the last.
+    await page.keyboard.press('ArrowDown');
+    await named(0, `${width} px, round to the first`);
+    await page.keyboard.press('ArrowUp');
+    await named(9, `${width} px, back to the last`);
+
+    // Rows slide under a pointer left resting on the list: only one that moves takes the highlight.
+    await page.keyboard.press('ArrowDown');
+    const spot = await options.nth(2).evaluate((el) => { const at = el.getBoundingClientRect(); return { x: at.left + at.width / 2, y: at.top + at.height / 2 }; });
+    await page.mouse.move(spot.x, spot.y);
+    await expect(whom).toHaveAttribute('aria-activedescendant', ids[2]);
+    for (let press = 1; press <= 7; press += 1) {
+      await page.keyboard.press('ArrowDown');
+      // The browser works out what is under the pointer again a moment after the list has scrolled.
+      await page.waitForTimeout(150);
+      await named(2 + press, `${width} px, over a resting pointer, press ${press}`);
+    }
+    await page.mouse.move(0, 0);
+  }
+});

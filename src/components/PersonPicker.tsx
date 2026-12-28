@@ -108,15 +108,22 @@ export function PersonPicker({ host, kind, search, label, hideLabel = false, hin
     onChoose(p);
   };
 
+  // Focus stays in the field, so the browser scrolls nothing by itself: an arrow key brings the person it moves to into
+  // view, in the list and on the page. Someone the pointer moves over is highlighted where they are, and the list stays put.
+  const move = (to: number) => {
+    setActive(to);
+    document.getElementById(optionId(rows[to]))?.scrollIntoView({ block: 'nearest' });
+  };
+
   const onKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
     if (e.key === 'ArrowDown') {
       e.preventDefault();
       if (!open) { setOpen(true); return; }
-      if (rows.length) setActive((a) => (a + 1) % rows.length);
+      if (rows.length) move((active + 1) % rows.length);
     } else if (e.key === 'ArrowUp') {
       e.preventDefault();
       if (!open) { setOpen(true); return; }
-      if (rows.length) setActive((a) => (a <= 0 ? rows.length - 1 : a - 1));
+      if (rows.length) move(active <= 0 ? rows.length - 1 : active - 1);
     } else if (e.key === 'Enter') {
       if (!open) return;
       const pick = active >= 0 ? rows[active] : rows.length === 1 && settled ? rows[0] : null;
