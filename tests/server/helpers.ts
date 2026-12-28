@@ -38,6 +38,9 @@ export async function startApp(env: Record<string, string> = {}): Promise<TestAp
   const ctx = createContext(config);
   const app = createApp(ctx);
   const server = app.listen(0);
+  // A test that runs a script waits for it with this process held, and the app under test lives in this process. Past the
+  // five seconds a server keeps an idle connection, the next call went out on one it was closing and failed as "fetch failed".
+  server.keepAliveTimeout = 0;
   await new Promise<void>((r) => server.once('listening', () => r()));
   const base = `http://127.0.0.1:${(server.address() as { port: number }).port}`;
   resetLimiters();
