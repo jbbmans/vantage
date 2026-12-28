@@ -26,6 +26,21 @@ export function heldUsersClause(holds: HoldState, column = 'user_id'): { sql: st
   return { sql: ` AND (${column} IS NULL OR ${column} NOT IN (${list}))`, params: users, onlySql: ` AND ${column} IN (${list})` };
 }
 
+/**
+ * The records a hold on a person keeps from being destroyed: their own, and any that carries what they wrote, a comment
+ * or a file, taken off again or not. A hold keeps what its person said and filed on anyone's record (ADR-0025, ADR-0031),
+ * and destroying the record would take both with it, so the record stays whole until the hold is released. Anonymizing
+ * is not destroying: it redacts such a record and leaves the held person's words and files on it (retention.ts).
+ */
+export function heldRecordsClause(holds: HoldState, table: string): { sql: string; params: string[]; onlySql: string } {
+  const users = [...holds.users];
+  if (!users.length) return { sql: '', params: [], onlySql: ' AND 0' };
+  const list = users.map(() => '?').join(',');
+  const on = (words: string, by: string) => `EXISTS (SELECT 1 FROM ${words} w WHERE w.record_table = '${table}' AND w.record_id = ${table}.id AND w.${by} IN (${list}))`;
+  const held = `(${table}.user_id IN (${list}) OR ${on('comments', 'author_id')} OR ${on('attachments', 'uploaded_by')})`;
+  return { sql: ` AND NOT ${held}`, params: [...users, ...users, ...users], onlySql: ` AND ${held}` };
+}
+
 export function recordDispositionRun(ctx: AppContext, run: { actorId: string | null; recordType: string; disposition: string; eligible: number; acted: number; held: number; detail: string; dryRun?: boolean }) {
   ctx.db.prepare(
     `INSERT INTO disposition_runs (id, actor_id, dry_run, record_type, disposition, eligible, acted, held, detail, at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`

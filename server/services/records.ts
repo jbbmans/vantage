@@ -54,7 +54,7 @@ import { newId, now } from '../lib/ids.ts';
 import { todayOf } from '../lib/zone.ts';
 import { record } from './telemetry.ts';
 import { audit, privateEntry } from './audit.ts';
-import { heldUsersClause, holdState, recordDispositionRun, type HoldState } from './holds.ts';
+import { heldRecordsClause, heldUsersClause, holdState, recordDispositionRun, type HoldState } from './holds.ts';
 import { forgetNotices, notify } from './notifications.ts';
 import { addAssignmentNote, closeRequests, reopenRequests } from './comments.ts';
 import { assignmentNoteSchema } from '../../shared/workflowMessages.ts';
@@ -969,17 +969,18 @@ export function purgeDeleted(ctx: AppContext, days = 30): { records: number; att
   ctx.db.transaction(() => {
     for (const table of RECORD_TABLE_NAMES) {
       const past = `deleted_at IS NOT NULL AND deleted_at < ?`;
+      const kept = heldRecordsClause(holds, table);
       if (holds.types.has(table)) {
         const held = (ctx.db.prepare(`SELECT COUNT(*) AS n FROM ${table} WHERE ${past}`).get(cutoff) as { n: number }).n;
         if (held) recordDispositionRun(ctx, { actorId: null, recordType: table, disposition: 'destroy', eligible: 0, acted: 0, held, detail: `recycle-bin purge (${days} days): a hold covers this record type` });
         heldTotal += held;
         continue;
       }
-      const held = users.params.length ? (ctx.db.prepare(`SELECT COUNT(*) AS n FROM ${table} WHERE ${past}${users.onlySql}`).get(cutoff, ...users.params) as { n: number }).n : 0;
+      const held = kept.params.length ? (ctx.db.prepare(`SELECT COUNT(*) AS n FROM ${table} WHERE ${past}${kept.onlySql}`).get(cutoff, ...kept.params) as { n: number }).n : 0;
       heldTotal += held;
-      const gone = ctx.db.prepare(`SELECT id FROM ${table} WHERE ${past}${users.sql}`).all(cutoff, ...users.params) as Array<{ id: string }>;
+      const gone = ctx.db.prepare(`SELECT id FROM ${table} WHERE ${past}${kept.sql}`).all(cutoff, ...kept.params) as Array<{ id: string }>;
       if (!gone.length) {
-        if (held) recordDispositionRun(ctx, { actorId: null, recordType: table, disposition: 'destroy', eligible: 0, acted: 0, held, detail: `recycle-bin purge (${days} days): rows of people under hold kept` });
+        if (held) recordDispositionRun(ctx, { actorId: null, recordType: table, disposition: 'destroy', eligible: 0, acted: 0, held, detail: `recycle-bin purge (${days} days): rows of people under hold, and rows they wrote on, kept` });
         continue;
       }
       const destroyed = destroyRecords(ctx, table, gone.map((r) => r.id), holds);

@@ -391,3 +391,57 @@ test('a record anonymized before its discussion went with its words has the disc
     assert.equal(runs(), 1);
   } finally { await app.close(); }
 });
+
+test('a record a person under a legal hold wrote on, or added a file to, is destroyed by neither a schedule nor the recycle bin until the hold is released', async () => {
+  const app = await startApp();
+  try {
+    const op = await app.setupOperator();
+    const rivera = await app.register('rivera');
+    await enroll(app, op.token, 'G8', rivera.id, 'sncoic');
+    rivera.token = (await app.login('rivera')).body.token;
+    const db = app.ctx.db;
+    const entry = async (title: string) => {
+      const made = await app.call('POST', '/api/records/activities', { token: op.token, body: { title, date: daysAgo(900), category: 'Fiscal & Financial', eval_area: 'MOS / Mission Accomplishment', visibility: 'unit', unit_id: 'G8' } });
+      assert.equal(made.status, 201, JSON.stringify(made.body));
+      return made.body.id as string;
+    };
+    const attach = (id: string, recordId: string, deletedAt: string | null = null) => db.prepare(`INSERT INTO attachments (id, record_table, record_id, uploaded_by, unit_id, original_name, mime_type, size_bytes, sha256, content, created_at, deleted_at)
+      VALUES (?, 'activities', ?, ?, 'G8', 'memo.txt', 'text/plain', 4, ?, ?, ?, ?)`).run(id, recordId, rivera.id, id, Buffer.from('memo'), longAgo(800), deletedAt);
+    // None of these is Rivera's: one Rivera commented on, one Rivera added a file to, one whose file Rivera has since
+    // taken off again, which the bin keeps for the hold too, and one Rivera never touched.
+    const commented = await entry('Commented on by Rivera');
+    const said = await app.call('POST', `/api/records/activities/${commented}/comments`, { token: rivera.token, body: { body: 'The ledger was altered on 3 May.' } });
+    assert.equal(said.status, 201, JSON.stringify(said.body));
+    const filed = await entry('Holds a file from Rivera');
+    attach('file-rivera', filed);
+    const removed = await entry('Held a file from Rivera');
+    attach('file-removed', removed, longAgo(40));
+    const untouched = await entry('Nothing from Rivera');
+    const rows = () => (db.prepare('SELECT id FROM activities ORDER BY title').all() as Array<{ id: string }>).map((r) => r.id);
+    const words = () => (db.prepare('SELECT id FROM comments UNION ALL SELECT id FROM attachments ORDER BY 1').all() as Array<{ id: string }>).map((r) => r.id);
+    const all = [said.body.id as string, 'file-rivera', 'file-removed'].sort();
+
+    placeHold(app.ctx, 'G8', { scope: 'user', subject_id: rivera.id, reason: 'IG inquiry 2026-14' }, op.id);
+    saveSchedule(app.ctx, 'G8', { record_type: 'activities', retain_days: 365, disposition: 'destroy', enabled: true }, op.id);
+    const run = (dryRun: boolean) => runDisposition(app.ctx, { orgId: 'G8', dryRun, actorId: op.id }).lines.find((l) => l.record_type === 'activities')!;
+    const preview = run(true);
+    assert.deepEqual([preview.eligible, preview.held], [1, 3], 'a preview counts what the hold keeps as held, not as due');
+    const applied = run(false);
+    assert.deepEqual([applied.eligible, applied.acted, applied.held], [1, 1, 3], 'and the run does what the preview said');
+    assert.deepEqual(rows(), [commented, removed, filed], 'only the entry with nothing from Rivera went');
+    assert.deepEqual(words(), all, 'what Rivera said and filed is still there');
+
+    // The same three in the recycle bin, past its thirty days.
+    db.prepare('UPDATE activities SET deleted_at = ?').run(longAgo(40));
+    const purge = purgeDeleted(app.ctx);
+    assert.deepEqual([purge.records, purge.attachments, purge.comments, purge.held], [0, 0, 0, 3]);
+    assert.deepEqual(rows(), [commented, removed, filed]);
+    assert.deepEqual(words(), all);
+
+    db.prepare('UPDATE legal_holds SET released_at = ?, released_by = ?').run(new Date().toISOString(), op.id);
+    const released = purgeDeleted(app.ctx);
+    assert.deepEqual([released.records, released.attachments, released.comments, released.held], [3, 2, 1, 0], 'released, they go');
+    assert.deepEqual([rows(), words()], [[], []]);
+    assert.equal(rows().includes(untouched), false);
+  } finally { await app.close(); }
+});

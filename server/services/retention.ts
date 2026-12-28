@@ -5,7 +5,7 @@ import { RECORD_TABLE_NAMES, destroyLineage, destroyRecords, forgetImportSnapsho
 import type { RecordTable } from '../../shared/schemas.ts';
 import type { Disposition, DispositionLine, DispositionRun, LegalHold, RetentionSchedule } from '../../shared/api/orgs.ts';
 import { badRequest } from '../lib/errors.ts';
-import { holdState } from './holds.ts';
+import { heldRecordsClause, holdState } from './holds.ts';
 import { REDACTED } from '../../shared/constants.ts';
 import { forgetNotices } from './notifications.ts';
 
@@ -145,17 +145,21 @@ export function runDisposition(ctx: AppContext, opts: { orgId: string; dryRun: b
     const exclusion = heldUsers.length ? ` AND user_id NOT IN (${heldUsers.map(() => '?').join(',')})` : '';
     // A hold on a person keeps what they wrote, on anyone's record: the files they added and what they said.
     const authored = heldUsers.length ? ` AND author_id NOT IN (${heldUsers.map(() => '?').join(',')})` : '';
+    // Destroying a record takes its comments and files with it, so one a held person wrote on waits for the release.
+    // Anonymizing one leaves theirs on it, so only a schedule that destroys passes it over, and counts it as held.
+    const kept = schedule.disposition === 'destroy' ? heldRecordsClause(holds, table) : { sql: '', params: [], onlySql: '' };
     // An anonymized row stays past the cutoff for good. It is done, not due again at every run.
     const columns = schedule.disposition === 'anonymize' ? identifyingColumns(ctx, table) : [];
     const anonymized = columns.map((c) => `${c} IS ?`).join(' AND ');
     const done = columns.length ? ` AND NOT (${anonymized})` : '';
     const owned = ` AND visibility = 'unit' AND unit_id IN (SELECT value FROM json_each(?))`;
-    const due = `${clock} IS NOT NULL AND ${clock} < ?${owned}${exclusion}${done}`;
-    const params = [cutoff, orgUnits, ...heldUsers, ...columns.map(() => REDACTED)];
+    const due = `${clock} IS NOT NULL AND ${clock} < ?${owned}${exclusion}${kept.sql}${done}`;
+    const params = [cutoff, orgUnits, ...heldUsers, ...kept.params, ...columns.map(() => REDACTED)];
 
     const eligible = (ctx.db.prepare(`SELECT COUNT(*) AS n FROM ${table} WHERE ${due}`).get(...params) as { n: number }).n;
+    const keeps = kept.params.length ? kept : { onlySql: ` AND user_id IN (${heldUsers.map(() => '?').join(',')})`, params: heldUsers };
     const held = heldUsers.length
-      ? (ctx.db.prepare(`SELECT COUNT(*) AS n FROM ${table} WHERE ${clock} IS NOT NULL AND ${clock} < ?${owned} AND user_id IN (${heldUsers.map(() => '?').join(',')})`).get(cutoff, orgUnits, ...heldUsers) as { n: number }).n
+      ? (ctx.db.prepare(`SELECT COUNT(*) AS n FROM ${table} WHERE ${clock} IS NOT NULL AND ${clock} < ?${owned}${keeps.onlySql}`).get(cutoff, orgUnits, ...keeps.params) as { n: number }).n
       : 0;
 
     // An anonymized record holds no files (ADR-0025): a certificate, a transcript or a roster names the Marine in its

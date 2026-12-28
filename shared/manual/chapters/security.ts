@@ -100,7 +100,7 @@ export const SECURITY: ManualChapter = {
       id: 'retention',
       title: 'Retention and legal holds',
       paragraphs: [
-        'How long the work shared with your units is kept is set by your Unit Instance’s retention schedules, each naming the authority it follows. A schedule keeps a kind of record for a set number of days from the record’s own date, then reports it, makes it anonymous by keeping the counts and dropping the words, or destroys it. Each schedule is off until it is turned on. A legal hold suspends disposition for what it covers, whatever the schedules say, and always wins.',
+        'How long the work shared with your units is kept is set by your Unit Instance’s retention schedules, each naming the authority it follows. A schedule keeps a kind of record for a set number of days from the record’s own date, then reports it, makes it anonymous by keeping the counts and dropping the words, or destroys it. Each schedule is off until it is turned on. A legal hold suspends disposition for what it covers, whatever the schedules say, and always wins. A hold on one person keeps their own records, and also keeps from being destroyed any record they commented on or added a file to.',
       ],
       workflows: [
         {

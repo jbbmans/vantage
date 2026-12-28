@@ -432,7 +432,9 @@ about, never in a chat, and gives every notice the record it is about (`server/s
   anything. A destroyed or anonymized record takes its notices with it; anonymizing also redacts every comment, request
   and answer on it and closes its open requests. What a person under a legal hold said stays until the hold is
   released and goes at the next run after that, as their files do; a record anonymized before migration 038 has its
-  discussion redacted, its open requests closed and its notices removed at the next run of its schedule.
+  discussion redacted, its open requests closed and its notices removed at the next run of its schedule. Destroying a
+  record would take its comments and files with it, so a schedule that destroys and the recycle-bin purge leave whole,
+  and count as held, a record that carries a held person's comment or file, taken off again or not, until the release.
 - **One Unit Instance.** A `BEFORE INSERT` trigger on `comments` (`comments_same_org_insert`) refuses an entry whose
   unit is in another Unit Instance than its record's. There is no update trigger, because a Marine's own comments
   travel with their record (ADR-0008); `instanceBoundaryViolations` counts live entries by anyone but the record's
