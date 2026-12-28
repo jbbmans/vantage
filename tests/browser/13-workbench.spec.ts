@@ -204,6 +204,35 @@ test('a quantity is recorded as a count from the box beside it, and a figure typ
   await expect(form.getByLabel('How many')).toHaveValue('');
 });
 
+test('a chosen value is corrected from the same list, and a quantity as a count', async ({ page }) => {
+  const history = page.getByRole('listitem');
+  const dialog = page.getByRole('dialog', { name: /^Correct: / });
+  const correct = async (shown: string) => {
+    const row = history.filter({ hasText: shown }).filter({ has: page.getByRole('button', { name: 'Correct', exact: true }) });
+    await row.hover();
+    await row.getByRole('button', { name: 'Correct', exact: true }).click();
+  };
+  const record = async () => {
+    await dialog.getByLabel('Why').fill('Read the wrong line.');
+    await dialog.getByRole('button', { name: 'Record the correction' }).click();
+    await expect(dialog).toHaveCount(0);
+  };
+  await openUnder(page, 'udou_research', [{ field: 'purchase_method', value_text: 'gpc' }]);
+  await correct('purchase method: GPC');
+  await dialog.getByRole('combobox', { name: 'Correct value' }).click();
+  await page.getByRole('option', { name: 'TDY / DTS', exact: true }).click();
+  await record();
+  await expect(history.filter({ hasText: 'purchase method: TDY / DTS' })).toContainText('Correction');
+  await expect(history.filter({ hasText: 'purchase method: GPC' })).toContainText('Corrected later');
+
+  await openUnder(page, 'invoice_hold', [{ field: 'quantity_billed', value_text: '30' }]);
+  await correct('quantity billed: 30');
+  await expect(dialog.getByLabel('Correct value')).toHaveAccessibleDescription('A count, not dollars');
+  await dialog.getByLabel('Correct value').fill('35');
+  await record();
+  await expect(history.filter({ hasText: 'quantity billed: 35' })).toContainText('Correction');
+});
+
 test('an identifier the spreadsheet mangled is refused with the reason, not repaired', async ({ page }) => {
   const damaged = ['Document,Description', '1.23457E+14,A number Excel turned into a float', 'FINE-1,A row that is fine'].join('\n');
   const res = await page.request.post('/api/work/sources', {

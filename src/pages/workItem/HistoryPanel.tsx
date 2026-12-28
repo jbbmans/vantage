@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { ChevronDown, History } from 'lucide-react';
-import { Badge, Button, Field, Input, NumberInput, Panel, Textarea } from '@/components/ui/primitives';
+import { Badge, Button, Field, Input, NumberInput, Panel, Select, Textarea } from '@/components/ui/primitives';
 import { Dialog } from '@/components/ui/Dialog';
 import { useToast } from '@/components/ui/toast';
 import { personName } from '@/components/work';
@@ -8,7 +8,7 @@ import { useIdentity } from '@/lib/queries';
 import * as api from '@/lib/api';
 import { cn, formatStamp, timeAgo } from '@/lib/utils';
 import { describeEvent } from '../../../shared/caseModel';
-import { stepObject, actedOn, midSentence, type Procedure } from '../../../shared/procedures';
+import { fieldsOf, stepObject, actedOn, midSentence, type Procedure } from '../../../shared/procedures';
 import { parseMoney } from '../../../shared/money';
 import type { CaseEventView, CaseIntegrity, EventBody } from '../../../shared/caseView';
 import { NO_VALUE } from '../../../shared/metrics';
@@ -72,7 +72,7 @@ export function HistoryPanel({ itemId, events, people, procedure, canCorrect, on
           <Button size="xs" variant="ghost" onClick={() => setShowAll((v) => !v)}><ChevronDown className={cn('h-3.5 w-3.5 transition-transform', showAll && 'rotate-180')} />{showAll ? 'Show less' : `Show all ${ordered.length}`}</Button>
         </div>
       )}
-      {correcting && <CorrectDialog itemId={itemId} entry={correcting} events={events} onRefresh={onDone} onClose={() => setCorrecting(null)} onDone={() => { setCorrecting(null); onDone(); }} />}
+      {correcting && <CorrectDialog itemId={itemId} entry={correcting} events={events} procedure={procedure} onRefresh={onDone} onClose={() => setCorrecting(null)} onDone={() => { setCorrecting(null); onDone(); }} />}
     </Panel>
   );
 }
@@ -109,9 +109,12 @@ function historySentence(e: CaseEventView, procedure: Procedure | null): string 
   }
 }
 
-function CorrectDialog({ itemId, entry, events, onRefresh, onClose, onDone }: { itemId: string; entry: CaseEventView; events: CaseEventView[]; onRefresh: () => void; onClose: () => void; onDone: () => void }) {
+function CorrectDialog({ itemId, entry, events, procedure, onRefresh, onClose, onDone }: { itemId: string; entry: CaseEventView; events: CaseEventView[]; procedure: Procedure | null; onRefresh: () => void; onClose: () => void; onDone: () => void }) {
   const toast = useToast();
-  const money = Number.isSafeInteger(entry.body.amount_cents) || entry.body.not_shown;
+  // The field as the research step offers it: a chosen value is corrected from the same list, as the server takes nothing
+  // else, and a quantity as a count. A value under no field of this procedure keeps the plain box.
+  const field = fieldsOf(procedure).find((f) => f.key === entry.body.field);
+  const money = !field?.quantity && (Number.isSafeInteger(entry.body.amount_cents) || entry.body.not_shown);
   const [value, setValue] = useState('');
   const [notShown, setNotShown] = useState(false);
   // A correction is read by hand, so it does not carry over that the value it replaces came from the sheet.
@@ -177,7 +180,13 @@ function CorrectDialog({ itemId, entry, events, onRefresh, onClose, onDone }: { 
       footer={<><Button variant="ghost" onClick={close}>Cancel</Button><Button variant="primary" loading={busy} disabled={(!value.trim() && !notShown) || !reason.trim()} onClick={submit}>Record the correction</Button></>}>
       <div className="space-y-3">
         <p className="text-sm text-ink-2">Recorded: <span className="fig font-medium text-ink">{String(current.body.display ?? '')}</span></p>
-        <Field label="Correct value">{money ? <NumberInput value={value} disabled={notShown} onChange={(e) => setValue(e.target.value)} placeholder="0.00" /> : <Input value={value} onChange={(e) => setValue(e.target.value)} />}</Field>
+        <Field label="Correct value" hint={field?.quantity ? 'A count, not dollars' : undefined}>
+          {field?.options
+            ? <Select value={value} onValueChange={setValue} placeholder="Choose" options={field.options.map((o) => ({ value: o.key, label: o.label }))} />
+            : money || field?.quantity
+              ? <NumberInput value={value} disabled={notShown} onChange={(e) => setValue(e.target.value)} placeholder={field?.quantity ? '0' : '0.00'} />
+              : <Input value={value} onChange={(e) => setValue(e.target.value)} />}
+        </Field>
         {typeof entry.body.field === 'string' && entry.body.field.endsWith('_amount') && <label className="flex items-center gap-2 text-sm text-ink-2"><input type="checkbox" checked={notShown} onChange={(e) => setNotShown(e.target.checked)} />The source shows no amount</label>}
         <Field label="Where you read it" hint="The system of record, or the report"><Input value={system} onChange={(e) => setSystem(e.target.value)} /></Field>
         <Field label="Why" required><Textarea rows={2} value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Read the wrong line; the award is 91,000.00." /></Field>
