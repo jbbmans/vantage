@@ -393,6 +393,11 @@ test('where only a card signs in, every password path is closed: reset, invitati
     await refused('/api/auth/passkey/options', { username: 'bolger' });
     await refused('/api/auth/passkey/verify', { key: 'k', response: {} });
     assert.equal(signInMethods(cac.ctx.config).passkey, false);
+    // The console's page of settings says the same of this mode, and of the organization's own sign-in.
+    const { environment } = (await cac.call('GET', '/api/platform/flags', { token: owner.token })).body as { environment: Array<{ key: string; on: boolean; hint: string }> };
+    const said = (key: string) => { const f = environment.find((e) => e.key === key)!; return [f.on, f.hint]; };
+    assert.deepEqual(said('cacExclusive'), [true, 'Passwords and passkeys are off; people sign in with their card.']);
+    assert.deepEqual(said('oidcExclusive'), [false, 'Passwords and passkeys are off; people sign in through the organization’s identity provider.']);
   } finally { await cac.close(); }
 });
 
