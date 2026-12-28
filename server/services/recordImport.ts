@@ -103,7 +103,7 @@ export const importPlanSchema = z.object({
 }).strict();
 /** The commit carries the plan as last shown, and what the review said it would do, so a change in between stops it. */
 export const importCommitSchema = importPlanSchema.extend({
-  expected: z.object({ new: z.number().int().min(0), update: z.number().int().min(0) }).optional(),
+  expected: z.object({ new: z.number().int().min(0), update: z.number().int().min(0), stamp: z.string().max(60).optional() }).optional(),
 }).strict();
 export type ImportPlan = z.infer<typeof importPlanSchema> & { scanned?: Record<string, string> };
 
@@ -1095,6 +1095,9 @@ function reviewOf(row: ImportRow, source: Source | null, state: RunState | null,
   };
 }
 
+/** The review an import waiting was last given, which its person may or may not have been shown. */
+const storedReview = (row: ImportRow): ImportReview | null => (row.review ? JSON.parse(row.review) as ImportReview : null);
+
 function withOwnerNote(ctx: AppContext, user: SessionUser, source: Source): Source {
   const from = source.exported?.username;
   if (from && from.toLowerCase() !== String((ctx.db.prepare('SELECT username FROM users WHERE id = ?').get(user.id) as { username: string } | undefined)?.username ?? '').toLowerCase()) {
@@ -1105,7 +1108,8 @@ function withOwnerNote(ctx: AppContext, user: SessionUser, source: Source): Sour
 
 /**
  * The import run and rolled back, to say what it would do. `keep` stores that as the review the person was shown, which
- * the import is held to (commitImport): only for an answer the page puts on screen.
+ * the import is held to (commitImport): only for an answer the page puts on screen. Each one stored has a stamp of its own,
+ * so one whose answer was lost on the way is not taken for the one on screen.
  */
 function reviewStaged(ctx: AppContext, user: SessionUser, row: ImportRow, reqKey: object, keep = true): ImportReview {
   const plan = planOf(row);
@@ -1114,7 +1118,7 @@ function reviewStaged(ctx: AppContext, user: SessionUser, row: ImportRow, reqKey
   try {
     ctx.db.transaction(() => { state = runImport(ctx, user, row.id, source, plan, true, reqKey); throw ROLLBACK; })();
   } catch (e) { if (e !== ROLLBACK) throw e; }
-  const review = reviewOf(row, source, state, plan);
+  const review: ImportReview = { ...reviewOf(row, source, state, plan), stamp: keep ? newId() : storedReview(row)?.stamp };
   if (keep) ctx.db.prepare('UPDATE record_imports SET review = ?, updated_at = ? WHERE id = ?').run(JSON.stringify(review), now(), row.id);
   return review;
 }
@@ -1196,6 +1200,9 @@ export function commitImport(ctx: AppContext, user: SessionUser, id: string, bod
   return ctx.db.transaction(() => {
     const claimed = ctx.db.prepare("UPDATE record_imports SET status = 'imported', updated_at = ? WHERE id = ? AND status = 'staged'").run(now(), row.id);
     if (!claimed.changes) throw conflict('That import is no longer waiting to be imported.', 'import_closed');
+    // A review was made since the one on the page, and its answer never got there: what it found has not been seen.
+    const stored = storedReview(row);
+    if (expected?.stamp && stored?.stamp !== expected.stamp) throw conflict('Nothing was imported: this page shows an earlier review than the last one made. Review it again.', 'import_changed');
     const state = runImport(ctx, user, row.id, source, plan, false, reqKey, ip);
     const made = { new: state.rows.filter((r) => r.outcome === 'new').length, update: state.rows.filter((r) => r.outcome === 'update').length };
     // What the person confirmed is what goes in: if the account changed since the review, nothing does.
@@ -1203,7 +1210,6 @@ export function commitImport(ctx: AppContext, user: SessionUser, id: string, bod
       throw conflict(`Nothing was imported: the import would now add ${made.new} and update ${made.update}, not the ${expected.new} and ${expected.update} you reviewed. Review it again.`, 'import_changed');
     }
     // Nor if a record it updates was edited after the review: the update would write over what was saved since.
-    const stored = row.review ? JSON.parse(row.review) as ImportReview : null;
     const reviewed = new Map((stored?.rows ?? []).filter((r) => r.outcome === 'update').map((r) => [r.ref, r.duplicateOf?.version]));
     const edited = state.rows.find((r) => r.outcome === 'update' && reviewed.get(r.ref) !== r.duplicateOf?.version);
     if (edited) throw conflict(`Nothing was imported: “${edited.title}” changed after you reviewed the import. Review it again.`, 'import_changed');

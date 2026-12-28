@@ -104,10 +104,10 @@ The export still holds only the exporter's own data: their records, and the name
    ("as the file says" or "only me"), how the profile is treated, and whether files come in. Each choice re-runs the
    review.
 7. **Import** (`POST …/commit`). The run again, kept, in one transaction; each row in its own savepoint, so a row the
-   server refuses is reported and the rest go in. The commit carries the counts the person saw: if the account changed
-   in between, or a record it updates or the profile it fills was edited since the review, nothing is written (409
-   `import_changed`). The
-   record limit is checked once for all it adds (507).
+   server refuses is reported and the rest go in. The commit carries the counts the person saw and the stamp of the
+   review they were shown: if the account changed in between, a record it updates or the profile it fills was edited
+   since the review, or a later review was made whose answer never reached the page, nothing is written (409
+   `import_changed`). The record limit is checked once for all it adds (507).
 8. **Results** per record type, files and profile fields, kept on the import.
 9. **Audit.** `record_import_staged`, `…_committed`, `…_undone`, `…_cancelled`; each record created carries `import <id>`
    in its own trail. Each record an import wrote is listed in `record_import_origins`, so its page says "imported …

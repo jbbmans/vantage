@@ -72,11 +72,11 @@ export function useRecordImportDialog(open: boolean, onOpenChange: (o: boolean) 
   const commit = async () => {
     if (!review) return;
     setBusy('commit');
-    try { const r = await api.commitRecordImport(review.id, { ...plan, expected: { new: review.counts.new, update: review.counts.update } }); setReview(r); refresh(); toast.success('Imported.'); }
+    try { const r = await api.commitRecordImport(review.id, { ...plan, expected: { new: review.counts.new, update: review.counts.update, stamp: review.stamp } }); setReview(r); refresh(); toast.success('Imported.'); }
     catch (e) {
       if (await settle(e, review.id, review.status)) return;
       toast.error(api.errorText(e));
-      // The account changed since the review: show the review as it is now.
+      // The account changed since the review, or a later review never got here: show the review as it is now.
       if (e instanceof api.ApiError && e.code === 'import_changed') { try { setReview(await api.planRecordImport(review.id, plan)); } catch { /* the toast said it */ } }
     }
     finally { setBusy(null); }

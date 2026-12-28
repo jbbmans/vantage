@@ -138,6 +138,33 @@ test('an import or an undo whose answer is lost shows what became of it, and one
   await toast(page, 'Import undone.');
 });
 
+test('a choice on the review whose answer is lost leaves nothing written over an edit made since, and the review is shown again', async ({ page }) => {
+  await registerAs(page, unique('lostreview'));
+  const made = await page.request.post('/api/records/tasks', { headers: H, data: { title: 'Close out the IDIQ' } });
+  const { id } = await made.json() as { id: string };
+  const title = async () => (await list(page, 'tasks')).find((t) => t.id === id)?.title;
+  await page.goto('/settings?tab=data&import=1');
+  const dialog = page.getByRole('dialog', { name: 'Import records' });
+  await dialog.getByLabel('Choose a file to import').setInputFiles({ name: 'tasks.csv', mimeType: 'text/csv', buffer: Buffer.from(`Vantage ID,Title\n${id},Close out the BPA\n`) });
+  const send = dialog.getByRole('button', { name: 'Import 1 record' });
+  await expect(send).toBeEnabled();
+  // Edited in another tab while the review is open. The next choice makes a review with the edit in it, and its answer is lost.
+  expect((await page.request.put(`/api/records/tasks/${id}`, { headers: H, data: { title: 'Close out the IDIQ and file it' } })).ok()).toBeTruthy();
+  await page.route(/\/api\/me\/imports\/[^/]+$/, async (route: Route) => { await route.fetch(); await route.abort('connectionreset'); }, { times: 1 });
+  await dialog.getByRole('tab', { name: 'Only me' }).click();
+  await expect(page.getByRole('alert').filter({ hasText: 'Cannot reach the Vantage server. Check your connection.' })).toBeVisible();
+  const asked = page.waitForResponse((r) => r.request().method() === 'PUT' && /\/api\/me\/imports\/[^/]+$/.test(r.url()));
+  await send.click();
+  await expect(page.getByRole('alert').filter({ hasText: 'Nothing was imported: this page shows an earlier review than the last one made. Review it again.' })).toBeVisible();
+  expect(await title(), 'the edit stands').toBe('Close out the IDIQ and file it');
+  // The page asks for the review again by itself, and Import then goes by what it shows.
+  expect((await asked).ok()).toBeTruthy();
+  await expect(send).toBeEnabled();
+  await send.click();
+  await expect(dialog.getByRole('heading', { name: 'Imported.' })).toBeVisible();
+  expect(await title()).toBe('Close out the BPA');
+});
+
 test('a record deleted here is restored from the import that holds it, and a refused restore says why', async ({ page }) => {
   await registerAs(page, unique('restorer'));
   const made = async (store: string, data: Record<string, unknown>) => (await (await page.request.post(`/api/records/${store}`, { headers: H, data: { visibility: 'private', ...data } })).json()) as { id: string };

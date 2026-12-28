@@ -100,6 +100,6 @@ export const recordImports = () => api.get<ImportList>('/me/imports');
 /** One import as it is now: still waiting, in, or undone, with what it did. */
 export const recordImport = (id: string) => api.get<ImportReview>(`/me/imports/${encodeURIComponent(id)}`);
 export const planRecordImport = (id: string, plan: ImportPlanBody) => api.put<ImportReview>(`/me/imports/${encodeURIComponent(id)}`, plan);
-export const commitRecordImport = (id: string, plan: ImportPlanBody & { expected?: { new: number; update: number } }) => api.post<ImportReview>(`/me/imports/${encodeURIComponent(id)}/commit`, plan);
+export const commitRecordImport = (id: string, plan: ImportPlanBody & { expected?: { new: number; update: number; stamp?: string } }) => api.post<ImportReview>(`/me/imports/${encodeURIComponent(id)}/commit`, plan);
 export const undoRecordImport = (id: string) => api.post<ImportReview>(`/me/imports/${encodeURIComponent(id)}/undo`);
 export const cancelRecordImport = (id: string) => request<Ok>('DELETE', `/me/imports/${encodeURIComponent(id)}`);

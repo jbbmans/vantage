@@ -597,6 +597,8 @@ export interface ImportReview {
   notImported: Array<{ key: string; label: string; count: number; reason: string }>;
   placement: 'keep' | 'private';
   results: ImportResults | null;
+  /** Of an import still waiting: which review this is. The page sends it back with Import, which goes by the review it shows. */
+  stamp?: string;
 }
 
 export interface ImportResults {

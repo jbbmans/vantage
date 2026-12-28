@@ -30,7 +30,8 @@ const commit = (token: string, id: string, body: unknown = {}) => post(token, `/
 const login = async (username: string) => (await app.login(username)).body.token as string;
 const rows = (userId: string, table: string) => app.ctx.db.prepare(`SELECT * FROM ${table} WHERE user_id = ? AND deleted_at IS NULL ORDER BY created_at, rowid`).all(userId) as Array<Record<string, any>>;
 const entries = (action: string) => app.ctx.db.prepare('SELECT * FROM audit_log WHERE action = ? ORDER BY seq').all(action) as Array<Record<string, any>>;
-const expected = (review: { counts: { new: number; update: number } }) => ({ expected: { new: review.counts.new, update: review.counts.update } });
+/** What the page sends with an import: what the review on screen says it would do, and which review that is. */
+const expected = (review: { counts: { new: number; update: number }; stamp?: string }) => ({ expected: { new: review.counts.new, update: review.counts.update, stamp: review.stamp } });
 const status = (id: string) => (app.ctx.db.prepare('SELECT status FROM record_imports WHERE id = ?').get(id) as { status: string }).status;
 
 before(async () => {
@@ -727,6 +728,35 @@ test('an entry refused for one cell is corrected on the review by that cell alon
     const stored = rows(other.id, 'activities').find((a) => a.title === title);
     assert.deepEqual([stored?.date, stored?.end_date, stored?.dollar_amount], saved, title);
   }
+});
+
+test('an import goes by the review its person was shown: one made and never seen stops it, and the review asked for next lets it in', async () => {
+  const me = await app.register('reviewer');
+  await enroll(app, op.token, 'G8', me.id);
+  me.token = await login('reviewer');
+  const task = (await post(me.token, '/api/records/tasks', { title: 'Close out the IDIQ' })).body;
+  const shown = await upload(me.token, `Vantage ID,Title\n${task.id},Close out the BPA\n`, 'vantage-reviewer-tasks-2026-10-28.csv', 'text/csv');
+  assert.equal(shown.body.rows[0].outcome, 'update', JSON.stringify(shown.body.rows[0]));
+  assert.ok(shown.body.stamp, 'the review says which one it is');
+  // The task is edited in another tab. Then a choice is changed on the review, the server reviews the import again, with
+  // the edit in it, and the connection drops before the answer: the page still shows the first review.
+  assert.equal((await put(me.token, `/api/records/tasks/${task.id}`, { title: 'Close out the IDIQ and file it' })).status, 200);
+  const unseen = await put(me.token, `/api/me/imports/${shown.body.id}`, { placement: 'private' });
+  assert.equal(unseen.status, 200);
+  assert.notEqual(unseen.body.stamp, shown.body.stamp);
+  const refused = await commit(me.token, shown.body.id, { placement: 'private', ...expected(shown.body) });
+  assert.equal(refused.status, 409, JSON.stringify(refused.body).slice(0, 300));
+  assert.equal(refused.body.code, 'import_changed');
+  assert.match(refused.body.error, /^Nothing was imported: this page shows an earlier review than the last one made\. Review it again\.$/);
+  const title = () => (app.ctx.db.prepare('SELECT title FROM tasks WHERE id = ?').get(task.id) as { title: string }).title;
+  assert.equal(title(), 'Close out the IDIQ and file it', 'nothing written over the edit');
+  assert.equal(status(shown.body.id), 'staged');
+  // Reading the import, as the page does for an answer it lost, makes no review: it is still held to the one last shown.
+  assert.equal((await get(me.token, `/api/me/imports/${shown.body.id}`)).body.stamp, unseen.body.stamp);
+  // The page asks for the review again and shows it: now the person has seen what it would write over.
+  const again = await put(me.token, `/api/me/imports/${shown.body.id}`, { placement: 'private' });
+  assert.equal((await commit(me.token, shown.body.id, { placement: 'private', ...expected(again.body) })).status, 200);
+  assert.equal(title(), 'Close out the BPA');
 });
 
 test('a refused row never hides a valid twin, an export’s own name says its category, a read-in type never overwrites, an edit after the review stops the import, and a frozen record keeps its files', async () => {
