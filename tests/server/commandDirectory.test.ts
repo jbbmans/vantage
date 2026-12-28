@@ -57,6 +57,23 @@ test('HQMC groups two separate instances, preserving the MARFORRES chain and gra
     assert.equal((await app.call('GET', '/api/orgs/MIRAMAR/overview', { token })).status, 404);
     assert.equal((await app.call('GET', '/api/orgs/HQMC/overview', { token })).status, 404);
     assert.throws(() => db.prepare("UPDATE units SET parent_id = 'RES' WHERE id = 'MIRAMAR'").run());
+
+    // And from above: whoever runs HQMC runs HQMC alone, though the directory lists the other two beneath it.
+    const above = await app.register('hqlead');
+    const named = await app.call('POST', '/api/platform/orgs/HQMC/owner', { token: op.token, body: { user_id: above.id } });
+    assert.equal(named.status, 200, named.text);
+    const down = (await app.login('hqlead')).body.token as string;
+    assert.equal((await app.call('GET', '/api/orgs/HQMC/overview', { token: down })).status, 200);
+    assert.equal((await app.call('GET', '/api/org/units/HQMC/dashboard', { token: down })).status, 200, 'a first Lead Unit Manager leads its top unit too');
+    const me = await app.call('GET', '/api/me', { token: down });
+    assert.deepEqual(me.body.views.map((v: { id: string }) => v.id), ['HQMC']);
+    assert.deepEqual(me.body.orgs.map((o: { id: string }) => o.id), ['HQMC']);
+    for (const id of ['RES', 'MIRAMAR']) {
+      assert.equal((await app.call('GET', `/api/orgs/${id}/overview`, { token: down })).status, 404, `the ${id} console`);
+    }
+    for (const id of ['RES', 'SECTION', 'MIRAMAR']) {
+      assert.equal((await app.call('GET', `/api/org/units/${id}/dashboard`, { token: down })).status, 403, `the ${id} dashboard`);
+    }
     const chain = verifyAuditChain(ctx);
     assert.equal(chain.ok, true);
     assert.equal(provisionCommandDirectory(ctx), 'already applied');
