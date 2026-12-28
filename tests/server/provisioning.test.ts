@@ -48,7 +48,10 @@ test('a Vantage Administrator provisions a Unit Instance and its first Unit Mana
     assert.throws(() => provisionUnitInstance(app.ctx, actor, { ...manifest, name: 'Example Command G-One' }), /exists as "Example Command G-1"/);
     assert.throws(() => provisionUnitInstance(app.ctx, actor, { name: 'G-3', manager: 'ghost' }), /No active account matches the manager "ghost"/);
     assert.equal(count(app, "SELECT COUNT(*) AS n FROM organizations WHERE name = 'G-3'"), 0, 'a refused run leaves nothing half made');
-    assert.throws(() => provisionUnitInstance(app.ctx, actor, { name: 'G-4', owner_user_id: lead.id }), /Unrecognized key/);
+    // Said as every other refusal here is, in a sentence whoever ran it can act on.
+    const refusal = (input: unknown) => { try { provisionUnitInstance(app.ctx, actor, input); } catch (error) { return (error as Error).message; } return null; };
+    assert.equal(refusal({ name: 'G-4', owner_user_id: lead.id }), 'The manifest cannot be used. There is no such field: owner_user_id. Nothing was changed.');
+    assert.equal(refusal({ code: 'G4', short_name: 'x'.repeat(41) }), 'The manifest cannot be used. name: Required. short_name: Too long (limit 40 characters). Nothing was changed.');
 
     // A Unit Instance with no manager gets its first from a later run; one with managers names its own.
     const bare = provisionUnitInstance(app.ctx, actor, { name: 'Example Command G-4', code: 'G4' });

@@ -66,12 +66,14 @@ export const wrap = (fn: Handler): RequestHandler => {
 export const wrapOutsideTransaction = (fn: Handler): RequestHandler =>
   (req, res, next) => { Promise.resolve(fn(req, res, next)).catch(next); };
 
+/** What is wrong with each field, in one line. */
+export const inOneLine = (errors: Record<string, string>) => Object.entries(errors).map(([field, words]) => (field === '_' ? words : `${field}: ${words}`)).join(' ');
+
 export function parse<T>(schema: ZodType<T>, body: unknown): T {
   const result = schema.safeParse(body ?? {});
   if (!result.success) {
     const errors = fieldErrors(result.error);
-    const message = Object.entries(errors).map(([k, v]) => (k === '_' ? v : `${k}: ${v}`)).join(' ');
-    throw new HttpError(400, message || 'Invalid request.', 'validation', { fieldErrors: errors });
+    throw new HttpError(400, inOneLine(errors) || 'Invalid request.', 'validation', { fieldErrors: errors });
   }
   return result.data;
 }
