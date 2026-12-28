@@ -229,3 +229,25 @@ export function copyBeforeUpgrade(db: Db, path: string, from: number, to: number
   }
   return { file: basename(dest), bytes: statSync(dest).size, sha256, ...(trail ? { trail } : {}) };
 }
+
+/**
+ * Why a restore beside the live database would run out of room, or null when it would not (ADR-0041). It writes the
+ * restored copy and then a copy of what it replaces, its write-ahead log included, so a dry run asks for both and the
+ * shortage is found before the service is stopped. A drill makes the first copy only, and so does a restore onto a host
+ * with no live database. The live files are read by their size, so a database SQLite cannot read counts as well. A disk
+ * that cannot say its free space is tried as it is.
+ */
+export function noRoomToRestore(live: string, backupBytes: number, { drill = false, read = (at: string) => statfsSync(at) }: { drill?: boolean; read?: (at: string) => { bavail: number; bsize: number } } = {}): string | null {
+  try {
+    const dir = dirname(live);
+    const disk = read(dir);
+    const free = disk.bavail * disk.bsize;
+    const replaced = drill ? 0 : [live, `${live}-wal`].reduce((sum, file) => sum + (existsSync(file) ? statSync(file).size : 0), 0);
+    const need = backupBytes + replaced + (1 << 20);
+    if (free >= need) return null;
+    const has = `${dir} has ${Math.floor(free / 1_048_576)} MB free, and`;
+    return replaced
+      ? `${has} a restore needs about ${mb(need)} MB there: the restored copy, and the copy it keeps of the database it replaces.`
+      : `${has} the restored copy needs about ${mb(need)} MB there.`;
+  } catch { return null; }
+}

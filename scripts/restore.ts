@@ -1,10 +1,10 @@
 import Database from 'better-sqlite3';
-import { chmodSync, closeSync, existsSync, renameSync, rmSync, statfsSync, statSync, unlinkSync } from 'node:fs';
+import { chmodSync, closeSync, existsSync, renameSync, rmSync, statSync, unlinkSync } from 'node:fs';
 import { basename, dirname, join, resolve } from 'node:path';
 import { userInfo } from 'node:os';
 import { loadConfig } from '../server/config.ts';
 import { SCHEMA_VERSION, backupDatabase, copyFilePrivate, metaGet, metaSet, openDatabase } from '../server/db/index.ts';
-import { sha256File, writeChecksumFile } from '../server/db/copies.ts';
+import { noRoomToRestore, sha256File, writeChecksumFile } from '../server/db/copies.ts';
 import { upgradeHistory } from '../server/db/upgrades.ts';
 import { describeUnopened, loadChainKey, resealStoredSecrets, sealedUnderPreviousSecret, unopenedSealedValues } from '../server/lib/keys.ts';
 import { verifyAuditChainOf } from '../server/services/audit.ts';
@@ -177,11 +177,8 @@ if (!check.ok) {
 const schema = check.schema!;
 
 // 3. A private copy of the backup beside the live database: the backup is never written, and the swap is one rename
-try {
-  const fs = statfsSync(dir);
-  const free = Number(fs.bavail) * Number(fs.bsize);
-  if (free < (check.bytes ?? 0) + (1 << 20)) abandon(`${dir} has ${Math.ceil(free / 1_048_576)} MB free, and the restored copy needs about ${Math.ceil((check.bytes ?? 0) / 1_048_576) + 1} MB there. Make room, then run this again.`, 'space');
-} catch { /* a file system that cannot say its free space is copied to as it is */ }
+const short = noRoomToRestore(live, check.bytes ?? 0, { drill: drillOnly });
+if (short) abandon(`${short} Make room, then run this again.`, 'space');
 try {
   copyFilePrivate(source, temp);
   if (sha256File(temp) !== check.sha256) abandon('The backup changed while it was copied. Check what else is writing to it, then run this again.');

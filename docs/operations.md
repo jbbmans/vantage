@@ -72,7 +72,7 @@ the last twenty. Who ran each, as which account on the host, and the name a refu
 staff who hold the backups or read the audit trail; other staff see a path on the host in a drill's message by its file
 name alone.
 Drill the newest backup after each upgrade and at least monthly, and before any restore. The scratch copy needs as much
-free space beside the database as the backup's size. Ctrl-C stops a drill at once; one stopped so can leave its
+free space beside the database as the backup's size; a restore and its dry run need the live database's size as well. Ctrl-C stops a drill at once; one stopped so can leave its
 scratch copy (`.vantage-drill-<stamp>-<pid>.db`) beside the database, to delete.
 
 ## Restoring from a backup
@@ -95,6 +95,8 @@ audited (ADR-0014). `node scripts/restore.ts` is the only supported way.
    accounts, authority or holds; a damaged database it cannot read that from still restores. A dry run stopped for
    who authorized it, for another database's backup or for too little room is recorded and audited as refused, and
    tells no one the backup failed, since it never rehearsed it.
+   A restore needs free space beside the database for the backup's size and the live database's size together, since
+   it keeps a copy of what it replaces. The dry run asks for the same, so a shortage shows before the service is stopped.
 2. **Vantage Administrator console → Maintenance → Start maintenance**, with the reason (the change or incident
    record's number, I-35). Then stop the service.
 3. **Run it** without `--dry-run`. It refuses while anything holds the database open. It keeps the database it

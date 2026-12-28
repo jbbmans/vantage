@@ -130,11 +130,13 @@ source would trip on every comment edit and miss what actually changed.
   schema 14 fixture during a drill, a drill and dry run against a pre-organization database, refused dry runs, the
   drill history's cap, who-ran redaction and host paths, a ranged or conditional download, one that cannot be sent, a
   download checked on a thread of its own, a trail that cannot be read through, a live database at a newer schema, a restore over damaged accounts, a drill over a live trail it cannot read past, a
-  drill stopped by an error it did not expect, a stop while a restore copies the database it replaces) and `tests/server/databaseFixtures.test.ts` (the copy before an upgrade, per-database pruning, a copy
+  drill stopped by an error it did not expect, a stop while a restore copies the database it replaces, the room a restore and its dry run ask for) and `tests/server/databaseFixtures.test.ts` (the copy before an upgrade, per-database pruning, a copy
   reused across failed starts and not once a row was added, changed or a setting written, an unversioned database refused for rows in any table, a copy whose trail a restore refuses, a refused start, a changed migration, a reworded one,
   no recorded version without a fixture).
 - Operators can rehearse a restore on any day without a maintenance window; the console shows when the last drill ran
   and what it found.
+- A restore needs free room beside the database for the restored copy and for the copy of what it replaces, and its dry
+  run asks for both, so the shortage is found before the service is stopped. A drill needs room for the first only.
 - An upgrade needs free room for one more database in the copy directory. The copies are for undoing an upgrade on that
   host and do not replace backups kept off it.
 - A new migration must keep the fixtures upgrading to a new database's schema. When it ships, `fingerprint --write`

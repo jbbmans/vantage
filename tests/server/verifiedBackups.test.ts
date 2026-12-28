@@ -9,7 +9,7 @@ import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { promisify } from 'node:util';
 import { SCHEMA_VERSION } from '../../server/db/index.ts';
-import { sha256File, writeChecksumFile } from '../../server/db/copies.ts';
+import { noRoomToRestore, sha256File, writeChecksumFile } from '../../server/db/copies.ts';
 import { checkBackup } from '../../server/services/backupCheck.ts';
 import { backupHistory } from '../../server/services/backupLog.ts';
 import { drillHistory, markDrillsAudited, recordDrill } from '../../server/services/drillLog.ts';
@@ -586,6 +586,46 @@ Database.prototype.backup = function () { process.kill(process.pid, 'SIGINT'); r
     assert.match(ran.stderr, /The restore was interrupted \(SIGINT\) while the database it replaces was being copied\.\nNothing was replaced\./);
     assert.equal(sha256File(live), before, 'the live database is as it was');
     assert.deepEqual(readdirSync(dir).filter((f) => f.startsWith('vantage-before-restore-') || f.startsWith('.vantage-restore-')), [], 'nothing drawn is left');
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('a restore and its dry run ask for room for the copy of what they replace too, a drill only for its own', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'vantage-verified-'));
+  const MB = 1_048_576;
+  const free = (megabytes: number) => () => ({ bsize: 4096, blocks: (1024 * MB) / 4096, bavail: (megabytes * MB) / 4096 });
+  try {
+    const live = join(dir, 'vantage.db');
+    // Nothing to keep a copy of: the room for the restored copy is enough.
+    assert.equal(noRoomToRestore(live, 200 * MB, { read: free(224) }), null, 'a host with no live database');
+    writeFileSync(live, 'not a database');
+    assert.equal(noRoomToRestore(live, 200 * MB, { read: free(224) }), null, 'one SQLite cannot read counts as its bytes');
+    truncateSync(live, 200 * MB);
+    assert.match(noRoomToRestore(live, 200 * MB, { read: free(224) })!, /has 224 MB free, and a restore needs about 401 MB there/);
+    assert.equal(noRoomToRestore(live, 200 * MB, { read: free(224), drill: true }), null, 'a drill makes one copy');
+    assert.match(noRoomToRestore(live, 200 * MB, { read: free(200), drill: true })!, /has 200 MB free, and the restored copy needs about 201 MB there/);
+    assert.equal(noRoomToRestore(live, 200 * MB, { read: free(401) }), null);
+    writeFileSync(`${live}-wal`, '');
+    truncateSync(`${live}-wal`, 5 * MB);
+    assert.match(noRoomToRestore(live, 200 * MB, { read: free(401) })!, /about 406 MB/, 'what is still in its write-ahead log is copied too');
+    assert.equal(noRoomToRestore(live, 200 * MB, { read: () => { throw new Error('no answer'); } }), null, 'a disk that cannot say is tried');
+    rmSync(`${live}-wal`);
+
+    // The dry run, with room beside the database for one of the two copies.
+    copyFileSync(join(FIXTURE_DIR, 'main-924c304.db'), live);
+    const backup = join(dir, 'good.db');
+    copyFileSync(live, backup);
+    const plant = join(dir, 'plant.mjs');
+    writeFileSync(plant, `import fs from 'node:fs';
+import { syncBuiltinESMExports } from 'node:module';
+fs.statfsSync = () => ({ bsize: 1, blocks: 2 ** 30, bavail: ${Math.ceil(statSync(live).size * 1.5) + MB} });
+syncBuiltinESMExports();
+`);
+    const env = envFor(live, { VANTAGE_RESTORE: '1', NODE_OPTIONS: `--import=${pathToFileURL(plant).href}` });
+    const ran = run(['scripts/restore.ts', 'REPLACE-DATABASE', '--from', backup, '--by', ownerOf(live), '--reason', 'Is there room for both copies', '--dry-run'], env);
+    assert.equal(ran.status, 1, ran.stdout);
+    assert.match(ran.stderr, /a restore needs about \d+ MB there.*Make room, then run this again\.\nNothing was replaced\./);
+    const [drill] = readDb(live, (d) => drillHistory(d)).slice(-1);
+    assert.deepEqual([drill.kind, drill.ok, drill.refused], ['dry_run', false, 'space'], 'recorded as refused, not as a backup that does not restore');
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });
 
