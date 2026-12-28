@@ -811,6 +811,9 @@ const savepoint = <T>(ctx: AppContext, fn: () => T): T => ctx.db.transaction(fn)
 const editRefusal = (scope: Scope, user: SessionUser, current: Row) => (canEdit(scope, user.id, current as unknown as RecordRow) ? null
   : current.frozen_at ? 'That record is frozen because you left its unit.' : 'That record is not yours to edit.');
 
+/** An entry's links, to tell whether a file changes them: a label left empty is no label, as the file writes it. */
+const linksText = (links: unknown) => JSON.stringify((Array.isArray(links) ? links as Array<{ label?: string | null; url?: string | null }> : []).map((l) => [l.label || null, l.url || null]));
+
 /** A spreadsheet row with the Vantage ID of the person's own record: an update, of the columns the file has. */
 function updateOne(ctx: AppContext, user: SessionUser, scope: Scope, table: ImportTable, current: Row, record: Row, mode: 'keep' | 'private', reqKey: object, ip: string | undefined, state: RunState, c: Candidate): { outcome: RowOutcome; extra: Partial<ImportReviewRow> } {
   const changes: Row = {};
@@ -822,7 +825,8 @@ function updateOne(ctx: AppContext, user: SessionUser, scope: Scope, table: Impo
     // A duty's conditions are its claims: the order a sheet lists them in, and the weekend and overnight its times give,
     // say nothing new (ADR-0023 §3).
     const same = table === 'duties' && k === 'conditions' ? sameClaims(v, was)
-      : k === 'evidence_links' || k === 'filters' || k === 'conditions' ? JSON.stringify(v ?? []) === JSON.stringify(was ?? []) : (v ?? null) === (was ?? null) || (k === 'ongoing' && Boolean(v) === Boolean(was));
+      : k === 'evidence_links' ? linksText(v) === linksText(was)
+      : k === 'filters' || k === 'conditions' ? JSON.stringify(v ?? []) === JSON.stringify(was ?? []) : (v ?? null) === (was ?? null) || (k === 'ongoing' && Boolean(v) === Boolean(was));
     if (!same) changes[k] = v;
   }
   if (mode === 'keep' && table !== 'career_steps') {

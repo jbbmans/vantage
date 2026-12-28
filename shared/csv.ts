@@ -165,6 +165,32 @@ export interface ImportedActivity {
   evidence_links?: Array<{ label?: string; url?: string }>;
 }
 
+/**
+ * An entry's links share one cell: "label: address", with " | " between them. A "|" inside a label or an address is
+ * written "\|", and a backslash just before one is doubled. A backslash anywhere else is only itself, so a cell written
+ * before this, a file share's path among them, reads as it did.
+ */
+const linkPiece = (text: string) => text.replace(/\\*\|/g, (marks) => `${'\\'.repeat(marks.length * 2 - 1)}|`);
+function linkPieces(cell: string): string[] {
+  const pieces = [''];
+  const parts = cell.split('|');
+  parts.forEach((part, i) => {
+    let end = part.length;
+    if (i < parts.length - 1) while (end > 0 && part[end - 1] === '\\') end -= 1;
+    const marks = part.length - end;
+    pieces[pieces.length - 1] += part.slice(0, end) + '\\'.repeat(Math.floor(marks / 2));
+    if (marks % 2) pieces[pieces.length - 1] += '|';
+    else if (i < parts.length - 1) pieces.push('');
+  });
+  return pieces;
+}
+/** A label may hold ": " too ("Ticket: 4471"), so a web or mail address is what follows the last one. Any other address is what follows the first. */
+function readLink(piece: string): { label?: string; url?: string } {
+  const last = piece.lastIndexOf(': ');
+  const at = last >= 0 && /^(?:https?:\/\/|mailto:)/i.test(piece.slice(last + 2)) ? last : piece.indexOf(': ');
+  return at < 0 ? { label: undefined, url: piece } : { label: piece.slice(0, at) || undefined, url: piece.slice(at + 2) || undefined };
+}
+
 /** `undated`: an empty Date cell is an undated entry, as the record allows (the import, ADR-0019); one that says something unreadable is still refused. */
 export function applyMapping(rows: Array<Record<string, string>>, mapping: Record<string, string>, opts: { undated?: boolean } = {}) {
   const records: ImportedActivity[] = [];
@@ -194,10 +220,7 @@ export function applyMapping(rows: Array<Record<string, string>>, mapping: Recor
       visibility: rec.visibility === 'unit' || rec.visibility === 'private' ? String(rec.visibility) : null,
       notes: rec.notes ? String(rec.notes) : null,
       evidence_links: rec.evidence_links
-        ? String(rec.evidence_links).split('|').map((s) => s.trim()).filter(Boolean).map((s) => {
-          const [label, ...rest] = s.includes(': ') ? s.split(': ') : ['', s];
-          return { label: label || undefined, url: rest.join(': ') || undefined };
-        })
+        ? linkPieces(String(rec.evidence_links)).map((s) => s.trim()).filter(Boolean).map(readLink)
         : [],
     };
     // The timeframe, from the columns the file has.
@@ -232,7 +255,7 @@ export function applyMapping(rows: Array<Record<string, string>>, mapping: Recor
 
 export function activityToCsvRow(a: Record<string, unknown>): Record<string, unknown> {
   const links = Array.isArray(a.evidence_links)
-    ? (a.evidence_links as Array<{ label?: string | null; url?: string | null }>).map((l) => [l.label, l.url].filter(Boolean).join(': ')).join(' | ')
+    ? (a.evidence_links as Array<{ label?: string | null; url?: string | null }>).map((l) => linkPiece([l.label, l.url].filter(Boolean).join(': '))).join(' | ')
     : '';
   const ongoing = a.ongoing === 1 || a.ongoing === true;
   const row: Record<string, unknown> = {};
