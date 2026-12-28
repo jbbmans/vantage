@@ -157,17 +157,22 @@ function CorrectDialog({ itemId, entry, events, onRefresh, onClose, onDone }: { 
       if (e instanceof api.ApiError && e.code === 'idempotency_conflict') {
         if (sending === 'reason') setWhyKey(newKey());
         else { setTarget(current); setUnheard(true); setKey(newKey()); }
+        // Only after an answer: with the connection down the read fails too, and the page would give way to its error
+        // screen, taking this dialog and the reason typed in it.
+        onRefresh();
       }
       toast.error(api.errorText(e));
-      onRefresh();
     }
     finally { setBusy(false); }
   };
 
+  /** Closed with the correction saved and its reason not: the history behind still has to show the correction. */
+  const close = () => { if (target.id !== entry.id) onRefresh(); onClose(); };
+
   return (
-    <Dialog open onOpenChange={(o) => { if (!o) onClose(); }} title={`Correct: ${entry.body.label || entry.body.field}`} size="sm"
+    <Dialog open onOpenChange={(o) => { if (!o) close(); }} title={`Correct: ${entry.body.label || entry.body.field}`} size="sm"
       description="The original stays in the history, marked as corrected. Calculations that used it will show as stale."
-      footer={<><Button variant="ghost" onClick={onClose}>Cancel</Button><Button variant="primary" loading={busy} disabled={(!value.trim() && !notShown) || !reason.trim()} onClick={submit}>Record the correction</Button></>}>
+      footer={<><Button variant="ghost" onClick={close}>Cancel</Button><Button variant="primary" loading={busy} disabled={(!value.trim() && !notShown) || !reason.trim()} onClick={submit}>Record the correction</Button></>}>
       <div className="space-y-3">
         <p className="text-sm text-ink-2">Recorded: <span className="fig font-medium text-ink">{String(current.body.display ?? '')}</span></p>
         <Field label="Correct value">{money ? <NumberInput value={value} disabled={notShown} onChange={(e) => setValue(e.target.value)} placeholder="0.00" /> : <Input value={value} onChange={(e) => setValue(e.target.value)} />}</Field>

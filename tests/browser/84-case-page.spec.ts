@@ -320,6 +320,41 @@ test.describe('Correct sends the value and then the reason', () => {
     expect(await wordsOf(page, id, 'note')).toEqual([expect.stringContaining('Read the wrong line.')]);
   });
 
+  test('a connection lost before the reason is sent leaves the dialog as it was, and the press once it is back records the reason', async ({ page }) => {
+    const { id, dialog, sent, lose, value, why, record } = await correcting(page, 'WHYD-');
+    await lose('note');
+    const reads = `**/api/work/items/${id}`;
+    await page.route(reads, (route) => route.abort('connectionreset'));
+    await value.fill('4,350.00');
+    await why.fill('Read the wrong line.');
+    await record.click();
+    await unreachable(page);
+    // A read of the case that gets no answer is tried once more a second later, and only then has it failed.
+    await page.waitForTimeout(2_000);
+    await expect(dialog).toContainText('Recorded: $4,350.00');
+    await expect(value).toHaveValue('4,350.00');
+    await expect(why).toHaveValue('Read the wrong line.');
+    await page.unroute(reads);
+    await record.click();
+    await expect(dialog).toHaveCount(0);
+    expect(sent).toEqual(['observation', 'note', 'note']);
+    expect(await values(page, id)).toEqual(['$4,300.00', '$4,350.00']);
+    expect(await wordsOf(page, id, 'note')).toEqual([expect.stringContaining('Read the wrong line.')]);
+  });
+
+  test('a correction whose reason was given up on shows in the history once the dialog is closed', async ({ page }) => {
+    const { id, dialog, lose, value, why, record } = await correcting(page, 'WHYC-');
+    await lose('note');
+    await value.fill('4,350.00');
+    await why.fill('Read the wrong line.');
+    await record.click();
+    await unreachable(page);
+    await dialog.getByRole('button', { name: 'Cancel' }).click();
+    await expect(dialog).toHaveCount(0);
+    await expect(page.getByRole('listitem').filter({ hasText: '$4,350.00' }).filter({ hasText: 'Correction' })).toBeVisible();
+    expect(await standing(page, id, 'umt_amount')).toEqual(['$4,350.00 (DAI)']);
+  });
+
   test('a value changed after its reason was not saved corrects the correction, and the reason goes with it', async ({ page }) => {
     const { id, dialog, lose, value, why, record } = await correcting(page, 'WHYV-');
     await lose('note');
