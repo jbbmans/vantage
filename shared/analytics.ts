@@ -167,7 +167,7 @@ export function buildAnalysis(input: AnalysisInput): Analysis {
     .filter((t) => t.amount || t.prior || t.summable);
   const bySystem = groupBy(current, (a) => a.system, cfg);
   const byOrganization = groupBy(current, (a) => a.organization, cfg);
-  const byUnitLabel = m.byUnit.map((u) => { const p = pm.byUnit.find((x) => x.unit === u.unit)?.total || 0; return { unit: u.unit, total: u.total, entries: u.count, prior: p, movement: movement(u.total, p) }; }).slice(0, 12);
+  const byUnitLabel = m.byUnit.map((u) => { const p = pm.byUnit.find((x) => x.key === u.key)?.total || 0; return { unit: u.unit, total: u.total, entries: u.count, prior: p, movement: movement(u.total, p) }; }).slice(0, 12);
 
   const valued = current.filter((a) => isSummable(a.dollar_type, cfg) && Number(a.dollar_amount) > 0).sort((a, b) => Number(b.dollar_amount) - Number(a.dollar_amount));
   const top3 = sumMoney(valued.slice(0, 3).map((a) => a.dollar_amount));

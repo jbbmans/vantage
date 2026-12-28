@@ -18,6 +18,9 @@ import { totpCode, verifyTotp, base32Encode, base32Decode, generateTotpSecret } 
 import { parseMaradminFeed } from '../../server/services/maradmins.ts';
 import { encryptSecret, decryptSecret, hashPassword, verifyPassword } from '../../server/lib/crypto.ts';
 import { comparePeriods, comparisonToText } from '../../shared/delta.ts';
+import { rangeOfDays } from '../../shared/dateRange.ts';
+import { buildAnalysis } from '../../shared/analytics.ts';
+import { JEPES_CORE } from '../../shared/constants.ts';
 import { localClock } from '../../server/services/digest.ts';
 import { isValid, parse, startOfDay } from 'date-fns';
 
@@ -58,6 +61,23 @@ test('metrics separate reviewed dollars and roll quantities per unit', () => {
   assert.equal(m.totalQuantity, 67);
   assert.equal(m.withOutcome, 1);
   assert.deepEqual(M.aggregateMetrics([]).byUnit, []);
+});
+
+test('one unit typed in the singular and the plural is one figure, within a period and between two', () => {
+  const m = M.aggregateMetrics([{ quantity: 4, unit_label: 'ULO' }, { quantity: 6, unit_label: 'ULOs' }, { quantity: 1, unit_label: 'discrepancies' }]);
+  assert.deepEqual(m.byUnit.map((u) => [u.unit, u.total, u.count]), [['ulo', 10, 2], ['discrepancies', 1, 1]]);
+
+  const period = { from: '2026-08-01', to: '2026-08-31', label: 'Aug' }; const prior = { from: '2026-07-01', to: '2026-07-31', label: 'Jul' };
+  const activities = [
+    { id: 'now', title: 'Reconciled', date: '2026-08-10', quantity: 4, unit_label: 'ULO' }, { id: 'before', title: 'Reconciled', date: '2026-07-10', quantity: 6, unit_label: 'ULOs' },
+    { id: 'gone', title: 'Closed', date: '2026-07-11', quantity: 2, unit_label: 'UMTs' }, { id: 'new', title: 'Trained', date: '2026-08-11', quantity: 3, unit_label: 'Marines' },
+  ];
+  const cmp = comparePeriods(activities, rangeOfDays(period.from, period.to));
+  assert.deepEqual(cmp.byUnit.map((u) => [u.unit, u.current, u.prior, u.isNew, u.lapsed]), [['ulo', 4, 6, false, false], ['marines', 3, 0, true, false], ['umts', 0, 2, false, true]]);
+  assert.ok(cmp.notes.includes('New this period: marines.') && cmp.notes.includes('Nothing logged this period for umts.'), JSON.stringify(cmp.notes));
+
+  const a = buildAnalysis({ activities, period, prior, today: '2026-08-31', areas: JEPES_CORE, track: 'jepes' });
+  assert.deepEqual(a.byUnitLabel.map((u) => [u.unit, u.total, u.prior]), [['ulo', 4, 6], ['marines', 3, 0]]);
 });
 
 test('formatters', () => {

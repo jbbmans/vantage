@@ -17,6 +17,7 @@ import { FISCAL_YEAR_START_MONTH, DEFAULT_METRICS, isSummable, type MetricsConfi
 import type { DateRange } from './types.ts';
 import { inPeriod as covers } from './timeframe.ts';
 import { addMoney } from './money.ts';
+import { unitKeyOf } from './unitKey.ts';
 
 export function toDate(value: unknown): Date | null {
   if (!value) return null;
@@ -139,7 +140,8 @@ export interface Bucket { count: number; dollars: number; quantity: number }
 export interface Metrics {
   totalActivities: number; totalQuantity: number; totalDollars: number; reviewedDollars: number;
   byCategory: Record<string, Bucket>; byArea: Record<string, Bucket>; dollarsByType: Record<string, number>;
-  byUnit: Array<{ unit: string; total: number; count: number }>; withOutcome: number;
+  /** `key` is one for a unit's singular and plural (unitKeyOf), to match one period's units with another's; `unit` is the label first seen. */
+  byUnit: Array<{ key: string; unit: string; total: number; count: number }>; withOutcome: number;
 }
 
 export interface MetricSource {
@@ -151,7 +153,7 @@ export function aggregateMetrics(list: MetricSource[] = [], cfg: MetricsConfig =
   const byCategory: Record<string, Bucket> = {};
   const byArea: Record<string, Bucket> = {};
   const dollarsByType: Record<string, number> = {};
-  const unitTotals: Record<string, { unit: string; total: number; count: number }> = {};
+  const unitTotals: Record<string, Metrics['byUnit'][number]> = {};
   let totalQuantity = 0;
   let totalDollars = 0;
   let reviewedDollars = 0;
@@ -183,10 +185,10 @@ export function aggregateMetrics(list: MetricSource[] = [], cfg: MetricsConfig =
 
     if (a.quantity) {
       totalQuantity += Number(a.quantity);
-      const unit = (a.unit_label || 'items').trim().toLowerCase();
-      unitTotals[unit] ||= { unit, total: 0, count: 0 };
-      unitTotals[unit].total += Number(a.quantity);
-      unitTotals[unit].count += 1;
+      const key = unitKeyOf(a.unit_label);
+      unitTotals[key] ||= { key, unit: (a.unit_label || 'items').trim().toLowerCase(), total: 0, count: 0 };
+      unitTotals[key].total += Number(a.quantity);
+      unitTotals[key].count += 1;
     }
   }
 

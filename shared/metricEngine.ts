@@ -1,4 +1,7 @@
 import { DEFAULT_METRICS, isSummable, type MetricsConfig } from './constants.ts';
+import { unitKeyOf } from './unitKey.ts';
+
+export { unitKeyOf };
 
 export type MetricKind = 'money' | 'quantity' | 'duration';
 export type Aggregation = 'sum' | 'max' | 'min' | 'average' | 'latest' | 'distinct';
@@ -43,18 +46,6 @@ export type MetricFigure = Omit<MetricTotal, 'contributors'>;
 
 /** One month of a figure's series, as the metrics report sends it. */
 export interface MetricPoint { key: string; label: string; value: number; outcomes: number }
-
-/**
- * One key for a unit's singular and plural, read as unitFor in bullets.ts reads a plural ("discrepancies",
- * "boxes", "ULOs"). The singulars of the -ie and -ches/-xes words fold the same way, so "calorie" and "calories" meet.
- */
-export function unitKeyOf(unit: string | null | undefined): string {
-  const text = (String(unit ?? '').trim() || 'items').toLowerCase();
-  if (text.length <= 3) return text;
-  if (/ies?$/.test(text)) return text.replace(/ies?$/, 'y');
-  if (/(ch|sh|ss|x|z)es?$/.test(text)) return text.replace(/es?$/, '');
-  return /[^s]s$/.test(text) ? text.slice(0, -1) : text;
-}
 
 /** Hours typed as a count ("volunteered 6 hours") are the same measure as hours logged, so they total together. */
 const TIME_UNIT_KEYS = new Set(['hour', 'hr', 'hrs', 'h']);

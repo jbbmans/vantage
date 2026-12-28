@@ -52,11 +52,11 @@ export function comparePeriods(
   const byArea = areas.map((area) => ({ area, ...movement(a.byArea[area]?.count || 0, b.byArea[area]?.count || 0), dollars: movement(a.byArea[area]?.dollars || 0, b.byArea[area]?.dollars || 0) }));
   const byCategory = [...new Set([...categoryNames(cfg), ...Object.keys(a.byCategory), ...Object.keys(b.byCategory)])].map((cat) => ({ category: cat as string, ...movement(a.byCategory[cat]?.count || 0, b.byCategory[cat]?.count || 0) }))
     .filter((row) => row.current || row.prior).sort((x, y) => Math.abs(y.diff) - Math.abs(x.diff));
-  const unitKeys = new Set([...a.byUnit.map((u) => u.unit), ...b.byUnit.map((u) => u.unit)]);
-  const byUnit = [...unitKeys].map((unit) => {
-    const cur = a.byUnit.find((u) => u.unit === unit)?.total || 0;
-    const pre = b.byUnit.find((u) => u.unit === unit)?.total || 0;
-    return { unit, ...movement(cur, pre) };
+  const unitKeys = new Set([...a.byUnit.map((u) => u.key), ...b.byUnit.map((u) => u.key)]);
+  const byUnit = [...unitKeys].map((key) => {
+    const cur = a.byUnit.find((u) => u.key === key);
+    const pre = b.byUnit.find((u) => u.key === key);
+    return { unit: (cur || pre)!.unit, ...movement(cur?.total || 0, pre?.total || 0) };
   }).sort((x, y) => y.current - x.current);
 
   const notes: string[] = [];
