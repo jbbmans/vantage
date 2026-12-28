@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test';
+import { test, expect, type Page, type Route } from '@playwright/test';
 import { ensureSetup, loginAs, quickLog, OPERATOR } from './fixtures';
 
 // What the app does without a connection includes its service worker, which the other specs keep out (playwright.config.ts).
@@ -173,4 +173,73 @@ test('opened without a connection after an update installed in the background, V
   await context.setOffline(false);
   await reopened.getByRole('button', { name: 'Reload' }).click();
   await expect(reopened.getByRole('button', { name: /Account menu|account/i }).first()).toBeVisible();
+});
+
+const queuedOnDevice = (page: Page) => page.evaluate(() => new Promise<string[]>((resolve) => {
+  const open = indexedDB.open('vantage-outbox', 1);
+  open.onupgradeneeded = () => { open.result.createObjectStore('activities', { keyPath: 'id' }); };
+  open.onsuccess = () => { const all = open.result.transaction('activities').objectStore('activities').getAll(); all.onsuccess = () => { open.result.close(); resolve(all.result.map((item: { payload: { title: string } }) => item.payload.title).sort()); }; };
+}));
+
+async function queueOffline(page: Page, text: string) {
+  const dialog = await quickLog(page, text);
+  await dialog.getByRole('button', { name: 'Queue offline' }).click();
+  // The dialog closes once the entry is kept on the device.
+  await expect(dialog).toBeHidden();
+}
+
+/** Holds the first entry sent until the test answers it, and notes the title of every one sent, first to last. */
+async function holdFirstSend(page: Page) {
+  const sent: string[] = [];
+  let answer: (how: (route: Route) => Promise<void>) => void = () => undefined;
+  const answered = new Promise<(route: Route) => Promise<void>>((resolve) => { answer = resolve; });
+  await page.route('**/api/records/activities', async (route) => {
+    if (route.request().method() !== 'POST') return route.continue();
+    sent.push(String(route.request().postDataJSON().title));
+    return sent.length === 1 ? (await answered)(route) : route.continue();
+  });
+  return { sent, answer };
+}
+
+async function discardQueued(page: Page, title: string) {
+  const queue = page.getByRole('dialog', { name: 'Waiting to sync' });
+  await queue.getByRole('button', { name: `Discard ${title}` }).click();
+  await queue.getByRole('button', { name: 'Discard for good' }).click();
+  await expect(queue.getByText(title)).toHaveCount(0);
+  return queue;
+}
+
+test('an entry discarded while the one before it is being sent is never sent', async ({ page, context, request }) => {
+  await ensureSetup(request);
+  await loginAs(page, OPERATOR.username);
+  await context.setOffline(true);
+  await queueOffline(page, 'Inventoried the supply cage, sent first');
+  await queueOffline(page, 'Inventoried the tool room, discarded in time');
+  const { sent, answer } = await holdFirstSend(page);
+  await context.setOffline(false);
+  await expect.poll(() => sent.length).toBe(1);
+  await page.getByRole('button', { name: /2 queued/ }).click();
+  const queue = await discardQueued(page, 'Inventoried the tool room, discarded in time');
+  answer((route) => route.continue());
+  await expect(page.getByText(/\d queued entr(y|ies) synced/).first()).toContainText('1 queued entry synced.', { timeout: 15_000 });
+  await expect(queue).toContainText('Nothing is waiting');
+  expect(sent).toEqual(['Inventoried the supply cage, sent first']);
+});
+
+test('an entry discarded while it is being sent does not come back when the server refuses it', async ({ page, context, request }) => {
+  await ensureSetup(request);
+  await loginAs(page, OPERATOR.username);
+  await context.setOffline(true);
+  await queueOffline(page, 'Checked the gear locker, discarded on its way');
+  await queueOffline(page, 'Checked the armory log, sent after it');
+  const { sent, answer } = await holdFirstSend(page);
+  await context.setOffline(false);
+  await expect.poll(() => sent.length).toBe(1);
+  await page.getByRole('button', { name: /2 queued/ }).click();
+  const queue = await discardQueued(page, 'Checked the gear locker, discarded on its way');
+  answer((route) => route.fulfill({ status: 400, json: { error: 'That unit no longer exists.', code: 'validation' } }));
+  // The second is sent after the refusal of the first is dealt with, so nothing is still on its way by then.
+  await expect(page.getByText('1 queued entry synced.').first()).toBeVisible({ timeout: 15_000 });
+  await expect(queue).toContainText('Nothing is waiting');
+  expect(await queuedOnDevice(page)).toEqual([]);
 });

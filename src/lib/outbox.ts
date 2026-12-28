@@ -34,8 +34,17 @@ export const outbox = {
   async list(userId: string): Promise<OutboxItem[]> {
     try { return ((await tx('readonly', (s) => s.getAll())) as OutboxItem[]).filter((i) => i.userId === userId).sort((a, b) => a.createdAt.localeCompare(b.createdAt)); } catch { return []; }
   },
+  async get(id: string): Promise<OutboxItem | undefined> { return (await tx('readonly', (s) => s.get(id)).catch(() => undefined)) as OutboxItem | undefined; },
   async remove(id: string) { await tx('readwrite', (s) => s.delete(id)); notify(); },
-  async update(item: OutboxItem) { await tx('readwrite', (s) => s.put(item)); notify(); },
+  /** Changes an entry still kept here. One discarded, or cleared by a sign-out, is not written back. */
+  async update(item: OutboxItem) {
+    await tx('readwrite', (s) => {
+      const kept = s.get(item.id);
+      kept.addEventListener('success', () => { if (kept.result) s.put(item); });
+      return kept;
+    });
+    notify();
+  },
   async count(userId: string) { return (await this.list(userId)).length; },
   /** Empties the queue on this device: entries kept in the browser after sign-out could be read by the next person (VANTAGE-SEC-007). */
   async clear() { try { await tx('readwrite', (s) => s.clear()); } catch { /* no IndexedDB, nothing kept */ } notify(); },
@@ -52,7 +61,10 @@ export async function flushOutbox(send: (payload: Record<string, unknown>) => Pr
   flushing = true;
   let sent = 0; let duplicates = 0; let failed = 0;
   try {
-    for (const item of await outbox.list(userId)) {
+    for (const { id } of await outbox.list(userId)) {
+      // Read again just before it goes: it can have been discarded, or sent from another tab, while the last one was on its way.
+      const item = await outbox.get(id);
+      if (!item) continue;
       try { await send(item.payload); await outbox.remove(item.id); sent += 1; }
       catch (error) {
         const e = error as { status?: number; code?: string | null; message?: string };
