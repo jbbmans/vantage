@@ -22,6 +22,7 @@ import { QueryFailure } from '@/components/QueryFailure';
 import { PagedFooter, RefreshFailed } from '@/components/PagedList';
 import { can } from '@/lib/queries';
 import { useModulesOff } from '@/lib/useNav';
+import { OnlyItsRecord } from '@/components/ModuleGate';
 import * as api from '@/lib/api';
 import { TRAINING_TYPES, TRAINING_STATUS, AWARD_TYPES, AWARD_STATUS, AWARD_NAMES } from '../../shared/constants';
 import { formatDate, formatNumber } from '../../shared/metrics';
@@ -32,6 +33,7 @@ import type { CourseEntry } from '../../shared/courses';
 import { counselorWritten } from '../../shared/counseling';
 import { formatStamp, humanize } from '@/lib/utils';
 import { Skeleton } from '@/components/ui/primitives';
+import type { ModuleId } from '../../shared/modules';
 import { emptyAward, emptyTraining, type AwardDraft, type TrainingDraft } from './career/drafts';
 import { recordedByOther, rowFocus } from './career/common';
 import { useCareerPage } from './career/useCareerPage';
@@ -110,6 +112,7 @@ export function AwardFields({ d, set, errors, ai }: { d: AwardDraft; set: (k: an
 
 /** The pages under /career. Readiness is its own page (Readiness.tsx) at /career/readiness. */
 export type CareerSection = 'plan' | 'training' | 'awards' | 'counseling';
+const MODULE_OF: Record<CareerSection, ModuleId> = { plan: 'careerPlan', training: 'training', awards: 'awards', counseling: 'counseling' };
 
 const HEADINGS: Record<CareerSection, [string, string]> = {
   plan: ['Your career plan', 'Where you are headed, the next steps toward it, and what to finish before your next evaluation.'],
@@ -128,11 +131,14 @@ export default function Career({ section }: { section: CareerSection }) {
     trainingTotals, awardTotals, counselingTotals, delTraining, delAward, delCounseling, undoTraining,
     undoAward, undoCounseling, training, setTraining, award, setAward, counseling, setCounseling, amending, setAmending, counselingPane, setCounselingPane, view,
     setView, confirm, setConfirm, moving, setMoving, citationOut, setCitationOut, importing, setImporting, me, vis, unit, awardRows, restoreTraining, restoreAward,
-    resumeTraining, resumeAward, settling, openFailed, canEditRow, canMove, goTo, startMove, shownCounseling, edipiGate, editCounseling, awaitingMe, myDrafts, ceus,
+    resumeTraining, resumeAward, settling, openFailed, opening, canEditRow, canMove, goTo, startMove, shownCounseling, edipiGate, editCounseling, awaitingMe, myDrafts, ceus,
     entries,
   } = useCareerPage(section);
   // The career plan says how it differs from goals and points to them, unless the Unit Instance turned goals off (ADR-0081).
-  const goalsOn = !useModulesOff().has('goals');
+  const modulesOff = useModulesOff();
+  const goalsOn = !modulesOff.has('goals');
+  // Reached while its module is off only by a link to one record: that record, and none of the page's own (ADR-0079).
+  const offered = !modulesOff.has(MODULE_OF[tab]);
   // A page's own figures, from its own list, once there is something to count (ADR-0066): an empty list says it itself.
   const figures: Figure[] = tab === 'training' && trainingTotals?.count
     ? [{ label: 'Training hours', value: formatNumber(trainingTotals.hours), hint: `${entries(trainingTotals.count)}${ceus ? ` · ${formatNumber(ceus)} ${ceus === 1 ? 'CEU' : 'CEUs'}` : ''}` }]
@@ -147,6 +153,7 @@ export default function Career({ section }: { section: CareerSection }) {
 
   return (
     <div className="page">
+      {offered && <>
       <PageHeader eyebrow={place.group} title={HEADINGS[tab][0]} lede={tab === 'plan' && goalsOn ? <>{HEADINGS.plan[1]} Only you see it. A target with a figure, or one a leader assigns, goes in <Link to="/goals" className="link">Goals</Link>.</> : HEADINGS[tab][1]}>
         {tab === 'training' && <Button variant="primary" onClick={() => setTraining(emptyTraining(vis, unit))} data-tutorial="training-new"><Plus className="h-4 w-4" />New training</Button>}
         {tab === 'awards' && <Button variant="primary" onClick={() => setAward(emptyAward(vis, unit))}><Plus className="h-4 w-4" />New award</Button>}
@@ -158,6 +165,7 @@ export default function Career({ section }: { section: CareerSection }) {
 
       {tab === 'training' && <DraftStrip kind="training" onContinue={resumeTraining.open} />}
       {tab === 'awards' && <DraftStrip kind="award" everyone onContinue={resumeAward.open} />}
+      </>}
 
       {openFailed && (
         <section aria-label="The record this link opens" className="card mb-3">
@@ -166,6 +174,7 @@ export default function Career({ section }: { section: CareerSection }) {
         </section>
       )}
 
+      {!offered ? <OnlyItsRecord id={MODULE_OF[tab]} opening={opening} /> : <>
       {tab === 'training' && (trainingList.isPending ? <Skeleton className="h-48" /> : trainingList.isError && !trainingList.data ? <QueryFailure error={trainingList.error} what="Your training" onRetry={() => trainingList.refetch()} /> : trainings.length === 0 && !trainingList.hasNextPage ? <div className="card"><EmptyState icon={GraduationCap} title="No training logged" description="PME, MarineNet courses, certifications, college. Hours here feed training-hour goals and the JEPES and FITREP reports you write." action={<Button variant="primary" onClick={() => setTraining(emptyTraining(vis, unit))}>New training</Button>} /></div> : (
         <div className="card" style={{ overflow: 'hidden' }}><RefreshFailed list={trainingList} className="border-b border-line px-5 py-2" /><Table label="Training" minWidth={720} head={<><th className="w-32">When</th><th>Training</th><th className="w-28">Type</th><th className="w-20 text-right">Hours</th><th className="w-24">Evidence</th><th className="w-28">Status</th><th className="w-44"></th></>}>
           {trainings.map((t) => <tr key={t.id}><td className="text-xs"><TimeframeText table="trainings" row={t} /></td><td><button type="button" id={rowFocus(t.id)} className="text-left font-medium text-ink hover:underline" onClick={() => setView({ kind: 'training', row: t })} data-tutorial="training-open">{t.title}</button>{(t.provider || t.course_code) && <span className="block text-xs text-ink-3"><CourseCodeText row={t} />{t.course_code && t.provider ? ' · ' : ''}{t.provider}</span>}</td><td className="text-xs">{t.type === 'pme' ? 'PME' : humanize(t.type)}</td><td className="fig text-right text-xs">{t.hours ?? ''}</td><td className="text-xs">{evidenceCount(t.evidence_count)}</td><td><StatusBadge value={t.status} /></td><td className="text-right">{canMove(t) && <Button size="xs" variant="ghost" onClick={() => startMove('trainings', t)}>Move to…</Button>}{canEditRow(t) && <><Button size="xs" variant="ghost" onClick={() => setTraining(trainingDraft(t))} data-tutorial="training-edit">Edit</Button><Button size="xs" variant="ghost" onClick={() => setConfirm({ store: 'trainings', row: t })}>Delete</Button></>}</td></tr>)}
@@ -196,6 +205,7 @@ export default function Career({ section }: { section: CareerSection }) {
         </Table>
         <PagedFooter list={counselingList} shown={counselings.length} order="newest first" more="More counselings" onMore={counselingPages.showMore} className="border-t border-line" /></div>
       ))}
+      </>}
 
       <RecordDialog<TrainingDraft> store="trainings" fromCurrent={trainingDraft} open={Boolean(training)} onOpenChange={(o) => { if (!o) { setTraining(null); resumeTraining.done(); } }} initial={training} title={training?.id ? 'Edit training' : 'New training'} noun="Training"
         formDraft={{ kind: 'training', saved: resumeTraining.saved, restore: restoreTraining, onChange: resumeTraining.done }} validate={(d) => (!d.title.trim() ? missing('title', 'A title is required.') : timeframeCheck('trainings', d))} fields={(d, set, errors) => <TrainingFields d={d} set={set} errors={errors} />} />

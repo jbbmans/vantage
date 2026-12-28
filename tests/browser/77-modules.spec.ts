@@ -1,6 +1,6 @@
 import { test, expect, type Page } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
-import { ensureSetup, confirmSudoIfAsked, joinUnit, loginAs, registerAs, unique, OPERATOR } from './fixtures';
+import { ensureSetup, confirmSudoIfAsked, instanceDay, joinUnit, loginAs, registerAs, unique, OPERATOR } from './fixtures';
 
 /**
  * Modules and the menu (ADR-0079): a Unit Manager turns a module off for the Unit Instance's people, and a member's menu
@@ -104,6 +104,81 @@ test('a Vantage Administrator puts the menu in another order and turns a module 
     expect(back.indexOf('Work'), `Work first again in ${back.join(', ')}`).toBeLessThan(back.indexOf('Records'));
   } finally {
     await page.request.put('/api/platform/runtime', { headers: H, data: { modulesOff: [], menuOrder: null } });
+    await context.close();
+  }
+});
+
+test('a link to one record opens it while its module is off, and closing it, or a record that is not theirs, ends on the card', async ({ page, browser }) => {
+  test.setTimeout(150_000);
+  await loginAs(page, OPERATOR.username);
+  const context = await browser.newContext({ reducedMotion: 'reduce' });
+  const member = await context.newPage();
+  await registerAs(member, unique('linked'));
+  await joinUnit(page.request, member.request);
+  const tag = unique('Example ');
+  const record = async (by: Page, table: string, data: Record<string, unknown>): Promise<string> => {
+    const res = await by.request.post(`/api/records/${table}`, { headers: H, data });
+    expect(res.ok(), await res.text()).toBeTruthy();
+    return (await res.json()).id;
+  };
+  expect((await page.request.post('/api/orgs/G8/duty-types/standard', { headers: H })).ok()).toBeTruthy();
+  const { types } = await (await member.request.get('/api/record/duty/options')).json() as { types: Array<{ id: string }> };
+  await record(member, 'awards', { name: `${tag} award`, type: 'loa', status: 'presented', date: instanceDay(3), visibility: 'private' });
+  const training = await record(member, 'trainings', { title: `${tag} course`, type: 'pme', status: 'completed', date: instanceDay(3), visibility: 'private' });
+  const counseling = await record(member, 'counselings', { type: 'monthly', date: instanceDay(3), summary: `${tag} counseling`, visibility: 'private' });
+  const duty = await record(member, 'duties', { duty_type_id: types[0].id, unit_id: 'G8', title: `${tag} duty`, date: instanceDay(3), start_time: '0800', end_date: instanceDay(3), end_time: '1600', visibility: 'unit' });
+  const notTheirs = await record(page, 'awards', { name: `${tag} other award`, type: 'loa', status: 'presented', date: instanceDay(3), visibility: 'private' });
+  const card = (id: string) => member.locator(`[data-module-off="${id}"]`);
+  // The module's own page is not behind the record: nothing to record or import there while it is off.
+  const onlyTheCard = async (id: string, create: string) => {
+    await expect(card(id).getByText(/is not offered here/)).toBeVisible();
+    await expect(member.getByRole('button', { name: create, exact: true })).toHaveCount(0);
+    await expect(member.getByRole('button', { name: 'Import', exact: true })).toHaveCount(0);
+  };
+  try {
+    const off = await page.request.put('/api/orgs/G8/modules', { headers: H, data: { modules: { awards: false, training: false, counseling: false, duty: false } } });
+    expect(off.ok(), await off.text()).toBeTruthy();
+
+    // From the timeline, as a person meets it.
+    await member.goto('/record/timeline');
+    await member.getByRole('link', { name: new RegExp(`${tag} award`) }).click();
+    const opened = member.getByRole('dialog', { name: `${tag} award` });
+    await expect(opened, 'the award the timeline lists opens').toBeVisible();
+    await expect(opened.getByText('Presented').first()).toBeVisible();
+    await member.keyboard.press('Escape');
+    await expect(opened).toHaveCount(0);
+    await onlyTheCard('awards', 'New award');
+    await axe(member, 'the card after the record is closed');
+
+    for (const [id, path, name, create] of [
+      ['training', `/career/training?open=${training}`, `${tag} course`, 'New training'],
+      ['counseling', `/career/counseling?open=${counseling}`, 'Monthly counseling', 'New counseling'],
+      ['duty', `/record/duty?open=${duty}`, `${tag} duty`, 'Record duty'],
+    ] as const) {
+      await member.goto(path);
+      const dialog = member.getByRole('dialog', { name });
+      await expect(dialog, `${id}: the record opens`).toBeVisible();
+      await expect(dialog.getByText(new RegExp(tag)).first()).toBeVisible();
+      await member.keyboard.press('Escape');
+      await expect(dialog).toHaveCount(0);
+      await onlyTheCard(id, create);
+    }
+
+    // What the record itself offers still works from it: a duty is corrected in its form, which closes the record first.
+    await member.goto(`/record/duty?open=${duty}`);
+    await member.getByRole('dialog', { name: `${tag} duty` }).getByRole('button', { name: 'Edit', exact: true }).click();
+    await expect(member.getByRole('dialog', { name: 'Change duty' })).toBeVisible();
+
+    for (const id of [notTheirs, 'no-such-award']) {
+      await member.goto(`/career/awards?open=${id}`);
+      await onlyTheCard('awards', 'New award');
+      await expect(member.getByRole('dialog')).toHaveCount(0);
+      await expect(member.getByText(`${tag} other award`)).toHaveCount(0);
+    }
+    await member.goto('/career/awards');
+    await onlyTheCard('awards', 'New award');
+  } finally {
+    await page.request.put('/api/orgs/G8/modules', { headers: H, data: { modules: {} } });
     await context.close();
   }
 });

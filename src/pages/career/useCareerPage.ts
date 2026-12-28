@@ -106,6 +106,7 @@ export function useCareerPage(section: CareerSection) {
     if (foundTable !== table) navigate(`/career/${PATH_OF[foundTable]}?open=${encodeURIComponent(openId)}`, { replace: true });
   }, [openId, foundTable, foundRow, table, navigate]);
   const openFailed = lookFor && !foundRow && !view && settling.isError;
+  const opening = Boolean(openId) && !view && !openFailed;
   // As the server decides (canEdit in server/authz/records.ts): an award a leader recorded is never its subject's to
   // change, and its recorder may change it while it is shared with the unit they hold Counsel members in.
   const canEditRow = (r: any) => {
@@ -138,7 +139,7 @@ export function useCareerPage(section: CareerSection) {
     trainingTotals, awardTotals, counselingTotals, delTraining, delAward, delCounseling, undoTraining,
     undoAward, undoCounseling, training, setTraining, award, setAward, counseling, setCounseling, amending, setAmending, counselingPane, setCounselingPane, view,
     setView, confirm, setConfirm, moving, setMoving, citationOut, setCitationOut, importing, setImporting, me, vis, unit, awardRows, restoreTraining, restoreAward,
-    resumeTraining, resumeAward, settling, openFailed, canEditRow, canMove, goTo, startMove, shownCounseling, edipiGate, editCounseling, awaitingMe, myDrafts, ceus,
+    resumeTraining, resumeAward, settling, openFailed, opening, canEditRow, canMove, goTo, startMove, shownCounseling, edipiGate, editCounseling, awaitingMe, myDrafts, ceus,
     entries,
   };
 }

@@ -108,6 +108,7 @@ export function useDutyPage() {
     if (r) { openedFor.current = openId; setView(r); }
   }, [openId, loaded, opened.data]);
   const openFailed = Boolean(openId) && !loaded && !view && opened.isError;
+  const opening = Boolean(openId) && !view && !openFailed;
 
   // The open duty as the lists hold it now, so a decision made on it (here or by someone else) shows without reopening.
   // Whichever is newer wins: a decision just made is ahead of a list still being read again.
@@ -154,7 +155,7 @@ export function useDutyPage() {
   return {
     place, toast, identity, me, setOpenId, setWho, range, custom, unit, setUnit, status, setStatus, queueUnit, setQueueUnit, summary, tabs, queue, reviewer,
     waiting, whoShown, listWho, filtered, list, rows, first, del, restore, form, setForm, setView, confirm, setConfirm, importing, setImporting, queueRows,
-    queueRegion, setDecided, showMore, opened, openFailed, viewed, goTo, refreshView, openSaved, editViewed, onView, onEdit, onDelete, clearFilters, own, queueTotal, showTabs,
+    queueRegion, setDecided, showMore, opened, openFailed, opening, viewed, goTo, refreshView, openSaved, editViewed, onView, onEdit, onDelete, clearFilters, own, queueTotal, showTabs,
     panel, unitChoices, showFilters, queueChoices, queueUnitGone, queueUnitName,
   };
 }

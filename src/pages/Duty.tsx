@@ -6,6 +6,8 @@ import { ConfirmDialog } from '@/components/ui/Dialog';
 import { useToast } from '@/components/ui/toast';
 import { Table } from '@/components/common';
 import { QueryFailure } from '@/components/QueryFailure';
+import { OnlyItsRecord } from '@/components/ModuleGate';
+import { useModulesOff } from '@/lib/useNav';
 import { TimeframeText } from '@/components/Timeframe';
 import RecordImportDialog from '@/components/RecordImportDialog';
 import DownloadMenu, { categoryDownloads } from '@/components/DownloadMenu';
@@ -42,13 +44,16 @@ export default function Duty() {
   const {
     place, toast, identity, me, setOpenId, setWho, range, custom, unit, setUnit, status, setStatus, queueUnit, setQueueUnit, summary, tabs, queue, reviewer,
     waiting, whoShown, listWho, filtered, list, rows, first, del, restore, form, setForm, setView, confirm, setConfirm, importing, setImporting, queueRows,
-    queueRegion, setDecided, showMore, opened, openFailed, viewed, goTo, refreshView, openSaved, editViewed, onView, onEdit, onDelete, clearFilters, own, queueTotal, showTabs,
+    queueRegion, setDecided, showMore, opened, openFailed, opening, viewed, goTo, refreshView, openSaved, editViewed, onView, onEdit, onDelete, clearFilters, own, queueTotal, showTabs,
     panel, unitChoices, showFilters, queueChoices, queueUnitGone, queueUnitName,
   } = useDutyPage();
+  // Reached while Duty is off only by a link to one duty: that duty, and none of the page's own (ADR-0079).
+  const offered = !useModulesOff().has('duty');
   const pendingValue = <><span aria-hidden>–</span><span className="sr-only">Loading</span></>;
 
   return (
     <div className="page">
+      {offered && <>
       <PageHeader eyebrow={place.group} title="Duty" lede="Duty you stood, scored by your unit and counted once a reviewer approves it.">
         <Button variant="primary" onClick={() => setForm({ kind: 'new' })} data-tutorial="duty-record"><Plus className="h-4 w-4" />Record duty</Button>
         <Button onClick={() => setImporting(true)}><Upload className="h-4 w-4" />Import</Button>
@@ -65,6 +70,7 @@ export default function Duty() {
       )}
 
       <DutySuggestions onRecord={(activity) => setForm({ kind: 'move', activity })} />
+      </>}
 
       {openFailed && (
         <section aria-label="The duty this link opens" className="card mb-3">
@@ -73,6 +79,7 @@ export default function Duty() {
         </section>
       )}
 
+      {!offered ? <OnlyItsRecord id="duty" opening={opening} /> : <>
       {whoShown !== 'review' && queue.isError && !queue.data && (
         <QueryFailure className="card mb-3" error={queue.error} what="Duty waiting for your review" onRetry={() => queue.refetch()} />
       )}
@@ -163,6 +170,7 @@ export default function Duty() {
           {list.isFetchNextPageError && <p className="border-t border-line px-5 py-2 text-xs text-bad" role="alert">More duty could not load. {api.errorText(list.error)}</p>}
         </div>
       )}
+      </>}
 
       <DutyViewDialog viewed={viewed} identity={identity} me={me} setView={setView} setOpenId={setOpenId} editViewed={editViewed} goTo={goTo} refreshView={refreshView} />
 
