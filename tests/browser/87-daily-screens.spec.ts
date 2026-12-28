@@ -162,6 +162,10 @@ test('a page of more than one change can take copies whole, and one button bring
 
   try {
     await page.goto('/work/queue');
+    // Handing out more than one change takes starts here: under All open work the assigned documents stay in the list, still first.
+    const open = page.getByRole('group', { name: 'Whose work' }).getByRole('button', { name: 'Open to claim' });
+    await open.click();
+    await expect(open).toHaveAttribute('aria-pressed', 'true');
     // On its own this test's rows are the whole queue, so the count reads the same before the search lands; a new search clears the ticks.
     const searched = page.waitForResponse((res) => res.url().includes('/api/work/items?') && res.url().includes(`q=${tag}`));
     await page.getByLabel('Search the queue').fill(tag);
@@ -193,6 +197,16 @@ test('a page of more than one change can take copies whole, and one button bring
     await bar.getByRole('button', { name: 'Assign to' }).click();
     await page.getByRole('menuitem', { name: OPERATOR.last_name }).click();
     await expect(page.getByRole('status').filter({ hasText: '100 documents are with' })).toBeVisible();
+
+    // Assigned documents leave Open to claim, so the heading's box now ticks only the rest of the page.
+    await expect(bar).toHaveCount(0);
+    await expect(page.getByText('1 document in this view.')).toBeVisible();
+    await page.getByRole('checkbox', { name: 'Every row on this page' }).check();
+    await expect(bar).toContainText('1 selected');
+    await bar.getByRole('button', { name: 'Assign to' }).click();
+    await page.getByRole('menuitem', { name: OPERATOR.last_name }).click();
+    await expect(page.getByRole('status').filter({ hasText: 'is with' })).toBeVisible();
+    await expect(bar).toHaveCount(0);
   } finally {
     // The rest of this file reads the same unit's lists, so the page of work goes when the test is done with it.
     await page.request.post('/api/work/items/delete', { headers: H, data: { ids: items.map((item) => item.id) } });
