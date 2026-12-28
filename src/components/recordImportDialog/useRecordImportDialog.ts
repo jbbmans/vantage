@@ -3,6 +3,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { useToast } from '@/components/ui/toast';
 import { invalidateImported } from '@/lib/queries';
 import * as api from '@/lib/api';
+import { importOutcome, outcomeText } from './importOutcome';
 import { IMPORT_TABLES, type ImportPlanBody, type ImportReview, type ImportReviewRow, type ImportTable, type RowOutcome } from '../../../shared/recordTransfer';
 
 const ATTENTION: RowOutcome[] = ['problem', 'duplicate', 'update'];
@@ -49,11 +50,19 @@ export function useRecordImportDialog(open: boolean, onOpenChange: (o: boolean) 
     const fix = choice.fix ? { ...was?.fix, ...choice.fix } : was?.fix;
     return replan({ ...plan, rows: { ...plan.rows, [ref]: { ...was, ...choice, ...(fix ? { fix } : {}) } } });
   };
+  // Shows an import whose answer was lost, or that was past this step already, as what it became; false when it is not known.
+  const settle = async (e: unknown, id: string, was: ImportReview['status']) => {
+    const found = await importOutcome(e, id);
+    if (!found || found.status === was) return false;
+    setReview(found); refresh(); toast.success(outcomeText(found));
+    return true;
+  };
   const commit = async () => {
     if (!review) return;
     setBusy('commit');
     try { const r = await api.commitRecordImport(review.id, { ...plan, expected: { new: review.counts.new, update: review.counts.update } }); setReview(r); refresh(); toast.success('Imported.'); }
     catch (e) {
+      if (await settle(e, review.id, review.status)) return;
       toast.error(api.errorText(e));
       // The account changed since the review: show the review as it is now.
       if (e instanceof api.ApiError && e.code === 'import_changed') { try { setReview(await api.planRecordImport(review.id, plan)); } catch { /* the toast said it */ } }
@@ -64,7 +73,7 @@ export function useRecordImportDialog(open: boolean, onOpenChange: (o: boolean) 
     if (!review) return;
     setBusy('undo');
     try { setReview(await api.undoRecordImport(review.id)); refresh(); toast.success('Import undone.'); }
-    catch (e) { toast.error(api.errorText(e)); }
+    catch (e) { if (!await settle(e, review.id, review.status)) toast.error(api.errorText(e)); }
     finally { setBusy(null); }
   };
   // A file read and not imported is let go: it would lapse on its own, and only one waits at a time.

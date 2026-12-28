@@ -7,6 +7,7 @@ import { useToast } from '@/components/ui/toast';
 import { withSudo } from '@/components/SudoDialog';
 import CsvImportDialog from '@/components/CsvImportDialog';
 import RecordImportDialog from '@/components/RecordImportDialog';
+import { importOutcome, outcomeText } from '@/components/recordImportDialog/importOutcome';
 import { useParam } from '@/components/common';
 import { invalidateImported, signOutEverywhere } from '@/lib/queries';
 import * as api from '@/lib/api';
@@ -39,7 +40,12 @@ export function DataTab() {
   const chosenFormat = format === 'csv' && !csvOk ? 'xlsx' : format;
   const undo = async (i: ImportSummary) => {
     try { await api.undoRecordImport(i.id); invalidateImported(qc); toast.success('Import undone.'); }
-    catch (e) { toast.error(api.errorText(e)); }
+    catch (e) {
+      // An undo whose answer was lost, or that was done already, reads as undone.
+      const found = await importOutcome(e, i.id);
+      if (found?.status !== 'undone') { toast.error(api.errorText(e)); return; }
+      invalidateImported(qc); toast.success(outcomeText(found));
+    }
   };
   const recent = (imports?.imports ?? []).filter((i) => i.status === 'imported' || i.status === 'undone').slice(0, 8);
   return (

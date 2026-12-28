@@ -1,4 +1,4 @@
-import { test, expect, type Page } from '@playwright/test';
+import { test, expect, type Page, type Route } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
 import { ensureSetup, confirmSudoIfAsked, registerAs, unique } from './fixtures';
 import { writeWorkbook } from '../../server/lib/workbook.ts';
@@ -80,6 +80,59 @@ test('a workbook comes in through its review: each record keeps its type, a fix 
   await dialog.getByRole('button', { name: 'Done' }).click();
   await expect(page.getByRole('heading', { name: 'Recent imports' })).toBeVisible();
   await expect(page.getByRole('listitem').filter({ hasText: 'my records.xlsx' }).getByText('Undone')).toBeVisible();
+});
+
+test('an import or an undo whose answer is lost shows what became of it, and one that never arrived keeps the review', async ({ page }) => {
+  await registerAs(page, unique('lostanswer'));
+  // The server does the work and the connection drops before its answer; or the request never arrives.
+  const lost = async (route: Route) => { await route.fetch(); await route.abort('connectionreset'); };
+  const gone = (route: Route) => route.abort('internetdisconnected');
+  const csv = (...names: string[]) => Buffer.from(['Name,Type,Status,Date', ...names.map((n) => `${n},certificate,presented,2026-02-02`)].join('\n'));
+  await page.goto('/settings?tab=data&import=1');
+  const dialog = page.getByRole('dialog', { name: 'Import records' });
+  await dialog.getByLabel('Choose a file to import').setInputFiles({ name: 'awards.csv', mimeType: 'text/csv', buffer: csv('Certificate of Commendation', 'Letter of Appreciation', 'Meritorious Mast') });
+  const mast = dialog.getByRole('checkbox', { name: 'Import Meritorious Mast' });
+  await mast.click();
+  await expect(mast).not.toBeChecked();
+  const send = dialog.getByRole('button', { name: 'Import 2 records' });
+
+  // It never arrived: the import still waits, with the row the Marine left out still out.
+  await page.route('**/api/me/imports/*/commit', gone, { times: 1 });
+  await send.click();
+  await expect(page.getByRole('alert').filter({ hasText: 'Cannot reach the Vantage server. Check your connection.' })).toBeVisible();
+  await expect(send).toBeEnabled();
+  await expect(mast).not.toBeChecked();
+  expect(await list(page, 'awards')).toEqual([]);
+
+  // It went in, and neither its answer nor the question after it got through: the first message stands, and so does the review.
+  await page.route('**/api/me/imports/*/commit', lost, { times: 1 });
+  await page.route(/\/api\/me\/imports\/[^/]+$/, gone, { times: 1 });
+  await send.click();
+  await expect.poll(async () => (await list(page, 'awards')).length).toBe(2);
+  await expect(send).toBeEnabled();
+  await expect(mast).not.toBeChecked();
+  // Pressed again, the server says it is no longer waiting; the page asks what became of it, and shows that.
+  await send.click();
+  await expect(dialog.getByRole('heading', { name: 'Imported.' })).toBeFocused();
+  await expect(dialog.getByText('Added 2 awards.')).toBeVisible();
+  expect((await list(page, 'awards')).map((a) => a.name).sort()).toEqual(['Certificate of Commendation', 'Letter of Appreciation']);
+
+  await page.route('**/api/me/imports/*/undo', lost, { times: 1 });
+  await dialog.getByRole('button', { name: 'Undo this import' }).click();
+  await expect(dialog.getByRole('heading', { name: 'This import was undone.' })).toBeVisible();
+  expect(await list(page, 'awards')).toEqual([]);
+  await dialog.getByRole('button', { name: 'Done' }).click();
+
+  // The same from Recent imports, for another file: an undo that was done reads as undone there.
+  const staged = await page.request.post('/api/me/imports', { headers: { ...H, 'content-type': 'text/csv', 'x-filename': 'later.csv' }, data: csv('Certificate of Appreciation') });
+  expect((await page.request.post(`/api/me/imports/${(await staged.json()).id}/commit`, { headers: H, data: {} })).ok()).toBeTruthy();
+  await page.goto('/settings?tab=data');
+  const later = page.getByRole('listitem').filter({ hasText: 'later.csv' });
+  await page.route('**/api/me/imports/*/undo', lost, { times: 1 });
+  await later.getByRole('button', { name: 'Undo' }).click();
+  await page.getByRole('button', { name: 'Undo import' }).click();
+  await expect(later.getByText('Undone')).toBeVisible();
+  await toast(page, 'Import undone.');
 });
 
 test('a Marine exports the categories they choose, and downloads one record from its page', async ({ page }) => {
