@@ -23,7 +23,8 @@ export function Security() {
   const demo = Boolean(identity?.demo);
   const { data: pk, isPending: pkPending, error: pkError, refetch: refetchPk } = useQuery({ queryKey: ['passkeys'], queryFn: api.passkeys, enabled: !demo });
   // Where the CAC or the organization's sign-in is the only way in, the server adds no passkey and takes no password.
-  // Nothing new is offered then, and what is there from before can still be removed.
+  // Neither is offered then, and what is there from before can still be removed. An authenticator app can still be set
+  // up: it is not asked for at sign-in, but a Vantage staff role is given only to an account that has a second factor.
   const only = identity?.instance.onlySignIn;
   const passkeysUnread = readFailed({ data: pk, error: pkError });
   const [totp, setTotp] = useState<TotpSetup | null>(null); const [code, setCode] = useState(''); const [codes, setCodes] = useState<string[] | null>(null);
@@ -52,7 +53,7 @@ export function Security() {
       ) : <>
       {only && (
         <Panel title="Sign-in security">
-          <p className="text-sm text-ink-2">This deployment accepts only {only === 'cac' ? 'the CAC' : 'your organization’s sign-in'}, so there is no password, passkey or authenticator app to set up here.</p>
+          <p className="text-sm text-ink-2">This deployment accepts only {only === 'cac' ? 'the CAC' : 'your organization’s sign-in'}, so there is no password or passkey to set up here.</p>
         </Panel>
       )}
       {!only && <Panel title="Password" subtitle="Fifteen characters or more; changing it signs out other devices">
@@ -68,9 +69,9 @@ export function Security() {
         {!only && <><div className="flex gap-2"><Input aria-label="Passkey name" placeholder="This phone" value={pkName} onChange={(e) => setPkName(e.target.value)} /><Button variant="primary" onClick={addPasskey} data-tutorial="add-passkey"><Fingerprint className="h-4 w-4" />Add passkey</Button></div>
         <p className="mt-2 text-2xs text-ink-3">Registered for {pk?.rpId || window.location.hostname}. Add one per device you sign in from.</p></>}
       </Panel>}
-      {(!only || Boolean(u.totp_enabled)) && <Panel title="Authenticator app" subtitle={only ? 'Not used to sign in here. You can turn it off.' : 'A six-digit code as a second step'} action={<Badge tone={u.totp_enabled ? 'good' : 'neutral'}>{u.totp_enabled ? 'On' : 'Off'}</Badge>}>
+      <Panel title="Authenticator app" subtitle={only ? 'Not used to sign in here. Vantage staff need one.' : 'A six-digit code as a second step'} action={<Badge tone={u.totp_enabled ? 'good' : 'neutral'}>{u.totp_enabled ? 'On' : 'Off'}</Badge>}>
         {u.totp_enabled ? <div className="flex flex-wrap gap-2">{!only && <Button onClick={regen}>New recovery codes</Button>}<Button variant="danger" onClick={() => setConfirmDisable(true)}>Turn off</Button></div> : <div className="space-y-2"><p className="text-sm text-ink-2">Scan a QR code with any authenticator app. You get eight recovery codes for when the phone is not around.</p><Button variant="primary" onClick={startTotp}><Smartphone className="h-4 w-4" />Set up</Button></div>}
-      </Panel>}
+      </Panel>
       </>}
       <Panel title="Signed-in devices" action={<Button size="sm" variant="ghost" onClick={async () => { try { const r = await api.revokeOtherSessions(); toast.success(`${r.revoked} other session${r.revoked === 1 ? '' : 's'} signed out.`); refetchSessions(); } catch (e) { toast.error(api.errorText(e)); } }}><LogOut className="h-3.5 w-3.5" />Sign out others</Button>}>
         {sessionsPending ? <Skeleton className="h-16" /> : readFailed({ data: sessions, error: sessionsError }) ? <QueryFailure error={sessionsError} onRetry={() => refetchSessions()} what="Your signed-in devices" className="py-2" /> : <ul className="space-y-1.5">{(sessions?.sessions || []).map((s) => <li key={s.id} className="flex items-center justify-between gap-2 rounded-md border border-line px-3 py-2 text-sm"><span><span className="flex items-center gap-2 text-ink">{s.current ? <Badge tone="accent">This device</Badge> : null}<span className="truncate">{describeAgent(s.user_agent)}</span></span><span className="block text-2xs text-ink-3">{s.method} · {s.ip || 'unknown IP'} · active {timeAgo(s.last_used_at || s.created_at)}</span></span>{!s.current && <Button size="xs" variant="ghost" onClick={async () => { try { await api.revokeSession(s.id); refetchSessions(); } catch (e) { toast.error(api.errorText(e)); } }}>Sign out</Button>}</li>)}</ul>}

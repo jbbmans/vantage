@@ -108,11 +108,9 @@ async function onlyWayIn(page: Page, onlySignIn: 'cac' | 'organization' | null, 
   });
 }
 
-test('Settings offers no password, passkey or authenticator app where only one sign-in is accepted, and says which', async ({ page }) => {
+test('Settings offers no password or passkey where only one sign-in is accepted, and says which', async ({ page }) => {
   await registerAs(page, unique('card'));
-  const offers = [
-    page.getByRole('button', { name: 'Change password' }), page.getByRole('button', { name: 'Add passkey' }), page.getByRole('button', { name: 'Set up', exact: true }),
-  ];
+  const offers = [page.getByRole('button', { name: 'Change password' }), page.getByRole('button', { name: 'Add passkey' })];
   const firstWeek = page.getByRole('region', { name: 'Your first week' });
   const tutorial = page.getByRole('complementary', { name: 'Getting started' });
   const protect = tutorial.getByRole('button', { name: /Protect your sign-in/ });
@@ -140,6 +138,20 @@ test('Settings offers no password, passkey or authenticator app where only one s
   await expect(firstWeek.getByText('Protect your sign-in')).toBeVisible();
   await firstWeek.getByRole('button', { name: /^Take the .* tutorial$/ }).click();
   await expect(protect).toBeVisible();
+});
+
+test('where only one sign-in is accepted, the authenticator app a Vantage staff role needs can still be set up', async ({ page }) => {
+  await registerAs(page, unique('staff'));
+  await page.route('**/api/me/mfa/totp/start', (route) => route.fulfill({ json: { secret: 'EXAMPLEKEY', otpauth: 'otpauth://totp/example', qr: 'data:image/gif;base64,R0lGODlhAQABAAAAACw=' } }));
+  for (const only of ['cac', 'organization'] as const) {
+    await onlyWayIn(page, only);
+    await page.goto('/settings?tab=security');
+    await expect(page.getByText('Not used to sign in here. Vantage staff need one.')).toBeVisible();
+    await page.getByRole('button', { name: 'Set up', exact: true }).click();
+    const setUp = page.getByRole('dialog', { name: 'Set up your authenticator' });
+    await expect(setUp).toContainText('EXAMPLEKEY');
+    await setUp.getByRole('button', { name: 'Cancel' }).click();
+  }
 });
 
 test('a passkey and an authenticator app from before a deployment took only the CAC can still be removed', async ({ page }) => {

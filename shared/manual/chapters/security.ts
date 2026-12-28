@@ -36,7 +36,7 @@ export const SECURITY: ManualChapter = {
           when: 'You first sign in, a device is lost or shared, or you see a sign-in you do not recognize.',
           needs: ['Your password, and your authenticator app or a passkey to add.'],
           steps: [
-            { text: 'Turn on the authenticator app or add a passkey under **Settings → Security** (chapter 1), so a password alone never gets in.' },
+            { text: 'Turn on the authenticator app or add a passkey under **Settings → Security** (chapter 1), so a password alone never gets in. Skip this where the page names the only sign-in your deployment accepts.' },
             { text: 'Read **Signed-in devices** under **Settings → Security**. Select **Sign out** beside a device you do not recognize, or **Sign out others**.' },
             { text: 'If you cannot tell which device is which, select **Sign out** under **Sign out everywhere** in **Settings → Your data**, and change your password.' },
             { text: 'If your phone with the authenticator app is lost, ask Vantage support to reset your second factor, and set it up again.' },

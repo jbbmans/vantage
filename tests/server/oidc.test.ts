@@ -5,6 +5,8 @@ import { createHash, generateKeyPairSync, randomBytes, sign, type KeyObject } fr
 import { startApp, PASSWORD, type TestApp } from './helpers.ts';
 import { loadConfig, unusedOidcClient } from '../../server/config.ts';
 import { resetOidcCache, PENDING_PER_BROWSER } from '../../server/auth/oidc.ts';
+import { createSession } from '../../server/auth/sessions.ts';
+import { totpCode } from '../../server/auth/totp.ts';
 import { resetLimiters } from '../../server/auth/limiter.ts';
 
 /** A stand-in identity provider: discovery, keys, and a token endpoint that checks the PKCE verifier. */
@@ -559,6 +561,16 @@ test('where the provider is the only way in, a passkey and a password confirm no
     assert.equal(fresh.callback!.headers.get('location'), '/settings');
     const after = await (await fetch(`${app.base}/api/me`, { headers: { cookie: cookieOf(fresh.callback!) } })).json() as { session: { sudoUntil: string | null } };
     assert.ok(after.session.sudoUntil, 'confirmed for the window');
+    // A staff role still needs a second factor on the account, and an authenticator app can still be set up for it.
+    app.ctx.db.prepare("INSERT INTO users (id, username, password_hash, first_name, last_name, created_at, updated_at) VALUES ('staff-1', 'avery', '', 'Jordan', 'Avery', '2026-10-01', '2026-10-01')").run();
+    const owner = app.ctx.db.prepare("SELECT id FROM users WHERE username = 'bolger'").get() as { id: string };
+    const as = (id: string) => createSession(app.ctx, id, { method: 'oidc', sudo: true }).token;
+    const [lead, person] = [as(owner.id), as('staff-1')];
+    const grant = () => app.call('POST', '/api/platform/staff', { token: lead, body: { user_id: 'staff-1', role: 'support' } });
+    assert.equal((await grant()).body.code, 'mfa_required');
+    const { secret } = (await app.call('POST', '/api/me/mfa/totp/start', { token: person })).body as { secret: string };
+    assert.equal((await app.call('POST', '/api/me/mfa/totp/confirm', { token: person, body: { code: totpCode(secret, Math.floor(Date.now() / 30000)) } })).status, 200);
+    assert.equal((await grant()).status, 201);
   } finally { await app.close(); await idp.close(); }
 });
 

@@ -315,7 +315,7 @@ export function Staff() {
       <Panel title="What each role does">
         <ul className="space-y-3">{roles.map(([key, r]) => <li key={key}><p className="text-sm font-semibold text-ink">{r.label}</p><p className="text-xs text-ink-2">{r.description}</p></li>)}</ul>
       </Panel>
-      <Dialog open={granting} onOpenChange={setGranting} title="Add Vantage staff" size="sm" description="Staff sign in with a second factor; they set one up in Settings first. Nobody adds themselves."
+      <Dialog open={granting} onOpenChange={setGranting} title="Add Vantage staff" size="sm" description="Staff need a second factor on their account; they set one up in Settings first. Nobody adds themselves."
         footer={<><Button variant="ghost" onClick={() => setGranting(false)}>Cancel</Button><Button variant="primary" loading={sending} disabled={!who} onClick={async () => { if (!who) return; const r = await send(`${personName(who)} is now Vantage ${data.roles[role].label.toLowerCase()}.`, () => api.platformGrantStaff({ user_id: who.id, role }), () => refetch()); if (r) { setGranting(false); setWho(null); } }}>Add</Button></>}>
         <div className="space-y-3">
           <AccountPicker value={who} onChange={setWho} label="Person" />

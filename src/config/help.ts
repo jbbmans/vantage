@@ -413,6 +413,7 @@ export const HELP: HelpSection[] = [
         q: 'What is a passkey and should I add one?',
         a: [
           'Yes, add one. Settings → Security. Face ID, Windows Hello or a hardware key then signs you in without typing anything, and it cannot be phished: there is no code for anyone to talk you into reading out.',
+          'Where your deployment accepts only the CAC or only your organization’s sign-in, passkeys are not used and Settings offers none.',
         ],
         also: ['webauthn', 'face id', 'fingerprint', 'yubikey'],
       },
@@ -421,6 +422,7 @@ export const HELP: HelpSection[] = [
         q: 'What about an authenticator app?',
         a: [
           'Supported, with recovery codes. Each recovery code works once. Store them somewhere that is not the device running the authenticator.',
+          'Where your deployment accepts only the CAC or only your organization’s sign-in, no code is asked for, and only Vantage staff need the app.',
         ],
         also: ['totp', '2fa', 'two factor', 'recovery codes'],
       },

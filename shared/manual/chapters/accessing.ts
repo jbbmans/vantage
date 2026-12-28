@@ -236,7 +236,7 @@ export const ACCESSING: ManualChapter = {
           id: 'turn-on-authenticator',
           title: 'Turn on the authenticator app',
           purpose: 'Add a second step to password sign-in, so a stolen password alone cannot open your account.',
-          when: 'Once, after your first sign-in, if you sign in with a password.',
+          when: 'Once, after your first sign-in, if you sign in with a password. Where the panel says the app is not used to sign in, only before you are given a Vantage staff role.',
           needs: ['A phone or other device with an authenticator app installed. Any standard app that reads a Quick Response (QR) code works.', 'Somewhere safe to keep eight recovery codes, other than the phone.'],
           steps: [
             { text: 'Open **Settings → Security**. In the **Authenticator app** panel, select **Set up**.' },
@@ -252,7 +252,7 @@ export const ACCESSING: ManualChapter = {
           ],
           troubleshooting: [
             { problem: 'The code is refused.', fix: 'Check that the phone sets its clock automatically; codes depend on the time. Enter the code shown now, not the one before.' },
-            { problem: 'The Authenticator app panel is not shown.', fix: 'Your deployment accepts only the CAC or only your organization’s sign-in, and the page says which.' },
+            { problem: 'The panel says the app is not used to sign in here.', fix: 'Your deployment accepts only the CAC or only your organization’s sign-in, and the page says which. You need the app only for a Vantage staff role, and no code is asked for when you sign in.' },
           ],
           permissions: 'The holder of the account.',
         },

@@ -5,6 +5,8 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import Database from 'better-sqlite3';
 import { startApp, enroll, PASSWORD, type TestApp } from './helpers.ts';
+import { createSession } from '../../server/auth/sessions.ts';
+import { totpCode } from '../../server/auth/totp.ts';
 import { loadConfig } from '../../server/config.ts';
 import { openDatabase } from '../../server/db/index.ts';
 import { addMember } from '../../server/services/org.ts';
@@ -395,6 +397,14 @@ test('where only a card signs in, every password path is closed: reset, invitati
     await refused('/api/auth/passkey/options', { username: 'bolger' });
     await refused('/api/auth/passkey/verify', { key: 'k', response: {} });
     assert.equal(signInMethods(cac.ctx.config).passkey, false);
+    // A staff role still needs a second factor on the account, and Settings still sets an authenticator app up for it.
+    cac.ctx.db.prepare("INSERT INTO users (id, username, password_hash, first_name, last_name, created_at, updated_at) VALUES ('staff-1', 'reyes', '', 'Ana', 'Reyes', '2026-10-01', '2026-10-01')").run();
+    const { token } = createSession(cac.ctx, 'staff-1', { method: 'cac', sudo: true });
+    const grant = () => cac.call('POST', '/api/platform/staff', { token: owner.token, body: { user_id: 'staff-1', role: 'support' } });
+    assert.deepEqual([(await grant()).body.code, (await cac.call('POST', '/api/me/passkeys/options', { token })).body.code], ['mfa_required', 'cac_required']);
+    const { secret } = (await cac.call('POST', '/api/me/mfa/totp/start', { token })).body as { secret: string };
+    assert.equal((await cac.call('POST', '/api/me/mfa/totp/confirm', { token, body: { code: totpCode(secret, Math.floor(Date.now() / 30000)) } })).status, 200);
+    assert.equal((await grant()).status, 201);
     // The console's page of settings says the same of this mode, and of the organization's own sign-in.
     const { environment } = (await cac.call('GET', '/api/platform/flags', { token: owner.token })).body as { environment: Array<{ key: string; on: boolean; hint: string }> };
     const said = (key: string) => { const f = environment.find((e) => e.key === key)!; return [f.on, f.hint]; };

@@ -836,7 +836,7 @@ platformRouter.post('/staff', requirePlatform('platform.staff'), wrap((req, res)
   if (!user) throw notFound('No such active account.');
   if (user.id === req.user.id) throw forbidden('Another Lead Vantage Administrator gives you a staff role. Giving one up is yours to do.', 'self_grant');
   const passkeys = (ctx.db.prepare('SELECT COUNT(*) AS n FROM passkeys WHERE user_id = ?').get(user.id) as { n: number }).n;
-  if (!user.totp_enabled && !passkeys) throw badRequest('Vantage staff sign in with a second factor. They set one up in Settings first.', { code: 'mfa_required' });
+  if (!user.totp_enabled && !passkeys) throw badRequest('Vantage staff need a second factor on their account. They set one up in Settings first.', { code: 'mfa_required' });
   const r = ctx.db.prepare('INSERT OR IGNORE INTO platform_roles (user_id, role, granted_by, created_at) VALUES (?, ?, ?, ?)').run(user.id, body.role, req.user.id, now());
   if (!r.changes) throw conflict('They already hold that role.');
   invalidateUserSessions(ctx, user.id);
