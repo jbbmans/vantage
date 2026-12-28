@@ -281,14 +281,10 @@ miscRouter.get('/metrics/contributors', wrap((req, res) => {
   if (!metricId) throw badRequest('Name the metric to open.');
   const { scope, opts } = metricTarget(req);
   const list = metricContributors(req.ctx, req.user, scope, { ...opts, metricId, month: month ?? null });
-  // Another Marine's records, listed by title and id, are a read of theirs, as any list of records is: one list_records
-  // entry for each unit they came from, at most every five minutes (auditListedRecords). Their figures alone are not.
-  if (opts.subjectId && opts.subjectId !== req.user.id) {
-    for (const table of ['activities', 'trainings'] as const) {
-      const listed = list.records.filter((r) => r.table === table).map((r) => ({ user_id: r.user_id, unit_id: r.unit_id }));
-      if (listed.length) auditListedRecords(req.ctx, req.user.id, table, listed, clientIp(req));
-    }
-  }
+  // Another Marine's records, listed by title and id, are a read of theirs, as any list of records is, whether one Marine
+  // was named or a unit's figure was opened: one list_records entry for each Marine and unit they came from, at most every
+  // five minutes, and none for the reader's own (auditListedRecords). The figures alone are not.
+  for (const table of ['activities', 'trainings'] as const) auditListedRecords(req.ctx, req.user.id, table, list.records.filter((r) => r.table === table), clientIp(req));
   res.json(list satisfies MetricContributorList);
 }));
 

@@ -625,8 +625,8 @@ An account is the person for a whole career; Unit Instances hold memberships to 
   instance or a private entry. A unit asked for in an instance where the reader opens them nowhere is 403
   `cross_instance`. Each unit read keeps the read in its access log: `build_report` and the library's `view_report`,
   `print_report` and `export_report` once for each unit read, `view_member` once for each unit the member page lists,
-  and `list_records` for each unit whose records `/api/metrics/contributors` returns. The figures of `/api/metrics`
-  stay unaudited, as before.
+  and `list_records` for each Marine and unit whose records `/api/metrics/contributors` returns, for a unit's figure as
+  for one Marine's; a goal's contributors write it too. The figures of `/api/metrics` stay unaudited, as before.
 - **No composite score about another Marine.** Their average entry strength is left out of the Analysis, its PDF and
   its summary. Each entry's own score stays.
 - **Your activity reads only the session's own person** (`GET /api/me/activity`): the entries they wrote and those on
