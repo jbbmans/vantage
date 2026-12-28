@@ -103,19 +103,27 @@ const HOLDABLE_IN = `IN (WITH here AS (SELECT id FROM units WHERE org_id = ?)
   UNION SELECT user_id FROM unit_membership_periods WHERE unit_id IN (SELECT id FROM here)
   ${RECORD_TABLE_NAMES.map((t) => `UNION SELECT user_id FROM ${t} WHERE visibility = 'unit' AND unit_id IN (SELECT id FROM here)`).join(' ')})`;
 
+const NAME_OF = `SELECT rk.abbr AS rank, u.first_name || ' ' || u.last_name AS name FROM users u LEFT JOIN ranks rk ON rk.id = u.rank_id WHERE u.id = ?`;
+const named = (hold: LegalHold, found: unknown): OrgHold => {
+  const person = found as Omit<HoldPerson, 'id'> | null | undefined;
+  return { ...hold, subject_name: person ? `${person.rank ? `${person.rank} ` : ''}${person.name}` : null };
+};
+
 /**
  * The open holds that bind an organization, its own over one person with their rank and name, whether or not they have
  * left since. A platform-wide hold can cover somebody who serves elsewhere: it names only a member, since who else is
  * held is not this one's to learn.
  */
 export function namedHolds(ctx: AppContext, orgId: string): OrgHold[] {
-  const name = (whom: string) => ctx.db.prepare(`SELECT rk.abbr AS rank, u.first_name || ' ' || u.last_name AS name FROM users u LEFT JOIN ranks rk ON rk.id = u.rank_id WHERE u.id = ? AND u.id ${whom}`);
-  const ours = name(HOLDABLE_IN);
-  const member = name(MEMBER_OF);
-  return openHolds(ctx, orgId).map((h) => {
-    const person = h.subject_id ? (h.org_id ? ours : member).get(h.subject_id, orgId) as Omit<HoldPerson, 'id'> | undefined : undefined;
-    return { ...h, subject_name: person ? `${person.rank ? `${person.rank} ` : ''}${person.name}` : null };
-  });
+  const ours = ctx.db.prepare(`${NAME_OF} AND u.id ${HOLDABLE_IN}`);
+  const member = ctx.db.prepare(`${NAME_OF} AND u.id ${MEMBER_OF}`);
+  return openHolds(ctx, orgId).map((h) => named(h, h.subject_id ? (h.org_id ? ours : member).get(h.subject_id, orgId) : null));
+}
+
+/** The open holds over the whole service, each over one person with their rank and name: whoever places these chooses from every account. */
+export function serviceHolds(ctx: AppContext): OrgHold[] {
+  const anyone = ctx.db.prepare(NAME_OF);
+  return openHolds(ctx).filter((h) => !h.org_id).map((h) => named(h, h.subject_id ? anyone.get(h.subject_id) : null));
 }
 
 /** The most people one search for a hold answers with. */

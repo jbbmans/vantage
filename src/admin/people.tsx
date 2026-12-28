@@ -16,7 +16,7 @@ import {
   type AccessGrant, type OrgListing, type OrgStatus, type PlatformAccount, type PlatformRoleKey, type RoleCatalogEntry,
 } from '@/lib/tenancy';
 import type { CredentialApproval, StaffRow } from '../../shared/api/platform';
-import type { LegalHold } from '../../shared/api/orgs';
+import type { LegalHold, OrgHold } from '../../shared/api/orgs';
 import type { PlatformPermission } from '../../shared/permissions';
 import { useAdmin } from './useAdmin';
 import { useAct, usePendingAct } from '@/lib/useAct';
@@ -379,8 +379,8 @@ export function PlatformHolds() {
   const act = useAct();
   const [send, sending] = usePendingAct();
   const [draft, setDraft] = useState<{ scope: LegalHold['scope']; record_type: string; reason: string; who: PlatformAccount | null } | null>(null);
-  const [releasing, setReleasing] = useState<LegalHold | null>(null);
-  const covered = (h: LegalHold) => (h.scope === 'instance' ? 'Everything on Vantage' : h.scope === 'user' ? 'One person, everywhere' : `${humanize(h.record_type)}, everywhere`);
+  const [releasing, setReleasing] = useState<OrgHold | null>(null);
+  const covered = (h: OrgHold) => (h.scope === 'instance' ? 'Everything on Vantage' : `${h.scope === 'user' ? h.subject_name ?? 'One person' : humanize(h.record_type)}, everywhere`);
   if (isPending) return <Skeleton className="h-48" />;
   if (!data) return <Failed error={error} retry={() => refetch()} />;
   return (

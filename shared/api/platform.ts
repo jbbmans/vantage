@@ -12,7 +12,7 @@ import type { LimitGroup, LimitKey, LimitUnit } from '../limits.ts';
 import type { PlatformPermission, PlatformRole } from '../permissions.ts';
 import type { MaintenanceWindow, RuntimeSettings, SettingChange } from '../settings.ts';
 import type {
-  AccessGrant, CountChange, HoldableType, InstanceFlag, InstanceOperations, LegalHold, OrgCounts, OrgRoleHolder, PublicOrg, RestoreMethod,
+  AccessGrant, CountChange, HoldableType, InstanceFlag, InstanceOperations, OrgCounts, OrgHold, OrgRoleHolder, PublicOrg, RestoreMethod,
   OrgCatalog, PermissionCatalogEntry, RoleCatalogEntry, UpgradeFailure, UpgradeReview, UpgradeStatus, WithheldFlag,
 } from './orgs.ts';
 import type { AccountRef } from '../types.ts';
@@ -588,6 +588,6 @@ export interface LimitApprovalAnswer { approval: LimitApproval }
 
 // Holds, guidance and the service archive
 
-export interface PlatformHolds { holds: LegalHold[]; holdableTypes: readonly HoldableType[] }
+export interface PlatformHolds { holds: OrgHold[]; holdableTypes: readonly HoldableType[] }
 export interface PlatformCaseGuidance { entries: GuidanceRecord[] }
 export interface InstanceImported { ok: true; counts: Record<string, number>; note: string }

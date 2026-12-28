@@ -381,6 +381,28 @@ test('releasing a platform hold asks first, and says what it covers and what fol
   await expect(line).toHaveCount(0);
 });
 
+test('a platform hold over one person names them, in the list and before it is released', async ({ page, browser }) => {
+  await loginAs(page, OPERATOR.username);
+  const theirs = await browser.newContext();
+  const held = [];
+  for (const rank_id of ['SSgt', 'Cpl']) {
+    const marine = await theirs.newPage();
+    const username = unique('held');
+    await registerAs(marine, username, { rank_id });
+    const { user } = await (await marine.request.get('/api/me')).json() as { user: { id: string; first_name: string; last_name: string } };
+    const reason = `IG inquiry ${unique('')}`;
+    const placed = await page.request.post('/api/platform/holds', { headers: H, data: { scope: 'user', subject_id: user.id, reason } });
+    expect(placed.ok(), await placed.text()).toBeTruthy();
+    held.push({ id: (await placed.json() as { id: string }).id, reason, name: `${rank_id} ${user.first_name} ${user.last_name}, everywhere` });
+  }
+  await theirs.close();
+  await openAdmin(page, 'holds', 'Platform legal holds');
+  for (const { reason, name } of held) await expect(page.getByRole('listitem').filter({ hasText: reason })).toContainText(name);
+  await page.getByRole('listitem').filter({ hasText: held[0].reason }).getByRole('button', { name: 'Release' }).click();
+  await expect(page.getByRole('dialog', { name: 'Release this hold?' })).toContainText(held[0].name);
+  for (const { id } of held) await page.request.delete(`/api/platform/holds/${id}`, { headers: H });
+});
+
 test('the Unit Managers of a Unit Instance are said not to have loaded, never to be nobody', async ({ page }) => {
   await loginAs(page, OPERATOR.username);
   await twoUnitInstances(page);

@@ -576,3 +576,19 @@ test('a Unit Instance can hold somebody who has left it, whose shared records it
     assert.deepEqual(await open(), [[everywhere.id, null]]);
   } finally { await app.close(); }
 });
+
+test('the holds over the whole service say whom each covers, to those who may place them', async () => {
+  const app = await startApp();
+  try {
+    const op = await app.setupOperator();
+    const [rivera, sato] = [await app.register('rivera', { rank_id: 'SSgt' }), await app.register('sato', { rank_id: 'Cpl' })];
+    const place = (body: Record<string, unknown>) => placeHold(app.ctx, null, { reason: 'IG inquiry 2026-15', ...body } as Parameters<typeof placeHold>[2], op.id).id;
+    const [one, two, kind] = [place({ scope: 'user', subject_id: rivera.id }), place({ scope: 'user', subject_id: sato.id }), place({ scope: 'record_type', record_type: 'awards' })];
+    const listed = await app.call('GET', '/api/platform/holds', { token: op.token });
+    assert.equal(listed.status, 200);
+    const names = new Map((listed.body.holds as Array<{ id: string; subject_name: string | null }>).map((h) => [h.id, h.subject_name]));
+    const name = (id: string) => { const u = app.ctx.db.prepare('SELECT rank_id, first_name, last_name FROM users WHERE id = ?').get(id) as { rank_id: string; first_name: string; last_name: string }; return `${u.rank_id} ${u.first_name} ${u.last_name}`; };
+    assert.deepEqual([one, two, kind].map((id) => names.get(id)), [name(rivera.id), name(sato.id), null]);
+    assert.equal((await app.call('GET', '/api/platform/holds', { token: rivera.token })).status, 403);
+  } finally { await app.close(); }
+});

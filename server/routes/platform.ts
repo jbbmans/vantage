@@ -31,7 +31,7 @@ import { checkRecords, dnsHostOf, domainOf, heloName, lastPath, probePath, requi
 import type { AppContext, SessionUser } from '../context.ts';
 import { usageReport, MIN_COHORT } from '../services/usage.ts';
 import { EVENTS } from '../services/telemetry.ts';
-import { openHolds, placeHold, releaseHold, HOLDABLE_TYPES } from '../services/retention.ts';
+import { placeHold, releaseHold, serviceHolds, HOLDABLE_TYPES } from '../services/retention.ts';
 import { buildInventory, inventoryMarkdown } from '../services/privacyInventory.ts';
 import { separationOfDuties } from '../services/separationOfDuties.ts';
 import { verifyAllCases, anchorCaseHeads } from '../services/caseSeal.ts';
@@ -1010,7 +1010,7 @@ platformRouter.get('/separation-of-duties', requirePlatform('platform.audit'), w
 // Platform-wide legal holds: a hold on the service itself, over every organization
 
 platformRouter.get('/holds', requirePlatform('platform.data'), wrap((req, res) => {
-  res.json({ holds: openHolds(req.ctx).filter((h) => !h.org_id), holdableTypes: HOLDABLE_TYPES } satisfies PlatformHolds);
+  res.json({ holds: serviceHolds(req.ctx), holdableTypes: HOLDABLE_TYPES } satisfies PlatformHolds);
 }));
 
 platformRouter.post('/holds', requirePlatform('platform.data'), wrap((req, res) => {
