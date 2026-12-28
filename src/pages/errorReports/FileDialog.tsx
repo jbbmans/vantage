@@ -42,7 +42,7 @@ export function FileDialog({ types, units, initial, onClose, onFiled }: {
         )}
 
         {step === 'sheet' && inspection && (
-          <SheetStep inspection={inspection} source={source} layout={layout} errorOf={errorOf} sheet={sheet} changed={changed} setSheetName={setSheetName} headerRow={headerRow} setHeaderRow={setHeaderRow} />
+          <SheetStep inspection={inspection} source={source} layout={layout} errorOf={errorOf} sheet={sheet} headers={headers} changed={changed} setSheetName={setSheetName} headerRow={headerRow} setHeaderRow={setHeaderRow} />
         )}
 
         {step === 'columns' && (

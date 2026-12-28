@@ -277,6 +277,17 @@ test('an NCO of G8 files for a team beneath it, which they do not belong to, and
   await sheet.getByLabel('Heading row').fill('25');
   await expect(sheet.getByLabel('Heading row')).toHaveValue('20');
   await sheet.getByLabel('Heading row').fill('1');
+  // Typed over a character at a time, the box holds what was typed, and says why it cannot go on while it is empty.
+  const heading = sheet.getByLabel('Heading row');
+  await heading.press('End');
+  await heading.press('Backspace');
+  await expect(heading).toHaveValue('');
+  await expect(heading).toHaveAccessibleDescription(/Choose a row from the sample below\./);
+  await expect(sheet.getByRole('button', { name: 'Next' })).toBeDisabled();
+  await heading.pressSequentially('3');
+  await expect(heading).toHaveValue('3');
+  await expect(sheet.getByRole('button', { name: 'Next' })).toBeEnabled();
+  await heading.fill('1');
   await sheet.getByRole('button', { name: 'Next' }).click();
   await nco.getByRole('dialog', { name: 'What does each column hold?' }).getByRole('button', { name: 'Preview' }).click();
   await nco.getByRole('dialog', { name: 'Here is what will be filed' }).getByRole('button', { name: 'File 3 rows' }).click();
