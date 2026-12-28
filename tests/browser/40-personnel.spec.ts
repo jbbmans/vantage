@@ -1,6 +1,6 @@
 import { test, expect, type Browser, type Page } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
-import { ensureSetup, confirmSudoIfAsked, instanceDay, joinUnit, loginAs, registerAs, unique, OPERATOR, PASSWORD } from './fixtures';
+import { ensureSetup, confirmSudoIfAsked, instanceDay, joinUnit, loginAs, pressAndHold, registerAs, unique, OPERATOR, PASSWORD } from './fixtures';
 
 /**
  * Personnel management (ADR-0017): a leader sets a Marine's billet, supervisor and check-in from the roster,
@@ -719,4 +719,19 @@ test('Ending in 90 days lists assignments still to end, as the unit dashboard co
   const listed = Number((await tab.textContent())!.match(/\((\d+)\)/)![1]);
   await page.goto('/team/dashboard?unit=G8&show=personnel');
   await expect(page.getByRole('button', { name: new RegExp(`^Assignment ends in 90 days: ${listed}\\.`) })).toBeVisible();
+});
+
+test('a press under an open list of names lands, though the list folds away and the dialog shrinks', async ({ page, request }) => {
+  await ensureSetup(request);
+  await loginAs(page, OPERATOR.username);
+  const results = Array.from({ length: 5 }, (_, i) => ({ id: `person-${i + 1}`, username: `example${i + 1}`, last_name: `Example ${i + 1}`, first_name: 'Pat', rank_abbr: 'LCpl' }));
+  await page.route(/\/api\/org\/directory\?/, (route) => route.fulfill({ json: { results, more: false } }));
+  await page.goto('/team/roster?unit=G8');
+  await page.getByRole('button', { name: 'Enroll an existing account' }).click();
+  const enroll = page.getByRole('dialog', { name: 'Enroll in G8' });
+  await enroll.getByRole('combobox', { name: 'Find by username or last name' }).fill('ex');
+  await expect(enroll.getByRole('option')).toHaveCount(5);
+  await enroll.evaluate((el) => Promise.all(el.getAnimations({ subtree: true }).map((a) => a.finished)));
+  await pressAndHold(page, enroll.getByRole('button', { name: 'Cancel', exact: true }));
+  await expect(enroll).toBeHidden();
 });

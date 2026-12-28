@@ -1,4 +1,4 @@
-import { expect, type APIRequestContext, type Page } from '@playwright/test';
+import { expect, type APIRequestContext, type Locator, type Page } from '@playwright/test';
 
 export const PASSWORD = 'cobalt-orbit-velvet-anchor-927';
 export const OPERATOR = { username: 'bolger', first_name: 'Evan', last_name: 'Bolger', unit_name: 'G-8 Comptroller', unit_short_name: 'G8' };
@@ -69,6 +69,18 @@ export function instanceDay(offset = 0) {
   const parts = new Intl.DateTimeFormat('en-US', { timeZone: INSTANCE_TIMEZONE, year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(new Date());
   const get = (type: string) => parts.find((p) => p.type === type)!.value;
   return new Date(Date.parse(`${get('year')}-${get('month')}-${get('day')}T00:00:00Z`) - offset * 86_400_000).toISOString().slice(0, 10);
+}
+
+/**
+ * A press as a person makes it: aimed, and held for a moment. A page that moves or covers itself as a field loses the
+ * focus does so while the button is down, and Playwright's own click is over before that.
+ */
+export async function pressAndHold(page: Page, target: Locator) {
+  const at = (await target.boundingBox())!;
+  await page.mouse.move(at.x + at.width / 2, at.y + at.height / 2);
+  await page.mouse.down();
+  await page.waitForTimeout(80);
+  await page.mouse.up();
 }
 
 export async function quickLog(page: Page, text: string) {

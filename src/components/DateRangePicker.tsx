@@ -2,6 +2,7 @@ import { useEffect, useId, useRef, useState } from 'react';
 import { Input, Select } from '@/components/ui/primitives';
 import { PERIOD_OPTIONS } from '../../shared/metrics';
 import { CUSTOM_LABEL, CUSTOM_PERIOD, FIRST_YEAR, LAST_YEAR, customSeed, rangeProblems, type PeriodChoice, type RangeProblem } from '../../shared/dateRange';
+import { useAfterPress } from '@/lib/press';
 import { cn } from '@/lib/utils';
 
 /**
@@ -58,6 +59,9 @@ export default function DateRangePicker<P extends string = PeriodChoice>({
   // A date field reports each part of a day as it is typed (a year passes through 0002 and 0020 on its way to 2026), so
   // what is wrong with the range is said once the person leaves the field, not at every keystroke.
   const [typing, setTyping] = useState(false);
+  // What is said takes a line, and moves what stands below: a press on that ends first.
+  const afterPress = useAfterPress();
+  const left = () => afterPress(() => setTyping(false));
   const shown = typing ? null : { from: problem?.fieldErrors.from ?? errors?.from, to: problem?.fieldErrors.to ?? errors?.to };
   const noticeId = useId();
   const described = [describedBy, ignored ? noticeId : null].filter(Boolean).join(' ') || undefined;
@@ -88,8 +92,8 @@ export default function DateRangePicker<P extends string = PeriodChoice>({
       {custom && (
         <fieldset className={cn('flex min-w-0 flex-wrap items-start gap-2', stacked && 'mt-2')}>
           <legend className="sr-only">{CUSTOM_LABEL}</legend>
-          <DayField label="From" value={draft.from} min={`${FIRST_YEAR}-01-01`} max={draft.to || `${LAST_YEAR}-12-31`} error={shown?.from} onChange={(d) => edit('from', d)} onBlur={() => setTyping(false)} />
-          <DayField label="To" value={draft.to} min={draft.from || `${FIRST_YEAR}-01-01`} max={`${LAST_YEAR}-12-31`} error={shown?.to} onChange={(d) => edit('to', d)} onBlur={() => setTyping(false)} />
+          <DayField label="From" value={draft.from} min={`${FIRST_YEAR}-01-01`} max={draft.to || `${LAST_YEAR}-12-31`} error={shown?.from} onChange={(d) => edit('from', d)} onBlur={left} />
+          <DayField label="To" value={draft.to} min={draft.from || `${FIRST_YEAR}-01-01`} max={`${LAST_YEAR}-12-31`} error={shown?.to} onChange={(d) => edit('to', d)} onBlur={left} />
         </fieldset>
       )}
       {ignored && <p id={noticeId} className={cn('w-full text-xs leading-snug text-ink-3', stacked && 'mt-1')}>The dates in the link were not used. {ignored.message}</p>}

@@ -4,7 +4,7 @@ import { Loader2, Search } from 'lucide-react';
 import * as api from '@/lib/api';
 import { discussionKey } from '@/lib/queries';
 import { cn } from '@/lib/utils';
-import { useFoldOnBlur } from '@/components/personPicker/useFoldOnBlur';
+import { useAfterPress } from '@/lib/press';
 import type { RequestKind, Speaker, SpeakersResponse } from '../../shared/workflowMessages';
 
 /** How long typing must pause before the people on a record are looked up. The lookup is rate limited. */
@@ -98,7 +98,10 @@ export function PersonPicker({ host, kind, search, label, hideLabel = false, hin
     return () => window.removeEventListener('keydown', onKey, true);
   }, []);
 
-  const onBlur = useFoldOnBlur(setOpen, setActive);
+  // A press that takes focus from the field, such as a dialog's Cancel, ends before the list folds away: folding it at once
+  // would shrink the dialog under the pointer.
+  const afterPress = useAfterPress();
+  const onBlur = () => afterPress(() => { setOpen(false); setActive(-1); });
 
   const choose = (p: Speaker) => {
     setOpen(false);

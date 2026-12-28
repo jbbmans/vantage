@@ -1,6 +1,6 @@
 import { test, expect, type Page } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
-import { ensureSetup, confirmSudoIfAsked, loginAs, OPERATOR, unique } from './fixtures';
+import { ensureSetup, confirmSudoIfAsked, loginAs, OPERATOR, unique, pressAndHold } from './fixtures';
 
 const serious = (violations: Array<{ impact?: string | null; id: string; nodes: unknown[] }>) => violations.filter((v) => v.impact === 'serious' || v.impact === 'critical').map((v) => `${v.id} (${v.nodes.length})`);
 const axe = async (page: Page) => serious((await new AxeBuilder({ page }).exclude('[data-radix-popper-content-wrapper]').analyze()).violations);
@@ -87,6 +87,36 @@ test('KB-07: on a phone the first Tab is the skip link, wherever the page’s st
   await expect(active).toBeVisible();
   const box = await active.boundingBox();
   expect(box && box.x >= -1 && box.x + box.width <= (page.viewportSize()?.width ?? 0) + 1, 'the page you are on is in view').toBe(true);
+});
+
+test('a control at the foot of the screen takes the tap that follows a search, though the tab bar comes back there', async ({ page, request }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await ensureSetup(request);
+  await loginAs(page, OPERATOR.username);
+  const tag = unique('FOOT').toUpperCase();
+  const made = await page.request.post('/api/work/items', { headers: { 'x-vantage-client': '1' }, data: { unit_id: 'G8', title: 'Synthetic tap check', reference: tag } });
+  expect(made.ok(), await made.text()).toBeTruthy();
+  await page.goto('/work/queue');
+  const search = page.getByLabel('Search the queue');
+  await search.fill(tag);
+  await expect(page.getByText('1 document in this view.')).toBeVisible();
+  const bar = page.getByRole('navigation', { name: 'Quick navigation' });
+  const tick = page.getByRole('list', { name: 'Work queue cards' }).getByRole('checkbox');
+  // The bar steps aside for the on-screen keyboard. Someone who has put the keyboard away is still in the field.
+  for (const press of ['a finger', 'a mouse'] as const) {
+    await search.focus();
+    await expect(bar).toBeHidden();
+    // A screen that ends just under the control, which then stands where the bar does when it is there.
+    const at = (await tick.boundingBox())!;
+    await page.setViewportSize({ width: page.viewportSize()!.width, height: Math.ceil(at.y + at.height + 12) });
+    const [x, y] = [at.x + at.width / 2, at.y + at.height / 2];
+    await expect.poll(() => tick.evaluate((el, [px, py]) => document.elementFromPoint(px, py) === el, [x, y])).toBe(true);
+    const before = await tick.isChecked();
+    if (press === 'a finger') await page.touchscreen.tap(x, y);
+    else await pressAndHold(page, tick);
+    await expect(bar, 'the bar is back once the press is over').toBeVisible();
+    expect(await tick.isChecked(), `what ${press} pressed was pressed`).toBe(!before);
+  }
 });
 
 test('a queue card says what the row says: the procedure, what a document reads as, and that its source changed', async ({ page, request }) => {
