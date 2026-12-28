@@ -321,7 +321,7 @@ function Drafts() {
       </div>
       {side && (
         <div ref={editor} className="min-w-0">
-          {open ? <DraftEditor key={open.id + open.version} draft={open} onChanged={() => invalidateDomains(qc, 'draft')} onDelete={() => setConfirm({ key: `entry:${open.id}`, id: open.id, source: 'entry', kind: 'entry', title: open.title } as DraftItem)} />
+          {open ? <DraftEditor key={open.id} draft={open} onChanged={() => invalidateDomains(qc, 'draft')} onDelete={() => setConfirm({ key: `entry:${open.id}`, id: open.id, source: 'entry', kind: 'entry', title: open.title } as DraftItem)} />
             : readId ? <SavedFormView id={readId} onClose={() => setReadId('')} onDiscard={(d) => setConfirm(d)} /> : null}
         </div>
       )}
@@ -374,29 +374,35 @@ function DraftEditor({ draft, onChanged, onDelete }: { draft: RecordDraft; onCha
   const [title, setTitle] = useState(draft.title);
   const [wording, setWording] = useState(draft.wording);
   const [busy, setBusy] = useState(false);
-  // Suggested wording can change while the draft is open, when more is recorded on the document. It replaces the wording it
-  // came after, never words being typed.
-  const shown = useRef({ title: draft.title, wording: draft.wording });
+  // The draft these words started from. It can change while it is open: more is recorded on the document, or it is worded in
+  // another window. What changed replaces what it came after, never words being typed. Where another window worded by hand
+  // what is being typed here, the start stays, so sending this is refused instead of taking those words' place.
+  const from = useRef(draft);
   useEffect(() => {
-    const was = shown.current;
-    shown.current = { title: draft.title, wording: draft.wording };
-    setTitle((t) => (t === was.title ? draft.title : t));
-    setWording((w) => (w === was.wording ? draft.wording : w));
-  }, [draft.title, draft.wording]);
+    const was = from.current;
+    if (draft === was) return;
+    const typedOver = (title !== was.title && title !== draft.title && draft.title !== was.title)
+      || (wording !== was.wording && wording !== draft.wording && draft.wording !== was.wording && draft.wording_source === 'person');
+    if (typedOver) return;
+    from.current = draft;
+    if (title === was.title) setTitle(draft.title);
+    if (wording === was.wording) setWording(draft.wording);
+  }, [draft, title, wording]);
   // Kept, it is an entry in the record and is changed there (ADR-0030): this is what was kept, to read.
   const kept = Boolean(draft.activity_id);
   const dirty = !kept && (title !== draft.title || wording !== draft.wording);
 
+  const send = async () => { from.current = await api.updateDraft(draft.id, { title, wording, version: from.current.version }); };
   const save = async () => {
     setBusy(true);
-    try { await api.updateDraft(draft.id, { title, wording, version: draft.version }); toast.success('Saved.'); onChanged(); }
+    try { await send(); toast.success('Saved.'); onChanged(); }
     catch (e) { toast.error(api.errorText(e)); }
     finally { setBusy(false); }
   };
   const keep = async () => {
     setBusy(true);
     try {
-      if (dirty) await api.updateDraft(draft.id, { title, wording, version: draft.version });
+      if (dirty) await send();
       const kept = await api.saveDraftToRecord(draft.id);
       toast.success('Kept in your record as a private entry.', kept?.activity_id ? { label: 'Open it', onClick: () => navigate(`/records/${kept.activity_id}`) } : undefined);
       invalidateDomains(qc, 'draft', 'activity');

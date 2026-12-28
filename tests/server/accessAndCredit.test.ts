@@ -327,6 +327,14 @@ test('a draft opened again has what its author recorded since, and never touches
   assert.match(entry.notes, /UMT report 10-28/);
 });
 
+test('a draft of a long history holds how the work ended, not only how it began', async () => {
+  const id = await umt('SYN-AC-22');
+  await post(avery.token, `/api/work/items/${id}/claim`);
+  for (let n = 1; n <= 41; n += 1) await post(avery.token, `/api/work/items/${id}/entries`, { kind: 'finding', text: `Line ${n} read.` });
+  const { facts } = (await post(avery.token, '/api/record/drafts/from-work', { work_item_id: id })).body;
+  assert.deepEqual([facts.length, facts.at(0).text, facts.at(-1).text], [40, 'Finding: Line 2 read.', 'Finding: Line 41 read.']);
+});
+
 test('a draft from a document its author can no longer open keeps the facts it had', async () => {
   const leaver = await app.register('passingthrough');
   await enroll(app, op.token, 'G8', leaver.id);

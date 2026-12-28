@@ -339,6 +339,35 @@ test('an entry from work shows what was recorded on the document since, and leav
   await page.evaluate(() => window.dispatchEvent(new Event('visibilitychange')));
   await expect(page.getByText('Finding: The vendor confirmed it.')).toBeVisible();
   await expect(wording).toHaveValue('Found and recovered a double payment.');
+
+  // Asked for again in another window, the draft is stored anew with its later facts. Nobody's words changed.
+  const backTo = async (text: string) => {
+    await page.clock.fastForward(31_000);
+    await page.evaluate(() => window.dispatchEvent(new Event('visibilitychange')));
+    await expect(page.getByText(text)).toBeVisible();
+  };
+  await find('The refund posted.');
+  const again = await page.request.post('/api/record/drafts/from-work', { headers: H, data: { work_item_id: id } });
+  expect((await again.json()).updated, 'the draft has a new version').toBe(true);
+  await backTo('Finding: The refund posted.');
+  await expect(wording, 'what is being typed stays').toHaveValue('Found and recovered a double payment.');
+  await page.getByRole('button', { name: 'Save draft' }).click();
+  await toast(page, 'Saved.');
+
+  // Worded by hand in another window meanwhile: saving here is refused, and what was typed here is still on the page.
+  await wording.fill('Found and recovered a double payment, and closed it.');
+  const [now] = await (await page.request.get('/api/record/drafts', { headers: H })).json() as { id: string; version: number }[];
+  const elsewhere = await page.request.put(`/api/record/drafts/${now.id}`, { headers: H, data: { wording: 'Recovered a double payment of the May invoice.', version: now.version } });
+  expect(elsewhere.ok(), await elsewhere.text()).toBeTruthy();
+  await find('The line is closed.');
+  await backTo('Finding: The line is closed.');
+  await expect(wording, 'nor does another window take it').toHaveValue('Found and recovered a double payment, and closed it.');
+  await page.getByRole('button', { name: 'Keep in my record' }).click();
+  await expect(page.getByRole('alert').filter({ hasText: 'This draft changed in another window.' })).toBeVisible();
+  await expect(wording).toHaveValue('Found and recovered a double payment, and closed it.');
+  // Put back as it was before, there is nothing of this window's to lose: the newest wording shows, and is kept.
+  await wording.fill('Found and recovered a double payment.');
+  await expect(wording).toHaveValue('Recovered a double payment of the May invoice.');
   await page.getByRole('button', { name: 'Keep in my record' }).click();
   await toast(page, 'Kept in your record as a private entry.');
 });

@@ -455,10 +455,11 @@ const TAKE_BACK_MS = 2 * 60_000;
 /**
  * The Undo on "is done": whoever closed a case reopens it moments later, and says it is an undo. That close is taken
  * back whole. The requests it closed are open again, a holder who has not read that it was closed is not told, a case
- * that was waiting has waited since when it did, and nobody is credited with resolving it. A reopening by anyone else, or later, is a new decision about the
- * case, and so is one to another stage than the case was closed from: this does nothing, and the reopening goes ahead
- * as any other. Returns when the wait began, for a case put back to waiting, and the resolution the close wrote down,
- * for the reopening to name. A close to "Not applicable" wrote none, and one the case had before is left standing.
+ * that was waiting has waited since when it did, and nobody is credited with resolving it. A reopening by anyone else,
+ * or later, is a new decision about the case, and so is one to another stage than the case was closed from: this does
+ * nothing, and the reopening goes ahead as any other. Returns when the wait began, for a case put back to waiting, and
+ * the resolution the close wrote down, for the reopening to name. A close to "Not applicable" wrote none, and one the
+ * case had before is left standing.
  */
 function takeBackClose(ctx: AppContext, user: SessionUser, row: CaseRow, to: Stage): { waitingSince: string | null; resolvedId: string | null } | null {
   const bodyOf = (event: { body: string } | undefined) => { try { return JSON.parse(event?.body || '{}') as Record<string, unknown>; } catch { return {}; } };
