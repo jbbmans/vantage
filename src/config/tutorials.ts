@@ -114,7 +114,7 @@ export const TUTORIALS: Tutorial[] = [
       },
       {
         title: 'See credit for document work', at: '/record/contributions',
-        body: 'Steps you record on a document in Work → Queue are listed here by document, credited to you, so you never log them again. On a document you worked, Prepare a private draft from my work puts a draft in Records → Drafts to keep in your record.',
+        body: 'Steps you record on a document in Work → Queue are listed here by document, credited to you, so you never log them again. On a document you worked, turn on Extended view and choose Prepare a private draft from my work for a draft in Records → Drafts.',
       },
     ],
   },
@@ -225,20 +225,20 @@ export const TUTORIALS: Tutorial[] = [
       },
       {
         title: 'Read the diagnosis', at: '/work/items/:id', from: '/work/queue', anchor: 'case-diagnosis', control: 'Diagnosis',
-        body: 'On a document, the Diagnosis panel works it out by rules from what is on it and on file, and no AI writes it. When it asks you to Confirm the issue type, it says why: an import read the procedure from the row’s words alone, or the error text or the figures point to another.',
+        body: 'Turn on Extended view in a document’s heading to show its Diagnosis, worked out by rules and not by AI. When it asks you to Confirm the issue type, it says why: an import read the procedure from the row’s words alone, or the error text or the figures point to another.',
       },
       {
         title: 'See how each statement is known', at: '/work/items/:id', from: '/work/queue', anchor: 'case-diagnosis-labels',
-        body: 'Under the headline, each label is counted: Known fact, Derived value, Recommendation, Unknown and Human decision required. Every statement below carries one, a known fact says where it came from, and a recommendation names its source.',
+        body: 'In Extended view, each label is counted under the headline: Known fact, Derived value, Recommendation, Unknown and Human decision required. Every statement below carries one, a known fact says where it came from, and a recommendation names its source.',
       },
       {
         title: 'Weigh the sources', at: '/work/items/:id', from: '/work/queue', anchor: 'case-diagnosis-sources', control: 'Sources weighed, in order',
-        body: 'Open Sources weighed, in order: official policy is weighed first and inference, by Vantage or by AI, always last. An approved command SOP binds its own command only.',
+        body: 'In Extended view, open Sources weighed, in order: official policy is weighed first and inference, by Vantage or by AI, always last. An approved command SOP binds its own command only.',
       },
       {
         title: 'Hold up a resolved document as an example', at: '/work/items/:id', from: '/work/queue', when: { anyOf: ['REASSIGN_WORK', 'MANAGE_RECORDS'] },
         anchor: 'case-diagnosis-example', control: 'Validate as an example',
-        body: 'On a resolved, verified document of your unit that you did not resolve, Validate as an example asks what it shows the next person. Documents of the same issue type then offer it as a validated historical document.',
+        body: 'In Extended view, on a resolved, verified document of your unit that you did not resolve, Validate as an example asks what it shows the next person. Documents of the same issue type then offer it as a validated historical document.',
       },
     ],
   },

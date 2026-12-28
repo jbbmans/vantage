@@ -179,6 +179,28 @@ test('importing work says the rows to check are listed again after the import, o
   assert.ok(blank.fix.includes(`**${done}**`), 'and so does the row about a value that came in blank');
 });
 
+/** One workflow of the manual by its id, the names a sentence of it gives in bold, and a file under src/ to look for them in. */
+const workflowOf = (id: string) => workflowsOf().find(({ workflow }) => workflow.id === id)!.workflow;
+const boldIn = (text: string) => runsOf(text).filter((r) => r.strong).map((r) => r.text);
+const screenFile = (file: string) => readFileSync(join(PROJECT_ROOT, 'src', file), 'utf8');
+
+test('a step that needs more of a document than its short view shows says to turn on Extended view', () => {
+  // A document opens short, and these are left out of it. The switch is in its heading, on every document.
+  const page = screenFile('pages/WorkItemPage.tsx');
+  assert.match(page, /\{extended && <CaseDiagnosisPanel /);
+  assert.match(page, /<ApplyProcedure [^>]*simple=\{!extended\}/);
+  assert.match(screenFile('pages/workItem/CaseAside.tsx'), /\{extended && <div className="card p-5"><ThreadsForItem /);
+  assert.ok(screenFile('pages/workItem/KeyFacts.tsx').includes('>Extended view</span>'));
+  for (const id of ['read-diagnosis', 'answer-recommendation', 'validate-example', 'apply-procedure', 'correct-case-value', 'link-thread']) {
+    assert.ok(workflowOf(id).steps.some((s) => boldIn(s.text).includes('Extended view')), `${id}: a step names Extended view`);
+  }
+  // The short view offers the procedure the row points to; the chooser and the confirmation are the extended view's.
+  const applying = screenFile('pages/workItem/ApplyProcedure.tsx');
+  const named = workflowOf('apply-procedure').steps.flatMap((s) => boldIn(s.text)).filter((name) => name !== 'Extended view');
+  for (const name of ['This looks like', 'Use it', 'Work this under a procedure', 'Apply', 'Confirm the issue type', 'Confirm']) assert.ok(named.includes(name), `the steps name "${name}"`);
+  for (const name of named) assert.ok(applying.includes(name), `"${name}" is where a procedure is chosen`);
+});
+
 test('every picture the manual shows is taken, the size of the screen it was taken on, and every picture taken is shown', () => {
   const shown = MANUAL.flatMap(screensOf);
   for (const id of shown) assert.ok(SCREEN_INDEX.has(id), `${id} is in shared/manual/screens.ts`);

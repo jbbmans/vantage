@@ -46,7 +46,7 @@ export function PreviewStep({ preview, mapping }: { preview: PreviewResult; mapp
               </li>
             ))}
           </ul>
-          <p className="mt-1.5 text-2xs text-ink-3">Each document opens with its full diagnosis. A reading from words alone ranks as inference until somebody applies a procedure.</p>
+          <p className="mt-1.5 text-2xs text-ink-3">Extended view on each document shows its full diagnosis. A reading from words alone ranks as inference until somebody applies a procedure.</p>
         </div>
       )}
 

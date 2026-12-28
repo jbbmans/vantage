@@ -11,7 +11,7 @@ export const DIAGNOSIS: ManualChapter = {
       id: 'how-a-case-is-diagnosed',
       title: 'How a document is diagnosed',
       paragraphs: [
-        'Every document opens with a **Diagnosis**. It is worked out by rules from what is on the document and on file; no artificial intelligence writes it. Its statements fall under twelve headings: Issue type, Probable cause, Missing information, Research needed, Systems to inspect, Calculations, Corrective action, Supporting documents, Approvals, Downstream effects, Verification and Resolution criteria. Each statement says how it is known, and each recommendation names its source.',
+        'Every document has a **Diagnosis**, shown on its page once **Extended view** is turned on in its heading. It is worked out by rules from what is on the document and on file; no artificial intelligence writes it. Its statements fall under twelve headings: Issue type, Probable cause, Missing information, Research needed, Systems to inspect, Calculations, Corrective action, Supporting documents, Approvals, Downstream effects, Verification and Resolution criteria. Each statement says how it is known, and each recommendation names its source.',
         'Where sources disagree, the diagnosis weighs them in this order: official policy first, then official system guidance, an approved command standing operating procedure (SOP), which binds its own command only, a validated subject matter expert (SME) workflow, the Financial Management Resource Analyst Course (FMRAC) training reference, a validated earlier document, an SME walkthrough not yet validated, feedback someone gave on an earlier document, and inference last.',
         'The diagnosis ends with its **Confidence**, high, moderate or low, with the reasons under **Why this confidence**, and the **Next action**. Confidence is high only when the document’s issue is known exactly, from a procedure a person or the import applied or from the report’s own error label, its cause has been decided, nothing it asks for is unknown, and a source no lower than a validated SME workflow speaks to it. It is low while nothing, or only the words on the document, names the issue.',
       ],
@@ -34,7 +34,7 @@ export const DIAGNOSIS: ManualChapter = {
           when: 'You open a document to work it, or before you choose its procedure.',
           needs: ['Nothing beyond the document.'],
           steps: [
-            { text: 'Open the document from **Work → Queue**. Its **Diagnosis** is on the document’s page.', screen: 'case-diagnosis' },
+            { text: 'Open the document from **Work → Queue** and turn on **Extended view** in its heading; the browser keeps it on for every document. The **Diagnosis** is then on the page.', screen: 'case-diagnosis' },
             { text: 'Open each heading to read its statements with their labels: what is known, what is worked out, what is recommended and by which source, what is unknown, and what a person must decide.' },
             { text: 'Read **Confidence**, the reasons under **Why this confidence**, and **Next action**.' },
             { text: 'Fill in what is unknown by recording what the system shows on the document (chapter 7). The diagnosis is worked out again from what you record.' },
@@ -54,7 +54,7 @@ export const DIAGNOSIS: ManualChapter = {
           when: 'You have worked a unit’s document and found that a recommendation in its diagnosis was right, wrong, or needed other words.',
           needs: ['For a rejection, why it does not fit, if you can say. For a correction, the wording you would have given, in up to 1,000 characters.'],
           steps: [
-            { text: 'Open the document and find the recommendation under its heading in the **Diagnosis**.' },
+            { text: 'Open the document, turn on **Extended view** in its heading, and find the recommendation under its own heading in the **Diagnosis**.' },
             { text: 'Select **Accept this recommendation**, **Reject this recommendation** or **Correct this recommendation**.' },
             { text: 'For a rejection, write **Why it does not fit** if you can. For a correction, write **What it should say**.' },
             { text: 'Select **Save**.' },
@@ -125,7 +125,7 @@ export const DIAGNOSIS: ManualChapter = {
             { text: 'Under **Imported**, read **Rows to check** again if it is there: it lists the rows Vantage skipped and the fields it left blank, each with its reason. Note the rows to fix. To see the list again after the window closes, choose the same file in **Import work** and read it the same way: the preview lists it before anything is written.' },
             { text: 'Select **Open the queue**.' },
           ],
-          result: 'The new documents are in the queue, each opening with its full diagnosis. Rows already imported are updated or left unchanged, never duplicated, and rows Vantage skipped are listed with the reason, before the import and again under **Imported**.',
+          result: 'The new documents are in the queue, each with its full diagnosis in **Extended view**. Rows already imported are updated or left unchanged, never duplicated, and rows Vantage skipped are listed with the reason, before the import and again under **Imported**.',
           mistakes: [
             'Importing for the wrong unit. A file imported for one unit and again for another makes two sets of documents.',
             'Letting a spreadsheet program reformat document numbers. Format the column as text before saving, then export the file again.',
@@ -190,7 +190,7 @@ export const DIAGNOSIS: ManualChapter = {
           when: 'A document was resolved and verified, and the way it was worked is worth repeating.',
           needs: ['What told the cause apart, and what fixed it, in up to 1,000 characters.'],
           steps: [
-            { text: 'Open the resolved document. In its **Diagnosis**, find **A validated example for the next document like it**.' },
+            { text: 'Open the resolved document and turn on **Extended view** in its heading. In its **Diagnosis**, find **A validated example for the next document like it**.' },
             { text: 'Select **Validate as an example**.' },
             { text: 'Choose the **Part of the diagnosis it speaks to**, and write **What it shows the next person**.' },
             { text: 'Select **Validate**.' },

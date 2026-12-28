@@ -15,7 +15,7 @@ interface Page { to: string; label: string; when?: Requirement }
 const { TUTORIALS } = await import('../../src/config/tutorials.ts' as string) as { TUTORIALS: Tutorial[] };
 const { pageFor, placeName } = await import('../../src/config/nav.ts' as string) as { pageFor(p: string): Page | undefined; placeName(p: string): string };
 const { onPage, hasParam, DEFAULT_QUERY } = await import('../../src/lib/tutorialPaths.ts' as string) as { onPage(p: string, path: string, search?: string): boolean; hasParam(p: string): boolean; DEFAULT_QUERY: Record<string, Record<string, string>> };
-const { ALL_ANSWERS } = await import('../../src/config/help.ts' as string) as { ALL_ANSWERS: Array<{ id: string }> };
+const { ALL_ANSWERS } = await import('../../src/config/help.ts' as string) as { ALL_ANSWERS: Array<{ id: string; a: string[] }> };
 const { PERMISSIONS } = await import('../../shared/permissions.ts');
 
 const ROOT = new URL('../../', import.meta.url);
@@ -122,6 +122,14 @@ test('every control a step points at is tagged in the application, and every tag
     if (s.control) assert.ok(`${s.title} ${s.body}`.includes(s.control), `${where}: its words do not name "${s.control}", the control it shows`);
   }
   for (const name of tagged.keys()) assert.ok(used.has(name), `data-tutorial="${name}" (${tagged.get(name)!.join(', ')}) belongs to no step`);
+});
+
+test('a step about what only the whole of a document shows says to turn on Extended view, and so does Help', () => {
+  // A document opens on its short view, which has neither the Diagnosis nor the draft made from its work.
+  for (const t of TUTORIALS) for (const s of t.steps) {
+    if (s.anchor?.startsWith('case-diagnosis') || s.body.includes('Prepare a private draft from my work')) assert.match(s.body, /Extended view/, `${t.id} → "${s.title}"`);
+  }
+  for (const id of ['case-diagnosis', 'claim']) assert.match(ALL_ANSWERS.find((a) => a.id === id)!.a.join(' '), /Extended view/, id);
 });
 
 test('the Field guide answers a tutorial points to exist', () => {

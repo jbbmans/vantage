@@ -84,7 +84,7 @@ test('a case opens short: what to do next, the whole sheet row, and Extended vie
   for (const value of ['Acme Supply', '0003', 'Called the vendor twice']) await expect(facts).toContainText(value);
   await expect(facts).toContainText('aged.csv, row 2');
   // The short view leaves the rest out.
-  for (const heading of ['History', 'Discussion', 'Who worked this']) await expect(page.getByRole('heading', { name: heading, exact: true })).toHaveCount(0);
+  for (const heading of ['Diagnosis', 'History', 'Discussion', 'Who worked this']) await expect(page.getByRole('heading', { name: heading, exact: true })).toHaveCount(0);
   await expect(page.getByText('Everything the source said')).toHaveCount(0);
 
   // Working takes it, and the next step says what is left.
@@ -94,7 +94,7 @@ test('a case opens short: what to do next, the whole sheet row, and Extended vie
   const extended = page.getByRole('switch', { name: /Extended view/ });
   await expect(extended).not.toBeChecked();
   await extended.click();
-  for (const heading of ['History', 'Discussion', 'Who worked this']) await expect(page.getByRole('heading', { name: heading, exact: true }).first()).toBeVisible();
+  for (const heading of ['Diagnosis', 'History', 'Discussion', 'Who worked this']) await expect(page.getByRole('heading', { name: heading, exact: true }).first()).toBeVisible();
   await page.reload();
   await expect(page.getByRole('switch', { name: /Extended view/ })).toBeChecked();
   await expect(page.getByRole('heading', { name: 'History', exact: true }).first()).toBeVisible();

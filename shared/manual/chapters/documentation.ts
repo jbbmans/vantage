@@ -218,7 +218,7 @@ export const DOCUMENTATION: ManualChapter = {
           when: 'A figure on a document was read from the wrong line or entered wrongly.',
           needs: ['The correct value, and the reason for the correction.'],
           steps: [
-            { text: 'Open the document and find the value under **History**.' },
+            { text: 'Open the document and find the value under **History**. If the page has no **History**, turn on **Extended view** in the document’s heading.' },
             { text: 'Select **Correct** beside it.' },
             { text: 'Enter the **Correct value**, check **Where you read it** and say why, then select **Record the correction**.' },
           ],
@@ -237,7 +237,7 @@ export const DOCUMENTATION: ManualChapter = {
           when: 'You ask another office for documents or an answer about a document, by email.',
           needs: ['The thread, started under **Work → Correspondence** (chapter 5).'],
           steps: [
-            { text: 'Open the document. Under **Correspondence**, select **Link a thread**.' },
+            { text: 'Open the document and turn on **Extended view** in its heading. Under **Correspondence**, select **Link a thread**.' },
             { text: 'Search for the thread by its subject and select it.' },
           ],
           result: 'The message **Linked.** appears, and the thread is listed on the document.',

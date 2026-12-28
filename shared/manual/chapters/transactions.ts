@@ -108,8 +108,8 @@ export const TRANSACTIONS: ManualChapter = {
           needs: ['The kind of problem the document is, from its figures and its report.'],
           steps: [
             { text: 'Open the document and claim it.' },
-            { text: 'Under **Work this under a procedure**, choose the procedure that fits.' },
-            { text: 'If the import already chose one, read why, then confirm it or choose another.' },
+            { text: 'If the page says **This looks like** the right procedure, select **Use it**. Otherwise turn on **Extended view** in the document’s heading, choose the procedure that fits under **Work this under a procedure**, and select **Apply**.' },
+            { text: 'If the import already chose one from the row’s words alone, turn on **Extended view** and find **Confirm the issue type**. Select **Confirm**, or choose another and select **Apply**.' },
           ],
           result: 'The message **The document now follows its procedure.** appears, or **Confirmed. The diagnosis now builds on this procedure.** for a choice you confirmed, and **Next step** shows the first step to do.',
           mistakes: ['Accepting a procedure the import read from the row’s words alone. Words on a row are a lead, not a reading of the figures; confirm it against them.'],
@@ -139,7 +139,7 @@ export const TRANSACTIONS: ManualChapter = {
           ],
           troubleshooting: [
             { problem: 'A step says the decision recorded on the document rules it out.', fix: 'A decision made earlier means the step does not apply. Select **Go to the decision** to read it, or **Back to the next step**.' },
-            { problem: 'A notice says the source sheet changed after the document was picked up.', fix: 'A reimport changed the row. Read the changed values in the history, then select **I have reviewed it**. Research you recorded was not touched.' },
+            { problem: 'A notice says the source sheet changed after the document was picked up.', fix: 'A reimport changed the row. Read the changed values in the history, which **Extended view** shows, then select **I have reviewed it**. Research you recorded was not touched.' },
           ],
           permissions: HOLDER,
         },
