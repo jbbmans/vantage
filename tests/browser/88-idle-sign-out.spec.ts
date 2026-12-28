@@ -31,6 +31,19 @@ async function onSettings(page: Page, name: string) {
 const question = (page: Page) => page.getByRole('dialog', { name: 'Still there?' });
 const pageNow = (page: Page) => page.evaluate(() => Date.now());
 
+/**
+ * From here the server gives a deadline a quarter of an hour ahead, as it does once something has kept the session going.
+ * In every answer: moving the page's clock sets off the bell's own reads as well, and one of those still carrying the
+ * server's own time, just after the tab was told of the new deadline, would tell it that the session is ending after all.
+ */
+async function deadlineMovesOn(page: Page, seen: (request: Request) => void = () => undefined) {
+  await page.route('**/api/**', async (route) => {
+    seen(route.request());
+    const response = await route.fetch();
+    await route.fulfill({ response, headers: { ...response.headers(), 'x-session-expires': new Date(await pageNow(page) + 15 * MINUTE).toISOString() } });
+  });
+}
+
 test('typing is reported as activity at most once a minute, and a page nobody touches reports nothing', async ({ page }) => {
   await onSettings(page, 'typist');
   const reports: Request[] = [];
@@ -59,12 +72,7 @@ test('a tab left in the background asks the server first: a session another tab 
   await onSettings(page, 'twotabs');
   // The work went on in another tab, so the server's deadline is a quarter of an hour ahead again when this tab asks.
   let asked = 0;
-  await page.route('**/api/me/prefs', async (route) => {
-    if (route.request().method() !== 'GET' || !route.request().headers()['x-vantage-background']) return route.continue();
-    asked += 1;
-    const response = await route.fetch();
-    await route.fulfill({ response, headers: { ...response.headers(), 'x-session-expires': new Date(await pageNow(page) + 15 * MINUTE).toISOString() } });
-  });
+  await deadlineMovesOn(page, (r) => { if (r.method() === 'GET' && new URL(r.url()).pathname === '/api/me/prefs' && r.headers()['x-vantage-background']) asked += 1; });
   await page.clock.fastForward(TO_THE_QUESTION);
   await expect.poll(() => asked, { message: 'the tab asks the server when the session ends' }).toBe(1);
   await page.waitForTimeout(500);
@@ -86,10 +94,7 @@ test('two minutes before the end the question opens on Stay signed in, and stayi
   await expect(question(page).getByRole('button', { name: 'Stay signed in' })).toBeFocused();
 
   // Staying is a request the server counts, and its answer carries the new deadline.
-  await page.route('**/api/me', async (route) => {
-    const response = await route.fetch();
-    await route.fulfill({ response, headers: { ...response.headers(), 'x-session-expires': new Date(await pageNow(page) + 15 * MINUTE).toISOString() } });
-  });
+  await deadlineMovesOn(page);
   await page.keyboard.press('Enter');
   await expect(question(page)).toHaveCount(0);
   await expect(field, 'focus is back in the field the person was in').toBeFocused();
