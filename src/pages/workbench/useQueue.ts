@@ -56,7 +56,8 @@ export function useQueueQuery() {
   const [viewName, setViewName] = useState('');
   const [activeViewId, setActiveViewId] = useState<string | null>(back?.activeViewId ?? null);
   const [deletingView, setDeletingView] = useState(false);
-  const [showFilters, setShowFilters] = useState(back?.showFilters ?? false);
+  // A procedure carried in on the address shows only in the Filter row, so the row starts open to say it is on.
+  const [showFilters, setShowFilters] = useState(back?.showFilters ?? Boolean(query.procedure));
   const scroller = useRef<HTMLDivElement>(null);
   const openItem = (id: string) => {
     qc.setQueryData<QueueReturn>(key, { query, activeViewId, showFilters, id, top: scroller.current?.scrollTop ?? 0, pageY: window.scrollY });

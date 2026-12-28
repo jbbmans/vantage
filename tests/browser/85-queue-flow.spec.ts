@@ -74,6 +74,22 @@ test('a document worked for more than ten minutes still returns to the search it
   await expect(search).toHaveValue('');
 });
 
+test('a procedure carried in from Today shows in the open Filter row, and a view the pills already show leaves it closed', async ({ page }) => {
+  const filter = page.getByRole('button', { name: 'Filter', exact: true });
+  await page.goto('/work?procedure=umt_2way_po_qty');
+  await expect(page).toHaveURL(/\/work\/queue\?procedure=umt_2way_po_qty$/);
+  await expect(filter).toHaveAttribute('aria-expanded', 'true');
+  const procedure = page.getByRole('combobox', { name: 'Procedure' });
+  await expect(procedure).toContainText('2-Way UMT');
+  // A pill narrows further and leaves the procedure on, so the row that says so stays open.
+  await page.getByRole('button', { name: 'Open to claim' }).click();
+  await expect(procedure).toContainText('2-Way UMT');
+
+  await page.goto('/work/queue?claimed=me');
+  await expect(page.getByRole('button', { name: 'Mine', exact: true })).toHaveAttribute('aria-pressed', 'true');
+  await expect(filter).toHaveAttribute('aria-expanded', 'false');
+});
+
 test('a phone can page past 200, preview a case and return to the first page', async ({ page }) => {
   const reference = await makeCase(page);
   await page.setViewportSize({ width: 390, height: 844 });
