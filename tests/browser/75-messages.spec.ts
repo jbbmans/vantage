@@ -57,9 +57,11 @@ test('the sign-in page says what not to enter on commercial hosting, and says no
   // MCEN's answer, stood in for: the suite's one server is not an MCEN deployment (tests/server/hostingNotice.test.ts is).
   await page.route('**/api/auth/setup', async (route) => {
     const real = await (await route.fetch()).json();
-    await route.fulfill({ json: { ...real, hostingNotice: null } });
+    await route.fulfill({ json: { ...real, hostingNotice: null, signInMessage: 'The stand-in answer.' } });
   });
   await page.goto('/login');
+  // The form is drawn before the answer arrives, so the absence means something only once the answer is on the page.
+  await expect(page.locator('[data-sign-in-message]')).toHaveText('The stand-in answer.');
   await expect(page.getByRole('textbox', { name: 'Username' })).toBeVisible();
   await expect(notice).toHaveCount(0);
 });
