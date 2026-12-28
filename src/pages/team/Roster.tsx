@@ -22,11 +22,11 @@ import { EnrollDialog } from './EnrollDialog';
 type RosterFilter = 'all' | 'no_supervisor' | 'no_billet' | 'ending';
 /** How many Marines the roster puts on the page at a time; "Show more" adds as many again. */
 const ROSTER_PAGE = 100;
-const ROSTER_FILTERS: Array<{ value: RosterFilter; label: string; test: (r: PersonnelRosterRow, soon: string) => boolean }> = [
+const ROSTER_FILTERS: Array<{ value: RosterFilter; label: string; test: (r: PersonnelRosterRow, today: string, soon: string) => boolean }> = [
   { value: 'all', label: 'Everyone', test: () => true },
   { value: 'no_supervisor', label: 'No supervisor', test: (r) => !r.supervisor },
   { value: 'no_billet', label: 'No billet', test: (r) => !r.assignment.billet },
-  { value: 'ending', label: 'Ending in 90 days', test: (r, soon) => Boolean(r.assignment.assignment_end && r.assignment.assignment_end <= soon) },
+  { value: 'ending', label: 'Ending in 90 days', test: ({ assignment: { assignment_end: end } }, today, soon) => Boolean(end && end >= today && end <= soon) },
 ];
 
 /**
@@ -65,10 +65,11 @@ export function Roster({ unit, unitLabel, canManage, subtree, moveTargets }: { u
   };
   const manage = canManage && Boolean(data?.canManage);
   const rollup = Boolean(data?.rows.some((r) => r.assignment.unit_id !== unit));
-  const soon = useMemo(() => { const d = calendarNow(); d.setDate(d.getDate() + 90); return isoDay(d); }, []);
+  // An assignment that has ended is not ending: today and the 90th day, on the reader's calendar, as the unit dashboard counts.
+  const [today, soon] = useMemo(() => { const d = calendarNow(); const from = isoDay(d); d.setDate(d.getDate() + 90); return [from, isoDay(d)]; }, []);
   const term = q.trim().toLowerCase();
   const matching = useMemo(() => (data?.rows || []).filter((r) => !term || [r.first_name, r.last_name, r.rank_abbr, r.mos, r.assignment.billet, r.team_label, r.supervisor?.last_name, ...r.responsibilities].filter(Boolean).join(' ').toLowerCase().includes(term)), [data, term]);
-  const shown = useMemo(() => matching.filter((r) => ROSTER_FILTERS.find((f) => f.value === filter)!.test(r, soon)), [matching, filter, soon]);
+  const shown = useMemo(() => matching.filter((r) => ROSTER_FILTERS.find((f) => f.value === filter)!.test(r, today, soon)), [matching, filter, today, soon]);
   // A new search or filter starts from the top of what it finds.
   useEffect(() => { setLimit(ROSTER_PAGE); }, [term, filter]);
   const visible = useMemo(() => shown.slice(0, limit), [shown, limit]);
@@ -98,7 +99,7 @@ export function Roster({ unit, unitLabel, canManage, subtree, moveTargets }: { u
       </>}<Button size="xs" asChild data-tutorial="roster-open"><Link to={`/team/${p.id}`} aria-label={`Open ${p.rank_abbr || ''} ${p.last_name}`.replace(/\s+/g, ' ')}>Open</Link></Button></span>
     );
   };
-  const counts = (f: (typeof ROSTER_FILTERS)[number]) => matching.filter((r) => f.test(r, soon)).length;
+  const counts = (f: (typeof ROSTER_FILTERS)[number]) => matching.filter((r) => f.test(r, today, soon)).length;
   const total = data?.rows.length ?? 0;
   const left = shown.length - visible.length;
   // Showing more keeps the keyboard on the button; when the last of them appear and the button goes, it moves to the

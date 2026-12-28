@@ -699,3 +699,21 @@ test('choosing more Marines than one change takes says so in the selection bar b
   await expect(page.getByRole('checkbox', { name: 'Select LCpl Roster199' })).toBeChecked();
   await expect(page.getByRole('checkbox', { name: 'Select LCpl Roster200' })).not.toBeChecked();
 });
+
+test('Ending in 90 days lists assignments still to end, as the unit dashboard counts them, and not one that ended', async ({ page, browser }) => {
+  await loginAs(page, OPERATOR.username);
+  const [past, coming] = [`Stone${unique('')}`, `Quill${unique('')}`];
+  for (const [last, end] of [[past, instanceDay(400)], [coming, instanceDay(-30)]] as const) {
+    const { id } = await marineInG8(page, browser, last);
+    const set = await page.request.put(`/api/org/units/G8/members/${id}`, { headers: H, data: { assignment_end: end } });
+    expect(set.ok(), await set.text()).toBeTruthy();
+  }
+  await page.goto('/team/roster?unit=G8');
+  const tab = page.getByRole('tab', { name: /^Ending in 90 days/ });
+  await tab.click();
+  await expect(page.getByRole('row').filter({ hasText: coming })).toBeVisible();
+  await expect(page.getByRole('row').filter({ hasText: past })).toHaveCount(0);
+  const listed = Number((await tab.textContent())!.match(/\((\d+)\)/)![1]);
+  await page.goto('/team/dashboard?unit=G8&show=personnel');
+  await expect(page.getByRole('button', { name: new RegExp(`^Assignment ends in 90 days: ${listed}\\.`) })).toBeVisible();
+});
