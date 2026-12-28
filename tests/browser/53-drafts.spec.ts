@@ -224,6 +224,43 @@ test('the list reading itself again behind an open activity form leaves what was
   await expect(page.locator('tr').filter({ hasText: `${first}, and briefed it` })).toHaveCount(1);
 });
 
+test('a record someone saved meanwhile shows its newest version in the list once the edit is refused, and the next edit saves', async ({ page }) => {
+  await registerAs(page, unique('newr'));
+  const H = { 'x-vantage-client': '1' };
+  const title = `Close every aged ULO before FY close ${unique('g')}`;
+  const made = await page.request.post('/api/records/goals', { headers: H, data: { title, metric: 'manual' } });
+  expect(made.ok(), await made.text()).toBeTruthy();
+  const goal = await made.json() as { id: string; version: number };
+  await page.goto('/goals');
+  const open = page.locator('article').filter({ hasText: title }).getByRole('button', { name: 'Edit', exact: true });
+  const form = page.getByRole('dialog', { name: 'Edit goal' });
+  const changed = page.getByRole('dialog', { name: 'This record changed while you were editing' });
+  await open.click();
+  await form.getByLabel('Goal').fill(`${title}, by hand`);
+  const newer = await page.request.put(`/api/records/goals/${goal.id}`, { headers: H, data: { title: `${title}, by the 15th`, version: goal.version } });
+  expect(newer.ok(), await newer.text()).toBeTruthy();
+  await form.getByRole('button', { name: 'Save changes' }).click();
+  await expect(changed).toBeVisible();
+  // The list behind the question is read again; what was typed is still there to overwrite with, or to go back to.
+  await expect(page.locator('article').filter({ hasText: `${title}, by the 15th` }), 'the list holds the newest version').toHaveCount(1);
+  await page.keyboard.press('Escape');
+  await expect(changed).toHaveCount(0);
+  await expect(form.getByLabel('Goal'), 'what was typed').toHaveValue(`${title}, by hand`);
+  await form.getByRole('button', { name: 'Save changes' }).click();
+  await changed.getByRole('button', { name: 'Load the newest copy' }).click();
+  await expect(form.getByLabel('Goal')).toHaveValue(`${title}, by the 15th`);
+  await form.getByRole('button', { name: 'Cancel' }).click();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+
+  // No reload: the next edit starts from the newest version, so it is not asked about the same change again.
+  await open.click();
+  await expect(form.getByLabel('Goal')).toHaveValue(`${title}, by the 15th`);
+  await form.getByLabel('Goal').fill(`${title}, saved`);
+  await form.getByRole('button', { name: 'Save changes' }).click();
+  await toast(page, 'Goal updated.');
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+});
+
 test('a counseling saved before its next step was refused closes without asking about what was saved', async ({ page, browser }) => {
   test.setTimeout(120_000);
   const lead = await leader(browser);
