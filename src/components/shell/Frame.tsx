@@ -28,8 +28,9 @@ export function TopBar({ account, place, online, pending, openDrawer, setQueueOp
       </p>
       <div className="ml-auto flex items-center gap-1.5 sm:gap-2">
         {/* Always here and empty while online, so a screen reader hears the connection drop. It is the marker's words for a
-            screen reader at every width: on a phone the marker is drawn as its icon alone, and its tooltip answers a pointer only. */}
-        <span role="status" className="sr-only">{online ? '' : OFFLINE}</span>
+            screen reader at every width: on a phone the marker is drawn as its icon alone, and its tooltip answers a pointer only.
+            An open dialog hides the rest of the page from a screen reader, but not what carries aria-live itself. */}
+        <span role="status" aria-live="polite" className="sr-only">{online ? '' : OFFLINE}</span>
         {!online && <Tooltip content={OFFLINE}><span aria-hidden className="flex h-8 items-center gap-1.5 rounded-md bg-warn/10 px-3 text-xs font-medium text-warn ring-1 ring-warn/25"><WifiOff className="h-3.5 w-3.5" /><span className="hidden sm:inline">Offline</span></span></Tooltip>}
         {online && pending > 0 && <button type="button" onClick={() => setQueueOpen(true)} title="Entries waiting to sync" className="flex h-8 items-center gap-1.5 rounded-md bg-info/10 px-3 text-xs font-medium text-info ring-1 ring-info/25 hover:bg-info/15"><CloudOff className="h-3.5 w-3.5" />{pending} queued</button>}
         {/* Named by its own words (WCAG 2.5.3, label in name), read out on a phone where they are not drawn. */}

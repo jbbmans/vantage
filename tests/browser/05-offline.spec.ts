@@ -18,6 +18,20 @@ test('an entry saved offline is queued on the device and synced when the network
   await expect(page.getByRole('link', { name: /Briefed 14 Marines/ })).toBeVisible();
 });
 
+test('the connection dropping is announced while a dialog is open', async ({ page, context, request }) => {
+  await ensureSetup(request);
+  await loginAs(page, OPERATOR.username);
+  await quickLog(page, 'Typed as the connection drops');
+  await context.setOffline(true);
+  const said = page.locator('header.sticky [role="status"]').filter({ hasText: 'Offline. New entries queue on this device.' });
+  await expect(said).toHaveCount(1);
+  // An open dialog hides the page behind it from a screen reader, all but the regions that announce by aria-live.
+  const hidden = (el: Element) => Boolean(el.closest('[aria-hidden="true"]'));
+  expect(await page.locator('header.sticky').getByText('Search work, records, reference…').evaluate(hidden), 'the rest of the bar is hidden').toBe(true);
+  expect(await said.evaluate(hidden), 'the words about the connection are not').toBe(false);
+  await context.setOffline(false);
+});
+
 test('an entry the server refuses shows why, and can be let go instead of waiting forever', async ({ page, context, request }) => {
   await ensureSetup(request);
   await loginAs(page, OPERATOR.username);
