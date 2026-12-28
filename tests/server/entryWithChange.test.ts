@@ -47,6 +47,10 @@ test('what is sent in is kept with its audit entry or not at all', async () => {
     }
     assert.deepEqual(seen, cases.map(({ action, status }) => `${action}: 500, 0 left; again ${status}, 1 kept`));
 
+    // The two the trail could not name are closed as revoked: nobody accepted them.
+    const closed = db.prepare("SELECT payload FROM tokens WHERE kind = 'invite' AND used_at IS NOT NULL").all() as Array<{ payload: string }>;
+    assert.deepEqual(closed.map((t) => (JSON.parse(t.payload) as { revoked?: boolean }).revoked), [true, true]);
+
     // A leader who has sent all the email an account may is told so, and no invitation nobody was given is left open.
     const open = async () => ((await app.call('GET', '/api/org/units/G8/invites', { token: op.token })).body.invites as unknown[]).length;
     const before = await open();

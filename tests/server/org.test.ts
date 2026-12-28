@@ -354,6 +354,22 @@ test('an invitation survives a rejected first attempt', async () => {
   assert.equal((await app.call('POST', '/api/auth/invite/accept', { body: { token, username: 'reyes2', password: PASSWORD, first_name: 'Pat', last_name: 'Reyes' } })).status, 400);
 });
 
+test('the open invitations tell one that was revoked from one that was accepted', async () => {
+  const token = (await app.login('bolger')).body.token;
+  const invite = async (last_name: string) => (await app.call('POST', '/api/org/units/G8/invites', { token, body: { first_name: 'Pat', last_name } })).body as { id: string; url: string };
+  const [accepted, revoked] = [await invite('Rivers'), await invite('Stone')];
+  const link = (i: { url: string }) => new URL(i.url).searchParams.get('token')!;
+  const accept = (i: { url: string }, username: string) => app.call('POST', '/api/auth/invite/accept', { body: { token: link(i), username, password: PASSWORD, first_name: 'Pat', last_name: 'Rivers' } });
+  assert.equal((await accept(accepted, 'privers')).status, 200);
+  assert.equal((await app.call('DELETE', `/api/org/invites/${revoked.id}`, { token })).status, 200);
+
+  const { invites } = (await app.call('GET', '/api/org/units/G8/invites', { token })).body as { invites: Array<{ id: string; used_at: string | null; payload: Record<string, unknown> }> };
+  const listed = (id: string) => { const i = invites.find((x) => x.id === id)!; return { over: Boolean(i.used_at), revoked: i.payload.revoked ?? false, last: i.payload.last_name }; };
+  assert.deepEqual(listed(accepted.id), { over: true, revoked: false, last: 'Rivers' });
+  assert.deepEqual(listed(revoked.id), { over: true, revoked: true, last: 'Stone' }, 'and it still says who it was for');
+  assert.equal((await accept(revoked, 'pstone')).status, 400, 'the link opens nothing');
+});
+
 test('removing a member returns their assigned unit work to its author', async () => {
   const opToken = (await app.login('bolger')).body.token;
   await app.call('POST', '/api/auth/sudo', { token: opToken, body: { password: PASSWORD } });

@@ -189,7 +189,8 @@ test('invitations are one component: a link made in the console is open on the u
   const revoked = page.waitForResponse((r) => r.url().includes('/api/org/invites/') && r.request().method() === 'DELETE');
   await row.getByRole('button', { name: 'Revoke' }).click();
   expect((await revoked).status()).toBe(200);
-  // A link that can no longer be used stays listed until it would have expired, marked so.
+  // A link that can no longer be used stays listed, marked with how it ended: nobody joined with this one.
   await expect(row.getByRole('button', { name: 'Revoke' })).toHaveCount(0);
-  await expect(row.getByText('Used', { exact: true })).toBeVisible();
+  await expect(row.getByText('Revoked', { exact: true })).toBeVisible();
+  await expect(row.getByText('Used', { exact: true })).toHaveCount(0);
 });

@@ -29,7 +29,7 @@ export interface MemberRemoved {
 /** An invitation made: its link, and whether it was emailed (and why not, when it was meant to be). */
 export interface InviteCreated { ok: true; id: string; url: string; emailed: boolean; emailError?: string; expiresInDays: number }
 
-/** An invitation still open or used, as the unit's list shows it, with who sent it. */
+/** An invitation still open, used or revoked, as the unit's list shows it, with who sent it. */
 export interface InviteListed {
   id: string; email: string | null; payload: InvitePayload; expires_at: string; used_at: string | null; created_at: string;
   by_first: string | null; by_last: string | null;

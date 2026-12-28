@@ -534,7 +534,7 @@ orgRouter.delete('/invites/:id', wrap((req, res) => {
   const scope = scopeFor(req.ctx, req.user, req);
   if (!can(scope, PERMISSIONS.MANAGE_MEMBERS, unitId)) throw forbidden('You cannot revoke that invitation.');
   stepUpOnInstanceAuthority(req, scope, [unitId]);
-  req.ctx.db.prepare('UPDATE tokens SET used_at = ? WHERE id = ?').run(now(), row.id);
+  endToken(req.ctx, row.id);
   audit(req.ctx, { actor_id: req.user.id, action: 'invite_revoked', entity: 'invite', entity_id: row.id, unit_id: unitId || null, ip: clientIp(req) });
   res.json({ ok: true } satisfies Ok);
 }));

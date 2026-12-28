@@ -32,9 +32,15 @@ export function consumeToken(ctx: AppContext, kind: TokenKind, token: string): T
   }).immediate();
 }
 
-/** Ends one link by its own id: it opens nothing from now on. */
+/**
+ * Ends one link by its own id: it opens nothing from now on. An accepted link has a used_at too, so what the link
+ * carries is marked `revoked`, and a list of links can say which of them nobody accepted.
+ */
 export function endToken(ctx: AppContext, id: string) {
-  ctx.db.prepare('UPDATE tokens SET used_at = ? WHERE id = ? AND used_at IS NULL').run(now(), id);
+  const row = ctx.db.prepare('SELECT payload FROM tokens WHERE id = ? AND used_at IS NULL').get(id) as { payload: string | null } | undefined;
+  if (!row) return;
+  const payload = JSON.stringify({ ...(JSON.parse(row.payload || '{}') as Record<string, unknown>), revoked: true });
+  ctx.db.prepare('UPDATE tokens SET used_at = ?, payload = ? WHERE id = ? AND used_at IS NULL').run(now(), payload, id);
 }
 
 export function revokeTokens(ctx: AppContext, kind: TokenKind, userId: string) {
