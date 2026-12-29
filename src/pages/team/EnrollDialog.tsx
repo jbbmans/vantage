@@ -6,6 +6,7 @@ import { Dialog } from '@/components/ui/Dialog';
 import { useToast } from '@/components/ui/toast';
 import { invalidateRoster, useRoles } from '@/lib/queries';
 import * as api from '@/lib/api';
+import { usePending } from '@/lib/useAct';
 import type { AccountRef } from '../../../shared/types';
 import type { Speaker } from '../../../shared/workflowMessages';
 
@@ -17,7 +18,8 @@ export function EnrollDialog({ open, onOpenChange, unitId, unitLabel }: { open: 
   const toast = useToast(); const qc = useQueryClient();
   const { data: rolesData } = useRoles(open);
   const [picked, setPicked] = useState<AccountRef | null>(null);
-  const [roleId, setRoleId] = useState(''); const [billet, setBillet] = useState(''); const [primary, setPrimary] = useState(false); const [busy, setBusy] = useState(false);
+  const [roleId, setRoleId] = useState(''); const [billet, setBillet] = useState(''); const [primary, setPrimary] = useState(false);
+  const [during, busy] = usePending(open);
   // Every choice starts again, Make this their primary unit included: the next Marine's primary unit never changes unasked.
   useEffect(() => { if (!open) { setPicked(null); setRoleId(''); setBillet(''); setPrimary(false); } }, [open]);
   // Each offered name carries the account it is, so the account itself is enrolled rather than the picker's row, even
@@ -36,9 +38,8 @@ export function EnrollDialog({ open, onOpenChange, unitId, unitLabel }: { open: 
   const [username, setUsername] = useState(''); const [how, setHow] = useState<'invite' | 'add'>('invite');
   useEffect(() => { if (!open) { setUsername(''); setHow('invite'); } }, [open]);
   const byName = !picked && username.trim().length > 0;
-  const submit = async () => {
+  const submit = () => during(async (here) => {
     if (!picked && !byName) return;
-    setBusy(true);
     try {
       if (picked) {
         await api.addMember(unitId, { user_id: picked.id, role_id: roleId || null, billet: billet || null, primary });
@@ -48,9 +49,9 @@ export function EnrollDialog({ open, onOpenChange, unitId, unitLabel }: { open: 
         toast.success(r.mode === 'invite' ? `Invitation sent to ${r.name}. They join when they accept it.` : `${r.name} added to ${unitLabel}, and told.`);
       }
       invalidateRoster(qc);
-      onOpenChange(false);
-    } catch (e) { toast.error(api.errorText(e)); } finally { setBusy(false); }
-  };
+      if (here()) onOpenChange(false);
+    } catch (e) { toast.error(api.errorText(e)); }
+  });
   const roleField = <Field label="Role" hint="Marine is always granted"><Select value={roleId || '__none'} onValueChange={(v) => setRoleId(v === '__none' ? '' : v)} options={[{ value: '__none', label: 'Marine (default)' }, ...roles.map((r) => ({ value: r.id, label: r.name }))]} /></Field>;
   return (
     <Dialog open={open} onOpenChange={onOpenChange} title={`Enroll in ${unitLabel}`} description="Find a Marine you already lead, or name anyone else by their username." size="sm"

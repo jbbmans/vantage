@@ -62,7 +62,6 @@ export function Roster({ unit, unitLabel, canManage, subtree, moveTargets }: { u
       setSelected((s) => { const n = new Set(s); n.delete(removing.person.id); return n; });
       refresh();
     } catch (e) { toast.error(api.errorText(e)); }
-    finally { setRemoving(null); }
   };
   const manage = canManage && Boolean(data?.canManage);
   const rollup = Boolean(data?.rows.some((r) => r.assignment.unit_id !== unit));

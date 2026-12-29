@@ -434,3 +434,42 @@ test('choices saved, or a report started, answered late leaves alone the name be
   await told(page, `Started ${last}`).getByRole('button', { name: 'Open' }).click();
   await expect(page.getByText('Not saved yet. Pick the records this report is built from, then save a revision.')).toBeVisible();
 });
+
+test('a Marine enrolled or removed late leaves alone the dialog about another', async ({ page, browser }) => {
+  await loginAs(page, OPERATOR.username);
+  const last = unique('Later');
+  const others = await browser.newContext();
+  for (const first of ['Avery', 'Blake']) {
+    await others.clearCookies();
+    await others.request.post('/api/auth/register', { headers: H, data: { username: `${first}${last}`.toLowerCase(), password: PASSWORD, first_name: first, last_name: `${first}${last}`, rank_id: 'LCpl' } });
+    await joinUnit(page.request, others.request);
+  }
+  await others.close();
+  await page.goto('/team/roster');
+  const enroll = page.getByRole('dialog', { name: /^Enroll in / });
+  const username = enroll.getByLabel('Username', { exact: true });
+  const open = page.getByRole('button', { name: 'Enroll an existing account' });
+  let answer = await holdAnswer(page, /\/members\/by-username$/, { answered: (route) => route.fulfill({ json: { ok: true, mode: 'invite', name: 'LCpl Casey Late' } }) });
+  await open.click();
+  await username.fill('casey.late');
+  await enroll.getByRole('button', { name: 'Send invitation' }).click();
+  await enroll.getByRole('button', { name: 'Cancel' }).click();
+  await open.click();
+  await username.fill('drew.late');
+  await expect(enroll.getByRole('button', { name: 'Send invitation' })).not.toHaveAttribute('aria-busy', 'true');
+  answer();
+  await expect(told(page, 'Invitation sent to LCpl Casey Late.')).toBeAttached();
+  await expect(username).toHaveValue('drew.late');
+  await enroll.getByRole('button', { name: 'Cancel' }).click();
+
+  const remove = (first: string) => page.getByRole('button', { name: new RegExp(`^Remove ${first}${last} from `) });
+  const question = page.getByRole('dialog', { name: /^Remove .* from / });
+  answer = await holdAnswer(page, /\/members\/[^/]+$/, { method: 'DELETE', answered: (route) => route.fulfill({ status: 409, json: { error: 'That Marine has left already.' } }) });
+  await remove('Avery').click();
+  await question.getByRole('button', { name: 'Remove', exact: true }).click();
+  await question.getByRole('button', { name: 'Cancel' }).click();
+  await remove('Blake').click();
+  answer();
+  await expect(refused(page, 'That Marine has left already.')).toBeAttached();
+  await expect(question).toHaveAccessibleName(new RegExp(`Blake${last}`));
+});
