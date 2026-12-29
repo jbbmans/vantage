@@ -116,6 +116,15 @@ export function caseTotals(ctx: AppContext, t: Pick<ReportTarget, 'unitIds'>, q:
     FROM (${sql}) c`).get(today, ...params) as { count: number; amount: number; overdue: number; unassigned: number };
 }
 
+/**
+ * Whether a shorter period can bring the rest into a read of the period that was cut. A case open now that was opened by
+ * the period's end is in every period with that end, so when those alone pass the cap none can. One opened after the
+ * period is not in it, and does not count here.
+ */
+export function shorterPeriodHelps(ctx: AppContext, t: Pick<ReportTarget, 'unitIds'>, q: Pick<ReportQuery, 'procedure'>, today: string, period: CasePeriod | null): boolean {
+  return caseTotals(ctx, t, q, today, { state: 'open' }, period && { ...period, from: null }).count < SCAN_READ;
+}
+
 export const isClosed = (c: CaseRow) => ['resolved', 'not_applicable'].includes(stageOf(c as never));
 export const procedureOfCase = (c: CaseRow) => (c.procedure_key ? PROCEDURES[c.procedure_key] : null);
 export const procedureLabel = (c: CaseRow) => procedureOfCase(c)?.short || (c.procedure_key ? c.procedure_key : 'No procedure');

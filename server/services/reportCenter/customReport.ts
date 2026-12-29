@@ -9,7 +9,7 @@ import { STAGE_LABEL } from '../../../shared/caseModel.ts';
 import { CUSTOM_DATASETS, type Cell, type ReportColumn, type ReportFigure, type ReportQuery, type ReportSection } from '../../../shared/reportCatalog.ts';
 import { SCAN_READ, scanned, LIMIT_WORDS, r2, addTo, words, day, table, namesOf } from './helpers.ts';
 import { type ReportTarget, ownership, type Period, type Built, sourceNote } from './target.ts';
-import { readCases, caseTotals, caseDay, procedureLabel, ageOf } from './caseReads.ts';
+import { readCases, caseTotals, caseDay, procedureLabel, ageOf, shorterPeriodHelps } from './caseReads.ts';
 
 /**
  * Custom: a dataset, its columns, its grouping and its order.
@@ -53,10 +53,8 @@ function customRows(ctx: AppContext, t: ReportTarget, dataset: string, q: Report
     const names = namesOf(ctx, cases.map((c) => c.claimed_by));
     const at = Date.now();
     const whole = read.cut ? caseTotals(ctx, t, { ...q, procedure: undefined }, zonedDay(t.zone), {}, days) : null;
-    // A document still open is in every period that ends today, so when those alone pass the cap no shorter one helps.
-    const openPastCap = read.cut && caseTotals(ctx, t, { ...q, procedure: undefined }, zonedDay(t.zone), { state: 'open' }).count >= SCAN_READ;
     return {
-      cut: read.cut, listedMeasures: false, narrows: !openPastCap,
+      cut: read.cut, listedMeasures: false, narrows: !read.cut || shorterPeriodHelps(ctx, t, { ...q, procedure: undefined }, zonedDay(t.zone), days),
       whole: whole && { count: whole.count, measures: { amount: whole.amount } },
       rows: cases.map((c) => ({
         reference: c.reference, title: c.title, procedure: procedureLabel(c), stage: STAGE_LABEL[stageOf(c as never)] || null, amount: c.amount == null ? null : Number(c.amount),

@@ -227,12 +227,12 @@ test('casework: the figures the financial report prints, and nothing private', a
 });
 
 test('casework past the read cap: the section says its figures count only the documents it read', async () => {
-  const read = async () => (await analytics(op.token, 'G8', 'work')).body as AnalyticsResponse;
+  const read = async (q = windowQuery) => (await analytics(op.token, 'G8', 'work', q)).body as AnalyticsResponse;
   const cuts = (r: AnalyticsResponse) => r.notes.filter((n) => /50,000/.test(n));
   const openNow = (r: AnalyticsResponse) => bucketOf(visualOf(r, 'work_now'), 'open').value;
   // The financial report makes the same two reads, and a custom report of documents makes the period's.
-  const printed = async (type = 'type=financial') => {
-    const report = await get(op.token, `/api/report-center/run?${type}&subject=unit&unit_id=G8&${windowQuery}`);
+  const printed = async (type = 'type=financial', q = windowQuery) => {
+    const report = await get(op.token, `/api/report-center/run?${type}&subject=unit&unit_id=G8&${q}`);
     assert.equal(report.status, 200, JSON.stringify(report.body).slice(0, 300));
     return (report.body.notes as string[]).filter((n) => /50,000/.test(n));
   };
@@ -277,6 +277,15 @@ test('casework past the read cap: the section says its figures count only the do
     assert.equal(shortList.length, 1, shortList.join('\n'));
     assert.match(shortList[0], /documents due soonest are listed.*the totals are of every record\.$/, 'nor a custom report of the documents');
     assert.ok(cuts(cut).every((n) => /count only the documents read/.test(n)), 'it never claims the figures count every one');
+
+    // A period that ended before some of them were opened does not hold those, and leaves out more as it is made shorter.
+    bulk(held + 10, 50_001, '2019-12-01T00:00:00.000Z');
+    db.prepare("UPDATE work_items SET state = 'resolved', stage = 'resolved', resolved_at = ? WHERE id LIKE 'cut-%' AND CAST(SUBSTR(id, 5) AS INTEGER) > 50000").run(`${dayAfter(D, -10)}T12:00:00.000Z`);
+    db.prepare("UPDATE work_items SET created_at = ? WHERE id IN ('cut-0', 'cut-1')").run(new Date().toISOString());
+    const past = `from=${FROM}&to=${dayAfter(D, -5)}`;
+    for (const notes of [cuts(await read(past)), await printed('type=financial', past), await printed('type=custom&dataset=work', past)]) {
+      assert.match(notes.at(-1)!, /Narrow the (window|period)/, notes.join('\n'));
+    }
   } finally { db.prepare("DELETE FROM work_items WHERE id LIKE 'cut-%'").run(); }
   assert.deepEqual(cuts(await read()), []);
 });

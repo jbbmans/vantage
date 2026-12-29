@@ -12,7 +12,7 @@ import { personnelRoster } from './personnelRecords.ts';
 import { isAnonymizedDuty } from './duties.ts';
 import { stageOf } from './cases.ts';
 import {
-  CASE_AGE_BANDS, LIMIT_WORDS, SCAN_READ, ageOf, caseDay, isClosed, namesOf, personName, procedureLabel, readCases, requirementStandings, scanned, words, type CaseRow, type ReportTarget,
+  CASE_AGE_BANDS, LIMIT_WORDS, SCAN_READ, ageOf, caseDay, isClosed, namesOf, personName, procedureLabel, readCases, requirementStandings, scanned, shorterPeriodHelps, words, type CaseRow, type ReportTarget,
 } from './reportCenter.ts';
 import { STAGES, STAGE_LABEL, CLOSED_STAGES } from '../../shared/caseModel.ts';
 import { DUTY_STATUS_LABELS, type DutyStatus } from '../../shared/duty.ts';
@@ -100,7 +100,8 @@ function buildWork(r: Reading): Built {
   const target = { unitIds: r.units };
   // Open on any day of the window, and open now: the two reads the financial report makes (ADR-0020). The window's
   // days are days where the reader is, so a case opened this evening is in a window that ends today.
-  const liveRead = readCases(r.ctx, target, {}, { from: r.from, to: r.to, timezone: r.zone });
+  const days = { from: r.from, to: r.to, timezone: r.zone };
+  const liveRead = readCases(r.ctx, target, {}, days);
   const openRead = readCases(r.ctx, target, {}, null, { state: 'open' });
   const live = liveRead.rows;
   const open = openRead.rows.filter((c) => !isClosed(c));
@@ -186,8 +187,7 @@ function buildWork(r: Reading): Built {
       sourceNote(r), 'Open now, the amount open, overdue and age are as of today. Amounts are added as each document records them.',
       // A figure here is what its drill lists, so a cut read is said rather than totalled apart as the financial report does.
       ...(openRead.cut ? [`Only the ${LIMIT_WORDS} open documents due soonest were read, so open now, the amount open, overdue, age and stage count only the documents read.`] : []),
-      // A document still open is in every window that ends today, so when those alone pass the cap no shorter window helps.
-      ...(liveRead.cut ? [`Only the ${LIMIT_WORDS} documents due soonest of those open in the window were read, so the figures for the window count only the documents read.${openRead.cut ? '' : ' Narrow the window to see the rest.'}`] : []),
+      ...(liveRead.cut ? [`Only the ${LIMIT_WORDS} documents due soonest of those open in the window were read, so the figures for the window count only the documents read.${openRead.cut && !shorterPeriodHelps(r.ctx, target, {}, r.today, days) ? '' : ' Narrow the window to see the rest.'}`] : []),
     ],
   };
 }

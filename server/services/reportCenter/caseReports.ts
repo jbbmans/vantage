@@ -8,7 +8,7 @@ import { CASE_STATES, type ReportQuery } from '../../../shared/reportCatalog.ts'
 import { LIMIT_WORDS, cutNote, r2, addTo, words, pct, table, namesOf, unitLabel } from './helpers.ts';
 import { type ReportTarget, type Period, type Built, sourceNote } from './target.ts';
 import {
-  type CaseRow, CASE_AGE_BANDS, type CaseOptions, readCases, caseTotals, caseDay, isClosed, procedureOfCase, procedureLabel, ageOf, amountOf,
+  type CaseRow, CASE_AGE_BANDS, type CaseOptions, readCases, caseTotals, caseDay, isClosed, procedureOfCase, procedureLabel, ageOf, amountOf, shorterPeriodHelps,
 } from './caseReads.ts';
 
 /**
@@ -25,7 +25,8 @@ export function buildFinancial(ctx: AppContext, user: SessionUser, t: ReportTarg
   // The period's days are days on the reader's calendar, as "today" is: a case is opened, resolved and closed on the
   // day it was where the reader is, not on the UTC date of the instant (caseDay).
   const zone = zoneOf(ctx, user);
-  const liveRead = readCases(ctx, t, q, { from: period.from, to: period.to, timezone: zone });
+  const days = { from: period.from, to: period.to, timezone: zone };
+  const liveRead = readCases(ctx, t, q, days);
   // Open now is read as open in SQL, so a long closed history never crowds an open case out of the read.
   const openRead = readCases(ctx, t, q, null, { state: 'open' });
   const live = liveRead.rows;
@@ -84,8 +85,7 @@ export function buildFinancial(ctx: AppContext, user: SessionUser, t: ReportTarg
       'Amounts are added as each document records them. A document does not say what kind of amount it holds, so read totals with the documents behind them.',
       'A document is in the period when it was open on any day of it. Open now, the amount open, overdue and age are as of today.',
       ...(openRead.cut ? [`Only the ${LIMIT_WORDS} open documents due soonest are in the tables and the median age; the figures for open now count every one.`] : []),
-      // A document still open is in every period that ends today, so when those alone pass the cap no shorter one helps.
-      ...(liveRead.cut ? [cutNote('documents open in the period', { dated: !openRead.cut })] : []),
+      ...(liveRead.cut ? [cutNote('documents open in the period', { dated: !openRead.cut || shorterPeriodHelps(ctx, t, q, today, days) })] : []),
     ],
     filters: procedureFilter(q),
   };
