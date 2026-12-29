@@ -235,6 +235,30 @@ test('releasing a hold asks first, and says what it covers and what follows', as
   await expect(line).toHaveCount(0);
 });
 
+test('a hold on everything says so, and one Vantage placed is not offered for release', async ({ page, request }) => {
+  await ensureSetup(request);
+  await loginAs(page, OPERATOR.username);
+  await page.goto('/console/G8/retention');
+  await confirmSudoIfAsked(page);
+  const [ours, vantage] = [`IG inquiry ${unique('')}`, `Service inquiry ${unique('')}`];
+  const holds: string[] = [];
+  try {
+    for (const [url, data] of [['/api/orgs/G8/holds', { scope: 'instance', reason: ours }], ['/api/platform/holds', { scope: 'record_type', record_type: 'awards', reason: vantage }]] as const) {
+      const placed = await page.request.post(url, { headers: H, data });
+      expect(placed.ok(), await placed.text()).toBeTruthy();
+      holds.push(`${url}/${(await placed.json()).id}`);
+    }
+    await page.reload();
+    const line = (reason: string) => page.getByRole('listitem').filter({ hasText: reason });
+    await expect(line(ours)).toContainText('Everything the Unit Instance holds');
+    await expect(line(ours).getByRole('button', { name: 'Release' })).toBeVisible();
+    await expect(line(vantage)).toContainText('by Vantage staff. Only they can release it.');
+    await expect(line(vantage).getByRole('button')).toHaveCount(0);
+  } finally {
+    for (const url of holds) await page.request.delete(url, { headers: H });
+  }
+});
+
 test('a table’s detail in the data inventory opens and closes from the keyboard, right after its row', async ({ page, request }) => {
   await ensureSetup(request);
   await loginAs(page, OPERATOR.username);

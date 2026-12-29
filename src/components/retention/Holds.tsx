@@ -12,8 +12,9 @@ import type { LegalHold, OrgHold, OrgRetention } from '../../../shared/api/orgs'
 /** A hold as it is placed: no person, or an empty record type, is none. */
 type HoldDraft = Pick<LegalHold, 'scope' | 'reason'> & { who: { id: string; name: string } | null; record_type: string };
 
+const EVERYTHING = 'Everything the Unit Instance holds';
 /** What an open hold covers. A platform-wide hold over somebody who is not a member here comes without a name. */
-const covered = (h: OrgHold) => (h.scope === 'user' ? `One person${h.subject_name ? `: ${h.subject_name}` : ''}` : `${humanize(h.scope)}${h.record_type ? `: ${humanize(h.record_type)}` : ''}`);
+const covered = (h: OrgHold) => (h.scope === 'instance' ? EVERYTHING : h.scope === 'user' ? `One person${h.subject_name ? `: ${h.subject_name}` : ''}` : `${humanize(h.scope)}${h.record_type ? `: ${humanize(h.record_type)}` : ''}`);
 
 /** The Unit Instance's open legal holds, placing one and releasing one. */
 export function LegalHolds({ orgId, holds, holdableTypes, refresh }: { orgId: string; holds: OrgHold[]; holdableTypes: OrgRetention['holdableTypes']; refresh: () => void }) {
@@ -57,9 +58,10 @@ export function LegalHolds({ orgId, holds, holdableTypes, refresh }: { orgId: st
               <span className="min-w-0">
                 <span className="block text-base font-medium text-ink">{covered(h)}</span>
                 <span className="block text-xs text-ink-2">{h.reason}</span>
-                <span className="block text-2xs text-ink-3">placed {timeAgo(h.placed_at)}</span>
+                <span className="block text-2xs text-ink-3">placed {timeAgo(h.placed_at)}{h.org_id ? '' : ' by Vantage staff. Only they can release it.'}</span>
               </span>
-              <Button size="xs" variant="ghost" onClick={() => setReleasing(h)}>Release</Button>
+              {/* A platform-wide hold binds this Unit Instance and is not its to release: the server refuses it here. */}
+              {h.org_id && <Button size="xs" variant="ghost" onClick={() => setReleasing(h)}>Release</Button>}
             </li>
           ))}
         </ul>
@@ -70,7 +72,7 @@ export function LegalHolds({ orgId, holds, holdableTypes, refresh }: { orgId: st
           <div className="space-y-3">
             <Field label="Covers">
               <Select value={draft.scope} onValueChange={(v) => setDraft({ ...draft, scope: v as LegalHold['scope'], who: null, record_type: '' })}
-                options={[{ value: 'instance', label: 'Everything the Unit Instance holds' }, { value: 'record_type', label: 'One kind of record' }, { value: 'user', label: 'One person' }]} />
+                options={[{ value: 'instance', label: EVERYTHING }, { value: 'record_type', label: 'One kind of record' }, { value: 'user', label: 'One person' }]} />
             </Field>
             {draft.scope === 'record_type' && (
               <Field label="Record type"><Select value={draft.record_type} onValueChange={(v) => setDraft({ ...draft, record_type: v })} options={holdableTypes.map((t) => ({ value: t, label: humanize(t) }))} /></Field>
