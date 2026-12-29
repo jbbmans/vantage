@@ -72,10 +72,9 @@ export default function Workbench({ embedded }: { embedded?: boolean } = {}) {
     try {
       await api.deleteWorkView(activeView.id);
       toast.success(`Deleted the view “${activeView.name}”.`);
-      setActiveViewId(null);
+      setActiveViewId((id) => (id === activeView.id ? null : id));
       qc.invalidateQueries({ queryKey: ['work-views'] });
     } catch (e) { toast.error(api.errorText(e)); }
-    finally { setDeletingView(false); }
   };
 
   const saveCurrentView = async () => {

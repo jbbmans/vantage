@@ -1,9 +1,9 @@
-import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Dialog } from '@/components/ui/Dialog';
 import { Button, Skeleton } from '@/components/ui/primitives';
 import { PartFailed } from '@/components/Failed';
 import * as api from '@/lib/api';
+import { usePending } from '@/lib/useAct';
 import { formatNumber } from '../../../shared/metrics';
 
 /** At most this many holders are named; the rest are counted. */
@@ -18,17 +18,14 @@ const cases = (n: number) => `${formatNumber(n)} ${n === 1 ? 'document' : 'docum
 export function ClearQueueDialog({ onClose, onConfirm }: { onClose: () => void; onConfirm: () => Promise<void> }) {
   // Counted afresh each time the question is asked: the queue may have changed since it was last asked.
   const preview = useQuery({ queryKey: ['work-clearable'], queryFn: api.clearQueuePreview, staleTime: 0, gcTime: 0 });
-  const [busy, setBusy] = useState(false);
+  const [during, busy] = usePending();
   const p = preview.data;
   const others = p?.held_by_others ?? [];
   const theirs = others.reduce((sum, h) => sum + h.count, 0);
   const named = others.slice(0, NAMED).map((h) => `${h.name} (${formatNumber(h.count)})`).join(', ');
   const unnamed = others.length - NAMED;
-  const confirm = async () => {
-    setBusy(true);
-    try { await onConfirm(); } finally { setBusy(false); }
-    onClose();
-  };
+  // Cancelled while it works and asked again, the question on screen is a new one, still to be answered.
+  const confirm = () => during(async (here) => { await onConfirm(); if (here()) onClose(); });
   return (
     <Dialog open onOpenChange={(o) => { if (!o) onClose(); }} size="sm"
       title={p?.count ? `Delete all ${cases(p.count)} in the queue?` : 'Delete every document in the queue?'}

@@ -248,6 +248,45 @@ const sent = async (page: Page, path: string, data: Record<string, unknown> = {}
 const told = (page: Page, text: string | RegExp) => page.locator('[data-toasts] [role="status"]').filter({ hasText: text }).first();
 const refused = (page: Page, text: string | RegExp) => page.locator('[data-toasts] [role="alert"]').filter({ hasText: text }).first();
 
+test('the queue cleared, or a saved view deleted, answered late leaves alone the question asked since', async ({ page }) => {
+  await loginAs(page, OPERATOR.username);
+  await sent(page, '/api/work/items', { unit_id: 'G8', title: 'Synthetic late answer', reference: unique('LATE-') });
+  const [first, second] = [unique('Late view A '), unique('Late view B ')];
+  for (const name of [first, second]) await sent(page, '/api/work/views', { name, config: { state: '', active: true, claimed: '', q: '', sort: 'due_date', direction: 'asc', unit_id: '', procedure: '', overdue: false } });
+  await page.goto('/work/queue');
+
+  // Answered by the test: nothing in the queue is deleted for the tests that share it.
+  let answer = await holdAnswer(page, /\/work\/items\/delete$/, { answered: (route) => route.fulfill({ json: { deleted: ['late-one', 'late-two'], refused: [] } }) });
+  const clear = page.getByRole('button', { name: 'Clear queue' });
+  const all = page.getByRole('dialog', { name: /^Delete all .* in the queue\?$/ });
+  await clear.click();
+  await all.getByRole('button', { name: /^Delete \d/ }).click();
+  await all.getByRole('button', { name: 'Cancel' }).click();
+  await clear.click();
+  await expect(all).toBeVisible();
+  answer();
+  await expect(told(page, 'Deleted 2 documents.')).toBeAttached();
+  await expect(all, 'asked again, it is still to be answered').toBeVisible();
+  await all.getByRole('button', { name: 'Cancel' }).click();
+
+  const pick = async (name: string) => { await page.getByRole('combobox', { name: 'Saved views' }).click(); await page.getByRole('option', { name }).click(); };
+  const ask = (name: string) => page.getByRole('button', { name: `Delete the saved view “${name}”` });
+  const question = page.getByRole('dialog', { name: 'Delete this saved view?' });
+  answer = await holdAnswer(page, /\/work\/views\/[^/]+$/, { method: 'DELETE' });
+  await pick(first);
+  await ask(first).click();
+  await question.getByRole('button', { name: 'Delete', exact: true }).click();
+  await question.getByRole('button', { name: 'Cancel' }).click();
+  await pick(second);
+  await ask(second).click();
+  await expect(question).toContainText(second);
+  answer();
+  await expect(told(page, `Deleted the view “${first}”.`)).toBeAttached();
+  await expect(question).toContainText(second);
+  await question.getByRole('button', { name: 'Delete', exact: true }).click();
+  await expect(told(page, `Deleted the view “${second}”.`)).toBeAttached();
+});
+
 test('an error report withdrawn late leaves alone the reason being typed for another', async ({ page }) => {
   await loginAs(page, OPERATOR.username);
   const short = unique('LW').toUpperCase();
