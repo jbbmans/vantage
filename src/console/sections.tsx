@@ -58,7 +58,6 @@ function usePeople(org: OrgSummary) {
   const { data: identity } = useIdentity();
   const qc = useQueryClient();
   const act = useAct();
-  const [send, sending] = usePendingAct();
   const [q, setQ] = useState('');
   const [debounced, setDebounced] = useState('');
   useEffect(() => { const t = setTimeout(() => setDebounced(q.trim()), 250); return () => clearTimeout(t); }, [q]);
@@ -95,6 +94,7 @@ function usePeople(org: OrgSummary) {
   const [revoke, setRevoke] = useState<OrgRoleHolder | null>(null);
   // CAC sign-in finds an account by its EDIPI alone, so an account made by invitation or registration needs one linked.
   const [cac, setCac] = useState<{ member: OrgMember; edipi: string } | null>(null);
+  const [send, sending] = usePendingAct(Boolean(cac));
   const refresh = () => { qc.invalidateQueries({ queryKey: ['org', org.id] }); };
   const saveEdipi = async () => {
     if (!cac) return;
@@ -266,8 +266,8 @@ export function VantageAccess({ org }: { org: OrgSummary }) {
   const can = (p: OrgPermission) => org.permissions.includes(p);
   const { data, isPending, error, refetch } = useOrg(org.id, 'access', () => api.orgAccess(org.id));
   const act = useAct();
-  const [send, sending] = usePendingAct();
   const [deciding, setDeciding] = useState<{ grant: AccessGrant; approve: boolean; note: string } | null>(null);
+  const [send, sending] = usePendingAct(Boolean(deciding));
   const [, tick] = useState(0);
   useEffect(() => { const t = setInterval(() => tick((n) => n + 1), 30_000); return () => clearInterval(t); }, []);
   if (isPending) return <Skeleton className="h-64" />;

@@ -24,7 +24,7 @@ export function OfficialGuidance({ canEdit }: { canEdit: boolean }) {
   const q = useAdmin('case-guidance', () => api.platformCaseGuidance());
   const [draft, setDraft] = useState<GuidanceDraft | null>(null);
   const [retiring, setRetiring] = useState<GuidanceRecord | null>(null);
-  const [during, sending] = usePending();
+  const [during, sending] = usePending(Boolean(draft));
   const refresh = () => qc.invalidateQueries({ queryKey: ['admin', 'case-guidance'] });
   const act = async (label: string, fn: () => Promise<unknown>) => {
     try { await withSudo(fn); toast.success(label); refresh(); return true; } catch (e) { toast.error(api.errorText(e)); return false; }

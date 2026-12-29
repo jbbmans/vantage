@@ -1,5 +1,5 @@
 import { readFile } from 'node:fs/promises';
-import { test, expect, type Page } from '@playwright/test';
+import { test, expect, type Page, type Route } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
 import { ensureSetup, confirmSudoIfAsked, joinUnit, loginAs, logout, registerAs, unique, OPERATOR, PASSWORD } from './fixtures';
 
@@ -102,11 +102,69 @@ test('a billet someone else gave the member while the dialog was open is named b
 
   await assign.getByRole('button', { name: 'Assign' }).click();
   await expect(assign.getByRole('alert')).toContainText(`${theirs} was given to them after you opened this. Press Assign again to replace it.`);
+  await expect(assign.getByRole('button', { name: 'Assign' })).not.toHaveAttribute('aria-busy', 'true');
+  await expect(page.locator('[data-toasts]'), 'said once, where it is put right').not.toContainText('Open it again');
   await expect(page.locator('ul[aria-label="Billet roster"] > li').filter({ hasText: title }), 'nothing was replaced unseen').toContainText('Vacant');
 
   await assign.getByRole('button', { name: 'Assign' }).click();
   await toast(page, `${title} assigned.`);
   await expect(line).toContainText(last);
+});
+
+/** Holds the next answer at `path` until it is let through. */
+async function hold(page: Page, path: RegExp, answered: (route: Route) => Promise<void> = (route) => route.continue()) {
+  let answer = () => {};
+  const held = new Promise<void>((resolve) => { answer = resolve; });
+  await page.route(path, async (route) => { await held; await answered(route); }, { times: 1 });
+  return () => answer();
+}
+
+test('an answer that comes after its dialog was cancelled leaves alone the one opened since', async ({ page, request }) => {
+  await loginAs(page, OPERATOR.username);
+  const last = unique('Latecomer');
+  const reg = await request.post('/api/auth/register', { headers: H, data: { username: last.toLowerCase(), password: PASSWORD, first_name: 'Pat', last_name: last, rank_id: 'LCpl' } });
+  expect(reg.ok(), await reg.text()).toBeTruthy();
+  await joinUnit(page.request, request);
+  await openConsole(page, 'billets', 'Billets');
+  const [first, second] = [unique('Fiscal Clerk '), unique('Audit Clerk ')];
+  const dialog = page.getByRole('dialog', { name: 'New billet' });
+  const title = dialog.getByLabel('Title', { exact: true });
+  const save = dialog.getByRole('button', { name: 'Save' });
+  const added = await hold(page, /\/api\/orgs\/G8\/billets$/);
+  await page.getByRole('button', { name: 'New billet' }).click();
+  await title.fill(first);
+  await save.click();
+  await expect(save).toHaveAttribute('aria-busy', 'true');
+  await dialog.getByRole('button', { name: 'Cancel' }).click();
+
+  await page.getByRole('button', { name: 'New billet' }).click();
+  await title.fill(second);
+  await expect(save, 'what the first is waiting for does not keep this one busy').not.toHaveAttribute('aria-busy', 'true');
+  added();
+  await toast(page, 'Billet added.');
+  await expect(page.locator('td').filter({ hasText: first })).toHaveCount(1);
+  await expect(title, 'nor does its answer close it').toHaveValue(second);
+  await save.click();
+  await expect(page.getByRole('cell', { name: second, exact: true })).toBeVisible();
+
+  // Refused late, it is told in the words for somebody who has left it, and marks nothing in the one opened since.
+  const refused = await hold(page, /\/api\/org\/units\/G8\/members\/[^/]+$/, (route) => route.fulfill({ status: 409, json: { error: 'Someone changed this assignment after you opened it, so nothing was saved. Open it again to see what it says now.', code: 'assignment_changed', current: { billet: 'Budget Chief', billet_id: null } } }));
+  const assign = async (billet: string) => {
+    await page.getByRole('list', { name: 'Billet roster' }).getByRole('button', { name: `Assign ${billet}` }).click();
+    const box = page.getByRole('dialog', { name: `Assign ${billet}` });
+    await box.getByRole('combobox').click();
+    await page.getByRole('option', { name: new RegExp(last) }).click();
+    return box;
+  };
+  const one = await assign(first);
+  await one.getByRole('button', { name: 'Assign' }).click();
+  await expect(one.getByRole('button', { name: 'Assign' })).toHaveAttribute('aria-busy', 'true');
+  await one.getByRole('button', { name: 'Cancel' }).click();
+  const other = await assign(second);
+  refused();
+  await expect(page.locator('[data-toasts]')).toContainText('Open it again to see what it says now.');
+  await expect(other).toBeVisible();
+  await expect(other).not.toContainText('Budget Chief');
 });
 
 test('a Unit Manager starts the duty list, adds training and changes the claim window within its limits', async ({ page }) => {

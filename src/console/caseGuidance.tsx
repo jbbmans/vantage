@@ -22,9 +22,9 @@ export function CaseGuidance({ org }: { org: OrgSummary }) {
   const can = org.permissions.includes('org.config');
   const qc = useQueryClient();
   const act = useAct();
-  const [send, sending] = usePendingAct();
   const q = useOrg(org.id, 'case-guidance', () => api.orgCaseGuidance(org.id));
   const [draft, setDraft] = useState<GuidanceDraft | null>(null);
+  const [send, sending] = usePendingAct(Boolean(draft));
   const [retiring, setRetiring] = useState<GuidanceRecord | null>(null);
   const refresh = () => qc.invalidateQueries({ queryKey: ['org', org.id, 'case-guidance'] });
   if (q.isPending) return <Skeleton className="h-64" />;

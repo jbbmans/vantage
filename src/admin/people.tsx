@@ -33,11 +33,11 @@ export function usePlatformCan() {
 export function Organizations() {
   const can = usePlatformCan();
   const { data, isPending, error, refetch } = useAdmin('orgs', api.platformOrgs);
-  const [send, sending] = usePendingAct();
   const [creating, setCreating] = useState(false);
   const [draft, setDraft] = useState({ name: '', short_name: '', code: '' });
   const [owner, setOwner] = useState<PlatformAccount | null>(null);
   const [status, setStatus] = useState<{ org: OrgListing; to: OrgStatus; reason: string } | null>(null);
+  const [send, sending] = usePendingAct(creating || Boolean(status));
   const [naming, setNaming] = useState<OrgListing | null>(null);
   const [managing, setManaging] = useState<OrgListing | null>(null);
   const [asking, setAsking] = useState<OrgListing | null>(null);
@@ -53,9 +53,11 @@ export function Organizations() {
   const shown = ordered.filter((o) => !query || [o.name, o.short_name, o.slug, o.higher?.name, o.higher?.short_name,
     o.higher?.slug, o.duty_station ? 'duty station' : ''].join(' ').toLowerCase().includes(query));
 
+  // Each opening starts empty: a Lead Unit Manager chosen for one that was cancelled is not still there to name.
+  const closeNew = () => { setCreating(false); setDraft({ name: '', short_name: '', code: '' }); setOwner(null); };
   const create = async () => {
     const made = await send('Unit Instance created.', () => api.platformCreateOrg({ name: draft.name, short_name: draft.short_name || null, code: draft.code || null, owner_user_id: owner?.id ?? null }), () => refetch());
-    if (made) { setCreating(false); setDraft({ name: '', short_name: '', code: '' }); setOwner(null); }
+    if (made) closeNew();
   };
 
   return (
@@ -98,8 +100,8 @@ export function Organizations() {
       </div>
       <p className="mt-3 text-xs text-ink-3">Each Unit Instance keeps its own roster, records and permissions. A higher command does not inherit access. Vantage staff can see records only through an approved access request.</p>
 
-      <Dialog open={creating} onOpenChange={setCreating} title="New Unit Instance" description="A command or staff section. Its first Lead Unit Manager sets up its units, members, roles and personnel feed in the Unit Manager console." size="sm"
-        footer={<><Button variant="ghost" onClick={() => setCreating(false)}>Cancel</Button><Button variant="primary" loading={sending} disabled={!draft.name.trim()} onClick={create}>Create</Button></>}>
+      <Dialog open={creating} onOpenChange={(o) => { if (!o) closeNew(); }} title="New Unit Instance" description="A command or staff section. Its first Lead Unit Manager sets up its units, members, roles and personnel feed in the Unit Manager console." size="sm"
+        footer={<><Button variant="ghost" onClick={closeNew}>Cancel</Button><Button variant="primary" loading={sending} disabled={!draft.name.trim()} onClick={create}>Create</Button></>}>
         <div className="space-y-3">
           <Field label="Name" required><Input autoFocus value={draft.name} onChange={(e) => setDraft({ ...draft, name: e.target.value })} placeholder="Example Command G-8 Comptroller" maxLength={120} /></Field>
           <div className="grid grid-cols-2 gap-3">
@@ -125,7 +127,7 @@ export function Organizations() {
 }
 
 function NameOwner({ org, onClose, onDone }: { org: OrgListing | null; onClose: () => void; onDone: () => void }) {
-  const [send, sending] = usePendingAct();
+  const [send, sending] = usePendingAct(Boolean(org));
   const [who, setWho] = useState<PlatformAccount | null>(null);
   // This outlives each opening: someone chosen for one Unit Instance must not be there, ready to name, for the next.
   const close = () => { setWho(null); onClose(); };
@@ -140,7 +142,7 @@ function NameOwner({ org, onClose, onDone }: { org: OrgListing | null; onClose: 
 
 
 export function AskAccess({ org, onClose }: { org: { id: string; name: string } | null; onClose: () => void }) {
-  const [send, sending] = usePendingAct();
+  const [send, sending] = usePendingAct(Boolean(org));
   const qc = useQueryClient();
   const [reason, setReason] = useState('');
   const [hours, setHours] = useState('4');
@@ -288,9 +290,10 @@ export function Staff() {
   const { data: identity } = useIdentity();
   const { data, isPending, error, refetch } = useAdmin('staff', api.platformStaff);
   const act = useAct();
-  const [send, sending] = usePendingAct();
   const [granting, setGranting] = useState(false);
+  const [send, sending] = usePendingAct(granting);
   const [who, setWho] = useState<PlatformAccount | null>(null);
+  const closeAdd = () => { setGranting(false); setWho(null); setRole('support'); };
   const [role, setRole] = useState<PlatformRoleKey>('support');
   const [revoke, setRevoke] = useState<StaffRow | null>(null);
   if (isPending) return <Skeleton className="h-64" />;
@@ -316,8 +319,8 @@ export function Staff() {
       <Panel title="What each role does">
         <ul className="space-y-3">{roles.map(([key, r]) => <li key={key}><p className="text-sm font-semibold text-ink">{r.label}</p><p className="text-xs text-ink-2">{r.description}</p></li>)}</ul>
       </Panel>
-      <Dialog open={granting} onOpenChange={setGranting} title="Add Vantage staff" size="sm" description="Staff need a second factor on their account; they set one up in Settings first. Nobody adds themselves."
-        footer={<><Button variant="ghost" onClick={() => setGranting(false)}>Cancel</Button><Button variant="primary" loading={sending} disabled={!who} onClick={async () => { if (!who) return; const r = await send(`${personName(who)} is now Vantage ${data.roles[role].label.toLowerCase()}.`, () => api.platformGrantStaff({ user_id: who.id, role }), () => refetch()); if (r) { setGranting(false); setWho(null); } }}>Add</Button></>}>
+      <Dialog open={granting} onOpenChange={(o) => { if (!o) closeAdd(); }} title="Add Vantage staff" size="sm" description="Staff need a second factor on their account; they set one up in Settings first. Nobody adds themselves."
+        footer={<><Button variant="ghost" onClick={closeAdd}>Cancel</Button><Button variant="primary" loading={sending} disabled={!who} onClick={async () => { if (!who) return; const r = await send(`${personName(who)} is now Vantage ${data.roles[role].label.toLowerCase()}.`, () => api.platformGrantStaff({ user_id: who.id, role }), () => refetch()); if (r) closeAdd(); }}>Add</Button></>}>
         <div className="space-y-3">
           <AccountPicker value={who} onChange={setWho} label="Person" />
           <Field label="Role"><Select value={role} onValueChange={(v) => setRole(v as PlatformRoleKey)} options={roles.map(([key, r]) => ({ value: key, label: r.label }))} /></Field>
@@ -377,8 +380,8 @@ export function Access() {
 export function PlatformHolds() {
   const { data, isPending, error, refetch } = useAdmin('holds', api.platformHolds);
   const act = useAct();
-  const [send, sending] = usePendingAct();
   const [draft, setDraft] = useState<{ scope: LegalHold['scope']; record_type: string; reason: string; who: PlatformAccount | null } | null>(null);
+  const [send, sending] = usePendingAct(Boolean(draft));
   const [releasing, setReleasing] = useState<OrgHold | null>(null);
   const covered = (h: OrgHold) => (h.scope === 'instance' ? 'Everything on Vantage' : `${h.scope === 'user' ? h.subject_name ?? 'One person' : humanize(h.record_type)}, everywhere`);
   if (isPending) return <Skeleton className="h-48" />;

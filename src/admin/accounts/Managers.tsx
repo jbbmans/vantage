@@ -19,7 +19,7 @@ import { AccountPicker } from './AccountPicker';
  */
 export function Managers({ org, onClose, onDone }: { org: OrgListing | null; onClose: () => void; onDone: () => void }) {
   const act = useAct();
-  const [send, sending] = usePendingAct();
+  const [send, sending] = usePendingAct(Boolean(org));
   const { data: identity } = useIdentity();
   const [who, setWho] = useState<PlatformAccount | null>(null);
   const [role, setRole] = useState<UnitManagerRole>('admin');

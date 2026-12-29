@@ -23,9 +23,9 @@ export function ErrorReportTypes({ org }: { org: OrgSummary }) {
   const can = (p: OrgPermission) => org.permissions.includes(p);
   const qc = useQueryClient();
   const act = useAct();
-  const [send, sending] = usePendingAct();
   const { data, isPending, error, refetch } = useConfiguration(org.id);
   const [editing, setEditing] = useState<DutyDraft | null>(null);
+  const [send, sending] = usePendingAct(Boolean(editing));
   const refresh = () => qc.invalidateQueries({ queryKey: ['org', org.id] });
   if (isPending) return <Skeleton className="h-64" />;
   if (readFailed({ data, error }) || !data) return <Failed error={error} retry={() => refetch()} />;

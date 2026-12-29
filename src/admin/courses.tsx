@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
 import { FileUp, Plus } from 'lucide-react';
 import { Badge, Button, EmptyState, Field, Input, Panel, Skeleton, Textarea } from '@/components/ui/primitives';
@@ -8,6 +8,7 @@ import { DescriptionList, Table } from '@/components/common';
 import { withSudo } from '@/components/SudoDialog';
 import { useToast } from '@/components/ui/toast';
 import * as api from '@/lib/api';
+import { useFocusHandoff } from '@/lib/focusHandoff';
 import { readFailed } from '@/lib/loadState';
 import { usePending } from '@/lib/useAct';
 import { formatStamp, todayIso } from '@/lib/utils';
@@ -38,7 +39,7 @@ export function CourseSources({ canEdit }: { canEdit: boolean }) {
     try { await withSudo(fn); toast.success(label); refresh(); return true; } catch (e) { toast.error(api.errorText(e)); return false; }
   };
   // One dialog is open at a time, so one of these says whether its button is still at work.
-  const [during, saving] = usePending();
+  const [during, saving] = usePending(registering || Boolean(withdrawing) || Boolean(loading));
   if (q.isPending) return <Skeleton className="h-64" />;
   if (readFailed(q) || !q.data) return <Panel title="Approved course sources"><PartFailed error={q.error} retry={() => q.refetch()} /></Panel>;
   const live = q.data.sources.filter((s) => !s.withdrawn_at);
@@ -75,13 +76,17 @@ export function CourseSources({ canEdit }: { canEdit: boolean }) {
 
 function SourceCard({ source: s, canEdit, onLoad, onWithdraw, onBrowse, onApply, onDiscard }: {
   source: CourseSourceRecord; canEdit: boolean; onLoad?: () => void; onWithdraw?: () => void; onBrowse: (load: CatalogLoadRecord) => void;
-  onApply?: (load: CatalogLoadRecord) => void; onDiscard?: (load: CatalogLoadRecord) => void;
+  onApply?: (load: CatalogLoadRecord) => Promise<unknown>; onDiscard?: (load: CatalogLoadRecord) => Promise<unknown>;
 }) {
+  // Applied or discarded, the catalog that was waiting leaves with its buttons.
+  const card = useRef<HTMLElement>(null);
+  const name = useRef<HTMLHeadingElement>(null);
+  useFocusHandoff(card, () => name.current);
   return (
-    <article className="rounded border border-line p-4" aria-label={s.name}>
+    <article ref={card} className="rounded border border-line p-4" aria-label={s.name}>
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div className="min-w-0">
-          <h3 className="text-base font-semibold text-ink">{s.name}</h3>
+          <h3 ref={name} tabIndex={-1} className="text-base font-semibold text-ink outline-none focus-visible:underline">{s.name}</h3>
           <p className="text-xs text-ink-3">Published by {s.authority}</p>
         </div>
         {canEdit && <div className="flex gap-2"><Button size="sm" onClick={onLoad}><FileUp className="h-4 w-4" />Load its catalog</Button><Button size="sm" variant="ghost" onClick={onWithdraw}>Withdraw</Button></div>}
@@ -111,8 +116,13 @@ function SourceCard({ source: s, canEdit, onLoad, onWithdraw, onBrowse, onApply,
 
 const COLUMN_ORDER = Object.keys(CATALOG_FIELD_LABELS) as CatalogField[];
 
-function StagedLoad({ load, canEdit, onApply, onDiscard, onBrowse }: { load: CatalogLoadRecord; canEdit: boolean; onApply?: (l: CatalogLoadRecord) => void; onDiscard?: (l: CatalogLoadRecord) => void; onBrowse: () => void }) {
+function StagedLoad({ load, canEdit, onApply, onDiscard, onBrowse }: { load: CatalogLoadRecord; canEdit: boolean; onApply?: (l: CatalogLoadRecord) => Promise<unknown>; onDiscard?: (l: CatalogLoadRecord) => Promise<unknown>; onBrowse: () => void }) {
   const p = load.preview;
+  const [during, working] = usePending();
+  const [pressed, setPressed] = useState<'apply' | 'discard'>('apply');
+  // Whichever was pressed shows that it is working, and neither takes another press until it is answered.
+  const answer = (which: typeof pressed) => { setPressed(which); void during(async () => (which === 'apply' ? onApply : onDiscard)?.(load)); };
+  const button = (which: typeof pressed) => ({ loading: working && pressed === which, disabled: working && pressed !== which, onClick: () => answer(which) });
   return (
     <section className="mt-3 rounded border border-accent/40 bg-accent-soft/20 p-3" aria-label="Catalog waiting to be applied">
       <div className="flex flex-wrap items-start justify-between gap-2">
@@ -120,7 +130,7 @@ function StagedLoad({ load, canEdit, onApply, onDiscard, onBrowse }: { load: Cat
           <p className="font-medium text-ink">Waiting to be applied: {load.file_name}, as of {load.as_of}</p>
           <p className="text-xs text-ink-3">Read by {load.staged_by_name ?? 'a former member'} {formatStamp(load.staged_at)}. Discarded if it is not applied within {STAGED_CATALOG_HOURS} hours.</p>
         </div>
-        {canEdit && <div className="flex gap-2"><Button size="sm" variant="primary" onClick={() => onApply?.(load)}>Apply it</Button><Button size="sm" variant="ghost" onClick={() => onDiscard?.(load)}>Discard</Button></div>}
+        {canEdit && <div className="flex gap-2"><Button size="sm" variant="primary" {...button('apply')}>Apply it</Button><Button size="sm" variant="ghost" {...button('discard')}>Discard</Button></div>}
       </div>
       <p className="mt-2 text-sm text-ink-2">
         {pluralFormatted(p.courses, 'course')} from {pluralFormatted(p.rows, 'row')}{p.sheet ? ` on the sheet “${p.sheet}”` : ''}. Against the catalog in use: {formatNumber(p.added)} added, {formatNumber(p.changed)} changed, {formatNumber(p.unchanged)} unchanged, {formatNumber(p.removed)} no longer listed.

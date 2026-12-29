@@ -381,6 +381,32 @@ test('releasing a platform hold asks first, and says what it covers and what fol
   await expect(line).toHaveCount(0);
 });
 
+test('a new Unit Instance and a new member of staff start from an empty form after a cancel', async ({ page }) => {
+  await loginAs(page, OPERATOR.username);
+  await openAdmin(page, 'orgs', 'Unit Instances');
+  const start = page.getByRole('button', { name: 'New Unit Instance' });
+  const dialog = page.getByRole('dialog', { name: 'New Unit Instance' });
+  await start.click();
+  await dialog.getByLabel('Name', { exact: true }).fill('Example Command nobody made');
+  await dialog.getByLabel('Short name').fill('NONE');
+  await dialog.getByRole('button', { name: 'Cancel' }).click();
+  await start.click();
+  await expect(dialog.getByLabel('Name', { exact: true })).toHaveValue('');
+  await expect(dialog.getByLabel('Short name')).toHaveValue('');
+  await page.keyboard.press('Escape');
+
+  await openAdmin(page, 'staff', 'Vantage staff');
+  const add = page.getByRole('dialog', { name: 'Add Vantage staff' });
+  const send = add.getByRole('button', { name: 'Add', exact: true });
+  await page.getByRole('main').getByRole('button', { name: 'Add', exact: true }).click();
+  await add.getByPlaceholder('Search accounts…').fill(OPERATOR.username);
+  await add.getByRole('button', { name: new RegExp(`@${OPERATOR.username}`) }).click();
+  await expect(send).toBeEnabled();
+  await add.getByRole('button', { name: 'Cancel' }).click();
+  await page.getByRole('main').getByRole('button', { name: 'Add', exact: true }).click();
+  await expect(send, 'the person chosen before is not still there to add').toBeDisabled();
+});
+
 test('a platform hold over one person names them, in the list and before it is released', async ({ page, browser }) => {
   await loginAs(page, OPERATOR.username);
   const theirs = await browser.newContext();

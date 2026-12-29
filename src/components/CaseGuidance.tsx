@@ -135,7 +135,7 @@ export function GuidanceDialog({ draft, setDraft, authorities, saving, onSave }:
 /** Ask for the reason an entry is retired, which is kept with it. */
 export function RetireDialog({ entry, title, action = 'Retire it', onClose, onRetire }: { entry: GuidanceRecord | null; title: string; action?: string; onClose: () => void; onRetire: (reason: string) => Promise<boolean> }) {
   const [reason, setReason] = useState('');
-  const [during, retiring] = usePending();
+  const [during, retiring] = usePending(Boolean(entry));
   const close = () => { setReason(''); onClose(); };
   // It closes once the entry is retired. Refused, it stays with the reason as typed.
   const retire = async () => { if (await during(() => onRetire(reason.trim()))) close(); };

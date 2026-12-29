@@ -78,8 +78,8 @@ function ScoringRules({ policy, names }: { policy: ScoringPolicyContent; names: 
 export function DutyScoring({ org, data }: { org: OrgSummary; data: Configuration }) {
   const can = (p: OrgPermission) => org.permissions.includes(p);
   const qc = useQueryClient();
-  const [send, sending] = usePendingAct();
   const [draft, setDraft] = useState<ScoringDraft | null>(null);
+  const [send, sending] = usePendingAct(Boolean(draft));
   const [withdrawing, setWithdrawing] = useState<ScoringPolicy | null>(null);
   const [trial, setTrial] = useState<{ duty_type_id: string; hours: string; days: string; conditions: ScoringCondition[] }>({ duty_type_id: '', hours: '24', days: '1', conditions: [] });
   const refresh = () => qc.invalidateQueries({ queryKey: ['org', org.id] });

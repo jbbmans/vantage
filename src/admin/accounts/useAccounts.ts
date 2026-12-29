@@ -32,8 +32,6 @@ export function useAccounts(can: (permission: PlatformPermission) => boolean) {
   const { data: identity } = useIdentity();
   const me = identity?.user.id;
   const act = useAct();
-  // One flag for the three dialogs that save here: only one of them is open at a time.
-  const [during, sending] = usePending();
   const toast = useToast();
   const [q, setQ] = useState('');
   const [filter, setFilter] = useState('');
@@ -46,22 +44,27 @@ export function useAccounts(can: (permission: PlatformPermission) => boolean) {
   const [card, setCard] = useState<{ user: PlatformAccount; edipi: string; reason: string } | null>(null);
   const [asking, setAsking] = useState<{ userId: string; name: string; action: CredentialAction; edipi: string | null; reason: string } | null>(null);
   const [deciding, setDeciding] = useState<{ approval: CredentialApproval; approve: boolean; note: string } | null>(null);
+  // One for the three dialogs that save here: only one of them is open at a time.
+  const [during, sending] = usePending(Boolean(card || asking || deciding));
   const [carrying, setCarrying] = useState<CredentialApproval | null>(null);
   const refresh = () => { refetch(); approvals.refetch(); };
 
   const saveCard = async () => {
     if (!card) return;
     const { user, edipi, reason } = card;
-    try {
-      await during(() => withSudo(() => api.platformCorrectEdipi(user.id, { edipi: edipi.trim() || null, reason: reason.trim() })));
-      toast.success(`CAC link changed: ${user.username}.`);
-      setCard(null);
-      refetch();
-    } catch (e) {
-      if (!needsApproval(e)) { toast.error(api.errorText(e)); return; }
-      setCard(null);
-      setAsking({ userId: user.id, name: personName(user), action: 'edipi', edipi: edipi.trim() || null, reason: reason.trim() });
-    }
+    await during(async (here) => {
+      try {
+        await withSudo(() => api.platformCorrectEdipi(user.id, { edipi: edipi.trim() || null, reason: reason.trim() }));
+        toast.success(`CAC link changed: ${user.username}.`);
+        if (here()) setCard(null);
+        refetch();
+      } catch (e) {
+        // Approval is asked for in this dialog's place, so only while it is still open: whoever left it is told instead.
+        if (!needsApproval(e) || !here()) { toast.error(api.errorText(e)); return; }
+        setCard(null);
+        setAsking({ userId: user.id, name: personName(user), action: 'edipi', edipi: edipi.trim() || null, reason: reason.trim() });
+      }
+    });
   };
 
   const run = async () => {

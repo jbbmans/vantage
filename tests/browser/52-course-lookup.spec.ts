@@ -218,6 +218,69 @@ test('Register it, Read it and Withdraw it are each sent once, however often the
   await pressedTwice(withdraw, 'Withdraw it', /\/api\/platform\/course-sources\/[^/]+\/withdraw$/, 'Withdrawn.');
 });
 
+test('a catalog read late leaves alone the dialog opened since, and Apply it and Discard are each sent once', async ({ page }) => {
+  await loginAs(page, OPERATOR.username);
+  const tag = unique('LATE').toUpperCase();
+  const names = [`Catalog read late ${tag}`, `Catalog opened since ${tag}`];
+  for (const name of names) {
+    const made = await page.request.post('/api/platform/course-sources', { headers: { 'x-vantage-client': '1' }, data: { name, authority: 'TECOM', approval_reference: `G-8 memo 1500 (${tag})`, approved_by: 'Comptroller, G-8', approved_on: day(30) } });
+    expect(made.ok(), await made.text()).toBeTruthy();
+  }
+  await page.goto('/admin/courses');
+  await confirmSudoIfAsked(page);
+  const card = (name: string) => page.getByRole('article', { name });
+  const catalog = (title: string) => ({ name: `${tag}.csv`, mimeType: 'text/csv', buffer: Buffer.from(`Course Number,Course Title\n${tag} 10,${title}`) });
+  let sent = 0;
+  let answer = () => {};
+  const hold = async (path: RegExp) => {
+    sent = 0;
+    const held = new Promise<void>((resolve) => { answer = resolve; });
+    await page.unroute(path);
+    await page.route(path, async (route) => { sent += 1; await held; await route.continue(); });
+  };
+
+  const READ = /\/api\/platform\/course-sources\/[^/]+\/import\?/;
+  await hold(READ);
+  await card(names[0]).getByRole('button', { name: 'Load its catalog' }).click();
+  const first = page.getByRole('dialog', { name: `Load the catalog of ${names[0]}` });
+  await first.getByLabel(/^Catalog file/).setInputFiles(catalog('Sergeants Course'));
+  await first.getByRole('button', { name: 'Read it' }).click();
+  await expect(first.getByRole('button', { name: 'Read it' })).toHaveAttribute('aria-busy', 'true');
+  await first.getByRole('button', { name: 'Cancel' }).click();
+  await card(names[1]).getByRole('button', { name: 'Load its catalog' }).click();
+  const second = page.getByRole('dialog', { name: `Load the catalog of ${names[1]}` });
+  await second.getByLabel(/^Catalog as of/).fill(day(3));
+  await expect(second.getByRole('button', { name: 'Read it' }), 'the other one’s wait is not this one’s').not.toHaveAttribute('aria-busy', 'true');
+  answer();
+  await toast(page, 'Read. Look at what it would change, then apply it.');
+  await expect(second.getByLabel(/^Catalog as of/), 'nor does its answer close it').toHaveValue(day(3));
+  await second.getByRole('button', { name: 'Cancel' }).click();
+  await page.unroute(READ);
+
+  const waiting = card(names[0]).getByRole('region', { name: 'Catalog waiting to be applied' });
+  for (const [button, path, said] of [['Discard', /\/course-sources\/[^/]+\/loads\/[^/]+\/discard$/, 'Discarded.'], ['Apply it', /\/course-sources\/[^/]+\/loads\/[^/]+\/apply$/, 'Applied.']] as const) {
+    if (button === 'Apply it') {
+      await card(names[0]).getByRole('button', { name: 'Load its catalog' }).click();
+      await first.getByLabel(/^Catalog file/).setInputFiles(catalog('Career Course'));
+      await first.getByRole('button', { name: 'Read it' }).click();
+      await expect(first).toHaveCount(0);
+    }
+    await hold(path);
+    const press = waiting.getByRole('button', { name: button });
+    await press.focus();
+    await page.keyboard.press('Enter');
+    await expect(press, button).toHaveAttribute('aria-busy', 'true');
+    // A busy button says it is unavailable, which an ordinary click would wait out: this one presses it regardless.
+    await press.click({ force: true });
+    await expect(waiting.getByRole('button', { name: button === 'Discard' ? 'Apply it' : 'Discard' })).toBeDisabled();
+    answer();
+    await toast(page, said);
+    await expect(waiting).toHaveCount(0);
+    expect(sent, button).toBe(1);
+    await expect(page.getByRole('heading', { name: names[0] }), 'the buttons left with the focus, which goes to the source they stood in').toBeFocused();
+  }
+});
+
 test('finding a course in a catalog asks once typing pauses, and one catalog never shows under another', async ({ page }) => {
   test.setTimeout(90_000);
   await loginAs(page, OPERATOR.username);

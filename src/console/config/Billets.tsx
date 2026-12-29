@@ -4,8 +4,10 @@ import { ClipboardList, Plus, RotateCcw, Save, UserPlus } from 'lucide-react';
 import { Badge, Button, EmptyState, Field, Input, Panel, Select, Skeleton, Textarea } from '@/components/ui/primitives';
 import { Dialog } from '@/components/ui/Dialog';
 import { Table } from '@/components/common';
+import { useToast } from '@/components/ui/toast';
 import * as api from '@/lib/api';
 import { readFailed } from '@/lib/loadState';
+import { withSudo } from '@/lib/sudo';
 import { personName, type OrgMember, type OrgSummary } from '@/lib/tenancy';
 import type { OrgPermission } from '../../../shared/permissions';
 import type { AssignmentPresent } from '../../../shared/types';
@@ -26,7 +28,7 @@ export function Billets({ org }: { org: OrgSummary }) {
   const can = (p: OrgPermission) => org.permissions.includes(p);
   const qc = useQueryClient();
   const act = useAct();
-  const [send, sending] = usePendingAct();
+  const toast = useToast();
   const config = useConfiguration(org.id);
   const units = useUnits(org.id);
   const { data: identity } = useIdentity();
@@ -34,6 +36,7 @@ export function Billets({ org }: { org: OrgSummary }) {
   const [unitId, setUnitId] = useState('');
   const members = useUnitMembers(org, unitId || org.root_unit_id || (units.data?.units ?? []).find((u) => u.active)?.id || '');
   const [assigning, setAssigning] = useState<Assigning | null>(null);
+  const [send, sending, during] = usePendingAct(Boolean(editing) || Boolean(assigning));
   const refresh = () => qc.invalidateQueries({ queryKey: ['org', org.id] });
   if (config.isPending || units.isPending) return <Skeleton className="h-64" />;
   if (readFailed(config) || !config.data) return <Failed error={config.error} retry={() => config.refetch()} />;
@@ -58,14 +61,19 @@ export function Billets({ org }: { org: OrgSummary }) {
     // What this page showed them holding goes with it, so a billet someone else has given them since is not replaced unseen.
     const shown = assigning.now ?? people.find((m) => m.id === assigning.userId)?.units.find((u) => u.unit_id === shownUnit);
     const was = { billet: shown?.billet ?? null, billet_id: shown?.billet_id ?? null };
-    const r = await send(`${assigning.title} assigned.`, () => api.updateMembership(shownUnit, assigning.userId, { billet_id: assigning.id, was }).catch((e) => {
-      if (e instanceof api.ApiError && e.code === 'assignment_changed') {
-        refresh();
-        setAssigning((a) => (a ? { ...a, now: e.extra.current as AssignmentPresent } : a));
+    const done = await during(async (here) => {
+      try {
+        await withSudo(() => api.updateMembership(shownUnit, assigning.userId, { billet_id: assigning.id, was }));
+        toast.success(`${assigning.title} assigned.`); refresh(); return true;
+      } catch (e) {
+        const now = e instanceof api.ApiError && e.code === 'assignment_changed' ? e.extra.current as AssignmentPresent : null;
+        if (now) refresh();
+        // Said at the field while they are still at it, with what a second press would do; anywhere else, in a message.
+        if (now && here()) setAssigning((a) => (a ? { ...a, now } : a)); else toast.error(api.errorText(e));
+        return false;
       }
-      throw e;
-    }), refresh);
-    if (r) setAssigning(null);
+    });
+    if (done) setAssigning(null);
   };
   const seeRoster = (['org.members', 'org.owners', 'org.roles'] as const).some(can);
   return (
