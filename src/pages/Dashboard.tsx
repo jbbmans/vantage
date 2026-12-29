@@ -57,6 +57,7 @@ export default function Dashboard() {
   const greeting = hour < 12 ? 'Good morning' : hour < 17 ? 'Good afternoon' : 'Good evening';
   const me = identity?.user.id;
   const [arranging, setArranging] = useState(false);
+  const [joining, setJoining] = useState(false);
 
   const assigned = useAssignedWork();
   const taskList = useRecordFirstPage('tasks', OWN_OPEN_TASKS, RECORD_PAGE_MAX);
@@ -156,10 +157,11 @@ export default function Dashboard() {
       {/* Before anything else on the page: what a person can do here, in three or four plain choices. */}
       <StartHere leader={leader} />
 
-      {/* A person in no unit yet sees first how to join one, not only in Settings. */}
-      {identity && identity.memberships.length === 0 && (
+      {/* A person in no unit yet sees first how to join one, not only in Settings. It stays while a code is asked about,
+          so joining with one does not take away the question about the next. */}
+      {identity && (identity.memberships.length === 0 || joining) && (
         <Panel title="Join your unit" subtitle="Your work, your team and your taskers arrive once you are in a unit.">
-          <JoinUnit className="mt-0 border-t-0 pt-0" heading="Type the join code your leader gave you" />
+          <JoinUnit className="mt-0 border-t-0 pt-0" heading="Type the join code your leader gave you" onAsking={setJoining} />
         </Panel>
       )}
 

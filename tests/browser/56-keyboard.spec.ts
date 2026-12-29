@@ -446,6 +446,32 @@ test('a question cancelled while it works leaves the next one open and ready', a
   await expect(dialog).toHaveCount(0);
 });
 
+test('on Today, joining with one code leaves the question about the next one open', async ({ page, request }) => {
+  await ensureSetup(request);
+  const [first, second] = await withJoinCodes(page, 'todayjoiner', ['For the budget section', 'For the travel section']);
+  await page.goto('/');
+  const panel = page.getByRole('heading', { name: 'Join your unit' });
+  await expect(panel).toBeVisible();
+  const dialog = page.getByRole('dialog', { name: /^Join / });
+  await page.getByLabel('Join code').fill(first);
+  await page.getByRole('button', { name: 'Continue' }).click();
+  const join = await held(page, /\/api\/org\/join-codes\/[^/]+\/join$/);
+  await dialog.getByRole('button', { name: 'Join', exact: true }).click();
+  await expect.poll(() => join.sent).toBe(1);
+  await dialog.getByRole('button', { name: 'Cancel' }).click();
+  await page.getByLabel('Join code').fill(second);
+  await page.getByRole('button', { name: 'Continue' }).click();
+  await expect(dialog).toContainText('For the travel section');
+  const read = page.waitForResponse((r) => new URL(r.url()).pathname === '/api/me');
+  join.go();
+  // The page learns that its reader is in a unit now, and the question still stands.
+  await read;
+  await page.waitForTimeout(300);
+  await expect(dialog).toContainText('For the travel section');
+  await dialog.getByRole('button', { name: 'Cancel' }).click();
+  await expect(panel, 'with nothing left to answer, the box goes').toHaveCount(0);
+});
+
 test('Join sends the code the question was about, whatever is typed while it is looked up', async ({ page, request }) => {
   await ensureSetup(request);
   const [first, second] = await withJoinCodes(page, 'editor', ['For the budget section', 'For the travel section']);
