@@ -59,7 +59,12 @@ export function useReadinessPage() {
     },
     onError: (e) => { setErrors((e instanceof api.ApiError && e.fieldErrors) || {}); refuse(api.errorText(e)); },
   });
-  const set = (k: string) => (v: string) => setTyped((t) => ({ ...t, [k]: v }));
+  // Put back to what is recorded, a figure is no longer a change: sent with the next one, it could undo a newer value.
+  // While a save is on its way, what is recorded is about to change, so what is typed then stays to be saved.
+  const set = (k: string) => (v: string) => setTyped((t) => {
+    const { [k]: _was, ...others } = t;
+    return !save.isPending && v === (recorded[k] ?? '') ? others : { ...t, [k]: v };
+  });
   const submit = () => save.mutate(typed);
 
   // Work done, and not work planned (isDone), as the Section C draft reads it: a plan is no evidence yet.

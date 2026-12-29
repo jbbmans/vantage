@@ -146,6 +146,27 @@ test('a save changes only the figures typed here, and a figure changed in anothe
   expect(await kept()).toEqual([null, 291, 4, 'associate']);
 });
 
+test('a figure changed and then put back is not sent with the next one saved', async ({ page }) => {
+  await registerAs(page, unique('jepesback'));
+  const save = (data: Record<string, unknown>) => page.request.put('/api/me/readiness', { headers: H, data });
+  expect((await save({ pft_score: 250, cft_score: 280 })).ok()).toBeTruthy();
+  await page.goto('/career/readiness');
+  const [pft, cft, button] = [page.getByLabel('PFT', { exact: true }), page.getByLabel('CFT', { exact: true }), page.getByRole('button', { name: 'Save' })];
+  await expect(cft).toHaveValue('280');
+  await cft.fill('281');
+  await expect(button).toBeEnabled();
+  await cft.fill('280');
+  await expect(button, 'nothing is left to save').toBeDisabled();
+  // Another window records a newer figure, which this one must not put back.
+  expect((await save({ cft_score: 291 })).ok()).toBeTruthy();
+  await pft.fill('261');
+  const sent = page.waitForRequest((r) => r.method() === 'PUT' && new URL(r.url()).pathname === '/api/me/readiness');
+  await button.click();
+  expect((await sent).postDataJSON()).toEqual({ pft_score: '261' });
+  await expect(page.getByText('Readiness saved.')).toBeVisible();
+  await expect(cft).toHaveValue('291');
+});
+
 test('figures that could not be read are said to be missing, and no empty form is offered in their place', async ({ page }) => {
   await registerAs(page, unique('jepesdown'));
   expect((await page.request.put('/api/me/readiness', { headers: H, data: { pft_score: 250, cft_score: 280 } })).ok()).toBeTruthy();
