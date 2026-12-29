@@ -1,5 +1,5 @@
-import { test, expect, type Route } from '@playwright/test';
-import { confirmSudoIfAsked, ensureSetup, holdAnswer, joinUnit, loginAs, OPERATOR, PASSWORD, quickLog, registerAs, unique } from './fixtures';
+import { test, expect, type Page, type Route } from '@playwright/test';
+import { confirmSudoIfAsked, ensureSetup, holdAnswer, instanceDay, joinUnit, loginAs, OPERATOR, PASSWORD, quickLog, registerAs, unique } from './fixtures';
 
 /**
  * A dialog left while its answer is on the way. The answer is still said in a message and still brings the page up to
@@ -237,4 +237,53 @@ test('a comment, or a console setting, answered late leaves alone what was opene
   await expect(page.getByRole('alert').filter({ hasText: 'Something went wrong here.' })).toHaveCount(1);
   await expect(field).not.toHaveAttribute('aria-invalid', 'true');
   await expect(field).toHaveValue('Ask your section lead.');
+});
+
+/** Sends what a test sets up through the API, and gives back the answer. */
+const sent = async (page: Page, path: string, data: Record<string, unknown> = {}) => {
+  const res = await page.request.post(path, { headers: H, data });
+  expect(res.ok(), `${path}: ${await res.text()}`).toBeTruthy();
+  return res.json();
+};
+const told = (page: Page, text: string | RegExp) => page.locator('[data-toasts] [role="status"]').filter({ hasText: text }).first();
+const refused = (page: Page, text: string | RegExp) => page.locator('[data-toasts] [role="alert"]').filter({ hasText: text }).first();
+
+test('an error report withdrawn late leaves alone the reason being typed for another', async ({ page }) => {
+  await loginAs(page, OPERATOR.username);
+  const short = unique('LW').toUpperCase();
+  const team = await sent(page, '/api/org/units', { name: `Late Team ${short}`, short_name: short, parent_id: 'G8' });
+  const overview = await (await page.request.get(`/api/error-reports?unit_id=${encodeURIComponent(team.id)}`)).json() as { types: Array<{ id: string; code: string }> };
+  const ulo = overview.types.find((t) => t.code === 'ULO')!.id;
+  for (const back of [14, 7, 0]) {
+    const name = `ULO ${short} ${back}.csv`;
+    const source = await page.request.post('/api/work/sources', { headers: { ...H, 'content-type': 'text/csv', 'x-filename': name, 'x-unit-id': team.id, 'x-visibility': 'unit' }, data: `Document,Status\nL-${back},Open\n` });
+    expect(source.ok(), await source.text()).toBeTruthy();
+    await sent(page, '/api/error-reports/snapshots', { unit_id: team.id, type_id: ulo, as_of: instanceDay(back), source_file_id: (await source.json()).id, sheet_name: name, header_row: 1, key_columns: ['Document'], columns: { Document: 'reference', Status: 'status' }, closed_statuses: ['closed'], note: null });
+  }
+  await page.goto(`/work/error-reports?unit=${encodeURIComponent(team.id)}&type=${encodeURIComponent(ulo)}`);
+  const filed = page.getByRole('table', { name: 'Every report filed' });
+  const dialog = page.getByRole('dialog', { name: /^Withdraw the report of / });
+  const why = dialog.getByRole('textbox', { name: 'Why' });
+  const askFor = (n: number) => filed.getByRole('button', { name: /^Withdraw the report of / }).nth(n).click();
+  let answer = await holdAnswer(page, /\/withdraw$/, { answered: (route) => route.fulfill({ status: 409, json: { error: 'That report was withdrawn already.' } }) });
+  await askFor(0);
+  await why.fill('Filed against the wrong office');
+  await dialog.getByRole('button', { name: 'Withdraw it' }).click();
+  await dialog.getByRole('button', { name: 'Cancel' }).click();
+  await askFor(1);
+  await why.fill('Words of the second');
+  answer();
+  await expect(refused(page, 'That report was withdrawn already.'), 'a refusal is never lost').toBeAttached();
+  await expect(dialog).not.toContainText('withdrawn already');
+  await expect(why).toHaveValue('Words of the second');
+
+  answer = await holdAnswer(page, /\/withdraw$/);
+  await dialog.getByRole('button', { name: 'Withdraw it' }).click();
+  await dialog.getByRole('button', { name: 'Cancel' }).click();
+  await askFor(2);
+  await why.fill('Words of the third');
+  answer();
+  await expect(told(page, 'Withdrew the ULO report of')).toBeAttached();
+  await expect(page.locator('main').getByText('Words of the second'), 'the series shows it withdrawn').toBeAttached();
+  await expect(why).toHaveValue('Words of the third');
 });

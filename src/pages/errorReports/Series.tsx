@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
 import { ArrowLeft, FileWarning, Printer, Upload } from 'lucide-react';
@@ -32,6 +32,14 @@ export function Series({ unitId, typeId, overview, onBack, onFile, search, setQu
   const [drill, setDrill] = useState<DrillAsk | null>(null);
   const [group, setGroup] = useState<DrillGroup>('category');
   const [withdrawing, setWithdrawing] = useState<SnapshotSummary | null>(null);
+  // A withdrawal can be answered after its reader compared two other reports, or left: what is on screen then decides
+  // whether the comparison stands.
+  const withdrawn = useRef((_id: string) => {});
+  useEffect(() => {
+    const shown = result.data?.after ? [result.data.after.id, result.data.before?.id] : [];
+    withdrawn.current = (id) => { if (shown.includes(id)) setQuery({ report: '', against: '' }); };
+    return () => { withdrawn.current = () => {}; };
+  });
   const type = overview.types.find((t) => t.id === typeId);
   const back = <Button variant="ghost" size="sm" onClick={onBack}><ArrowLeft className="h-4 w-4" aria-hidden />All error reports</Button>;
 
@@ -166,10 +174,7 @@ export function Series({ unitId, typeId, overview, onBack, onFile, search, setQu
       <ul className="space-y-1 text-xs text-ink-3">{r.notes.map((n) => <li key={n}>{n}</li>)}</ul>
 
       {drill ? <DrillDialog ask={drill} q={{ ...q, snapshot: r.after.id, against: r.before?.id }} onClose={() => setDrill(null)} /> : null}
-      {withdrawing ? (
-        <WithdrawDialog report={withdrawing} code={r.type.code} onClose={() => setWithdrawing(null)}
-          onDone={() => { const cleared = withdrawing.id === r.after.id || withdrawing.id === r.before?.id; setWithdrawing(null); if (cleared) setQuery({ report: '', against: '' }); }} />
-      ) : null}
+      {withdrawing ? <WithdrawDialog report={withdrawing} code={r.type.code} onClose={() => setWithdrawing(null)} onDone={(id) => withdrawn.current(id)} /> : null}
     </div>
   );
 }

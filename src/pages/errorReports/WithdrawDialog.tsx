@@ -4,27 +4,29 @@ import { Button, Field, Textarea } from '@/components/ui/primitives';
 import { Dialog } from '@/components/ui/Dialog';
 import { useToast } from '@/components/ui/toast';
 import * as api from '@/lib/api';
+import { usePending } from '@/lib/useAct';
 import type { SnapshotSummary } from '../../../shared/errorReports';
 import { errorKeys, day } from './shared';
 import { useFocusBack } from './useFocusBack';
 
-export function WithdrawDialog({ report, code, onClose, onDone }: { report: SnapshotSummary; code: string; onClose: () => void; onDone: () => void }) {
+/** `onDone` says which report was withdrawn; it can come after the dialog was closed, which `onClose` never does. */
+export function WithdrawDialog({ report, code, onClose, onDone }: { report: SnapshotSummary; code: string; onClose: () => void; onDone: (id: string) => void }) {
   useFocusBack();
   const toast = useToast();
   const qc = useQueryClient();
   const [reason, setReason] = useState('');
-  const [busy, setBusy] = useState(false);
+  const [during, busy] = usePending();
   const [error, setError] = useState<string | null>(null);
-  const run = async () => {
-    setBusy(true); setError(null);
+  const run = () => during(async (here) => {
+    setError(null);
     try {
       await api.withdrawErrorReport(report.id, reason);
       toast.success(`Withdrew the ${code} report of ${day(report.as_of)}.`);
+      onDone(report.id);
       await qc.invalidateQueries({ queryKey: errorKeys.all });
-      onDone();
-    } catch (e) { setError(api.errorText(e)); }
-    finally { setBusy(false); }
-  };
+      if (here()) onClose();
+    } catch (e) { if (here()) setError(api.errorText(e)); else toast.error(api.errorText(e)); }
+  });
   return (
     <Dialog open onOpenChange={(o) => { if (!o) onClose(); }} size="sm" title={`Withdraw the report of ${day(report.as_of)}?`}
       description="For a report filed in error: the wrong file, day or unit. It is kept and shown as withdrawn, with your reason, and left out of every comparison."
