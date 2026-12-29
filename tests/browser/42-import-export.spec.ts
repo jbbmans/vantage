@@ -201,6 +201,21 @@ test('a record deleted here is restored from the import that holds it, and a ref
   await expect(row('Reconciled 40 ULOs').getByRole('alert')).toContainText('An identical live entry already exists');
   await expect(row('Reconciled 40 ULOs').getByRole('button', { name: 'Restore' })).toBeEnabled();
   expect(await axe(page), 'the review with a refused restore').toEqual([]);
+
+  // The award's id on a training sheet: taken for the award by mistake, the row is the one deleted here, and can be taken back.
+  expect((await page.request.delete(`/api/records/awards/${award.id}`, { headers: H })).ok()).toBeTruthy();
+  await page.goto('/settings?tab=data&import=1');
+  await dialog.getByLabel('Choose a file to import').setInputFiles({ name: 'training.csv', mimeType: 'text/csv', buffer: Buffer.from(`Vantage ID,Title,Date\n${award.id},Certificate of Appreciation,2026-02-02\n`) });
+  const importAs = async (type: string) => {
+    await row('Certificate of Appreciation').getByRole('button', { name: 'Change' }).click();
+    await row('Certificate of Appreciation').getByRole('combobox', { name: 'Import it as' }).click();
+    await page.getByRole('option', { name: type, exact: true }).click();
+    await row('Certificate of Appreciation').getByRole('button', { name: 'Apply' }).click();
+  };
+  await importAs('Award');
+  await expect(row('Certificate of Appreciation')).toContainText('It was deleted here, so it is not brought in again.');
+  await importAs('Training');
+  await expect(row('Certificate of Appreciation').getByText('New', { exact: true })).toBeVisible();
 });
 
 test('a Marine exports the categories they choose, and downloads one record from its page', async ({ page }) => {

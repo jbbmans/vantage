@@ -155,7 +155,8 @@ function RowGroup({ table, rows, openRow, setOpenRow, choose, restore, unrestore
       <ul className="divide-y divide-line rounded-md border border-line">
         {shown.map((r) => {
           const expanded = openRow === r.ref;
-          const canChoose = r.outcome !== 'present' && r.outcome !== 'unchanged';
+          // What is here already comes in as nothing else, but a type the person gave the row can be taken back.
+          const canChoose = (r.outcome !== 'present' && r.outcome !== 'unchanged') || r.as !== r.from;
           return (
             <li key={r.ref} className="px-3 py-2 text-sm">
               <div className="flex flex-wrap items-start gap-x-3 gap-y-1">
