@@ -6,6 +6,7 @@ import { useToast } from '@/components/ui/toast';
 import { Table } from '@/components/common';
 import { PersonPicker, type PersonSearch } from '@/components/PersonPicker';
 import * as api from '@/lib/api';
+import { usePending } from '@/lib/useAct';
 import { treeOf, unitOptions } from '@/lib/unitTree';
 import { humanize } from '@/lib/utils';
 import { ECHELONS } from '../../../shared/constants';
@@ -61,10 +62,10 @@ export function UnitsManager({ units, manages, canCreate, parents, fixed = () =>
   const [archiving, setArchiving] = useState<ShownUnit | null>(null);
   const [leading, setLeading] = useState<ShownUnit | null>(null);
   const [chosen, setChosen] = useState<{ id: string; name: string } | null>(null);
-  const [busy, setBusy] = useState(false);
+  const [saveDuring, saving] = usePending(Boolean(editing));
+  const [leadDuring, naming] = usePending(Boolean(leading));
   const act = async <T,>(done: string, fn: () => Promise<T>): Promise<T | null> => {
-    setBusy(true);
-    try { const r = await fn(); toast.success(done); refresh(); return r; } catch (e) { toast.error(api.errorText(e)); return null; } finally { setBusy(false); }
+    try { const r = await fn(); toast.success(done); refresh(); return r; } catch (e) { toast.error(api.errorText(e)); return null; }
   };
   const rows = treeOf(units).filter((u) => show === 'all' || TEAM_ECHELONS.includes(u.echelon || ''));
   // The members and whether a unit is in use are shown where the page reads them.
@@ -74,19 +75,19 @@ export function UnitsManager({ units, manages, canCreate, parents, fixed = () =>
   const beneath = editing?.id ? parents.filter((u) => !below(editing.id!).has(u.id)) : parents;
   const start = (echelon: string) => setEditing({ name: '', short_name: '', echelon, parent_id: parents[0]?.id || '', location: '' });
   const edit = (u: ShownUnit) => setEditing({ id: u.id, name: u.name, short_name: u.short_name || '', echelon: u.echelon || 'section', parent_id: u.parent_id || '', ...('location' in u ? { location: u.location || '' } : {}) });
-  const save = async () => {
+  const save = () => saveDuring(async (here) => {
     if (!editing) return;
     const body = { name: editing.name, short_name: editing.short_name || null, echelon: editing.echelon, parent_id: editing.parent_id || null, ...(editing.location !== undefined ? { location: editing.location || null } : {}) };
-    if (editing.id) { if (await act('Unit saved.', () => api.updateUnit(editing.id!, body))) setEditing(null); return; }
+    if (editing.id) { if (await act('Unit saved.', () => api.updateUnit(editing.id!, body)) && here()) setEditing(null); return; }
     // Whoever creates a unit through the chain of command leads it; through a Unit Instance role, it is led from above.
     const made = await act(`${editing.name} created.`, () => api.createUnit(body));
-    if (made) { if (!made.owner_user_id) toast.info('It is led from above until you name its leader.'); setEditing(null); }
-  };
-  const lead = async () => {
+    if (made) { if (!made.owner_user_id) toast.info('It is led from above until you name its leader.'); if (here()) setEditing(null); }
+  });
+  const lead = () => leadDuring(async (here) => {
     if (!leading || !chosen) return;
     const done = leader.kind === 'set' ? await act('Leader set.', () => leader.set(leading.id, chosen.id)) : await act('Leadership transferred.', () => leader.transfer(leading.id, chosen.id));
-    if (done) setLeading(null);
-  };
+    if (done && here()) setLeading(null);
+  });
   const echelons = ECHELONS.filter((e) => foundsOrgs || e.value !== 'command').map((e) => ({ value: e.value, label: e.label }));
 
   return (
@@ -120,7 +121,7 @@ export function UnitsManager({ units, manages, canCreate, parents, fixed = () =>
 
       <Dialog open={Boolean(editing)} onOpenChange={(o) => { if (!o) setEditing(null); }} size="sm" title={editing?.id ? `Edit ${editing.name}` : TEAM_ECHELONS.includes(editing?.echelon || '') ? 'New team' : 'New unit'}
         description={editing?.id ? 'Moving a unit takes the units beneath it along.' : 'Beneath one of the units you manage.'}
-        footer={<><Button variant="ghost" onClick={() => setEditing(null)}>Cancel</Button><Button variant="primary" loading={busy} disabled={!editing?.name.trim() || (!editing?.parent_id && !foundsOrgs)} onClick={save}><Save className="h-4 w-4" />Save</Button></>}>
+        footer={<><Button variant="ghost" onClick={() => setEditing(null)}>Cancel</Button><Button variant="primary" loading={saving} disabled={!editing?.name.trim() || (!editing?.parent_id && !foundsOrgs)} onClick={save}><Save className="h-4 w-4" />Save</Button></>}>
         {editing && (
           <div className="space-y-3">
             <Field label="Name" required><Input autoFocus maxLength={120} value={editing.name} onChange={(e) => setEditing({ ...editing, name: e.target.value })} /></Field>
@@ -136,11 +137,11 @@ export function UnitsManager({ units, manages, canCreate, parents, fixed = () =>
       </Dialog>
       <ConfirmDialog open={Boolean(archiving)} onOpenChange={(o) => { if (!o) setArchiving(null); }} title={`Archive ${archiving?.name}?`} confirmLabel="Archive"
         body="Its shared work stays on the record. A unit that still has Marines or units beneath it is not archived: move them first. A leader who is its only member leaves it as it closes."
-        onConfirm={async () => { if (archiving) await act('Unit archived.', () => api.archiveUnit(archiving.id)); setArchiving(null); }} />
+        onConfirm={async () => { if (archiving) await act('Unit archived.', () => api.archiveUnit(archiving.id)); }} />
       <Dialog open={Boolean(leading)} onOpenChange={(o) => { if (!o) setLeading(null); }} size="sm"
         title={leader.kind === 'set' ? `Leader for ${leading?.name}` : `Transfer leadership of ${leading?.short_name || leading?.name}`}
         description={leader.kind === 'set' ? 'The leader holds the Unit Leader role. A former leader loses it and is signed out.' : 'The new leader receives the Unit Leader role. A former leader keeps their other roles.'}
-        footer={<><Button variant="ghost" onClick={() => setLeading(null)}>Cancel</Button><Button variant="primary" loading={busy} disabled={!chosen} onClick={lead}>{leader.kind === 'set' ? 'Set leader' : 'Transfer'}</Button></>}>
+        footer={<><Button variant="ghost" onClick={() => setLeading(null)}>Cancel</Button><Button variant="primary" loading={naming} disabled={!chosen} onClick={lead}>{leader.kind === 'set' ? 'Set leader' : 'Transfer'}</Button></>}>
         {leading && leader.kind === 'transfer' ? (
           <Field label="New leader"><Select value={chosen?.id || ''} onValueChange={(v) => setChosen(leader.candidates(leading.id).find((p) => p.id === v) ?? null)} placeholder="Pick a member" options={leader.candidates(leading.id).map((p) => ({ value: p.id, label: p.name }))} /></Field>
         ) : leading && leader.kind === 'set' ? (chosen ? (

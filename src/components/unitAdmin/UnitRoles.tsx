@@ -8,6 +8,7 @@ import * as api from '@/lib/api';
 import { localTomorrow } from '@/lib/calendar';
 import { readFailed } from '@/lib/loadState';
 import { endOfDay, personName } from '@/lib/tenancy';
+import { usePending } from '@/lib/useAct';
 import { useUntilDate } from '@/lib/useUntilDate';
 import { cn } from '@/lib/utils';
 import { PERMISSIONS, PERMISSION_LIST, RECORD_READING_BITS, ROLE_TEMPLATE, listPermissions, namedTooLate } from '../../../shared/permissions';
@@ -67,9 +68,10 @@ export function UnitRolesManager({ roles, unitId, refresh, canCreate, canGrant =
   const [editing, setEditing] = useState<RoleDraft | null>(null);
   const form = useRef<HTMLDivElement | null>(null);
   const refuse = useRefusal(form, toast.error);
-  const [busy, setBusy] = useState(false);
+  const [saveDuring, saving] = usePending(Boolean(editing));
   const [deleting, setDeleting] = useState<ShownRole | null>(null);
   const [granting, setGranting] = useState<{ role: ShownRole; userId: string; until: string } | null>(null);
+  const [grantDuring, adding] = usePending(Boolean(granting));
   const { untilRef, untilError, untilUnread, clearUntil } = useUntilDate();
   const [revoking, setRevoking] = useState<{ role: ShownRole; userId: string; name: string } | null>(null);
   const groups = useMemo(() => [...new Set(PERMISSION_LIST.map((p) => p.group))], []);
@@ -79,10 +81,9 @@ export function UnitRolesManager({ roles, unitId, refresh, canCreate, canGrant =
   const mayGrant = (r: ShownRole) => canGrant && !fixed(r) && (position == null || r.position < position);
   const highest = position == null ? 99 : Math.max(0, position - 1);
   const act = async <T,>(done: string, fn: () => Promise<T>): Promise<T | null> => {
-    setBusy(true);
-    try { const r = await fn(); toast.success(done); refresh(); return r; } catch (e) { toast.error(api.errorText(e)); return null; } finally { setBusy(false); }
+    try { const r = await fn(); toast.success(done); refresh(); return r; } catch (e) { toast.error(api.errorText(e)); return null; }
   };
-  const save = async () => {
+  const save = () => saveDuring(async (here) => {
     if (!editing) return;
     const at = readPosition(editing.position, highest);
     // The fold opens on a position that is refused, so the field and what is wrong with it are seen.
@@ -91,8 +92,8 @@ export function UnitRolesManager({ roles, unitId, refresh, canCreate, canGrant =
     const r = await act('Role saved.', () => (editing.id ? api.updateRole(editing.id, body) : api.createRole(body)));
     if (!r) return;
     if ('sessionsRevoked' in r && r.sessionsRevoked) toast.info(`${r.sessionsRevoked} session${r.sessionsRevoked === 1 ? '' : 's'} signed out so the change applies.`);
-    setEditing(null);
-  };
+    if (here()) setEditing(null);
+  });
   const toggle = (bit: number) => setEditing((e) => (e ? { ...e, permissions: e.permissions & bit ? e.permissions & ~bit : e.permissions | bit } : e));
   const fresh = (): RoleDraft => ({ name: '', description: '', color: COLOR, position: String(position == null ? 20 : Math.max(0, position - 10)), permissions: ROLE_TEMPLATE[1].permissions });
   const draftOf = (r: ShownRole): RoleDraft => ({ id: r.id, key: r.key, is_default: r.is_default, name: r.name, description: r.description || '', color: r.color || COLOR, position: String(r.position), permissions: r.permissions });
@@ -141,7 +142,7 @@ export function UnitRolesManager({ roles, unitId, refresh, canCreate, canGrant =
       )}
 
       <Dialog open={Boolean(editing)} onOpenChange={(o) => { if (!o) setEditing(null); }} title={editing?.id ? `Edit ${editing.name}` : 'New role'} description="Changing a role’s permissions signs out everyone who holds it, so the change applies at once."
-        footer={<><Button variant="ghost" onClick={() => setEditing(null)}>Cancel</Button><Button variant="primary" loading={busy} disabled={!editing?.name.trim()} onClick={save}><Save className="h-4 w-4" />Save role</Button></>}>
+        footer={<><Button variant="ghost" onClick={() => setEditing(null)}>Cancel</Button><Button variant="primary" loading={saving} disabled={!editing?.name.trim()} onClick={save}><Save className="h-4 w-4" />Save role</Button></>}>
         {editing && (
           <div ref={form} className="space-y-3">
             <Field label="Name" required><Input value={editing.name} maxLength={60} disabled={fixed(editing)} onChange={(e) => setEditing({ ...editing, name: e.target.value })} /></Field>
@@ -171,14 +172,14 @@ export function UnitRolesManager({ roles, unitId, refresh, canCreate, canGrant =
         )}
       </Dialog>
       <ConfirmDialog open={Boolean(deleting)} onOpenChange={(o) => { if (!o) setDeleting(null); }} title={`Delete the ${deleting?.name} role?`} body="Everyone who holds it loses those permissions and is signed out."
-        onConfirm={async () => { if (deleting) await act('Role deleted.', () => api.deleteRole(deleting.id)); setDeleting(null); }} />
+        onConfirm={async () => { if (deleting) await act('Role deleted.', () => api.deleteRole(deleting.id)); }} />
       <ConfirmDialog open={Boolean(revoking)} onOpenChange={(o) => { if (!o) setRevoking(null); }} title={`Remove ${revoking?.role.name} from ${revoking?.name}?`} body="They are signed out and the role ends now." confirmLabel="Remove"
-        onConfirm={async () => { if (revoking) await act('Role removed.', () => api.revokeRole(revoking.userId, revoking.role.id)); setRevoking(null); }} />
+        onConfirm={async () => { if (revoking) await act('Role removed.', () => api.revokeRole(revoking.userId, revoking.role.id)); }} />
       <Dialog open={Boolean(granting)} onOpenChange={(o) => { if (!o) { setGranting(null); clearUntil(); } }} size="sm" title={`Add a person to ${granting?.role.name}`} description="To a member of this unit. It applies at once, and they stay signed in."
-        footer={<><Button variant="ghost" onClick={() => { setGranting(null); clearUntil(); }}>Cancel</Button><Button variant="primary" loading={busy} disabled={!granting?.userId} onClick={async () => {
+        footer={<><Button variant="ghost" onClick={() => { setGranting(null); clearUntil(); }}>Cancel</Button><Button variant="primary" loading={adding} disabled={!granting?.userId} onClick={() => grantDuring(async (here) => {
           if (!granting || untilUnread()) return;
-          if (await act('Role granted.', () => api.grantRole(granting.userId, { role_id: granting.role.id, unit_id: granting.role.unit_id, expires_at: endOfDay(granting.until) }))) setGranting(null);
-        }}>Add</Button></>}>
+          if (await act('Role granted.', () => api.grantRole(granting.userId, { role_id: granting.role.id, unit_id: granting.role.unit_id, expires_at: endOfDay(granting.until) })) && here()) setGranting(null);
+        })}>Add</Button></>}>
         {granting && (
           <div className="space-y-3">
             {candidatesRead?.isPending ? <Skeleton className="h-16" /> : candidatesRead && readFailed(candidatesRead) ? <QueryFailure error={candidatesRead.error} onRetry={() => { candidatesRead.refetch(); }} what="The members" className="" />

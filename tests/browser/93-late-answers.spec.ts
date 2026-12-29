@@ -544,3 +544,57 @@ test('a duty deleted late, or a summary drafted late, leaves alone the duty or t
   await expect(page.getByRole('dialog', { name: 'MARADMIN 902/29' })).toBeVisible();
   await expect(page.getByText('About the first message.')).toHaveCount(0);
 });
+
+/** What a message says, found also while a dialog stands over the page and hides it from its roles. */
+const said = (page: Page, how: 'status' | 'alert', text: string | RegExp) => expect(page.locator(`[role=${how}]`).filter({ hasText: text }).first()).toBeAttached();
+
+test('a unit or a role saved, or a unit archived, late leaves alone the form or the question opened since', async ({ page }) => {
+  await loginAs(page, OPERATOR.username);
+  const [first, second, third] = ['One', 'Two', 'Three'].map((n) => unique(`Late ${n} `));
+  const made = await page.request.post('/api/org/units', { headers: H, data: { name: first, short_name: first, echelon: 'fire_team', parent_id: 'G8' } });
+  expect(made.ok(), await made.text()).toBeTruthy();
+
+  await page.goto('/team/units');
+  const team = page.getByRole('dialog', { name: 'New team' });
+  const name = team.getByLabel('Name', { exact: true });
+  let answer = await holdAnswer(page, /\/api\/org\/units$/);
+  await page.getByRole('button', { name: 'New team' }).click();
+  await name.fill(second);
+  await team.getByRole('button', { name: 'Save' }).click();
+  await team.getByRole('button', { name: 'Cancel' }).click();
+  await page.getByRole('button', { name: 'New team' }).click();
+  await name.fill(third);
+  await expect(team.getByRole('button', { name: 'Save' }), 'the first one’s wait is not this one’s').not.toHaveAttribute('aria-busy', 'true');
+  answer();
+  await said(page, 'status', `${second} created.`);
+  await expect(page.locator('table').getByText(second).first(), 'the list holds what was saved').toBeAttached();
+  await expect(name).toHaveValue(third);
+  await team.getByRole('button', { name: 'Cancel' }).click();
+
+  const archive = (what: string) => page.getByRole('button', { name: `Archive ${what}` });
+  const question = (what: string) => page.getByRole('dialog', { name: `Archive ${what}?` });
+  answer = await holdAnswer(page, /\/api\/org\/units\/[^/]+$/, { method: 'DELETE' });
+  await archive(first).click();
+  await question(first).getByRole('button', { name: 'Archive' }).click();
+  await question(first).getByRole('button', { name: 'Cancel' }).click();
+  await archive(second).click();
+  answer();
+  await said(page, 'status', 'Unit archived.');
+  await expect(page.locator('table').getByText(first), 'the archived one has left the list').toHaveCount(0);
+  await expect(question(second)).toBeVisible();
+  await question(second).getByRole('button', { name: 'Archive' }).click();
+  await expect(question(second)).toHaveCount(0);
+
+  await page.goto('/team/roles');
+  const role = page.getByRole('dialog', { name: 'New role' });
+  answer = await holdAnswer(page, /\/api\/org\/roles$/);
+  await page.getByRole('button', { name: 'New role' }).click();
+  await role.getByLabel('Name', { exact: true }).fill(second);
+  await role.getByRole('button', { name: 'Save role' }).click();
+  await role.getByRole('button', { name: 'Cancel' }).click();
+  await page.getByRole('button', { name: 'New role' }).click();
+  await role.getByLabel('Description').fill('Words of the second');
+  answer();
+  await said(page, 'status', 'Role saved.');
+  await expect(role.getByLabel('Description')).toHaveValue('Words of the second');
+});
