@@ -58,8 +58,9 @@ export function ThreadDetail({ id, onClose }: { id: string | null; onClose: () =
     setBusy(true);
     try {
       await api.addThreadMessage(thread.id, { direction: 'outbound', subject: thread.subject, body_text: reply });
-      setReply('');
-      setAiOut(null);
+      // Only what was sent is cleared: the box can be typed in while it is recorded.
+      setReply((now) => (now === reply ? '' : now));
+      setAiOut((now) => (now === aiOut ? null : now));
       invalidateCorrespondence(qc, thread.id);
       toast.success('Message recorded. Vantage records what you sent; it does not send it for you.');
     } catch (err) { toast.error(api.errorText(err)); }

@@ -311,6 +311,44 @@ test('a correction answered late leaves alone the one being typed since', async 
   await expect(correct.getByLabel('Why')).toHaveValue('Words of the second');
 });
 
+test('a contact, a thread or a message answered late leaves alone what is being typed since', async ({ page }) => {
+  await loginAs(page, OPERATOR.username);
+  const last = unique('Late');
+  await page.goto('/work/correspondence?mail=contacts');
+  for (const [opener, title, field, button, path, said] of [
+    ['New contact', 'New contact', 'Name', 'Save contact', /\/correspondence\/contacts$/, 'Contact saved.'],
+    ['New thread', 'New thread', 'Subject', 'Start thread', /\/correspondence\/threads$/, 'Thread started.'],
+  ] as const) {
+    const dialog = page.getByRole('dialog', { name: title });
+    const box = dialog.getByLabel(field, { exact: true });
+    const save = dialog.getByRole('button', { name: button });
+    const answer = await holdAnswer(page, path);
+    await page.getByRole('button', { name: opener }).first().click();
+    await box.fill(`First ${last}`);
+    await save.click();
+    await dialog.getByRole('button', { name: 'Cancel' }).click();
+    await page.getByRole('button', { name: opener }).first().click();
+    await box.fill('Words of the second');
+    await expect(save, 'the other one’s wait is not this one’s').not.toHaveAttribute('aria-busy', 'true');
+    answer();
+    await expect(told(page, said)).toBeAttached();
+    await expect(box).toHaveValue('Words of the second');
+    await dialog.getByRole('button', { name: 'Cancel' }).click();
+  }
+  await expect(page.getByText(`First ${last}`).first(), 'the contact is in the list').toBeVisible();
+  // The thread started is opened from its message, not over what was being typed.
+  await told(page, 'Thread started.').getByRole('button', { name: 'Open' }).click();
+  const thread = page.getByRole('dialog', { name: `First ${last}` });
+  const wrote = thread.getByPlaceholder('What you wrote, or the facts you want drafted into a request.');
+  const recorded = await holdAnswer(page, /\/threads\/[^/]+\/messages$/);
+  await wrote.fill('Sent on Monday.');
+  await thread.getByRole('button', { name: 'Record message' }).click();
+  await wrote.fill('Sent on Tuesday.');
+  recorded();
+  await expect(thread.getByRole('listitem').filter({ hasText: 'Sent on Monday.' })).toBeVisible();
+  await expect(wrote, 'typed while the first was on its way').toHaveValue('Sent on Tuesday.');
+});
+
 test('an error report withdrawn late leaves alone the reason being typed for another', async ({ page }) => {
   await loginAs(page, OPERATOR.username);
   const short = unique('LW').toUpperCase();

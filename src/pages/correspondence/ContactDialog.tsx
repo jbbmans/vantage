@@ -5,6 +5,7 @@ import { Dialog } from '@/components/ui/Dialog';
 import { useToast } from '@/components/ui/toast';
 import { can, useIdentity, correspondenceKeys } from '@/lib/queries';
 import * as api from '@/lib/api';
+import { usePending } from '@/lib/useAct';
 import { CONTACT_LIMITS } from '../../../shared/api/correspondence';
 import { PERMISSIONS } from '../../../shared/permissions';
 
@@ -20,30 +21,31 @@ export function ContactDialog({ open, onOpenChange, contact, units, defaultUnit,
   const [d, setD] = useState(() => (contact
     ? Object.fromEntries((Object.keys(emptyContact) as Array<keyof typeof emptyContact>).map((k) => [k, contact[k] ?? ''])) as typeof emptyContact
     : { ...emptyContact, unit_id: defaultUnit }));
-  const [busy, setBusy] = useState(false);
+  const [during, busy] = usePending(open);
   const set = (k: keyof typeof emptyContact, v: string) => setD((prev) => ({ ...prev, [k]: v }));
   // Someone else's shared contact stays shared, and moves only to a unit where this leader manages records too (ADR-0035).
   const delegated = Boolean(contact) && contact!.owner_id !== identity?.user.id;
   const unitChoices = delegated ? units.filter((u) => u === contact!.unit_id || can(identity, PERMISSIONS.MANAGE_RECORDS, u)) : units;
 
-  const save = async () => {
+  const save = () => during(async (here) => {
     if (!d.name.trim()) { toast.error('A contact needs a name.'); return; }
-    setBusy(true);
     try {
       const body = { ...d, unit_id: d.visibility === 'unit' ? (d.unit_id || defaultUnit) : null };
       if (contact) await api.updateContact(String(contact.id), { ...body, version: contact.version }); else await api.createContact(body);
-      setD({ ...emptyContact, unit_id: defaultUnit });
+      // Closed meanwhile and opened again, the form keeps what was typed in it since.
+      setD((now) => (now === d ? { ...emptyContact, unit_id: defaultUnit } : now));
       onSaved();
+      if (here()) onOpenChange(false);
     } catch (err) {
       toast.error(api.errorText(err));
       // Changed or withdrawn meanwhile: the dialog closes and the list reloads, so opening it again starts from the
       // contact as it now stands, as the message says, rather than refusing the same stale version again.
       if (err instanceof api.ApiError && (err.status === 409 || err.status === 404)) {
         qc.invalidateQueries({ queryKey: correspondenceKeys.contacts });
-        onOpenChange(false);
+        if (here()) onOpenChange(false);
       }
-    } finally { setBusy(false); }
-  };
+    }
+  });
 
   return (
     <Dialog

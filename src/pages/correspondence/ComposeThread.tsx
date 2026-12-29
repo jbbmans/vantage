@@ -1,26 +1,30 @@
 import { useState } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
+import { useNavigate } from 'react-router-dom';
 import { Button, Input, Select, Field } from '@/components/ui/primitives';
 import { Dialog } from '@/components/ui/Dialog';
 import { useToast } from '@/components/ui/toast';
 import * as api from '@/lib/api';
+import { usePending } from '@/lib/useAct';
 import { readFailed } from '@/lib/loadState';
-import type { useContacts } from '@/lib/queries';
+import { invalidateCorrespondence, type useContacts } from '@/lib/queries';
 import { THREAD_SUBJECT_MAX } from '../../../shared/api/correspondence';
 
 const emptyThread = { subject: '', unit_id: '', visibility: 'unit' as 'unit' | 'private', contact_id: '', follow_up_at: '' };
 
-export function ComposeThread({ open, onOpenChange, contacts, units, defaultUnit, onCreated }: {
+export function ComposeThread({ open, onOpenChange, contacts, units, defaultUnit, onOpen }: {
   open: boolean; onOpenChange: (o: boolean) => void; contacts: ReturnType<typeof useContacts>;
-  units: string[]; defaultUnit: string; onCreated: (id: string) => void;
+  units: string[]; defaultUnit: string; onOpen: (id: string) => void;
 }) {
   const toast = useToast();
+  const qc = useQueryClient();
+  const navigate = useNavigate();
   const [d, setD] = useState({ ...emptyThread, unit_id: defaultUnit });
-  const [busy, setBusy] = useState(false);
+  const [during, busy] = usePending(open);
   const set = (k: keyof typeof emptyThread, v: string) => setD((prev) => ({ ...prev, [k]: v }));
 
-  const save = async () => {
+  const save = () => during(async (here) => {
     if (!d.subject.trim()) { toast.error('Give the thread a subject.'); return; }
-    setBusy(true);
     try {
       const created = await api.createThread({
         subject: d.subject,
@@ -29,11 +33,13 @@ export function ComposeThread({ open, onOpenChange, contacts, units, defaultUnit
         contact_id: d.contact_id || null,
         follow_up_at: d.follow_up_at || null,
       });
-      setD({ ...emptyThread, unit_id: defaultUnit });
-      onCreated(created.id);
+      // Closed meanwhile and opened again, the form keeps what was typed in it since.
+      setD((now) => (now === d ? { ...emptyThread, unit_id: defaultUnit } : now));
+      invalidateCorrespondence(qc);
+      if (here()) onOpen(created.id);
+      toast.success('Thread started.', here() ? undefined : { label: 'Open', onClick: () => navigate(`/work/correspondence?thread=${encodeURIComponent(created.id)}`) });
     } catch (err) { toast.error(api.errorText(err)); }
-    finally { setBusy(false); }
-  };
+  });
 
   return (
     <Dialog

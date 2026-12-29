@@ -6,7 +6,7 @@ import { useToast } from '@/components/ui/toast';
 import { PageShell, useParam } from '@/components/common';
 import { OnlyItsRecord } from '@/components/ModuleGate';
 import { useModulesOff } from '@/lib/useNav';
-import { useIdentity, useContacts, useThreadPages, invalidateCorrespondence, correspondenceKeys } from '@/lib/queries';
+import { useIdentity, useContacts, useThreadPages, correspondenceKeys } from '@/lib/queries';
 import * as api from '@/lib/api';
 import { stillWaiting } from '@/lib/nextPage';
 import { cn, todayIso } from '@/lib/utils';
@@ -178,7 +178,7 @@ export default function Correspondence({ embedded }: { embedded?: boolean } = {}
         contacts={contacts}
         units={identity?.unitIds || []}
         defaultUnit={primaryUnit}
-        onCreated={(id) => { invalidateCorrespondence(qc); setComposing(false); setOpenId(id); toast.success('Thread started.'); }}
+        onOpen={(id) => { setComposing(false); setOpenId(id); }}
       />
       <ContactDialog
         key={editingContact ? String(editingContact.id) : 'new'}
@@ -187,7 +187,7 @@ export default function Correspondence({ embedded }: { embedded?: boolean } = {}
         contact={editingContact}
         units={identity?.unitIds || []}
         defaultUnit={primaryUnit}
-        onSaved={() => { qc.invalidateQueries({ queryKey: correspondenceKeys.contacts }); setContactOpen(false); setEditingContact(null); toast.success('Contact saved.'); }}
+        onSaved={() => { qc.invalidateQueries({ queryKey: correspondenceKeys.contacts }); toast.success('Contact saved.'); }}
       />
       {thread}
     </PageShell>
