@@ -586,7 +586,7 @@ export interface ImportReview {
   filename: string | null; source: 'vantage_json' | 'vantage_zip' | 'csv' | 'xlsx'; size_bytes: number; created_at: string;
   committed_at: string | null; undone_at: string | null;
   /** For a Vantage file: whose it says it is, and when it was made. */
-  exported: { username: string | null; exported_at: string | null; display_name: string | null } | null;
+  exported: { username: string | null; name?: string | null; exported_at: string | null; display_name: string | null } | null;
   notes: string[];
   sheets: Array<{ name: string; table: ImportTable | 'profile' | 'skip' | 'record_type'; routedBy: 'sheet' | 'file' | 'record_type' | 'headers' | 'chosen' | 'none'; headers: string[]; mapping: Record<string, string>; rows: number }>;
   rows: ImportReviewRow[];

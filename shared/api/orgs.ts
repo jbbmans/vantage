@@ -131,7 +131,8 @@ export type OrgOperations = Omit<InstanceOperations, 'upgrade' | 'flags'> & {
 // Roles and members
 
 export interface OrgRoleHolder {
-  user_id: string; username: string; first_name: string; last_name: string; rank_abbr: string | null; role: OrgRole;
+  /** No username where it is a card's number: anyone who may open the Unit Manager console reads this list. */
+  user_id: string; username: string | null; first_name: string; last_name: string; rank_abbr: string | null; role: OrgRole;
   granted_by: string | null; granted_by_name: string | null; expires_at: string | null; created_at: string; member: boolean;
 }
 export interface OrgRoles { holders: OrgRoleHolder[]; catalog: OrgCatalog }

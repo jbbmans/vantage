@@ -23,6 +23,7 @@ import { auditQuery, auditRows, withoutEdipis, type AuditTrail } from '../servic
 import { EMAIL_CHANGE_SUBJECT, emailChangeMessage } from '../services/mailMessages.ts';
 import { notSentMessage } from '../services/email.ts';
 import { newId, now } from '../lib/ids.ts';
+import { nameForFile } from '../lib/people.ts';
 import { todayOf } from '../lib/zone.ts';
 import { ancestorIds, orgSummaries, viewsFor } from '../services/org.ts';
 import { PERMISSION_LIST } from '../../shared/permissions.ts';
@@ -261,7 +262,7 @@ meRouter.get('/export', requireSudo, wrap(async (req, res) => {
       if (format === 'json') {
         const { _files, ...archive } = buildPersonalExport(ctx, req.user.id, { attachments: false, sections });
         void _files;
-        file = { body: JSON.stringify(archive, null, 2), filename: `vantage-${req.user.username}-${day}${sections ? '-selected' : ''}.json`, type: 'application/json; charset=utf-8', counts: archive.counts };
+        file = { body: JSON.stringify(archive, null, 2), filename: `vantage-${nameForFile(req.user)}-${day}${sections ? '-selected' : ''}.json`, type: 'application/json; charset=utf-8', counts: archive.counts };
       } else if (format === 'csv') {
         const { text, filename, counts } = buildPersonalExportCsv(ctx, req.user.id, sections![0], day);
         file = { body: text, filename, type: 'text/csv; charset=utf-8', counts };

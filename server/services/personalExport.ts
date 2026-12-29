@@ -13,7 +13,7 @@ import { writeWorkbook, type SheetOut } from '../lib/workbook.ts';
 import { badRequest } from '../lib/errors.ts';
 import { VERSION } from '../version.ts';
 import { now } from '../lib/ids.ts';
-import { chosenUsername } from '../lib/people.ts';
+import { chosenUsername, isCardUsername, nameForFile, withoutCardNumbers } from '../lib/people.ts';
 import { buildZip, type ZipEntry } from '../lib/zip.ts';
 import { membershipHistory } from './membership.ts';
 import { billetSides } from './personnelRecords.ts';
@@ -144,7 +144,8 @@ export function buildPersonalExport(ctx: AppContext, userId: string, { attachmen
   // What others said on the Marine's records, as it stands: words its author or a moderator removed are not theirs to take.
   const commentRows = [...ownComments, ...onOwnRecords(commentColumns, 'comments').filter((c) => c.author_id === userId || c.deleted_at == null)]
     .filter((c) => { const id = String(c.id); if (seenComments.has(id)) return false; seenComments.add(id); return true; })
-    .sort((a, b) => String(a.created_at).localeCompare(String(b.created_at)));
+    .sort((a, b) => String(a.created_at).localeCompare(String(b.created_at)))
+    .map((c) => ({ ...c, body: withoutCardNumbers(db, String(c.body ?? '')) }));
   const { rows: auditTrail, cut: auditTrailCut } = personalAuditTrail(ctx, userId);
   const aiUsage = db.prepare('SELECT day, workflow, model, requests, prompt_tokens, completion_tokens, total_tokens, failures FROM ai_usage_daily WHERE user_id = ? ORDER BY day DESC').all(userId) as Row[];
   const emails = db.prepare('SELECT id, to_address, kind, subject, status, error, created_at FROM email_log WHERE user_id = ? ORDER BY created_at DESC').all(userId) as Row[];
@@ -207,7 +208,8 @@ function narrowExport<T extends Record<string, unknown> & { records: Record<stri
   const account = sel.account;
   const out: Record<string, unknown> = {
     format: full.format, version: full.version, exported_at: full.exported_at, instance: full.instance, sections: sel.keys,
-    owner: { id: full.profile.id, username: full.profile.username, first_name: full.profile.first_name, last_name: full.profile.last_name },
+    // Some of one's records may be handed to somebody else, who is told whose they are and not a card's number.
+    owner: { id: full.profile.id, username: isCardUsername(String(full.profile.username)) ? null : full.profile.username, first_name: full.profile.first_name, last_name: full.profile.last_name },
     ...(sel.profile ? { profile: full.profile, readiness: full.readiness, fitness_reports: full.fitness_reports } : {}),
     ...(account ? { units: full.units, memberships: full.memberships, membership_history: full.membership_history, roles: full.roles, notifications: full.notifications, comments: full.comments, audit_trail: full.audit_trail, audit_trail_cut: full.audit_trail_cut, ai_usage: full.ai_usage, email_log: full.email_log, maradmin_state: full.maradmin_state, contributions: full.contributions, drafts: full.drafts, saved_drafts: full.saved_drafts, record_moves: full.record_moves, security: full.security } : {}),
     ...(sel.personnel ? { personnel: full.personnel } : {}),
@@ -264,6 +266,7 @@ export function personalAuditTrail(ctx: AppContext, userId: string, max = PERSON
 }
 
 const flat = (row: Row): Row => Object.fromEntries(Object.entries(row).map(([k, v]) => [k, v != null && typeof v === 'object' ? JSON.stringify(v) : v]));
+const fileOwner = (ctx: AppContext, userId: string) => nameForFile(ctx.db.prepare('SELECT username, first_name, last_name FROM users WHERE id = ?').get(userId) as Parameters<typeof nameForFile>[0]);
 const safeName = (s: string) => s.replace(/[^A-Za-z0-9._-]+/g, '_').slice(0, 80) || 'file';
 
 type Archive = Omit<ReturnType<typeof buildPersonalExport>, '_files'>;
@@ -289,7 +292,7 @@ export function buildPersonalExportZip(ctx: AppContext, userId: string, { sectio
   const data = buildPersonalExport(ctx, userId, { sections });
   const { _files, ...archive } = data;
   const stamp = day ?? archive.exported_at.slice(0, 10);
-  const owner = String((archive.profile as Row | undefined)?.username ?? (archive as unknown as { owner: Row }).owner?.username ?? 'export');
+  const owner = fileOwner(ctx, userId);
   const entries: ZipEntry[] = [];
   const readme = [
     `Vantage personal export for ${owner} (${stamp})`, '',
@@ -423,7 +426,7 @@ export function buildPersonalExportWorkbook(ctx: AppContext, userId: string, { s
   const { _files, ...archive } = buildPersonalExport(ctx, userId, { sections, attachments: false });
   void _files;
   const stamp = day ?? archive.exported_at.slice(0, 10);
-  const owner = String((archive.profile as Row | undefined)?.username ?? (archive as unknown as { owner: Row }).owner?.username ?? 'export');
+  const owner = fileOwner(ctx, userId);
   const sheets: SheetOut[] = [];
   const grid = (headers: string[], rows: Row[]): SheetOut['rows'] => [headers, ...rows.map((r) => headers.map((h) => cellValue(r[h])))];
   if (archive.profile) { const row = profileRow(archive); sheets.push({ name: 'Profile', rows: grid(Object.keys(row), [row]) }); }
@@ -456,7 +459,7 @@ export function buildPersonalExportCsv(ctx: AppContext, userId: string, key: str
   const { _files, ...archive } = buildPersonalExport(ctx, userId, { sections: [key], attachments: false });
   void _files;
   const stamp = day ?? archive.exported_at.slice(0, 10);
-  const owner = String((archive as unknown as { owner: Row }).owner?.username ?? 'export');
+  const owner = fileOwner(ctx, userId);
   if (key === 'profile') return { text: `\uFEFF${rowsToCsv([profileRow(archive)])}`, filename: `vantage-${safeName(owner)}-profile-${stamp}.csv`, counts: { profile: 1 } };
   const t = category.table!;
   const rows = t === 'career_steps' ? archive.career?.steps ?? [] : ownRows(archive.records[t] ?? [], userId);

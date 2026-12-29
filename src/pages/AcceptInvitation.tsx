@@ -9,6 +9,7 @@ import { QueryFailure } from '@/components/QueryFailure';
 import { readFailed } from '@/lib/loadState';
 import { useIdentity } from '@/lib/queries';
 import * as api from '@/lib/api';
+import { isCardUsername } from '../../shared/cardUsername';
 
 /**
  * An invitation opened while signed in, or accepted right after signing in to an existing account: the person joins the
@@ -48,7 +49,7 @@ export default function AcceptInvitation() {
     <div className="mx-auto max-w-xl space-y-4">
       <PageHeader eyebrow="Your invitation" title={`Join ${invite.unit || 'the unit'}`} lede={`${invite.invitedBy || 'A leader'} invited you.`} />
       <div className="card space-y-3 p-5">
-        <p className="text-sm text-ink">You join with the account you are signed in to, <span className="font-medium">{self.username}</span>. Your record and history stay with you; the unit’s leaders see what you share with it from here on.</p>
+        <p className="text-sm text-ink">You join with the account you are signed in to, <span className="font-medium">{isCardUsername(self.username) ? `${self.first_name} ${self.last_name}` : self.username}</span>. Your record and history stay with you; the unit’s leaders see what you share with it from here on.</p>
         {otherAddress && <p className="text-sm text-warn" role="note">This invitation was sent to another address. Sign in with the account that uses it, or ask your leader to invite this one.</p>}
         <div className="flex justify-end gap-2">
           <Button variant="ghost" onClick={() => navigate('/', { replace: true })}>Not now</Button>

@@ -152,6 +152,12 @@ A Unit Instance is what this section calls an organization ([ADR-0007](engineeri
   duty does not leave that instance or move back to an activity. Reasons are kept on the duty and its history, never
   in the audit trail or a notification, so a retention schedule can clear them; an anonymized duty is closed to
   review, and nobody may type the retention notice as a duty's words to close their own. A file never brings a review in, and an import's undo never restores one.
+- **A card's number is shown only to those who manage accounts.** An account made from a CAC, or from the organization's
+  sign-in, has `edipi-` and the EDIPI as its username. It is printed where EDIPIs are: the Unit Manager console's People,
+  unit roles, sign-in details and personnel feed, and the account pages of Vantage staff. The person picker, discussions,
+  the search for someone to enroll, a support ticket's messages, the list of who runs a Unit Instance, the instance's
+  structure file, a person's own pages and the name of a file they take of their records never print it, and nobody else
+  finds anyone by typing it. A comment written while the picker still offered it reads as the person's name.
 - **Exports are audited and minimal.** The roster CSV carries names, ranks, units, billets and roles, never
   EDIPI, email or records (`organization_roster_exported`); a username made from a card, which is the
   EDIPI, is left blank, and the instance's audit pages, search and export leave it out too. The audit export is filtered, refused above
@@ -406,7 +412,8 @@ about, never in a chat, and gives every notice the record it is about (`server/s
   Unit Instance, never the whole service, and kept only where that person speaks; while a counseling is a draft or in
   review, only its counselor and its Marine can be named or asked. `@username` exactly, or a first and last name run
   together when exactly one such person matches; never after a letter, digit or name character, so an e-mail address is
-  no mention. A message names at most 10 people, refused (400) rather than cut. The answer says who was told and which
+  no mention. Someone whose username was made from a card is written by name (`@SamVanDyke`), with four characters of
+  the account's id after it (`@SamVanDyke.3fa9`) where the name alone would not say who. A message names at most 10 people, refused (400) rather than cut. The answer says who was told and which
   names were not, never why.
 - **Each workflow's rules are the server's.** A duty is asked for review only of someone who may review it
   (`dutyReviewAuthority`), never its Marine. A counseling takes no review request. A work case takes no free comment

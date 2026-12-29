@@ -206,7 +206,7 @@ orgRouter.get('/directory', wrap((req, res) => {
   // the whole service. Anyone else joins by invitation. Who may be enrolled directly is decided for each candidate before
   // the list is cut to its length, a batch at a time in name order, so someone past the first few dozen by name is still
   // offered when those before them are peers or seniors.
-  const batch = ctx.db.prepare(`SELECT u.id, u.username, u.first_name, u.last_name, r.abbr AS rank_abbr FROM users u LEFT JOIN ranks r ON r.id = u.rank_id
+  const batch = ctx.db.prepare(`SELECT u.id, ${chosenUsername('u')} AS username, u.first_name, u.last_name, r.abbr AS rank_abbr FROM users u LEFT JOIN ranks r ON r.id = u.rank_id
     WHERE u.active = 1 AND ${named.sql}
       AND EXISTS (SELECT 1 FROM unit_members lm WHERE lm.user_id = u.id AND lm.unit_id IN (SELECT value FROM json_each(?)))
       AND NOT EXISTS (SELECT 1 FROM unit_members um WHERE um.user_id = u.id AND um.unit_id = ?)

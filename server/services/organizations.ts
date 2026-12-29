@@ -2,7 +2,7 @@ import type { AppContext, SessionUser } from '../context.ts';
 import { ORG_ROLES, ORG_ROLE_KEYS, PERMISSIONS, listPermissions, type OrgRole, type UnitManagerRole } from '../../shared/permissions.ts';
 import { badRequest, conflict, forbidden, notFound } from '../lib/errors.ts';
 import { now, slug } from '../lib/ids.ts';
-import { holdsName, namesOf } from '../lib/people.ts';
+import { chosenUsername, holdsName, isCardUsername, namesOf } from '../lib/people.ts';
 import { lastDayOf } from '../lib/zone.ts';
 import { endOpenAccess } from './accessEnding.ts';
 import { audit } from './audit.ts';
@@ -161,7 +161,7 @@ export function setOrgStatus(ctx: AppContext, actor: SessionUser, orgId: string,
 }
 
 export function orgRoleHolders(ctx: AppContext, orgId: string): OrgRoleHolder[] {
-  const rows = ctx.db.prepare(`SELECT r.user_id, u.username, u.first_name, u.last_name, rk.abbr AS rank_abbr, r.role, r.granted_by, g.first_name || ' ' || g.last_name AS granted_by_name, r.expires_at, r.created_at
+  const rows = ctx.db.prepare(`SELECT r.user_id, ${chosenUsername('u')} AS username, u.first_name, u.last_name, rk.abbr AS rank_abbr, r.role, r.granted_by, g.first_name || ' ' || g.last_name AS granted_by_name, r.expires_at, r.created_at
       FROM org_roles r JOIN users u ON u.id = r.user_id LEFT JOIN ranks rk ON rk.id = u.rank_id LEFT JOIN users g ON g.id = r.granted_by
      WHERE r.org_id = ? AND u.active = 1 AND (r.expires_at IS NULL OR r.expires_at > ?) ORDER BY CASE r.role WHEN 'owner' THEN 0 WHEN 'admin' THEN 1 WHEN 'records' THEN 2 ELSE 3 END, u.last_name`)
     .all(orgId, now()) as Array<Omit<OrgRoleHolder, 'member'>>;
@@ -413,7 +413,8 @@ export function setUnitLeader(ctx: AppContext, actor: SessionUser, orgId: string
  * units with billet and roles. The file took the rows the Unit Manager console lists, so it also carried each Marine's
  * EDIPI and how they sign in (last sign-in, second factor, passkeys, lockout, a forced password change) and how many
  * other commands they serve in. None of that is structure, and a file leaves the service: it is named here field by
- * field, so a column added to the console's list is not added to the file.
+ * field, so a column added to the console's list is not added to the file. A username made from a card is its number, the
+ * EDIPI, and is left empty.
  */
 export function exportOrganization(ctx: AppContext, orgId: string) {
   const org = getOrg(ctx, orgId);
@@ -426,7 +427,7 @@ export function exportOrganization(ctx: AppContext, orgId: string) {
     units: orgUnits(ctx, orgId),
     roles: (ctx.db.prepare('SELECT id, unit_id, key, name, description, position, permissions, is_default FROM roles WHERE unit_id IN (SELECT value FROM json_each(?)) ORDER BY unit_id, position DESC').all(unitIds) as Array<{ permissions: number } & Record<string, unknown>>)
       .map((r) => ({ ...r, permission_names: listPermissions(r.permissions) })),
-    members: allOrgMembers(ctx, orgId).map((m) => ({ id: m.id, username: m.username, first_name: m.first_name, last_name: m.last_name, rank_abbr: m.rank_abbr, active: m.active, units: m.units })),
+    members: allOrgMembers(ctx, orgId).map((m) => ({ id: m.id, username: isCardUsername(m.username) ? null : m.username, first_name: m.first_name, last_name: m.last_name, rank_abbr: m.rank_abbr, active: m.active, units: m.units })),
     organization_roles: orgRoleHolders(ctx, orgId),
   };
 }

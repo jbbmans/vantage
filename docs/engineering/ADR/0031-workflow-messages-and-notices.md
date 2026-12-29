@@ -85,7 +85,9 @@ Someone may write, be asked, be named, be offered in the person picker, or be pu
 
 A counselor is pushed comments only while `stillCounsels`. Mentions and the picker look only among the record's Marine
 and the members of its Unit Instance, then keep those who speak. `@username` exactly, or a first and last name run
-together when exactly one such person matches; never after a letter or digit, so an e-mail address is no mention. At
+together when exactly one such person matches; never after a letter or digit, so an e-mail address is no mention.
+(Amended 2026-12-29: an account made from a card is named by its first and last name, tagged where two people share one,
+because its username is the card's number.) At
 most 10 people per message (400, never quietly cut). The answer to a comment says who was told and which names were not.
 
 ### 3. Notices know what they are about

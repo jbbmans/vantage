@@ -54,7 +54,10 @@ export const answerSchema = z.object({
 
 export const assignmentNoteSchema = z.string().trim().max(ASSIGNMENT_NOTE_MAX, `Keep the note under ${ASSIGNMENT_NOTE_MAX} characters.`);
 
-/** One person who may be named or asked on a record. */
+/**
+ * One person who may be named or asked on a record. `username` is what names them after an @: their username or, where
+ * that is a card's number, their first and last name run together.
+ */
 export interface Speaker { id: string; username: string; name: string; rank: string | null }
 /** The picker's answer. `more`: it stopped at its limit before reading every match, so typing more of a name may find others. */
 export interface SpeakersResponse { people: Speaker[]; more: boolean }
@@ -65,7 +68,8 @@ export interface DiscussionEntry {
   record_id: string;
   kind: CommentKind;
   author_id: string;
-  author_username: string;
+  /** None where it is a card's number, which nobody is shown here. */
+  author_username: string | null;
   author_first_name: string;
   author_last_name: string;
   author_rank: string | null;

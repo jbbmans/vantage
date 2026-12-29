@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { ensureSetup, loginAs, OPERATOR, PASSWORD } from './fixtures';
+import { ensureSetup, joinUnit, loginAs, OPERATOR, PASSWORD, registerAs } from './fixtures';
 
 const H = { 'content-type': 'application/json', 'x-vantage-client': '1' };
 
@@ -86,4 +86,40 @@ test('a project page holds typed work and says where each row came from', async 
 
   await page.reload();
   await expect(page.getByText('Ring the comptroller about the mismatch')).toBeVisible();
+});
+
+test('someone who signs in with a card is named in a comment by name, and nobody is shown the card’s number', async ({ page, browser, request }) => {
+  await ensureSetup(request);
+  await loginAs(page, OPERATOR.username);
+  // An account made from a card is `edipi-` and its number, as a card's first sign-in makes it.
+  const number = String(Date.now()).slice(-10);
+  const last = `Dyke${number.replace(/\d/g, (d) => 'abcdefghij'[Number(d)])}`;
+  const theirs = await browser.newContext();
+  const sam = await theirs.newPage();
+  await registerAs(sam, `edipi-${number}`, { first_name: 'Sam', last_name: `Van ${last}`, rank_id: 'SSgt' });
+  await joinUnit(page.request, sam.request);
+  const assignee = (await (await sam.request.get('/api/me')).json()).user.id as string;
+  const made = await page.request.post('/api/records/tasks', { headers: H, data: { title: `Synthetic tasking ${last}`, visibility: 'unit', unit_id: 'G8', assignee_id: assignee } });
+  expect(made.status()).toBe(201);
+
+  await page.goto(`/records/tasks/${(await made.json()).id}`);
+  await page.getByRole('button', { name: 'Name someone' }).click();
+  await page.getByRole('combobox', { name: 'Name someone' }).fill(`sam van ${last}`);
+  const found = page.getByRole('option', { name: new RegExp(`Sam Van ${last}`) });
+  await expect(found).toHaveText(new RegExp(`@SamVan${last}$`));
+  await found.click();
+  await expect(page.getByLabel('Write a remark')).toHaveValue(`@SamVan${last} `);
+  await page.getByLabel('Write a remark').pressSequentially('please look.');
+  await page.getByRole('button', { name: 'Post' }).click();
+  await expect(page.getByRole('listitem').filter({ hasText: `@SamVan${last} please look.` })).toBeVisible();
+  await expect(page.getByRole('status').filter({ hasText: `Sam Van ${last}` })).toContainText('told');
+  await expect(page.locator('body')).not.toContainText(number);
+
+  // Nor is it printed on their own pages, which show no more than its last four digits.
+  await sam.goto('/notifications');
+  await expect(sam.getByText(/mentioned you/).first()).toBeVisible();
+  await sam.goto('/settings');
+  await expect(sam.getByText(`Sam Van ${last} · Staff Sergeant`)).toBeVisible();
+  await expect(sam.locator('body')).not.toContainText(number);
+  await theirs.close();
 });

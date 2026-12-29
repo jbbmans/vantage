@@ -6,7 +6,7 @@ import { canRead, dutyReviewAuthority, unfinalized, type RecordRow } from '../au
 import { badRequest, conflict, forbidden, notFound, tooMany } from '../lib/errors.ts';
 import { parse } from '../lib/http.ts';
 import { newId, now } from '../lib/ids.ts';
-import { chosenUsername, holdsName, namesOf } from '../lib/people.ts';
+import { chosenUsername, holdsName, isCardUsername, namesOf, plainRunTogether, runTogether, runTogetherSql, withoutCardNumbers } from '../lib/people.ts';
 import { limiters } from '../auth/limiter.ts';
 import { audit } from './audit.ts';
 import { holdState } from './holds.ts';
@@ -125,7 +125,7 @@ function heldFrom(ctx: AppContext, host: Host, authorId: string) {
 }
 
 const nameOf = (u: { first_name?: string | null; last_name?: string | null; username?: string | null; rank?: string | null }) =>
-  [u.rank, `${u.first_name ?? ''} ${u.last_name ?? ''}`.trim() || u.username].filter(Boolean).join(' ');
+  [u.rank, `${u.first_name ?? ''} ${u.last_name ?? ''}`.trim() || (u.username && !isCardUsername(u.username) ? u.username : 'Someone')].filter(Boolean).join(' ');
 
 export { whoActs };
 
@@ -153,24 +153,50 @@ function mentionNames(body: string): string[] {
   return [...new Set([...body.matchAll(MENTION)].map((m) => m[1].replace(/[.-]+$/, '').toLowerCase()).filter((n) => n.length >= 2))];
 }
 
+/** A name with the start of its account's id after it, which tells two people of one name apart: "SamVanDyke.3fa9". */
+const TAGGED = /^(.+)\.([0-9a-f]{4})$/;
+
 /**
- * Who a message names: `@username` exactly, or a run-together first and last name when exactly one such person may be
- * named on this record. Everyone else named is "not told", without saying why. A private message, one said before a
- * counseling was final, names only its two parties, even when it is edited once the counseling is final.
+ * What is written after an @ to name each of these people: their username or, where that is a card's number, their first
+ * and last name run together, tagged when that alone would not name them.
  */
-function resolveMentions(ctx: AppContext, host: Host, author: SessionUser, body: string, isPrivate: boolean): Told & { ids: string[] } {
+function mentionWords(ctx: AppContext, host: Host, isPrivate: boolean, people: readonly Candidate[]): Map<string, string> {
+  const wanted = [...new Set(people.filter((p) => isCardUsername(p.username)).map((p) => runTogether(p).toLowerCase()))];
+  const marks = wanted.map(() => '?').join(',');
+  const sharing = wanted.length ? pool(ctx, host, isPrivate, `lower(u.username) IN (${marks}) OR ${runTogetherSql('u')} IN (${marks})`, [...wanted, ...wanted], 200) : [];
+  return new Map(people.map((p) => {
+    if (!isCardUsername(p.username)) return [p.id, p.username];
+    const name = runTogether(p);
+    const alone = plainRunTogether(p) === name && sharing.every((o) => o.id === p.id || (o.username.toLowerCase() !== name.toLowerCase() && runTogether(o).toLowerCase() !== name.toLowerCase()));
+    return [p.id, alone ? name : `${plainRunTogether(p)}.${p.id.slice(0, 4)}`];
+  }));
+}
+
+/**
+ * Who a message names: `@username` exactly, or a run-together first and last name (tagged, where the picker tagged it)
+ * when exactly one such person may be named on this record. Everyone else named is "not told", without saying why, and a
+ * card's number typed after an @ is told of nobody. A private message, one said before a counseling was final, names only
+ * its two parties, even when it is edited once the counseling is final. `already` is whom an edited message named before.
+ */
+function resolveMentions(ctx: AppContext, host: Host, author: SessionUser, body: string, isPrivate: boolean, already: ReadonlySet<string> = new Set()): Told & { ids: string[] } {
   const names = mentionNames(body);
   if (names.length > MENTION_MAX) throw badRequest(`Name at most ${MENTION_MAX} people in one message.`, { fieldErrors: { body: `At most ${MENTION_MAX} @names.` } });
   if (!names.length) return { ids: [], told: [], not_told: [] };
-  const marks = names.map(() => '?').join(',');
-  const found = pool(ctx, host, isPrivate, `lower(u.username) IN (${marks}) OR lower(u.first_name || u.last_name) IN (${marks})`, [...names, ...names], 200);
+  const tags = names.flatMap((n) => TAGGED.exec(n)?.[2] ?? []);
+  const wanted: Array<[column: string, values: readonly string[]]> = [['lower(u.username)', names], [runTogetherSql('u'), names], ['substr(u.id, 1, 4)', tags], ['u.id', [...already]]];
+  const asked = wanted.filter(([, values]) => values.length);
+  const found = pool(ctx, host, isPrivate, asked.map(([column, values]) => `${column} IN (${values.map(() => '?').join(',')})`).join(' OR '), asked.flatMap(([, values]) => values), 200);
+  const only = (people: Candidate[]) => (people.length === 1 ? people[0] : undefined);
   const scopeOf = scopes(ctx);
   const told: Told['told'] = [];
   const notTold: string[] = [];
   for (const name of names) {
-    const exact = found.find((u) => u.username.toLowerCase() === name);
-    const byName = found.filter((u) => `${u.first_name}${u.last_name}`.toLowerCase() === name);
-    const person = exact ?? (byName.length === 1 ? byName[0] : null);
+    const plainly = (people: Candidate[], written: string) => people.filter((u) => plainRunTogether(u).toLowerCase() === written);
+    const tagged = TAGGED.exec(name);
+    const person = found.find((u) => u.username.toLowerCase() === name && !isCardUsername(name))
+      ?? only(found.filter((u) => runTogether(u).toLowerCase() === name))
+      ?? only(plainly(found.filter((u) => already.has(u.id)), name))
+      ?? (tagged && only(plainly(found.filter((u) => u.id.startsWith(tagged[2])), tagged[1])));
     if (person?.id === author.id) continue;
     if (person && told.some((t) => t.id === person.id)) continue;
     if (person && speaks(ctx, host, person.id, scopeOf(person.id))) told.push({ id: person.id, name: nameOf(person) });
@@ -230,25 +256,29 @@ export function listSpeakers(ctx: AppContext, user: SessionUser, scope: Scope, t
   const reader = mightRead(host);
   const candidates = (limit: number, offset: number) =>
     pool(ctx, host, privateNow(host), `u.id <> ? AND ${named.sql} AND ${reader.where}`, [user.id, ...named.params, ...reader.params], limit, offset);
-  const people: Speaker[] = [];
+  const people: Candidate[] = [];
+  const answer = (more: boolean): SpeakersResponse => {
+    const words = mentionWords(ctx, host, privateNow(host), people);
+    return { people: people.map((c): Speaker => ({ id: c.id, username: words.get(c.id)!, name: nameOf(c), rank: c.rank })), more };
+  };
   for (let read = 0; read < PEOPLE_SCAN; read += PEOPLE_PAGE) {
     const page = candidates(PEOPLE_PAGE, read);
     for (const c of page) {
       if (!offered(c)) continue;
-      people.push({ id: c.id, username: c.username, name: nameOf(c), rank: c.rank });
-      if (people.length === PEOPLE_MAX) return { people, more: false };
+      people.push(c);
+      if (people.length === PEOPLE_MAX) return answer(false);
     }
-    if (page.length < PEOPLE_PAGE) return { people, more: false };
+    if (page.length < PEOPLE_PAGE) return answer(false);
   }
   // Read to the limit: there is more only if someone is left past it.
-  return { people, more: candidates(1, PEOPLE_SCAN).length > 0 };
+  return answer(candidates(1, PEOPLE_SCAN).length > 0);
 }
 
 // Reading a discussion.
 
 const ENTRY = `SELECT c.id, c.record_table, c.record_id, c.kind, c.author_id, c.body, c.mentions, c.addressee_id, c.state, c.reply_to,
             c.closed_at, c.private, c.edited_at, c.created_at,
-            u.username AS author_username, u.first_name AS author_first_name, u.last_name AS author_last_name, r.abbr AS author_rank,
+            ${chosenUsername('u')} AS author_username, u.first_name AS author_first_name, u.last_name AS author_last_name, r.abbr AS author_rank,
             a.first_name AS addressee_first_name, a.last_name AS addressee_last_name, a.username AS addressee_username, ar.abbr AS addressee_rank
        FROM comments c
        JOIN users u ON u.id = c.author_id
@@ -261,10 +291,11 @@ type EntryRow = Omit<DiscussionEntry, 'mentions' | 'private' | 'addressee_name'>
   addressee_first_name: string | null; addressee_last_name: string | null; addressee_username: string | null; addressee_rank: string | null;
 };
 
-function shape(row: EntryRow, canAnswer?: boolean): DiscussionEntry {
+function shape(ctx: AppContext, row: EntryRow, canAnswer?: boolean): DiscussionEntry {
   const { addressee_first_name, addressee_last_name, addressee_username, addressee_rank, ...rest } = row;
   return {
     ...rest,
+    body: withoutCardNumbers(ctx.db, row.body),
     mentions: JSON.parse(String(row.mentions || '[]')) as string[],
     private: Boolean(row.private),
     addressee_name: row.addressee_id ? nameOf({ first_name: addressee_first_name, last_name: addressee_last_name, username: addressee_username, rank: addressee_rank }) : null,
@@ -280,15 +311,15 @@ export function listComments(ctx: AppContext, user: SessionUser, scope: Scope, t
   return rows
     .filter((r) => !r.private || seesPrivate(host, user.id))
     .map((r) => {
-      if (r.state !== 'open' || !r.addressee_id) return shape(r);
+      if (r.state !== 'open' || !r.addressee_id) return shape(ctx, r);
       if (!answers.has(r.addressee_id)) answers.set(r.addressee_id, speaks(ctx, host, r.addressee_id, scopeOf(r.addressee_id)));
-      return shape(r, answers.get(r.addressee_id));
+      return shape(ctx, r, answers.get(r.addressee_id));
     });
 }
 
 export function getComment(ctx: AppContext, id: string): DiscussionEntry | null {
   const row = ctx.db.prepare(`${ENTRY} WHERE c.id = ? AND c.deleted_at IS NULL`).get(id) as EntryRow | undefined;
-  return row ? shape(row) : null;
+  return row ? shape(ctx, row) : null;
 }
 
 /** One entry of this host's discussion its reader may see; any other is no such entry. */
@@ -387,7 +418,7 @@ export function editComment(ctx: AppContext, user: SessionUser, scope: Scope, ta
   const { body } = parse(commentBodySchema, { body: typeof rawBody === 'string' ? rawBody : '' });
   const before = new Set(mentionsOf(existing));
   // An edit keeps the entry's own privacy: what was said between a counseling's two parties stays theirs once it is final.
-  const mentioned = resolveMentions(ctx, host, user, body, Boolean(existing.private));
+  const mentioned = resolveMentions(ctx, host, user, body, Boolean(existing.private), before);
   ctx.db.transaction(() => {
     ctx.db.prepare('UPDATE comments SET body = ?, mentions = ?, edited_at = ? WHERE id = ?').run(body, JSON.stringify(mentioned.ids), now(), commentId);
     tellMentions(ctx, host, user, commentId, mentioned.ids.filter((t) => !before.has(t)));
@@ -636,7 +667,7 @@ function eachRequest(ctx: AppContext, user: { id: string }, scope: Scope, sql: s
       if (!host || (r.private && !seesPrivate(host, user.id))) continue;
       const row = (host.record ?? host.item) as unknown as Record<string, unknown>;
       const keepGoing = visit({
-        id: r.id, kind: r.kind as RequestKind, state: r.state as RequestState, body: r.body, record_table: r.record_table, record_id: r.record_id,
+        id: r.id, kind: r.kind as RequestKind, state: r.state as RequestState, body: withoutCardNumbers(ctx.db, r.body), record_table: r.record_table, record_id: r.record_id,
         label: entityLabel(ctx, host.table, row), url: recordLink(host.table, host.id),
         author_name: nameOf({ first_name: r.author_first_name, last_name: r.author_last_name, username: r.author_username, rank: r.author_rank }),
         addressee_name: nameOf({ first_name: r.addressee_first_name, last_name: r.addressee_last_name, username: r.addressee_username, rank: r.addressee_rank }),

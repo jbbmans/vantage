@@ -26,7 +26,7 @@ export function EnrollDialog({ open, onOpenChange, unitId, unitLabel }: { open: 
     key: ['directory', unitId],
     load: async (q) => {
       const r = await api.directory(unitId, q);
-      return { people: r.results.map((c): Enrollable => ({ id: c.id, username: c.username, name: `${c.rank_abbr || ''} ${c.last_name}, ${c.first_name}`.trim(), rank: c.rank_abbr, candidate: c })), more: r.more };
+      return { people: r.results.map((c): Enrollable => ({ id: c.id, username: c.username ?? '', name: `${c.rank_abbr || ''} ${c.last_name}, ${c.first_name}`.trim(), rank: c.rank_abbr, candidate: c })), more: r.more };
     },
     minLength: 2,
     none: 'Nobody you lead matches. Send an invitation from the Invitations page instead.',
@@ -69,7 +69,7 @@ export function EnrollDialog({ open, onOpenChange, unitId, unitLabel }: { open: 
         )}
         {picked ? (
           <div className="flex items-center justify-between gap-2 rounded-md border border-line px-3 py-2 text-sm">
-            <span><span className="block font-medium text-ink">{picked.rank_abbr || ''} {picked.last_name}, {picked.first_name}</span><span className="block text-xs text-ink-3">@{picked.username}</span></span>
+            <span><span className="block font-medium text-ink">{picked.rank_abbr || ''} {picked.last_name}, {picked.first_name}</span>{picked.username && <span className="block text-xs text-ink-3">@{picked.username}</span>}</span>
             <Button size="xs" variant="ghost" onClick={() => setPicked(null)} aria-label={`Change from ${picked.last_name} to someone else`}>Change</Button>
           </div>
         ) : <PersonPicker search={search} label="Find by username or last name" hint="Two letters or more" autoFocus onChoose={(p) => setPicked(isEnrollable(p) ? p.candidate : null)} />}

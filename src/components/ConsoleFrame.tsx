@@ -13,6 +13,7 @@ import { keys, queryClient, useIdentity, useSavePrefs, type Identity } from '@/l
 import { hasSession, logout, startsAt } from '@/lib/api';
 import { applyAccent, applyDensity, applyTextSize, applyTheme, resolveTheme, storedTheme } from '@/lib/theme';
 import { effectiveBrand, type BrandChoices } from '../../shared/branding';
+import { isCardUsername } from '../../shared/cardUsername';
 import { appHref } from '@/lib/links';
 import { cn } from '@/lib/utils';
 import { centerInStrip, keepFocusClear } from '@/lib/keyboard';
@@ -199,7 +200,7 @@ export function ConsoleLayout({ identity, badge, railLabel, headerLabel, eyebrow
         </nav>
         <div className="border-t border-line p-2">
           <p className="truncate px-2.5 pt-1 text-sm font-semibold text-ink">{who}</p>
-          <p className="truncate px-2.5 pb-2 text-xs text-ink-3">{identity.user.username}</p>
+          <p className="truncate px-2.5 pb-2 text-xs text-ink-3">{isCardUsername(identity.user.username) ? identity.user.rank?.name : identity.user.username}</p>
           <a href={appHref('/')} className="nav-item"><ArrowUpRight className="h-[18px] w-[18px]" strokeWidth={1.6} /><span>Open the app</span></a>
           <button type="button" onClick={() => signOutOfConsole()} className="nav-item w-full"><LogOut className="h-[18px] w-[18px]" strokeWidth={1.6} /><span>Sign out</span></button>
         </div>

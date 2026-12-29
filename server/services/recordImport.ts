@@ -5,6 +5,7 @@ import type { AppContext, SessionUser } from '../context.ts';
 import { HttpError, badRequest, conflict, notFound, unauthorized } from '../lib/errors.ts';
 import { sessionStands } from '../auth/sessions.ts';
 import { newId, now } from '../lib/ids.ts';
+import { isCardUsername } from '../lib/people.ts';
 import { zonedDateOf } from '../lib/clock.ts';
 import { zoneOf } from '../lib/zone.ts';
 import { sha256 } from '../lib/crypto.ts';
@@ -134,6 +135,8 @@ interface SheetInfo { name: string; headers: string[]; rows: Array<Record<string
 interface Source {
   kind: SourceKind;
   exported: ImportReview['exported'];
+  /** The account a Vantage file says it is of, by its id here. */
+  owner?: string;
   notes: string[];
   candidates: Candidate[];
   sheets: SheetInfo[];
@@ -144,6 +147,8 @@ interface Source {
 }
 
 const str = (v: unknown) => (v == null ? '' : String(v));
+/** The first and last name an account's row holds. */
+const nameIn = (row: Row | null): string | null => `${str(row?.first_name)} ${str(row?.last_name)}`.trim() || null;
 
 /** What kind of file this is, refusing an infrastructure backup and the other data exports before anything is read. */
 function detect(content: Buffer): { kind: SourceKind; json?: Row; files?: Map<string, Buffer> } {
@@ -288,8 +293,8 @@ function fromVantage(doc: Row, files: Map<string, Buffer> | null, kind: SourceKi
     if (careerProfile) profile.career = { military_goal: careerProfile.military_goal ?? null, civilian_interests: careerProfile.civilian_interests ?? null };
   }
   return {
-    kind, notes, candidates, sheets: [], profile, attachments, notImported,
-    exported: { username: str(profileDoc?.username ?? ownerDoc?.username) || null, exported_at: str(doc.exported_at) || null, display_name: str((doc.instance as Row | undefined)?.display_name) || null },
+    kind, notes, candidates, sheets: [], profile, attachments, notImported, owner: str(profileDoc?.id ?? ownerDoc?.id),
+    exported: { username: str(profileDoc?.username ?? ownerDoc?.username) || null, name: nameIn(profileDoc ?? ownerDoc), exported_at: str(doc.exported_at) || null, display_name: str((doc.instance as Row | undefined)?.display_name) || null },
   };
 }
 
@@ -1098,10 +1103,13 @@ function reviewOf(row: ImportRow, source: Source | null, state: RunState | null,
 /** The review an import waiting was last given, which its person may or may not have been shown. */
 const storedReview = (row: ImportRow): ImportReview | null => (row.review ? JSON.parse(row.review) as ImportReview : null);
 
+/** Whose file it says it is, by its username, or by name where that is a card's number: a file of some records leaves it out. */
 function withOwnerNote(ctx: AppContext, user: SessionUser, source: Source): Source {
-  const from = source.exported?.username;
-  if (from && from.toLowerCase() !== String((ctx.db.prepare('SELECT username FROM users WHERE id = ?').get(user.id) as { username: string } | undefined)?.username ?? '').toLowerCase()) {
-    source.notes.push(`This export is of the account “${from}”, not yours. What it holds comes in as your own records.`);
+  const { username, name } = source.exported ?? {};
+  const reader = ctx.db.prepare('SELECT username, first_name, last_name FROM users WHERE id = ?').get(user.id) as { username: string; first_name: string; last_name: string };
+  const [theirs, mine] = username ? [username, reader.username] : [name ?? '', nameIn(reader) ?? ''];
+  if (source.owner !== user.id && theirs && theirs.toLowerCase() !== mine.toLowerCase()) {
+    source.notes.push(`This export is of the account “${username && !isCardUsername(username) ? username : name || 'made from a CAC'}”, not yours. What it holds comes in as your own records.`);
   }
   return source;
 }
