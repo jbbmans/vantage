@@ -199,7 +199,7 @@ function useRetention(orgId: string) {
       if (res.blocked) toast.error(res.blocked);
       else if (apply) { toast.success('Disposition applied.'); refresh(); }
     } catch (e) { toast.error(api.errorText(e)); }
-    finally { setBusy(false); setConfirmRun(false); }
+    finally { setBusy(false); }
   };
   return { data, draft, setDraft, preview, setPreview, confirmRun, setConfirmRun, busy, refresh, run };
 }
@@ -296,7 +296,7 @@ export function RetentionConsole({ orgId }: { orgId: string }) {
         )}
       </Panel>
 
-      {draft && <ScheduleForm orgId={orgId} initial={draft} onClose={() => setDraft(null)} onSaved={() => { setDraft(null); setPreview(null); refresh(); }} />}
+      {draft && <ScheduleForm orgId={orgId} initial={draft} onClose={() => setDraft(null)} onSaved={() => { setPreview(null); refresh(); }} />}
 
       <ConfirmDialog
         open={confirmRun} onOpenChange={setConfirmRun} danger

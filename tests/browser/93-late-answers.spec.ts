@@ -686,3 +686,37 @@ test('a change to several Marines, a responsibility, or a draft let go, answered
   await said(page, 'status', 'Draft discarded.');
   await expect(form).toHaveCount(0);
 });
+
+test('a hold refused, or a schedule saved, late is said in a message and leaves alone the form opened since', async ({ page }) => {
+  await loginAs(page, OPERATOR.username);
+  await page.goto('/console/G8/retention');
+  await confirmSudoIfAsked(page);
+  const hold = page.getByRole('dialog', { name: 'Place a legal hold' });
+  const place = hold.getByRole('button', { name: 'Place the hold' });
+  let answer = await holdAnswer(page, /\/api\/orgs\/G8\/holds$/, { answered: (route) => route.fulfill({ status: 503, json: { error: 'The service is being updated.' } }) });
+  await page.getByRole('button', { name: 'Place a hold' }).click();
+  await hold.getByLabel('Reason').fill('Words of the first');
+  await place.click();
+  await hold.getByRole('button', { name: 'Cancel' }).click();
+  await page.getByRole('button', { name: 'Place a hold' }).click();
+  await hold.getByLabel('Reason').fill('Words of the second');
+  await expect(place, 'the first one’s wait is not this one’s').not.toHaveAttribute('aria-busy', 'true');
+  answer();
+  await said(page, 'alert', 'The service is being updated.');
+  await expect(hold.getByRole('alert'), 'nor its refusal').toHaveCount(0);
+  await expect(hold.getByLabel('Reason')).toHaveValue('Words of the second');
+  await hold.getByRole('button', { name: 'Cancel' }).click();
+
+  // Answered here and never sent on, so no schedule is left behind for the specs that read them.
+  answer = await holdAnswer(page, /\/retention\/schedule$/, { method: 'PUT', answered: (route) => route.fulfill({ json: {} }) });
+  const change = (kind: string) => page.getByRole('row').filter({ hasText: kind }).getByRole('button', { name: /^(Set|Edit|Change)$/ }).click();
+  const schedule = (kind: string) => page.getByRole('dialog', { name: `Retention for ${kind}` });
+  await change('Awards');
+  await schedule('Awards').getByRole('button', { name: 'Save schedule' }).click();
+  await schedule('Awards').getByRole('button', { name: 'Cancel' }).click();
+  await change('Trainings');
+  await schedule('Trainings').getByLabel('Authority').fill('Example records schedule, item 12');
+  answer();
+  await said(page, 'status', 'Schedule saved.');
+  await expect(schedule('Trainings').getByLabel('Authority')).toHaveValue('Example records schedule, item 12');
+});

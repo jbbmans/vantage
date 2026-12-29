@@ -4,6 +4,7 @@ import { ConfirmDialog, Dialog } from '@/components/ui/Dialog';
 import { useToast } from '@/components/ui/toast';
 import { withSudo } from '@/components/SudoDialog';
 import { PersonPicker, type PersonSearch } from '@/components/PersonPicker';
+import { usePending } from '@/lib/useAct';
 import * as api from '@/lib/api';
 import { humanize, timeAgo } from '@/lib/utils';
 import type { LegalHold, OrgHold, OrgRetention } from '../../../shared/api/orgs';
@@ -19,7 +20,7 @@ export function LegalHolds({ orgId, holds, holdableTypes, refresh }: { orgId: st
   const toast = useToast();
   const [draft, setDraft] = useState<HoldDraft | null>(null);
   const [releasing, setReleasing] = useState<OrgHold | null>(null);
-  const [saving, setSaving] = useState(false);
+  const [during, saving] = usePending(Boolean(draft));
   const [refused, setRefused] = useState('');
   // Whom a hold may name. Its own search: whoever places holds need not hold the member list.
   const search = useMemo<PersonSearch>(() => ({
@@ -38,15 +39,14 @@ export function LegalHolds({ orgId, holds, holdableTypes, refresh }: { orgId: st
   const complete = Boolean(draft?.reason.trim()) && (draft?.scope !== 'user' || Boolean(draft.who)) && (draft?.scope !== 'record_type' || Boolean(draft.record_type));
   const close = () => { setDraft(null); setRefused(''); };
   // The form closes once the hold is placed. Refused, it stays with what was typed and says why.
-  const place = async () => {
+  const place = () => during(async (here) => {
     if (!draft) return;
-    setSaving(true); setRefused('');
+    setRefused('');
     try {
       await withSudo(() => api.orgPlaceHold(orgId, { scope: draft.scope, subject_id: draft.who?.id ?? null, record_type: draft.record_type || null, reason: draft.reason }));
-      toast.success('Hold placed.'); close(); refresh();
-    } catch (e) { setRefused(api.errorText(e)); }
-    finally { setSaving(false); }
-  };
+      toast.success('Hold placed.'); refresh(); if (here()) close();
+    } catch (e) { if (here()) setRefused(api.errorText(e)); else toast.error(api.errorText(e)); }
+  });
 
   return (
     <Panel title="Legal holds" subtitle="A hold suspends disposition for what it covers and always wins over a schedule." action={<Button size="sm" onClick={() => setDraft({ scope: 'instance', who: null, record_type: '', reason: '' })}>Place a hold</Button>}>

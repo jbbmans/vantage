@@ -3,6 +3,7 @@ import { Button, Field, Input, Select, Switch, useRefusal } from '@/components/u
 import { Dialog } from '@/components/ui/Dialog';
 import { useToast } from '@/components/ui/toast';
 import { withSudo } from '@/components/SudoDialog';
+import { usePending } from '@/lib/useAct';
 import * as api from '@/lib/api';
 import { humanize } from '@/lib/utils';
 import type { Disposition, RetentionSchedule } from '../../../shared/api/orgs';
@@ -13,20 +14,21 @@ export type ScheduleDraft = Pick<RetentionSchedule, 'record_type' | 'disposition
 export function ScheduleForm({ orgId, initial, onClose, onSaved }: { orgId: string; initial: ScheduleDraft; onClose: () => void; onSaved: () => void }) {
   const toast = useToast();
   const [draft, setDraft] = useState(initial);
-  const [saving, setSaving] = useState(false);
+  const [during, saving] = usePending();
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [refused, setRefused] = useState('');
   const form = useRef<HTMLDivElement | null>(null);
   const refuse = useRefusal(form, setRefused);
-  const save = async () => {
-    setSaving(true); setErrors({}); setRefused('');
+  const save = () => during(async (here) => {
+    setErrors({}); setRefused('');
     try {
       await withSudo(() => api.orgSaveSchedule(orgId, { ...draft, retain_days: Number(draft.retain_days) }));
-      toast.success('Schedule saved.'); onSaved();
+      toast.success('Schedule saved.'); onSaved(); if (here()) onClose();
     } catch (e) {
+      if (!here()) { toast.error(api.errorText(e)); return; }
       setErrors(e instanceof api.ApiError ? e.fieldErrors || {} : {}); refuse(api.errorText(e));
-    } finally { setSaving(false); }
-  };
+    }
+  });
   return (
     <Dialog open onOpenChange={(o) => { if (!o) onClose(); }} title={`Retention for ${humanize(draft.record_type)}`} size="sm"
       footer={<><Button variant="ghost" onClick={onClose}>Cancel</Button><Button variant="primary" loading={saving} onClick={save}>Save schedule</Button></>}>
