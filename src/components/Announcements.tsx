@@ -6,6 +6,7 @@ import { ConfirmDialog, Dialog } from '@/components/ui/Dialog';
 import { useToast } from '@/components/ui/toast';
 import { withSudo } from '@/components/SudoDialog';
 import { HistoryTable, useHistoryRefresh, type HistorySource } from '@/components/SettingHistory';
+import { usePending } from '@/lib/useAct';
 import * as api from '@/lib/api';
 import { readFailed } from '@/lib/loadState';
 import { formatStamp } from '@/lib/utils';
@@ -40,23 +41,26 @@ export const toLocalInput = (iso: string | null | undefined) => {
 };
 export const fromLocalInput = (value: string) => (value ? new Date(value).toISOString() : null);
 
-function AnnouncementForm({ initial, submitLabel, onSubmit, onCancel }: {
-  initial?: Announcement; submitLabel: string; onSubmit: (body: api.AnnouncementBody) => Promise<void>; onCancel?: () => void;
+function AnnouncementForm({ initial, submitLabel, onSubmit, onDone, onCancel }: {
+  initial?: Announcement; submitLabel: string; onSubmit: (body: api.AnnouncementBody) => Promise<void>;
+  /** It was taken, and this form is still the one on screen. */
+  onDone?: () => void; onCancel?: () => void;
 }) {
+  const toast = useToast();
   const startFixed = initial?.state === 'showing';
   const [message, setMessage] = useState(initial?.message ?? '');
   const [starts, setStarts] = useState(initial ? toLocalInput(initial.startsAt) : '');
   const [ends, setEnds] = useState(toLocalInput(initial?.endsAt));
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [problem, setProblem] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
+  const [during, busy] = usePending();
   const form = useRef<HTMLFormElement | null>(null);
   const summary = useRef<HTMLParagraphElement | null>(null);
   const refuse = useRefusal(form, () => summary.current?.focus());
   // A start typed means it waits for it; one already past starts now, as the server keeps it.
   const later = Boolean(starts);
-  const submit = async () => {
-    setBusy(true); setErrors({}); setProblem(null);
+  const submit = () => during(async (here) => {
+    setErrors({}); setProblem(null);
     try {
       // A time left as it was is not sent again: in the hour a clock repeats, the typed time could read as the other one.
       const same = (typed: string, was: string | null | undefined) => Boolean(initial) && typed === toLocalInput(was);
@@ -66,11 +70,13 @@ function AnnouncementForm({ initial, submitLabel, onSubmit, onCancel }: {
         ...(same(ends, initial?.endsAt) ? {} : { endsAt: fromLocalInput(ends) }),
       });
       if (!initial) { setMessage(''); setStarts(''); setEnds(''); }
+      if (here()) onDone?.();
     } catch (e) {
+      if (!here()) { toast.error(api.errorText(e)); return; }
       const fieldErrors = e instanceof api.ApiError ? e.fieldErrors || {} : {};
       setErrors(fieldErrors); setProblem(Object.keys(fieldErrors).length ? null : api.errorText(e)); refuse(api.errorText(e));
-    } finally { setBusy(false); }
-  };
+    }
+  });
   return (
     <form ref={form} className="space-y-3" onSubmit={(e) => { e.preventDefault(); void submit(); }}>
       <Field label="Message" required hint={`${message.trim().length} of ${ANNOUNCEMENT_MAX} characters`} error={errors.message}>
@@ -124,7 +130,6 @@ export function AnnouncementsConsole({ source, canEdit, audience, readOnly }: { 
   const refreshHistory = useHistoryRefresh();
   const [editing, setEditing] = useState<Announcement | null>(null);
   const [withdrawing, setWithdrawing] = useState<Announcement | null>(null);
-  const [busy, setBusy] = useState(false);
   const list = useRef<HTMLDivElement>(null);
   if (q.isPending) return <Skeleton className="h-64" />;
   if (readFailed(q) || !q.data) return <div className="card"><EmptyState title="Could not load" description={api.errorText(q.error)} action={<Button onClick={() => q.refetch()}>Retry</Button>} /></div>;
@@ -140,17 +145,16 @@ export function AnnouncementsConsole({ source, canEdit, audience, readOnly }: { 
   const edit = async (body: api.AnnouncementBody) => {
     if (!editing) return;
     await withSudo(() => source.edit(editing.id, body));
-    toast.success('Announcement changed.'); setEditing(null); void refresh();
+    toast.success('Announcement changed.'); void refresh();
   };
   const withdraw = async () => {
     if (!withdrawing) return;
-    setBusy(true);
     try {
       await withSudo(() => source.withdraw(withdrawing.id)); toast.success('Withdrawn. It is gone from every page.');
       await refresh();
       // Its row has moved with its buttons: once the dialog has closed, focus goes to the list it was in.
       window.setTimeout(() => { if (!document.activeElement || document.activeElement === document.body) list.current?.focus(); }, 300);
-    } catch (e) { toast.error(api.errorText(e)); } finally { setBusy(false); setWithdrawing(null); }
+    } catch (e) { toast.error(api.errorText(e)); }
   };
   return (
     <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
@@ -173,9 +177,9 @@ export function AnnouncementsConsole({ source, canEdit, audience, readOnly }: { 
         <HistoryTable label="Announcement history" showSetting={false} {...source.history} />
       </Panel>
       <Dialog open={Boolean(editing)} onOpenChange={(o) => { if (!o) setEditing(null); }} title="Edit the announcement" size="md">
-        {editing && <AnnouncementForm initial={editing} submitLabel="Save" onSubmit={edit} onCancel={() => setEditing(null)} />}
+        {editing && <AnnouncementForm initial={editing} submitLabel="Save" onSubmit={edit} onDone={() => setEditing(null)} onCancel={() => setEditing(null)} />}
       </Dialog>
-      <ConfirmDialog open={Boolean(withdrawing)} onOpenChange={(o) => { if (!o) setWithdrawing(null); }} loading={busy} confirmLabel="Withdraw"
+      <ConfirmDialog open={Boolean(withdrawing)} onOpenChange={(o) => { if (!o) setWithdrawing(null); }} confirmLabel="Withdraw"
         title="Withdraw this announcement?"
         body={withdrawing ? <><p className="break-words">“{withdrawing.message}”</p><p className="mt-2 text-ink-3">{withdrawing.state === 'scheduled' ? 'It will not show at all.' : 'It goes from every page within a minute.'} The history keeps it.</p></> : null}
         onConfirm={withdraw} />

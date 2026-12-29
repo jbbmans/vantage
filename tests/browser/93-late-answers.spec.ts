@@ -783,3 +783,52 @@ test('a roster read, or sign-in details sent, late fills in nothing in the dialo
   await said(page, 'status', /^Sign-in details sent to 0 people before you stopped\.$/);
   await expect(send).toBeEnabled();
 });
+
+test('an announcement changed or withdrawn late leaves alone the one opened since', async ({ page }) => {
+  await loginAs(page, OPERATOR.username);
+  const posted: Array<{ id: string; message: string }> = [];
+  for (const n of ['First', 'Second']) {
+    const res = await page.request.post('/api/orgs/G8/announcements', { headers: H, data: { message: `${n} notice ${unique('')}` } });
+    expect(res.ok(), await res.text()).toBeTruthy();
+    posted.push((await res.json()).announcement);
+  }
+  const [first, second] = posted as [typeof posted[number], typeof posted[number]];
+  try {
+    await page.goto('/console/G8/announcements');
+    await confirmSudoIfAsked(page);
+    const dialog = page.getByRole('dialog', { name: 'Edit the announcement' });
+    const words = dialog.getByLabel('Message');
+    const press = (what: 'Edit' | 'Withdraw', which: { message: string }) => page.locator('[data-announcement="showing"]').filter({ hasText: which.message }).getByRole('button', { name: new RegExp(`^${what} the announcement`) }).click();
+    let answer = await holdAnswer(page, /\/announcements\/[^/]+$/, { method: 'PATCH', answered: (route) => route.fulfill({ status: 503, json: { error: 'The service is being updated.' } }) });
+    await press('Edit', first);
+    await dialog.getByRole('button', { name: 'Save' }).click();
+    await dialog.getByRole('button', { name: 'Cancel' }).click();
+    await press('Edit', second);
+    answer();
+    await said(page, 'alert', 'The service is being updated.');
+    await expect(dialog.getByRole('alert')).toHaveCount(0);
+    answer = await holdAnswer(page, /\/announcements\/[^/]+$/, { method: 'PATCH' });
+    await dialog.getByRole('button', { name: 'Save' }).click();
+    await dialog.getByRole('button', { name: 'Cancel' }).click();
+    await press('Edit', first);
+    await words.fill('Words of the second');
+    answer();
+    await said(page, 'status', 'Announcement changed.');
+    await expect(words).toHaveValue('Words of the second');
+    await dialog.getByRole('button', { name: 'Cancel' }).click();
+
+    const question = page.getByRole('dialog', { name: 'Withdraw this announcement?' });
+    answer = await holdAnswer(page, /\/withdraw$/);
+    await press('Withdraw', first);
+    await question.getByRole('button', { name: 'Withdraw' }).click();
+    await question.getByRole('button', { name: 'Cancel' }).click();
+    await press('Withdraw', second);
+    await expect(question.getByRole('button', { name: 'Withdraw' })).not.toHaveAttribute('aria-busy', 'true');
+    answer();
+    await said(page, 'status', 'Withdrawn. It is gone from every page.');
+    await expect(page.locator('[data-announcement="withdrawn"]').filter({ hasText: first.message })).toBeAttached();
+    await expect(question).toContainText(second.message);
+  } finally {
+    for (const a of posted) await page.request.post(`/api/orgs/G8/announcements/${a.id}/withdraw`, { headers: H });
+  }
+});
