@@ -52,7 +52,7 @@ export function DutyViewDialog({ viewed, identity, setView, setOpenId, editViewe
   return (
     <Dialog open={Boolean(viewed)} onOpenChange={(o) => { if (!o) { setView(null); setOpenId(''); } }} title={viewed ? viewed.title || viewed.duty_type_name || 'Duty' : ''} description={viewed ? dutyTimes(viewed) : undefined} size="lg"
       footer={viewed ? <><DownloadMenu size="sm" choices={recordDownloads('duties', viewed.id, true)} />{canCorrectDuty(identity, viewed) && viewed.approval_status !== 'returned' && <Button onClick={() => editViewed(viewed)}>Edit</Button>}</> : undefined}>
-      {viewed && <DutyViewBody row={viewed} identity={identity} onDecided={setView} onCorrect={editViewed} onFiles={refreshView} onUndone={goTo} />}
+      {viewed && <DutyViewBody row={viewed} identity={identity} onDecided={(saved) => setView((v) => (v?.id === saved.id ? saved : v))} onCorrect={editViewed} onFiles={refreshView} onUndone={goTo} />}
     </Dialog>
   );
 }

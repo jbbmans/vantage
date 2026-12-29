@@ -1,4 +1,4 @@
-import { test, expect, type Page, type Route } from '@playwright/test';
+import { test, expect, type Page, type Route, type Browser } from '@playwright/test';
 import { confirmSudoIfAsked, ensureSetup, holdAnswer, instanceDay, joinUnit, loginAs, OPERATOR, PASSWORD, quickLog, registerAs, unique } from './fixtures';
 
 /**
@@ -831,4 +831,48 @@ test('an announcement changed or withdrawn late leaves alone the one opened sinc
   } finally {
     for (const a of posted) await page.request.post(`/api/orgs/G8/announcements/${a.id}/withdraw`, { headers: H });
   }
+});
+
+test('an entry on its way to another record type keeps its dialog, where a refusal is read', async ({ page }) => {
+  await loginAs(page, OPERATOR.username);
+  const entry = await page.request.post('/api/records/activities', { headers: H, data: { title: `Received a coin ${unique('')}`, date: instanceDay() } });
+  expect(entry.ok(), await entry.text()).toBeTruthy();
+  await page.goto(`/records/${(await entry.json()).id}`);
+  const move = page.getByRole('dialog', { name: 'Move to another record type' });
+  const answer = await holdAnswer(page, /\/move$/, { answered: (route) => route.fulfill({ status: 503, json: { error: 'The service is being updated.' } }) });
+  await page.getByRole('button', { name: /^Move to…/ }).click();
+  await move.getByRole('button', { name: /^Move to / }).click();
+  await page.keyboard.press('Escape');
+  await expect(move.getByRole('button', { name: 'Cancel' })).toBeDisabled();
+  answer();
+  await expect(move.getByRole('alert'), 'a refusal is read where the words were typed').toHaveText('The service is being updated.');
+});
+
+test('a duty approved late does not come back over the one opened since', async ({ page, browser }) => {
+  await loginAs(page, OPERATOR.username);
+  const types = await page.request.post('/api/orgs/G8/duty-types/standard', { headers: H });
+  expect(types.ok(), await types.text()).toBeTruthy();
+  const { context } = await marine(page, browser, unique('Latewatch'));
+  const { types: offered } = await (await context.request.get('/api/record/duty/options')).json() as { types: Array<{ id: string; code: string }> };
+  const titles = ['First watch ', 'Second watch '].map((t) => unique(t));
+  for (const [i, title] of titles.entries()) {
+    const day = instanceDay(i + 3);
+    const stood = await context.request.post('/api/records/duties', { headers: H, data: { duty_type_id: offered.find((t) => t.code === 'DNCO')!.id, unit_id: 'G8', title, date: day, start_time: '0800', end_date: day, end_time: '1600', visibility: 'unit' } });
+    expect(stood.ok(), await stood.text()).toBeTruthy();
+  }
+  await context.close();
+  await page.goto('/record/duty?who=review');
+  const duty = (title: string) => page.getByRole('dialog', { name: title });
+  const read = (title: string) => page.getByRole('row').filter({ hasText: title }).getByRole('button', { name: title, exact: true }).click();
+  const answer = await holdAnswer(page, /\/api\/records\/duties\/[^/]+\/review$/);
+  await read(titles[0]!);
+  await duty(titles[0]!).getByRole('region', { name: 'Your decision' }).getByRole('button', { name: /^Approve .*for/ }).click();
+  await page.keyboard.press('Escape');
+  await expect(duty(titles[0]!)).toHaveCount(0);
+  await read(titles[1]!);
+  await expect(duty(titles[1]!)).toBeVisible();
+  answer();
+  await said(page, 'status', /^Approved for/);
+  await expect(page.locator('tr').filter({ hasText: titles[0]! }), 'it has left the queue').toHaveCount(0);
+  await expect(duty(titles[1]!)).toBeVisible();
 });

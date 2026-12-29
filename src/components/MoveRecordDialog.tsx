@@ -115,7 +115,8 @@ function MoveForm({ store, row, suggested, open, onOpenChange, onMoved, onUndone
   };
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange} title="Move to another record type" size="md"
+    // While it moves nothing closes it, as its Cancel says, so a refusal is read where the words were typed.
+    <Dialog open={open} onOpenChange={(o) => { if (!saving) onOpenChange(o); }} title="Move to another record type" size="md"
       description={<>“{titleOf(store, data)}” is in {MOVABLE_LABELS[store].place}. Awards and training each keep a record of their own; the move keeps this entry’s history, and you can undo it.</>}
       footer={<><Button variant="ghost" onClick={() => onOpenChange(false)} disabled={saving}>Cancel</Button><Button variant="primary" onClick={submit} loading={saving}>Move to {MOVABLE_LABELS[to].place}</Button></>}>
       <form className="space-y-4" onSubmit={(e) => { e.preventDefault(); submit(); }}>

@@ -183,7 +183,7 @@ export default function MemberDetail() {
         formDraft={{ kind: 'award', subjectId: id, unitId, saved: resumeAward.saved, restore: restoreAward, told: () => fullName(person), onChange: resumeAward.done }} validate={(d: any) => (!d.name.trim() ? 'The award name is required.' : timeframeCheck('awards', d))} fields={(d: any, set, errors) => <AwardFields d={d} set={set} errors={errors} ai={<AiAction workflow="award_citation" input={{ award: d.name, facts: `${d.citation}\n${d.notes}`.trim(), user_id: id, unit_id: unitId, to: d.date || undefined }} label="Draft citation" onResult={(out) => { if (out.citation) set('citation', String(out.citation)); }} />} />} />
       <DutyDialog mode={duty} open={Boolean(duty)} onOpenChange={(o) => { if (!o) setDuty(null); }} onSaved={() => setTab('duty')} />
       <Dialog open={Boolean(dutyViewed)} onOpenChange={(o) => { if (!o) setDutyView(null); }} title={dutyViewed ? dutyViewed.title || dutyViewed.duty_type_name || 'Duty' : ''} description={dutyViewed ? dutyTimes(dutyViewed) : undefined} size="lg">
-        {dutyViewed && <DutyViewBody row={dutyViewed} identity={identity} onDecided={setDutyView} onCorrect={(r) => { setDutyView(null); setDuty({ kind: 'edit', row: r }); }} onFiles={refreshDutyView}
+        {dutyViewed && <DutyViewBody row={dutyViewed} identity={identity} onDecided={(saved) => setDutyView((v) => (v?.id === saved.id ? saved : v))} onCorrect={(r) => { setDutyView(null); setDuty({ kind: 'edit', row: r }); }} onFiles={refreshDutyView}
           onUndone={(entry) => { setDutyView(null); navigate(entryHref(entry.table, entry.id)); }} />}
       </Dialog>
       {/* A shared training, with the evidence it holds (ADR-0025): opened by whoever reads the unit's shared records. */}
