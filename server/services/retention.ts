@@ -1,5 +1,7 @@
 import type { AppContext } from '../context.ts';
 import { newId, now } from '../lib/ids.ts';
+import { nameWords } from '../lib/people.ts';
+import { holdsWords } from '../../shared/nameSearch.ts';
 import { audit } from './audit.ts';
 import { RECORD_TABLE_NAMES, destroyLineage, destroyRecords, forgetImportSnapshots, forgetImportedFiles, lineageHeld } from './records.ts';
 import type { RecordTable } from '../../shared/schemas.ts';
@@ -135,10 +137,10 @@ const HOLD_PEOPLE = 20;
  * The name is matched here rather than in the statement, so either database reads it alike (ADR-0069).
  */
 export function holdPeople(ctx: AppContext, orgId: string, q: string): HoldPeople {
-  const term = q.trim().toLowerCase();
-  const everyone = ctx.db.prepare(`SELECT u.id, rk.abbr AS rank, u.first_name, u.last_name, CASE WHEN u.id ${MEMBER_OF} THEN 0 ELSE 1 END AS gone FROM users u LEFT JOIN ranks rk ON rk.id = u.rank_id
-     WHERE u.id ${HOLDABLE_IN} ORDER BY gone, lower(u.last_name), lower(u.first_name), u.id`).all(orgId, orgId) as Array<{ id: string; rank: string | null; first_name: string; last_name: string; gone: number }>;
-  const found = everyone.filter((m) => [`${m.first_name} ${m.last_name}`, `${m.last_name}, ${m.first_name}`].some((name) => name.toLowerCase().includes(term)));
+  const words = nameWords(q);
+  const everyone = ctx.db.prepare(`SELECT u.id, rk.abbr AS rank, u.first_name, u.middle_initial, u.last_name, CASE WHEN u.id ${MEMBER_OF} THEN 0 ELSE 1 END AS gone FROM users u LEFT JOIN ranks rk ON rk.id = u.rank_id
+     WHERE u.id ${HOLDABLE_IN} ORDER BY gone, lower(u.last_name), lower(u.first_name), u.id`).all(orgId, orgId) as Array<{ id: string; rank: string | null; first_name: string; middle_initial: string | null; last_name: string; gone: number }>;
+  const found = q.trim() && !words.length ? [] : everyone.filter((m) => holdsWords(`${m.first_name} ${m.middle_initial ?? ''} ${m.last_name}`, words));
   return { people: found.slice(0, HOLD_PEOPLE).map((m) => ({ id: m.id, rank: m.rank, name: `${m.first_name} ${m.last_name}`, ...(m.gone ? { left: true as const } : {}) })), more: found.length > HOLD_PEOPLE };
 }
 

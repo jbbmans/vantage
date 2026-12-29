@@ -21,6 +21,7 @@ import { hydrate, withEvidenceCounts, withGoalProgress } from '../services/recor
 import { withCourseDetail } from '../services/courses.ts';
 import { canRead, type RecordRow } from '../authz/records.ts';
 import { newId, now } from '../lib/ids.ts';
+import { chosenUsername, holdsName, namesOf } from '../lib/people.ts';
 import { readableSubtree, unitDashboard, unitOverview } from '../services/dashboard.ts';
 import { unitAnalytics, unitAnalyticsDrill } from '../services/unitAnalytics.ts';
 import { isAnalyticsSection, type AnalyticsSection } from '../../shared/unitAnalytics.ts';
@@ -192,12 +193,12 @@ const DIRECTORY_SCAN = 500;
 orgRouter.get('/directory', wrap((req, res) => {
   const ctx = req.ctx;
   const unitId = String(req.query.unit_id || '');
-  const q = String(req.query.q || '').trim().toLowerCase().slice(0, 40);
+  const q = String(req.query.q || '').trim().slice(0, 60);
   const scope = scopeFor(ctx, req.user, req);
   if (!unitId) throw badRequest('A destination unit is required.');
   if (!can(scope, PERMISSIONS.MANAGE_MEMBERS, unitId)) throw forbidden('You cannot enroll members in that unit.');
   if (q.length < 2) throw badRequest('Enter at least two characters.', { fieldErrors: { q: 'Enter at least two characters.' } });
-  const pattern = `${q.replace(/[\\%_]/g, '\\$&')}%`;
+  const named = holdsName(`${namesOf('u')} || ' ' || coalesce(${chosenUsername('u')}, '')`, q, { begins: true });
   // Only units in the destination's Unit Instance: leading people in another organization is no claim on them here.
   const managed = JSON.stringify(unitsWith(scope, PERMISSIONS.MANAGE_MEMBERS).filter((u) => sameInstance(ctx, u, unitId)));
   const destinationOrg = orgOfUnit(ctx, unitId);
@@ -206,7 +207,7 @@ orgRouter.get('/directory', wrap((req, res) => {
   // the list is cut to its length, a batch at a time in name order, so someone past the first few dozen by name is still
   // offered when those before them are peers or seniors.
   const batch = ctx.db.prepare(`SELECT u.id, u.username, u.first_name, u.last_name, r.abbr AS rank_abbr FROM users u LEFT JOIN ranks r ON r.id = u.rank_id
-    WHERE u.active = 1 AND (u.username LIKE ? ESCAPE '\\' OR u.last_name LIKE ? ESCAPE '\\' COLLATE NOCASE)
+    WHERE u.active = 1 AND ${named.sql}
       AND EXISTS (SELECT 1 FROM unit_members lm WHERE lm.user_id = u.id AND lm.unit_id IN (SELECT value FROM json_each(?)))
       AND NOT EXISTS (SELECT 1 FROM unit_members um WHERE um.user_id = u.id AND um.unit_id = ?)
       AND (u.last_name, u.first_name, u.id) > (?, ?, ?)
@@ -216,7 +217,7 @@ orgRouter.get('/directory', wrap((req, res) => {
   let scanned = 0;
   let more = false;
   while (!more && scanned < DIRECTORY_SCAN) {
-    const rows = batch.all(pattern, pattern, managed, unitId, ...after, Math.min(DIRECTORY_BATCH, DIRECTORY_SCAN - scanned)) as AccountRef[];
+    const rows = batch.all(...named.params, managed, unitId, ...after, Math.min(DIRECTORY_BATCH, DIRECTORY_SCAN - scanned)) as AccountRef[];
     const targets = scopesFor(ctx, rows.map((r) => r.id), req);
     for (const r of rows) {
       const offered = leadsForEnrollment(scope, targets.get(r.id)!, destinationOrg);
@@ -229,7 +230,7 @@ orgRouter.get('/directory', wrap((req, res) => {
     after = [last.last_name, last.first_name, last.id];
   }
   // Read to the limit: there may be more only if someone is left past it.
-  if (!more && scanned >= DIRECTORY_SCAN) more = batch.all(pattern, pattern, managed, unitId, ...after, 1).length > 0;
+  if (!more && scanned >= DIRECTORY_SCAN) more = batch.all(...named.params, managed, unitId, ...after, 1).length > 0;
   res.json({ results, more } satisfies DirectoryResponse);
 }));
 

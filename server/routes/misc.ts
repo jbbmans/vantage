@@ -37,6 +37,7 @@ import { listMaradmins, maradminDetail, syncMaradmins, maradminSyncState } from 
 import { audit, auditListedRecords } from '../services/audit.ts';
 import { notifyStaff, recordLink } from '../services/notifications.ts';
 import { now } from '../lib/ids.ts';
+import { holdsName, namesOf } from '../lib/people.ts';
 import { zonedDay, zonedNow } from '../lib/clock.ts';
 import { listItems } from '../services/work.ts';
 import { todayOf, zoneOf } from '../lib/zone.ts';
@@ -502,7 +503,10 @@ miscRouter.get('/search', wrap((req, res) => {
   own('trainings', 'title', 'date', 'training');
   if (scope.readableUnitIds.length) {
     const ph = scope.readableUnitIds.map(() => '?').join(',');
-    const people = req.ctx.db.prepare(`SELECT DISTINCT u.id, u.first_name, u.last_name, r.abbr AS rank_abbr FROM users u JOIN unit_members um ON um.user_id = u.id LEFT JOIN ranks r ON r.id = u.rank_id WHERE u.active = 1 AND um.unit_id IN (${ph}) AND (u.last_name LIKE ? ESCAPE '\\' COLLATE NOCASE OR u.first_name LIKE ? ESCAPE '\\' COLLATE NOCASE) LIMIT 6`).all(...scope.readableUnitIds, like, like) as Array<{ id: string; first_name: string; last_name: string; rank_abbr: string | null }>;
+    const named = holdsName(namesOf('u'), q);
+    const people = req.ctx.db.prepare(`SELECT u.id, u.first_name, u.last_name, r.abbr AS rank_abbr FROM users u LEFT JOIN ranks r ON r.id = u.rank_id
+      WHERE u.active = 1 AND u.id IN (SELECT um.user_id FROM unit_members um WHERE um.unit_id IN (${ph})) AND ${named.sql}
+      ORDER BY lower(u.last_name), lower(u.first_name), u.id LIMIT 6`).all(...scope.readableUnitIds, ...named.params) as Array<{ id: string; first_name: string; last_name: string; rank_abbr: string | null }>;
     for (const p of people) results.push({ type: 'person', id: p.id, title: `${p.rank_abbr || ''} ${p.last_name}, ${p.first_name}`.trim(), subtitle: null, to: `/team/${p.id}` });
   }
   const maradmins = req.ctx.db.prepare(`SELECT id, number, title FROM maradmins WHERE title LIKE ? ESCAPE '\\' COLLATE NOCASE OR number LIKE ? ESCAPE '\\' LIMIT 5`).all(like, like) as Array<{ id: string; number: string; title: string }>;

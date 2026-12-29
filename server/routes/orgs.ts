@@ -23,6 +23,7 @@ import { explainAccess } from '../services/explain.ts';
 import { currentSessionUser, invalidateUserSessions, liveSession } from '../auth/sessions.ts';
 import { unlockAccount } from '../auth/lockout.ts';
 import { now } from '../lib/ids.ts';
+import { isCardUsername } from '../lib/people.ts';
 import { todayOf } from '../lib/zone.ts';
 import { notify } from '../services/notifications.ts';
 import { authorityBeyond, tellOtherInstances } from '../services/identity.ts';
@@ -639,9 +640,6 @@ orgsRouter.get('/:orgId/export', inOrg('org.export'), wrap(async (req, res) => {
   });
 }));
 
-/** A username Vantage made from a card is the person's EDIPI (server/auth/cac.ts); exports leave it out. */
-const CAC_USERNAME = /^edipi-\d+$/i;
-
 /**
  * The Unit Instance's roster as a spreadsheet, for its S-1: who serves where, in which billet and with which roles. No
  * EDIPI, no email address, and nothing anyone recorded. Downloading it is in the trail.
@@ -655,7 +653,7 @@ orgsRouter.get('/:orgId/roster.csv', inOrg('org.export'), wrap(async (req, res) 
       const rows = allOrgMembers(req.ctx, org.id).flatMap((m) => {
         const person = m as unknown as { username: string; first_name: string; last_name: string; rank_abbr: string | null; active: number; units: Array<{ unit_id: string; unit: string; billet: string | null; is_primary: number; roles: string | null }> };
         const instanceRoles = holders.filter((h) => h.user_id === m.id).map((h) => ORG_ROLES[h.role].label).join('; ');
-        const base = { last_name: person.last_name, first_name: person.first_name, rank: person.rank_abbr ?? '', username: CAC_USERNAME.test(person.username) ? '' : person.username, status: person.active ? 'active' : 'off', unit_instance_roles: instanceRoles };
+        const base = { last_name: person.last_name, first_name: person.first_name, rank: person.rank_abbr ?? '', username: isCardUsername(person.username) ? '' : person.username, status: person.active ? 'active' : 'off', unit_instance_roles: instanceRoles };
         return person.units.length
           ? person.units.map((u) => ({ ...base, unit_id: u.unit_id, unit: u.unit, billet: u.billet ?? '', primary: u.is_primary ? 'yes' : '', unit_roles: u.roles ?? '' }))
           : [{ ...base, unit_id: '', unit: '', billet: '', primary: '', unit_roles: '' }];

@@ -22,7 +22,7 @@ const noSidewaysScroll = async (page: Page, what: string) => {
 
 /** A Marine registered on their own, who joined G8 with a join code from the leader signed in on `page`. */
 async function marineInG8(page: Page, browser: Browser, last: string) {
-  const username = unique(last.toLowerCase());
+  const username = unique(last.toLowerCase().replace(/[^a-z0-9]/g, ''));
   const other = await browser.newContext();
   const res = await other.request.post('/api/auth/register', { headers: H, data: { username, password: PASSWORD, first_name: 'Sam', last_name: last, rank_id: 'LCpl' } });
   expect(res.ok(), await res.text()).toBeTruthy();
@@ -734,4 +734,25 @@ test('a press under an open list of names lands, though the list folds away and 
   await enroll.evaluate((el) => Promise.all(el.getAnimations({ subtree: true }).map((a) => a.finished)));
   await pressAndHold(page, enroll.getByRole('button', { name: 'Cancel', exact: true }));
   await expect(enroll).toBeHidden();
+});
+
+test('a Marine is found on the roster and in Search by a name typed in either order, or with its rank', async ({ page, browser }) => {
+  await loginAs(page, OPERATOR.username);
+  const last = unique('Van Dyke');
+  const marine = await marineInG8(page, browser, last);
+  await page.goto('/team/roster?unit=G8');
+  const row = page.locator(`[data-person="${marine.id}"]`);
+  await expect(row).toBeVisible();
+  for (const typed of [`Sam ${last}`, `${last}, Sam`, `LCpl ${last}`, `LCpl ${last}, Sam`]) {
+    await page.getByLabel('Search roster').fill(`${typed} nobody`);
+    await expect(row, 'every word counts').toHaveCount(0);
+    await page.getByLabel('Search roster').fill(typed);
+    await expect(row, typed).toBeVisible();
+  }
+  await page.keyboard.press('Control+k');
+  const palette = page.getByRole('dialog');
+  for (const typed of [`Sam ${last}`, `LCpl ${last}, Sam`]) {
+    await palette.getByRole('combobox').fill(typed);
+    await expect(palette.getByRole('option', { name: new RegExp(`^LCpl ${last}, Sam`) }), typed).toBeVisible();
+  }
 });

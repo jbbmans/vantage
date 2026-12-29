@@ -7,6 +7,7 @@ import { ACTIVITY_FEED_SIZE, type ActivityItem } from '../../shared/trends.ts';
 import { rowsToCsv } from '../../shared/csv.ts';
 import { badRequest } from '../lib/errors.ts';
 import { nextTurn, type Spool } from '../lib/spool.ts';
+import { chosenUsername, holdsName, namesOf } from '../lib/people.ts';
 
 /**
  * Reading one audit trail a page at a time: the platform's own (ADR-0011) or a Unit Instance's (ADR-0012). Each is
@@ -69,8 +70,6 @@ export interface AuditTrail {
 export type AuditIndex = 'idx_audit_actor' | 'idx_audit_subject' | 'idx_audit_unit' | 'idx_audit_org';
 const indexed = (trail: AuditTrail) => (trail.index ? ` INDEXED BY ${trail.index}` : '');
 
-const CAC_USERNAME_GLOB = "'edipi-[0-9]*'";
-
 /** Ten digits standing alone: how an EDIPI appears in an entry's words. */
 const EDIPI_IN_WORDS = /(?<!\d)\d{10}(?!\d)/g;
 /**
@@ -97,7 +96,8 @@ export function withoutEdipis<T extends Record<string, unknown> | { entity?: unk
  * to it by the username they were invited by and nothing else until they join (docs/security.md), so an invitation's entry
  * leaves their name out, and no search finds it by that name, until then.
  */
-export const SUBJECT_NAME = `CASE WHEN al.action = 'invite_created' AND NOT EXISTS (SELECT 1 FROM unit_members um JOIN units mu ON mu.id = um.unit_id WHERE um.user_id = al.subject_id AND mu.org_id = al.org_id) THEN NULL ELSE s.first_name || ' ' || s.last_name END`;
+const subjectNamed = (name: string) => `CASE WHEN al.action = 'invite_created' AND NOT EXISTS (SELECT 1 FROM unit_members um JOIN units mu ON mu.id = um.unit_id WHERE um.user_id = al.subject_id AND mu.org_id = al.org_id) THEN NULL ELSE ${name} END`;
+export const SUBJECT_NAME = subjectNamed("s.first_name || ' ' || s.last_name");
 
 /** What a list page shows of each entry: everything but the seals, which only an exported file carries. */
 const LIST_COLUMNS = 'al.seq, al.id, al.at, al.action, al.category, al.actor_id, al.subject_id, al.entity, al.entity_id, al.unit_id, al.org_id, al.detail, al.ip';
@@ -136,15 +136,15 @@ function filterSql(trail: AuditTrail, q: Omit<AuditQuery, 'limit'>) {
     params.push(`${range.from}T00:00:00.000Z`, new Date(Date.parse(`${range.to}T00:00:00.000Z`) + 86_400_000).toISOString());
   }
   if (q.before) { where.push('al.seq < ?'); params.push(q.before); }
-  const username = (p: 'u' | 's') => (trail.hideCacUsernames ? `CASE WHEN ${p}.username GLOB ${CAC_USERNAME_GLOB} THEN NULL ELSE ${p}.username END` : `${p}.username`);
+  const username = (p: 'u' | 's') => (trail.hideCacUsernames ? chosenUsername(p) : `${p}.username`);
   if (q.q) {
     const like = `%${q.q.toLowerCase().replace(/[\\%_]/g, '\\$&')}%`;
-    const people = trail.names ? ["u.first_name || ' ' || u.last_name", SUBJECT_NAME].map((name) => `lower(coalesce(${name}, '')) LIKE ? ESCAPE '\\'`) : [];
+    const people = trail.names ? [namesOf('u'), subjectNamed(namesOf('s'))].map((name) => holdsName(`coalesce(${name}, '')`, q.q!)) : [];
     // A trail that hides EDIPIs never matches one either: not a roster entry's, nor one an entry's words carry.
     const words = trail.hideCacUsernames ? `(lower(coalesce(al.detail, '')) LIKE ? ESCAPE '\\' AND coalesce(al.detail, '') NOT GLOB ${TEN_DIGITS_GLOB})` : `lower(coalesce(al.detail, '')) LIKE ? ESCAPE '\\'`;
     const entity = trail.hideCacUsernames ? "(al.entity_id = ? AND al.entity IS NOT 'personnel_roster')" : 'al.entity_id = ?';
-    where.push(`(lower(al.action) LIKE ? ESCAPE '\\' OR ${words} OR lower(coalesce(${username('u')}, '')) LIKE ? ESCAPE '\\' OR lower(coalesce(${username('s')}, '')) LIKE ? ESCAPE '\\'${people.map((p) => ` OR ${p}`).join('')} OR ${entity}${trail.hideAddresses ? '' : ' OR al.ip = ?'})`);
-    params.push(like, like, like, like, ...people.map(() => like), q.q, ...(trail.hideAddresses ? [] : [q.q]));
+    where.push(`(lower(al.action) LIKE ? ESCAPE '\\' OR ${words} OR lower(coalesce(${username('u')}, '')) LIKE ? ESCAPE '\\' OR lower(coalesce(${username('s')}, '')) LIKE ? ESCAPE '\\'${people.map((p) => ` OR ${p.sql}`).join('')} OR ${entity}${trail.hideAddresses ? '' : ' OR al.ip = ?'})`);
+    params.push(like, like, like, like, ...people.flatMap((p) => p.params), q.q, ...(trail.hideAddresses ? [] : [q.q]));
   }
   return { where: where.join(' AND '), params, username };
 }

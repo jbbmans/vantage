@@ -6,6 +6,7 @@ import { canRead, dutyReviewAuthority, unfinalized, type RecordRow } from '../au
 import { badRequest, conflict, forbidden, notFound, tooMany } from '../lib/errors.ts';
 import { parse } from '../lib/http.ts';
 import { newId, now } from '../lib/ids.ts';
+import { chosenUsername, holdsName, namesOf } from '../lib/people.ts';
 import { limiters } from '../auth/limiter.ts';
 import { audit } from './audit.ts';
 import { holdState } from './holds.ts';
@@ -222,14 +223,13 @@ export function listSpeakers(ctx: AppContext, user: SessionUser, scope: Scope, t
   if (limited) throw tooMany('Too many lookups in a short time. Try again shortly.', limited.retryAfter);
   limiters.peopleLookups.bump(user.id);
   if (!speaks(ctx, host, user.id, scope)) return { people: [], more: false };
-  const term = `%${String(q || '').trim().toLowerCase().slice(0, 60).replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
-  const like = `lower(u.username) LIKE ? ESCAPE '\\' OR lower(u.first_name) LIKE ? ESCAPE '\\' OR lower(u.last_name) LIKE ? ESCAPE '\\' OR lower(u.first_name || ' ' || u.last_name) LIKE ? ESCAPE '\\'`;
+  const named = holdsName(`${namesOf('u')} || ' ' || coalesce(${chosenUsername('u')}, '')`, String(q || '').slice(0, 60));
   const dutyReview = host.table === 'duties' && kind === 'review_request';
   const scopeOf = scopes(ctx);
   const offered = (c: Candidate) => speaks(ctx, host, c.id, scopeOf(c.id)) && (!dutyReview || reviewsDuty(host, c.id, scopeOf(c.id)));
   const reader = mightRead(host);
   const candidates = (limit: number, offset: number) =>
-    pool(ctx, host, privateNow(host), `u.id <> ? AND (${like}) AND ${reader.where}`, [user.id, term, term, term, term, ...reader.params], limit, offset);
+    pool(ctx, host, privateNow(host), `u.id <> ? AND ${named.sql} AND ${reader.where}`, [user.id, ...named.params, ...reader.params], limit, offset);
   const people: Speaker[] = [];
   for (let read = 0; read < PEOPLE_SCAN; read += PEOPLE_PAGE) {
     const page = candidates(PEOPLE_PAGE, read);

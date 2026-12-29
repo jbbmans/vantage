@@ -3,6 +3,7 @@ import type { AppContext, SessionUser } from '../context.ts';
 import { can, PERMISSIONS, positionIn, scopeFor, scopesFor, isUnitOwner, orgOfUnit, detailUnitsFor, subtreeIds, unitTree, seatedLeader, sameInstance, type Scope } from '../authz/scope.ts';
 import { badRequest, conflict, forbidden, notFound, HttpError, isBoundaryRefusal } from '../lib/errors.ts';
 import { newId, now } from '../lib/ids.ts';
+import { chosenUsername, holdsName, namesOf } from '../lib/people.ts';
 import { audit } from './audit.ts';
 import { notify } from './notifications.ts';
 import { getUnit, moveMember, primaryOrgOf, setPrimaryUnit } from './org.ts';
@@ -447,15 +448,15 @@ const SUPERVISOR_CHOICES = 10;
 export function supervisorCandidates(ctx: AppContext, scope: Scope, unitId: string, q: string, exceptId: string | null): SupervisorCandidates {
   if (!can(scope, PERMISSIONS.MANAGE_MEMBERS, unitId)) throw forbidden('You cannot manage members in that unit.');
   const orgId = orgOfUnit(ctx, unitId);
-  const term = q.trim().toLowerCase().slice(0, 40);
-  if (!orgId || term.length < 2) return { results: [], more: false };
-  const pattern = `${term.replace(/[\\%_]/g, '\\$&')}%`;
+  const typed = q.trim().slice(0, 60);
+  if (!orgId || typed.length < 2) return { results: [], more: false };
+  const named = holdsName(`${namesOf('u')} || ' ' || coalesce(${chosenUsername('u')}, '')`, typed, { begins: true });
   const units = scope.viewableUnitIds.filter((u) => scope.unitOrg[u] === orgId);
   const rows = ctx.db.prepare(`SELECT DISTINCT u.id, u.first_name, u.last_name, r.abbr AS rank_abbr, r.sort FROM users u LEFT JOIN ranks r ON r.id = u.rank_id
       JOIN unit_members um ON um.user_id = u.id
      WHERE u.active = 1 AND um.unit_id IN (SELECT value FROM json_each(?)) AND u.id IS NOT ?
-       AND (u.last_name LIKE ? ESCAPE '\\' COLLATE NOCASE OR u.first_name LIKE ? ESCAPE '\\' COLLATE NOCASE OR u.username LIKE ? ESCAPE '\\')
-     ORDER BY r.sort DESC, u.last_name, u.first_name, u.id LIMIT ?`).all(JSON.stringify(units), exceptId, pattern, pattern, pattern, SUPERVISOR_CHOICES + 1)
+       AND ${named.sql}
+     ORDER BY r.sort DESC, u.last_name, u.first_name, u.id LIMIT ?`).all(JSON.stringify(units), exceptId, ...named.params, SUPERVISOR_CHOICES + 1)
     .map((row) => { const { sort: _sort, ...ref } = row as PersonnelPersonRef & { sort: number | null }; return ref; });
   return { results: rows.slice(0, SUPERVISOR_CHOICES), more: rows.length > SUPERVISOR_CHOICES };
 }

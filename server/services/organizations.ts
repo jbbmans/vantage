@@ -2,6 +2,7 @@ import type { AppContext, SessionUser } from '../context.ts';
 import { ORG_ROLES, ORG_ROLE_KEYS, PERMISSIONS, listPermissions, type OrgRole, type UnitManagerRole } from '../../shared/permissions.ts';
 import { badRequest, conflict, forbidden, notFound } from '../lib/errors.ts';
 import { now, slug } from '../lib/ids.ts';
+import { holdsName, namesOf } from '../lib/people.ts';
 import { lastDayOf } from '../lib/zone.ts';
 import { endOpenAccess } from './accessEnding.ts';
 import { audit } from './audit.ts';
@@ -308,17 +309,17 @@ function readMemberCursor(cursor: string | null | undefined): MemberKey | null {
  * narrows the list to one of the instance's own units; a unit of another instance matches nobody.
  */
 function memberRows(ctx: AppContext, orgId: string, { q = '', unitId = null, after = null, limit = null }: { q?: string; unitId?: string | null; after?: MemberKey | null; limit?: number | null }): MemberRow[] {
-  const pattern = q.trim() ? `%${q.trim().toLowerCase().replace(/[\\%_]/g, '\\$&')}%` : null;
+  const named = holdsName(`${namesOf('u')} || ' ' || u.username`, q);
   return ctx.db.prepare(`SELECT u.id, u.username, u.email, u.first_name, u.last_name, u.edipi, u.active, u.last_login_at, u.totp_enabled, u.must_change_password,
         CASE WHEN u.locked_until > ? THEN u.locked_until END AS locked_until, rk.abbr AS rank_abbr,
         (SELECT COUNT(*) FROM passkeys p WHERE p.user_id = u.id) AS passkeys,
         (SELECT COUNT(DISTINCT un2.org_id) FROM unit_members um2 JOIN units un2 ON un2.id = um2.unit_id WHERE um2.user_id = u.id AND un2.org_id <> ?) AS other_orgs
       FROM users u LEFT JOIN ranks rk ON rk.id = u.rank_id
-     WHERE u.id IN (${memberIdsSql}) ${pattern ? "AND (lower(u.last_name) LIKE ? ESCAPE '\\' OR lower(u.first_name) LIKE ? ESCAPE '\\' OR lower(u.username) LIKE ? ESCAPE '\\')" : ''}
+     WHERE u.id IN (${memberIdsSql}) AND ${named.sql}
        ${unitId ? 'AND u.id IN (SELECT fm.user_id FROM unit_members fm JOIN units fu ON fu.id = fm.unit_id WHERE fm.unit_id = ? AND fu.org_id = ?)' : ''}
        ${after ? 'AND (u.active < ? OR (u.active = ? AND (u.last_name COLLATE NOCASE, u.first_name COLLATE NOCASE, u.id) > (?, ?, ?)))' : ''}
      ORDER BY u.active DESC, u.last_name COLLATE NOCASE, u.first_name COLLATE NOCASE, u.id LIMIT ?`)
-    .all(now(), orgId, orgId, ...(pattern ? [pattern, pattern, pattern] : []), ...(unitId ? [unitId, orgId] : []), ...(after ? [after[0], after[0], after[1], after[2], after[3]] : []), limit ?? -1) as MemberRow[];
+    .all(now(), orgId, orgId, ...named.params, ...(unitId ? [unitId, orgId] : []), ...(after ? [after[0], after[0], after[1], after[2], after[3]] : []), limit ?? -1) as MemberRow[];
 }
 
 /** Each member with their units in this Unit Instance and the unit roles they hold there, read for these members only. */

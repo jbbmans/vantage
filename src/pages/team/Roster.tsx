@@ -13,6 +13,7 @@ import { invalidateRoster, keys } from '@/lib/queries';
 import * as api from '@/lib/api';
 import { BULK_PERSONNEL_LIMIT } from '../../../shared/bulkWork';
 import { formatDate } from '../../../shared/metrics';
+import { holdsWords, searchWords } from '../../../shared/nameSearch';
 import { cn, isoDay, shortName, useMediaQuery } from '@/lib/utils';
 import { calendarNow } from '@/lib/calendar';
 import type { PersonnelRosterRow } from '../../../shared/types';
@@ -68,7 +69,11 @@ export function Roster({ unit, unitLabel, canManage, subtree, moveTargets }: { u
   // An assignment that has ended is not ending: today and the 90th day, on the reader's calendar, as the unit dashboard counts.
   const [today, soon] = useMemo(() => { const d = calendarNow(); const from = isoDay(d); d.setDate(d.getDate() + 90); return [from, isoDay(d)]; }, []);
   const term = q.trim().toLowerCase();
-  const matching = useMemo(() => (data?.rows || []).filter((r) => !term || [r.first_name, r.last_name, r.rank_abbr, r.mos, r.assignment.billet, r.team_label, r.supervisor?.last_name, ...r.responsibilities].filter(Boolean).join(' ').toLowerCase().includes(term)), [data, term]);
+  // A name is typed as people write one, last name first or with its rank: every word has to be there, in any order.
+  const matching = useMemo(() => {
+    const words = searchWords(term);
+    return (data?.rows || []).filter((r) => !term || (words.length > 0 && holdsWords([r.first_name, r.last_name, r.rank_abbr, r.mos, r.assignment.billet, r.team_label, r.supervisor?.last_name, ...r.responsibilities].filter(Boolean).join(' '), words)));
+  }, [data, term]);
   const shown = useMemo(() => matching.filter((r) => ROSTER_FILTERS.find((f) => f.value === filter)!.test(r, today, soon)), [matching, filter, today, soon]);
   // A new search or filter starts from the top of what it finds.
   useEffect(() => { setLimit(ROSTER_PAGE); }, [term, filter]);

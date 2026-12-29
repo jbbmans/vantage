@@ -13,6 +13,7 @@ import { writeWorkbook, type SheetOut } from '../lib/workbook.ts';
 import { badRequest } from '../lib/errors.ts';
 import { VERSION } from '../version.ts';
 import { now } from '../lib/ids.ts';
+import { chosenUsername } from '../lib/people.ts';
 import { buildZip, type ZipEntry } from '../lib/zip.ts';
 import { membershipHistory } from './membership.ts';
 import { billetSides } from './personnelRecords.ts';
@@ -29,7 +30,7 @@ type Row = Record<string, unknown>;
  * carries another person's EDIPI, as the roster download does not (routes/orgs.ts).
  */
 const nameOf = (p: string) =>
-  `CASE WHEN ${p}.username GLOB 'edipi-[0-9]*' THEN COALESCE((SELECT abbr || ' ' FROM ranks WHERE id = ${p}.rank_id), '') || ${p}.last_name || ', ' || ${p}.first_name ELSE ${p}.username END`;
+  `COALESCE(${chosenUsername(p)}, COALESCE((SELECT abbr || ' ' FROM ranks WHERE id = ${p}.rank_id), '') || ${p}.last_name || ', ' || ${p}.first_name)`;
 
 /** A person as their own export names them: "Cpl Diaz, Ana". */
 function personLabel(ctx: AppContext, id: unknown): string | null {

@@ -24,6 +24,7 @@ import { SCHEMA_VERSION, backupDatabase } from '../db/index.ts';
 import { databaseSize } from '../db/size.ts';
 import { VERSION } from '../version.ts';
 import { newId, now } from '../lib/ids.ts';
+import { holdsName, namesOf } from '../lib/people.ts';
 import { zonedDay } from '../lib/clock.ts';
 import { todayOf } from '../lib/zone.ts';
 import { testMessage } from '../services/mailMessages.ts';
@@ -624,8 +625,9 @@ platformRouter.get('/accounts', requirePlatform('platform.accounts'), wrap((req,
   const params: unknown[] = [now()];
   if (q) {
     const p = `%${q.replace(/[\\%_]/g, '\\$&')}%`;
-    where.push("(lower(u.username) LIKE ? ESCAPE '\\' OR lower(u.last_name) LIKE ? ESCAPE '\\' OR lower(u.first_name) LIKE ? ESCAPE '\\' OR lower(u.email) LIKE ? ESCAPE '\\' OR u.edipi = ?)");
-    params.push(p, p, p, p, q);
+    const named = holdsName(`${namesOf('u')} || ' ' || u.username`, q);
+    where.push(`(${named.sql} OR lower(u.email) LIKE ? ESCAPE '\\' OR u.edipi = ?)`);
+    params.push(...named.params, p, q);
   }
   if (filter === 'locked') { where.push('u.locked_until > ?'); params.push(now()); }
   if (filter === 'inactive') where.push('u.active = 0');
