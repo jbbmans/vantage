@@ -1002,6 +1002,23 @@ test('what a person chose and typed on the review goes with an import cancelled,
   app.ctx.db.prepare("UPDATE record_imports SET updated_at = '2020-01-01T00:00:00.000Z' WHERE id = ?").run(left);
   assert.equal(pruneStagedImports(app.ctx), 1);
   assert.equal(plan(left), '{}', 'left past its time');
+
+  // One cancelled or lapsed before this was so still held them, and so did the name of a file purged since: the prune lets both go.
+  const typed = JSON.stringify({ rows: { a: { fix: { title: 'Counted the vault with the relief' } } } });
+  const open = await waiting('open.csv');
+  const finished = app.ctx.db.prepare("SELECT id, plan FROM record_imports WHERE status = 'imported' AND user_id = ? LIMIT 1").get(other.id) as { id: string; plan: string };
+  for (const id of [cancelled, left, finished.id]) app.ctx.db.prepare('UPDATE record_imports SET plan = ? WHERE id = ?').run(typed, id);
+  const origin = app.ctx.db.prepare("INSERT INTO record_import_origins (id, import_id, user_id, record_table, record_id, action, source_ref, created_at) VALUES (?, ?, ?, ?, ?, 'attached', 'relief-roster.pdf', '2026-01-01T00:00:00.000Z')");
+  const kept = (app.ctx.db.prepare('SELECT id FROM attachments LIMIT 1').get() as { id: string }).id;
+  for (const [id, table, record] of [['ref-gone', 'attachments', 'purged'], ['ref-kept', 'attachments', kept], ['ref-record', 'activities', 'purged']]) origin.run(id, finished.id, other.id, table, record);
+  assert.equal(pruneStagedImports(app.ctx), 0, 'none of them was waiting');
+  assert.deepEqual([cancelled, left].map(plan), ['{}', '{}']);
+  assert.deepEqual([plan(finished.id), /with the relief/.test(plan(open)), status(open)], [typed, true, 'staged'], 'a finished one and an open one keep theirs');
+  const refs = app.ctx.db.prepare("SELECT id, source_ref FROM record_import_origins WHERE id LIKE 'ref-%' ORDER BY id").all() as Array<{ id: string; source_ref: string | null }>;
+  assert.deepEqual(refs.map((r) => [r.id, r.source_ref]), [['ref-gone', null], ['ref-kept', 'relief-roster.pdf'], ['ref-record', 'relief-roster.pdf']]);
+  app.ctx.db.prepare("DELETE FROM record_import_origins WHERE id LIKE 'ref-%'").run();
+  app.ctx.db.prepare('UPDATE record_imports SET plan = ? WHERE id = ?').run(finished.plan, finished.id);
+  assert.equal((await app.call('DELETE', `/api/me/imports/${open}`, { token: other.token })).status, 200);
 });
 
 test('a profile edited after the review stops the import, the feed’s fields stay on undo, a counselor’s spreadsheets hold only their own records, and a file named with two dots restores', async () => {

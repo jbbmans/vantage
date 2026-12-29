@@ -1347,8 +1347,14 @@ export function listImports(ctx: AppContext, user: SessionUser) {
     .map((r) => ({ id: r.id, status: r.status, source: r.source_kind, filename: r.filename, size_bytes: r.size_bytes, created_at: r.created_at, committed_at: r.committed_at, undone_at: r.undone_at, results: resultsOf(r) }));
 }
 
-/** The files of imports left waiting past their time go, with what was chosen on their review; the rows stay. Run by the maintenance loop. */
+/**
+ * The files of imports left waiting past their time go, with what was chosen on their review; the rows stay. So does what
+ * was chosen on one cancelled or lapsed before that was so, and the name of an imported file purged before its name went
+ * with it (forgetImportedFiles). Answers how many had been left waiting. Run by the maintenance loop.
+ */
 export function pruneStagedImports(ctx: AppContext): number {
+  ctx.db.prepare("UPDATE record_imports SET plan = '{}' WHERE status IN ('cancelled', 'expired') AND plan <> '{}'").run();
+  ctx.db.prepare("UPDATE record_import_origins SET source_ref = NULL WHERE record_table = 'attachments' AND source_ref IS NOT NULL AND NOT EXISTS (SELECT 1 FROM attachments a WHERE a.id = record_import_origins.record_id)").run();
   const cutoff = new Date(Date.now() - ctx.config.recordImports.stagedHours * 3_600_000).toISOString();
   return ctx.db.prepare("UPDATE record_imports SET status = 'expired', content = NULL, plan = '{}', review = NULL, updated_at = ? WHERE status = 'staged' AND updated_at < ?").run(now(), cutoff).changes;
 }
