@@ -71,7 +71,7 @@ export function PreviewStep({ preview, mapping }: { preview: PreviewResult; mapp
             {preview.will_update.slice(0, 50).map((r) => (
               <li key={r.existing_id} className="border-b border-line py-1">
                 <span className="fig font-medium text-ink">{keyText(r.natural_key)}</span>
-                <span className="ml-2 text-ink-3">{r.changes.map(changed).join(', ') || 'no value'}</span>
+                <span className="ml-2 text-ink-3">{r.changes.map(changed).join(', ') || 'no value changed'}</span>
               </li>
             ))}
           </ul>

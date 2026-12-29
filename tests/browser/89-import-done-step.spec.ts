@@ -59,6 +59,15 @@ test('an import with nothing to check lists nothing on the last step', async ({ 
   await expect(dialog.getByRole('heading', { name: 'Imported' })).toBeVisible();
   await expect(dialog.getByRole('heading', { name: 'Rows to check' })).toHaveCount(0);
   await expect(dialog.getByText(/issues? recorded/)).toHaveCount(0);
+
+  // An updated row that names no change says none was made, not that a value is missing.
+  await page.route('**/api/work/imports/preview', async (route) => {
+    const answer = await route.fetch();
+    await route.fulfill({ response: answer, json: { ...await answer.json(), will_update: [{ existing_id: 'same', natural_key: 'ULO-0264', claimed_by: null, changes: [], revisions: [] }] } });
+  });
+  await previewOf(page, ['Document,Description', `${unique('SAME').toUpperCase()}-1,Clear an aged obligation`]);
+  await dialog.getByText('What changed on the 1 updated rows').click();
+  await expect(dialog.getByRole('listitem').filter({ hasText: 'ULO-0264' })).toHaveText(/no value changed$/);
 });
 
 test('a list the job cut short says how many rows there were in all', async ({ page }) => {

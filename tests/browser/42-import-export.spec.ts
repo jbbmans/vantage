@@ -345,6 +345,10 @@ test('Import activities reads a refused file again once it is corrected under th
   await expect(dialog.getByText('That file has a header but no rows.')).toBeVisible();
   // A browser says nothing when the path chosen is the one the field already holds, so the field must hold none.
   await expect(dialog.getByLabel('Choose a CSV file')).toHaveValue('');
+  await dialog.getByLabel('Choose a CSV file').setInputFiles({ name: 'log.csv', mimeType: 'text/csv', buffer: Buffer.from('Date,Title\n2026-08-02,Closed out 12 MIPRs\n') });
+  await expect(dialog.getByRole('row').filter({ hasText: 'Closed out 12 MIPRs' })).toBeVisible();
+  await expect(dialog.getByText('That file has a header but no rows.')).toHaveCount(0);
+  await expect(dialog.getByRole('button', { name: 'Import 1 row' })).toBeEnabled();
 });
 
 test('Import activities skips an exact duplicate, names a row that is only similar, and adds it with both watches of one day', async ({ page }) => {
