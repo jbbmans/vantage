@@ -4,6 +4,7 @@ import { Button, Field, Select, Switch } from '@/components/ui/primitives';
 import { Dialog } from '@/components/ui/Dialog';
 import { useToast } from '@/components/ui/toast';
 import { invalidateRoster } from '@/lib/queries';
+import { usePending } from '@/lib/useAct';
 import * as api from '@/lib/api';
 
 /** Who is moved: enough to name them and to leave out the teams they are already in. */
@@ -11,20 +12,20 @@ export type MovePerson = { id: string; rank_abbr: string | null; last_name: stri
 
 export function MoveDialog({ move, onClose, targets, unitLabel }: { move: { person: MovePerson; from: string } | null; onClose: () => void; targets: Array<{ id: string; depth: number; label: string }>; unitLabel: (id: string) => string }) {
   const toast = useToast(); const qc = useQueryClient();
-  const [to, setTo] = useState(''); const [carry, setCarry] = useState(false); const [busy, setBusy] = useState(false);
+  const [to, setTo] = useState(''); const [carry, setCarry] = useState(false);
+  const [during, busy] = usePending(Boolean(move));
   const options = move ? targets.filter((t) => t.id !== move.from && !move.person.memberships.some((m) => m.unit_id === t.id)).sort((x, y) => y.depth - x.depth) : [];
   useEffect(() => { setTo(options[0]?.id || ''); setCarry(false); }, [move]); // eslint-disable-line react-hooks/exhaustive-deps
   const name = move ? `${move.person.rank_abbr || ''} ${move.person.last_name}`.trim() : '';
-  const submit = async () => {
+  const submit = () => during(async (here) => {
     if (!move || !to) return;
-    setBusy(true);
     try {
       const r = await api.moveMember(move.from, move.person.id, { to, entries: carry ? 'move' : 'stay' });
       invalidateRoster(qc);
       toast.success(`${name} moved to ${unitLabel(to)}.${r.rolesSkipped?.length ? ` Not carried over: ${r.rolesSkipped.join(', ')}.` : ''}`);
-      onClose();
-    } catch (e) { toast.error(api.errorText(e)); } finally { setBusy(false); }
-  };
+      if (here()) onClose();
+    } catch (e) { toast.error(api.errorText(e)); }
+  });
   return (
     <Dialog open={Boolean(move)} onOpenChange={(o) => { if (!o) onClose(); }} title={`Move ${name}`} description={move ? `From ${unitLabel(move.from)}. Their account, private entries and history stay with them. They sign in again to see the new team.` : ''} size="sm"
       footer={<><Button variant="ghost" onClick={onClose}>Cancel</Button><Button variant="primary" onClick={submit} loading={busy} disabled={!to}>Move</Button></>}>

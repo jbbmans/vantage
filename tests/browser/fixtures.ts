@@ -1,4 +1,4 @@
-import { expect, type APIRequestContext, type Locator, type Page } from '@playwright/test';
+import { expect, type APIRequestContext, type Locator, type Page, type Route } from '@playwright/test';
 
 export const PASSWORD = 'cobalt-orbit-velvet-anchor-927';
 export const OPERATOR = { username: 'bolger', first_name: 'Evan', last_name: 'Bolger', unit_name: 'G-8 Comptroller', unit_short_name: 'G8' };
@@ -122,4 +122,21 @@ export async function joinUnit(leader: APIRequestContext, member: APIRequestCont
   const { code } = await made.json();
   const joined = await member.post(`/api/org/join-codes/${encodeURIComponent(code)}/join`, { headers: H });
   expect(joined.ok(), await joined.text()).toBeTruthy();
+}
+
+/**
+ * Holds the next answer to a `method` request at `path` until the function this gives back is called: a slow line, in which
+ * a dialog can be left and another opened before the first one's answer is in.
+ */
+export async function holdAnswer(page: Page, path: RegExp, { method = 'POST', answered = (route) => route.continue() }: { method?: string; answered?: (route: Route) => Promise<void> } = {}) {
+  let answer = () => {};
+  const held = new Promise<void>((resolve) => { answer = resolve; });
+  let taken = false;
+  await page.route(path, async (route) => {
+    if (taken || route.request().method() !== method) { await route.fallback(); return; }
+    taken = true;
+    await held;
+    await answered(route);
+  });
+  return () => answer();
 }

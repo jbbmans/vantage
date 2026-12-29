@@ -14,16 +14,17 @@ export function useAct() {
 /**
  * Runs what it is given, and says whether that is still going: true from the press until the answer or the refusal.
  *
- * `open`, where the button that runs it stands in a dialog: whether that is open. What one opening of it sent is not the
- * next one's. An answer that comes after the dialog was closed is null, so it closes nothing opened since and leaves alone
+ * `open`, where the button that runs it stands in a dialog that stays on the page when closed: whether that is open. (One
+ * that is drawn only while it is open needs none.) What one opening of it sent is not the next one's. An answer that comes after the dialog was closed is null, so it closes nothing opened since and leaves alone
  * what is being typed there, and it keeps no button there busy. What is run is given `here`, which says whether the
  * dialog it was pressed in is still the one on screen.
  */
 export function usePending(open = true) {
   const [opening, setOpening] = useState({ open, n: 0 });
   if (opening.open !== open) setOpening({ open, n: opening.n + 1 });
-  const now = useRef(0);
-  useEffect(() => { now.current = opening.n; }, [opening.n]);
+  // None at all once the dialog is off the page, as one that is drawn only while it has something to show is when closed.
+  const now = useRef(-1);
+  useEffect(() => { now.current = opening.n; return () => { now.current = -1; }; }, [opening.n]);
   const [working, setWorking] = useState<number | null>(null);
   const during = async <T,>(fn: (here: () => boolean) => Promise<T>): Promise<T | null> => {
     const mine = opening.n;

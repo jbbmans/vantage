@@ -1,7 +1,7 @@
 import { readFile } from 'node:fs/promises';
-import { test, expect, type Page, type Route } from '@playwright/test';
+import { test, expect, type Page } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
-import { ensureSetup, confirmSudoIfAsked, joinUnit, loginAs, logout, registerAs, unique, OPERATOR, PASSWORD } from './fixtures';
+import { ensureSetup, confirmSudoIfAsked, holdAnswer, joinUnit, loginAs, logout, registerAs, unique, OPERATOR, PASSWORD } from './fixtures';
 
 /**
  * The Unit Manager console's structure and configuration pages (ADR-0012): each opens and reads cleanly to
@@ -111,14 +111,6 @@ test('a billet someone else gave the member while the dialog was open is named b
   await expect(line).toContainText(last);
 });
 
-/** Holds the next answer at `path` until it is let through. */
-async function hold(page: Page, path: RegExp, answered: (route: Route) => Promise<void> = (route) => route.continue()) {
-  let answer = () => {};
-  const held = new Promise<void>((resolve) => { answer = resolve; });
-  await page.route(path, async (route) => { await held; await answered(route); }, { times: 1 });
-  return () => answer();
-}
-
 test('an answer that comes after its dialog was cancelled leaves alone the one opened since', async ({ page, request }) => {
   await loginAs(page, OPERATOR.username);
   const last = unique('Latecomer');
@@ -130,7 +122,7 @@ test('an answer that comes after its dialog was cancelled leaves alone the one o
   const dialog = page.getByRole('dialog', { name: 'New billet' });
   const title = dialog.getByLabel('Title', { exact: true });
   const save = dialog.getByRole('button', { name: 'Save' });
-  const added = await hold(page, /\/api\/orgs\/G8\/billets$/);
+  const added = await holdAnswer(page, /\/api\/orgs\/G8\/billets$/);
   await page.getByRole('button', { name: 'New billet' }).click();
   await title.fill(first);
   await save.click();
@@ -148,7 +140,7 @@ test('an answer that comes after its dialog was cancelled leaves alone the one o
   await expect(page.getByRole('cell', { name: second, exact: true })).toBeVisible();
 
   // Refused late, it is told in the words for somebody who has left it, and marks nothing in the one opened since.
-  const refused = await hold(page, /\/api\/org\/units\/G8\/members\/[^/]+$/, (route) => route.fulfill({ status: 409, json: { error: 'Someone changed this assignment after you opened it, so nothing was saved. Open it again to see what it says now.', code: 'assignment_changed', current: { billet: 'Budget Chief', billet_id: null } } }));
+  const refused = await holdAnswer(page, /\/api\/org\/units\/G8\/members\/[^/]+$/, { method: 'PUT', answered: (route) => route.fulfill({ status: 409, json: { error: 'Someone changed this assignment after you opened it, so nothing was saved. Open it again to see what it says now.', code: 'assignment_changed', current: { billet: 'Budget Chief', billet_id: null } } }) });
   const assign = async (billet: string) => {
     await page.getByRole('list', { name: 'Billet roster' }).getByRole('button', { name: `Assign ${billet}` }).click();
     const box = page.getByRole('dialog', { name: `Assign ${billet}` });
