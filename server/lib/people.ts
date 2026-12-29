@@ -50,15 +50,15 @@ export const namesOf = (p: string) => `${p}.first_name || ' ' || coalesce(${p}.m
 
 /**
  * SQL that is true where every word of a typed name (nameWords) is in `text`, itself SQL, in any order; with `begins`,
- * only where a word of it starts so. Nothing typed matches everyone, and only marks match nobody. Both sides are lower
- * case, so either database reads it alike (ADR-0069).
+ * only where a word of it starts so. Nothing typed matches everyone, and only marks match nobody. Both sides are folded
+ * by one rule (plainName), so a name is found with its accents, without them, and in capitals.
  */
 export function holdsName(text: string, typed: string, { begins = false } = {}): { sql: string; params: string[] } {
   if (!typed.trim()) return { sql: '1 = 1', params: [] };
   const words = nameWords(typed);
   if (!words.length) return { sql: '1 = 0', params: [] };
-  const straight = `replace(replace(lower(${text}), '’', ''''), '‘', '''')`;
-  const apart = begins ? `' ' || replace(replace(replace(${straight}, '-', ' '), '.', ' '), '_', ' ')` : straight;
+  const plain = `fold(${text}, 'name')`;
+  const apart = begins ? `' ' || replace(replace(replace(${plain}, '-', ' '), '.', ' '), '_', ' ')` : plain;
   return {
     sql: `(${words.map(() => `${apart} LIKE ? ESCAPE '\\'`).join(' AND ')})`,
     params: words.map((word) => `${begins ? '% ' : '%'}${word.replace(/[\\%_]/g, '\\$&')}%`),

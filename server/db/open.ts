@@ -5,6 +5,7 @@ import { metaGet, upgradeHistory } from './upgrades.ts';
 import { copyBeforeUpgrade, databaseState, sameState, type UpgradeCopy, type UpgradeCopyOptions } from './copies.ts';
 import type { Db } from './common.ts';
 import { SCHEMA_VERSION } from './migrations.ts';
+import { plainName } from '../../shared/nameSearch.ts';
 import { upgradeSchema } from './migrate.ts';
 
 function isLegacyDatabase(db: Db): boolean {
@@ -87,9 +88,10 @@ export function openDatabase(path: string, options: OpenOptions = {}): Db {
   // What is deleted is overwritten where it lay, so a removed record's text is not left readable on a free page of the
   // file or of a copy taken from it (ADR-0042). It holds for this connection; Compact clears what was deleted before.
   db.pragma('secure_delete = ON');
-  // Text folded as the browser folds it, for a record search that holds a letter outside A to Z: SQLite's lower() folds
-  // A to Z alone (recordLists.ts).
-  db.function('fold', { deterministic: true }, (text: unknown) => (text == null ? null : String(text).toLowerCase()));
+  // Text folded in JavaScript, because SQLite's lower() folds A to Z alone: fold(text) as the browser lowers it, for a
+  // record search that holds another letter (recordLists.ts), and fold(text, 'name') as a person's name is looked for
+  // (people.ts).
+  db.function('fold', { deterministic: true, varargs: true }, (text: unknown, as?: unknown) => (text == null ? null : as === 'name' ? plainName(String(text)) : String(text).toLowerCase()));
   // A database this build is about to upgrade is checked and copied as the last build left it, before even the base
   // schema is replayed over it (ADR-0041). Anything wrong stops the start here, with nothing migrated.
   let copy: UpgradeCopy | null = null;
