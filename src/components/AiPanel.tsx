@@ -1,4 +1,3 @@
-import { useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { track } from '@/lib/telemetry';
 import { Sparkles, WandSparkles, ShieldCheck, Copy } from 'lucide-react';
@@ -7,6 +6,7 @@ import { useAiStatus, usePrefs, useSavePrefs, keys } from '@/lib/queries';
 import * as api from '@/lib/api';
 import { useToast } from '@/components/ui/toast';
 import { copyToClipboard, humanize } from '@/lib/utils';
+import { usePending } from '@/lib/useAct';
 
 export function useAiModel(): [string, (m: string) => void, string[], boolean] {
   const { data } = useAiStatus();
@@ -25,21 +25,21 @@ export function ModelPicker({ className }: { className?: string }) {
 
 export function AiAction({ workflow, input, label = 'Draft with AI', onResult, size = 'sm', disabled, surface }: { workflow: string; input: unknown; label?: string; onResult: (output: Record<string, unknown>, meta: { model: string; tokens: number }) => void; size?: 'xs' | 'sm' | 'md'; disabled?: boolean; surface?: string }) {
   const [model, , , available] = useAiModel();
-  const [busy, setBusy] = useState(false);
+  const [during, busy] = usePending();
   const toast = useToast();
   const qc = useQueryClient();
   if (!available) return null;
-  const run = async () => {
-    setBusy(true);
+  const run = () => during(async (here) => {
     track('ai.requested', { workflow, surface: surface || 'dashboard' });
     try {
       const res = await api.aiAssist(workflow, input, model);
-      onResult(res.output || {}, { model: res.model, tokens: res.usage?.total_tokens || 0 });
       qc.invalidateQueries({ queryKey: keys.aiStatus });
+      // A draft for a form closed meanwhile is not put in the one opened since.
+      if (!here()) return;
+      onResult(res.output || {}, { model: res.model, tokens: res.usage?.total_tokens || 0 });
       toast.success(`Drafted with ${res.model}. Verify every fact before saving.`);
     } catch (err) { toast.error(api.errorText(err)); }
-    finally { setBusy(false); }
-  };
+  });
   return <Button size={size} variant="soft" onClick={run} loading={busy} disabled={disabled}><Sparkles className="h-3.5 w-3.5" />{busy ? 'Drafting…' : label}</Button>;
 }
 

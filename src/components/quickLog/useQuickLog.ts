@@ -14,6 +14,7 @@ import { useCreateRecord, useDeleteRecord, useIdentity, usePrefs, useTrack, useM
 import { draftKey, readDraft, writeDraft } from '@/lib/drafts';
 import { errorText, isOffline } from '@/lib/api';
 import { outbox } from '@/lib/outbox';
+import { usePending } from '@/lib/useAct';
 import { OutboxContext } from '@/components/outboxContext';
 import { placeName } from '@/config/nav';
 
@@ -66,7 +67,11 @@ export function useQuickLog(open: boolean, onOpenChange: (o: boolean) => void, i
   const { pending } = useContext(OutboxContext);
   const [text, setWords] = useState(initialText);
   const [expanded, setExpanded] = useState(false);
-  const [saving, setSaving] = useState(false);
+  const [during, saving] = usePending(open);
+  // What is on its way to the server, as its draft reads: Log activity opened again meanwhile does not offer it a second time.
+  const sending = useRef(new Set<string>());
+  const signedIn = useRef(true);
+  useEffect(() => { signedIn.current = true; return () => { signedIn.current = false; }; }, []);
   const [overrides, setOverrides] = useState<Record<string, unknown>>({});
   const [aiUsed, setAiUsed] = useState(false);
   const [kept, setKept] = useState(false);
@@ -86,7 +91,7 @@ export function useQuickLog(open: boolean, onOpenChange: (o: boolean) => void, i
   useEffect(() => {
     if (!open) return;
     // A sentence from Search is a new one: nothing corrected in the last belongs to it.
-    const unsaved: Partial<Unsaved> = initialText ? { text: initialText } : readUnsaved(key);
+    const unsaved: Partial<Unsaved> = initialText ? { text: initialText } : sending.current.has(JSON.stringify(readDraft(key))) ? {} : readUnsaved(key);
     const corrected = unsaved.overrides ?? {};
     setWords(unsaved.text ?? '');
     setOverrides(corrected);
@@ -125,7 +130,50 @@ export function useQuickLog(open: boolean, onOpenChange: (o: boolean) => void, i
   const dollars = typedNumber(record?.dollar_amount);
   const payload = () => record && ({ ...record, quantity: quantity.ok ? quantity.value : null, dollar_amount: dollars.ok ? dollars.value : null });
 
+  /**
+   * Sends what is typed. The answer belongs to the opening it was pressed in: Log activity closed and opened again
+   * meanwhile holds another entry, which is neither closed nor cleared by it. `log` is the save, with what it says when
+   * it went in; `unsent` answers for no connection, and says whether the entry is kept anyway.
+   */
+  const send = (log: () => Promise<void>, unsent: () => Promise<boolean>) => during(async (here) => {
+    const words = { text, overrides, kept, aiUsed } satisfies Unsaved;
+    const sent = JSON.stringify(words);
+    const left = () => JSON.stringify(readDraft(key));
+    const timer = capture.current;
+    const finished = () => { if (here() || left() === sent) writeDraft(key, null); if (here()) onOpenChange(false); };
+    sending.current.add(sent);
+    try {
+      await log();
+      timer?.completed({
+        had_measure: (quantity.ok && quantity.value != null) || (dollars.ok && dollars.value != null),
+        had_outcome: Boolean(record?.result),
+        ai_assisted: aiUsed,
+        source: aiUsed ? 'ai_draft' : 'manual',
+      });
+      if (here()) capture.current = null;
+      finished();
+    } catch (err) {
+      const offline = isOffline(err) || !navigator.onLine;
+      if (offline && await unsent()) { finished(); return; }
+      if (here()) {
+        if (offline) return;
+        timer?.abandoned('save_failed');
+        capture.current = captureTimer('quick_log');
+        toast.error(`${errorText(err)} Your text is kept here.`);
+        return;
+      }
+      // Left since, and refused: the words wait where they are looked for, unless another entry is being typed there.
+      const free = left() === 'null';
+      // Signing out forgot what was typed here, and an answer after it does not bring it back.
+      if (free && !signedIn.current) { if (!offline) toast.error(errorText(err)); return; }
+      if (free) { writeDraft(key, words); setWords(text); setOverrides(overrides); setKept(kept); setAiUsed(aiUsed); }
+      if (!free && left() !== sent) toast.error(`“${text.trim()}” was not saved.${offline ? '' : ` ${errorText(err)}`}`);
+      else if (!offline) toast.error(`${errorText(err)} Your text is kept in Log activity.`);
+    } finally { sending.current.delete(sent); }
+  });
+
   const save = async () => {
+    if (saving) return;
     const refusal = record?.title?.trim() ? quantity.error ?? dollars.error : UNTITLED;
     if (!record || refusal) {
       capture.current?.abandoned('validation_blocked', { fields_filled: record ? Object.values(record).filter(Boolean).length : 0, had_measure: false });
@@ -133,62 +181,34 @@ export function useQuickLog(open: boolean, onOpenChange: (o: boolean) => void, i
       setUntitled(refusal === UNTITLED); refuse(refusal ?? UNTITLED);
       return;
     }
-    setSaving(true);
     // Kept as an activity when told it reads like an award or training: it is not offered for a move later (ADR-0015).
     const body = { ...payload()!, ...(kept ? { kind_confirmed: true } : {}) };
-    try {
+    await send(async () => {
       const saved = await create.mutateAsync(body);
-      capture.current?.completed({
-        had_measure: body.quantity != null || body.dollar_amount != null,
-        had_outcome: Boolean(record.result),
-        ai_assisted: aiUsed,
-        source: aiUsed ? 'ai_draft' : 'manual',
-      });
-      capture.current = null;
       // A slip of the thumb is one tap to take back: the entry goes to the recycle bin, as a delete does.
       toast.success('Activity logged.', saved?.id ? { label: 'Undo', onClick: () => { remove.mutateAsync(saved.id).then(() => toast.info('Entry removed. It is in the recycle bin for 30 days.')).catch((e) => toast.error(errorText(e))); } } : undefined);
-      writeDraft(key, null);
-      onOpenChange(false);
-    } catch (err) {
-      if (isOffline(err) || !navigator.onLine) {
-        await outbox.add(body, identity?.user.id || '');
-        toast.info('You are offline. The entry is queued and will sync when the connection returns.');
-        writeDraft(key, null);
-        onOpenChange(false);
-      } else {
-        capture.current?.abandoned('save_failed');
-        capture.current = captureTimer('quick_log');
-        toast.error(`${errorText(err)} Your text is kept here.`);
-      }
-    } finally { setSaving(false); }
+    }, async () => {
+      await outbox.add(body, identity?.user.id || '');
+      toast.info('You are offline. The entry is queued and will sync when the connection returns.');
+      return true;
+    });
   };
 
   // An award received or a course completed keeps a record of its own (ADR-0015). Only activities wait in the offline
   // outbox, so these are saved while the connection is up, or kept as an activity.
   const saveAs = async (to: 'awards' | 'trainings') => {
+    if (saving) return;
     if (!record?.title?.trim()) { setUntitled(true); refuse(UNTITLED); return; }
     // An award keeps neither figure, and a course only its hours, so nothing else stops it.
     if (to === 'trainings' && countsHours(record.unit_label) && quantity.error) { refuse(quantity.error); return; }
     if (!navigator.onLine) { toast.info(offlineNote(to)); return; }
-    setSaving(true);
     const body = payload()!;
-    try {
+    await send(async () => {
       const saved = await (to === 'awards' ? createAward : createTraining).mutateAsync({ ...movedFields('activities', body, to), visibility: record.visibility, unit_id: record.unit_id });
-      capture.current?.completed({ had_measure: body.quantity != null || body.dollar_amount != null, had_outcome: Boolean(record.result), ai_assisted: aiUsed, source: aiUsed ? 'ai_draft' : 'manual' });
-      capture.current = null;
       // The page opens an award or a course named by ?open= (src/pages/Career.tsx), so Open goes to the entry itself.
       const page = to === 'awards' ? '/career/awards' : '/career/training';
       toast.success(`Saved to ${placeName(page)}.`, { label: 'Open', onClick: () => navigate(saved?.id ? `${page}?open=${encodeURIComponent(saved.id)}` : page) });
-      writeDraft(key, null);
-      onOpenChange(false);
-    } catch (err) {
-      if (isOffline(err) || !navigator.onLine) toast.info(offlineNote(to));
-      else {
-        capture.current?.abandoned('save_failed');
-        capture.current = captureTimer('quick_log');
-        toast.error(`${errorText(err)} Your text is kept here.`);
-      }
-    } finally { setSaving(false); }
+    }, async () => { toast.info(offlineNote(to)); return false; });
   };
 
   const applyAi = (out: Record<string, unknown>) => {

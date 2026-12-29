@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { ensureSetup, holdAnswer, joinUnit, loginAs, OPERATOR, PASSWORD, unique } from './fixtures';
+import { ensureSetup, holdAnswer, joinUnit, loginAs, OPERATOR, PASSWORD, quickLog, registerAs, unique } from './fixtures';
 
 /**
  * A dialog left while its answer is on the way. The answer is still said in a message and still brings the page up to
@@ -52,4 +52,57 @@ test('a move, or a step in a career plan, answered late leaves alone the dialog 
   answer();
   await expect(page.locator('main').getByText(`First ${last}`), 'the list holds what was saved').toBeAttached();
   await expect(step.getByLabel(/^Step/)).toHaveValue('Words of the second');
+});
+
+test('an entry in Log activity answered late leaves alone the one being typed since, and a refusal says whose words were not saved', async ({ page }) => {
+  await registerAs(page, unique('latelog'));
+  // A server that can draft, with nothing behind it: only the answer matters here.
+  await page.route('**/api/ai/status', async (route) => { const res = await route.fetch(); await route.fulfill({ response: res, json: { ...await res.json(), available: true, models: ['drafting-model'], default_model: 'drafting-model' } }); });
+  await page.goto('/record/activities');
+  await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+  const log = page.getByRole('dialog', { name: 'Log activity' });
+  const words = log.getByLabel('What did you do?');
+  const save = log.getByRole('button', { name: 'Save activity' });
+  const cancel = log.getByRole('button', { name: 'Cancel' });
+
+  let answer = await holdAnswer(page, /\/api\/records\/activities$/);
+  await quickLog(page, 'Reconciled 12 open commitments');
+  await save.click();
+  await cancel.click();
+  await page.keyboard.press('n');
+  await expect(words, 'what is on its way is not offered again').toHaveValue('');
+  await words.fill('Trained 9 Marines on the ledger');
+  await expect(save, 'the other one’s wait is not this one’s').not.toHaveAttribute('aria-busy', 'true');
+  answer();
+  await expect(page.getByRole('status').filter({ hasText: 'Activity logged.' }).first()).toBeAttached();
+  await expect(words).toHaveValue('Trained 9 Marines on the ledger');
+
+  answer = await holdAnswer(page, /\/api\/records\/activities$/, { answered: (route) => route.fulfill({ status: 500, json: { error: 'Something went wrong here.' } }) });
+  await save.click();
+  await cancel.click();
+  await page.keyboard.press('n');
+  await words.fill('Processed 4 vouchers');
+  answer();
+  await expect(page.getByRole('alert').filter({ hasText: '“Trained 9 Marines on the ledger” was not saved.' }).first()).toBeAttached();
+  await expect(words).toHaveValue('Processed 4 vouchers');
+
+  // Left and not opened again, the words that were refused are where they were typed.
+  answer = await holdAnswer(page, /\/api\/records\/activities$/, { answered: (route) => route.fulfill({ status: 500, json: { error: 'Something went wrong here.' } }) });
+  await save.click();
+  await cancel.click();
+  answer();
+  await expect(page.getByRole('alert').filter({ hasText: 'Your text is kept in Log activity.' }).first()).toBeAttached();
+  await page.keyboard.press('n');
+  await expect(words).toHaveValue('Processed 4 vouchers');
+
+  answer = await holdAnswer(page, /\/api\/ai\/assist$/, { answered: (route) => route.fulfill({ json: { request_id: 'r', workflow: 'quick_log', model: 'drafting-model', output: { result: 'drafted for the first' }, usage: { prompt_tokens: 1, completion_tokens: 1, total_tokens: 2 } } }) });
+  await log.getByRole('button', { name: 'Extract with AI' }).click();
+  await cancel.click();
+  await page.keyboard.press('n');
+  await words.fill('Filed 3 travel claims');
+  const drafted = page.waitForResponse(/\/api\/ai\/assist$/);
+  answer();
+  await (await drafted).finished();
+  await page.waitForTimeout(200);
+  await expect(log.getByLabel('Result')).toHaveValue('');
 });
