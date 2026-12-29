@@ -381,6 +381,31 @@ test.describe('what is sent from the queue, and when', () => {
     await expect(queue).toContainText('Nothing is waiting');
   });
 
+  test('an entry kept as refused goes with the clock again once it is only turned away for too many changes', async ({ page, request }) => {
+    await page.clock.install();
+    await ensureSetup(request);
+    await loginAs(page, OPERATOR.username);
+    let answer = (route: Route) => route.fulfill({ status: 400, json: { error: 'Too many changes, as an earlier version kept it.', code: 'validation' } });
+    await page.route('**/api/records/activities', (route) => (route.request().method() === 'POST' ? answer(route) : route.continue()));
+    // Saved while the server is out of reach, then refused, so the entry carries the refusal.
+    const refuse = answer;
+    answer = (route) => route.abort();
+    const dialog = await quickLog(page, 'Restacked the pallets after the limit was reached');
+    await dialog.getByRole('button', { name: 'Save activity' }).click();
+    await page.getByRole('button', { name: /1 queued/ }).click();
+    const queue = page.getByRole('dialog', { name: 'Waiting to sync' });
+    answer = refuse;
+    await queue.getByRole('button', { name: 'Try again now' }).click();
+    await expect(queue).toContainText('The server refused it');
+    answer = (route) => route.fulfill({ status: 429, json: { error: 'Too many changes in a short period. Try again later.', code: 'mutation_throttled', retryAfter: 600 } });
+    await queue.getByRole('button', { name: 'Try again now' }).click();
+    await expect(page.getByRole('alert').filter({ hasText: 'Too many changes in a short period.' })).toBeVisible();
+    await expect(queue).not.toContainText('The server refused it');
+    answer = (route) => route.continue();
+    await page.clock.fastForward('15:01');
+    await expect(page.getByRole('status').filter({ hasText: '1 queued entry synced.' })).toBeVisible();
+  });
+
   test('an entry the clock sends does not count as its person being here, and the page is read again once they are', async ({ page, request }) => {
     await page.clock.install();
     await ensureSetup(request);

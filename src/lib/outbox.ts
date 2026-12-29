@@ -89,7 +89,11 @@ async function sendWaiting(send: (payload: Record<string, unknown>) => Promise<u
     catch (error) {
       const e = error as { status?: number; code?: string | null; message?: string };
       // Tried by the clock until there is an answer, an entry is not counted as another failure each time.
-      if (unanswered(e.status) || e.status === 401) { stopped = e.message || ''; if (!background) failed += 1; break; }
+      if (unanswered(e.status) || e.status === 401) {
+        // Turned away for too many changes, the entry itself is refused no longer: it goes by the clock again.
+        if (e.status === 429 && item.lastError) { delete item.lastError; await outbox.update(item); }
+        stopped = e.message || ''; if (!background) failed += 1; break;
+      }
       // Usually this device's own entry, sent again because the first answer was lost. It can also be a second entry
       // with other text, which the server does not tell apart, so it is counted on its own and never as synced.
       if (e.status === 409 && e.code === 'duplicate') { await outbox.remove(item.id); duplicates += 1; continue; }
