@@ -63,9 +63,14 @@ export function DraftEditor({ draft, onUnsaved, leaving, onStay, onLeave, onAway
     refuse(api.errorText(e));
     if (noAnswer(e) || (e as api.ApiError).status === 409) onChanged();
   };
+  // Wording nobody typed over is not sent: the server holds it, and a suggestion that went on following the document
+  // since this page read it would otherwise come back as the person's own.
   const send = async () => {
+    const was = from.current;
+    const worded = wording !== was.wording;
     try {
-      from.current = await api.updateDraft(draft.id, { title, wording, version: from.current.version });
+      from.current = await api.updateDraft(draft.id, { title, ...(worded ? { wording } : {}), version: was.version });
+      if (!worded) setWording((typed) => (typed === was.wording ? from.current.wording : typed));
       unanswered.current = [];
       setSaved(from.current);
     } catch (e) {

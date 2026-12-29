@@ -445,6 +445,33 @@ test('an entry from work worded longer than the record holds says so at the word
   await toast(page, 'Kept in your record as a private entry.');
 });
 
+test('a new title for an entry from work leaves its wording a suggestion, which goes on following the document', async ({ page }) => {
+  await registerAs(page, unique('newtitle'));
+  const H = { 'x-vantage-client': '1' };
+  const made = await page.request.post('/api/work/items', { headers: H, data: { visibility: 'private', title: 'Synthetic aged obligation', reference: unique('DRAFT-') } });
+  const { id } = await made.json();
+  const enter = async (data: Record<string, string>) => { const res = await page.request.post(`/api/work/items/${id}/entries`, { headers: H, data }); expect(res.ok(), await res.text()).toBeTruthy(); };
+  await enter({ kind: 'finding', text: 'The line was paid twice.' });
+  await page.goto(`/work/items/${id}`);
+  await page.getByRole('button', { name: 'Prepare a private draft from my work' }).click();
+  const wording = page.getByRole('textbox', { name: 'Wording' });
+  await expect(wording).toHaveValue(/researched/);
+  // Read again after one more entry, the page shows a suggestion nobody has stored; then the document moves on once more.
+  await enter({ kind: 'verification', check: 'condition_cleared', result: 'verified', reference: 'Synthetic report line cleared' });
+  await page.reload();
+  await expect(wording).toHaveValue(/verified the outcome/);
+  await enter({ kind: 'action_submitted', step: 'submit_modification', reference: 'P00002' });
+
+  await page.getByRole('textbox', { name: 'Title' }).fill('Recovered a double payment');
+  const save = page.getByRole('button', { name: 'Save draft' });
+  await save.click();
+  await toast(page, 'Saved.');
+  await expect(wording, 'nobody worded it, so it says what was recorded since').toHaveValue(/submitted the required actions/);
+  await expect(save).toBeDisabled();
+  const [draft] = await (await page.request.get('/api/record/drafts', { headers: H })).json() as Array<{ title: string; wording_source: string }>;
+  expect(draft).toMatchObject({ title: 'Recovered a double payment', wording_source: 'template' });
+});
+
 test('an entry from work can be typed in again right after Save draft, and saved again', async ({ page }) => {
   await registerAs(page, unique('keeptyping'));
   const H = { 'x-vantage-client': '1' };
