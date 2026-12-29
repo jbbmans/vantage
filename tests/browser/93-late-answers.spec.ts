@@ -287,6 +287,30 @@ test('the queue cleared, or a saved view deleted, answered late leaves alone the
   await expect(told(page, `Deleted the view “${second}”.`)).toBeAttached();
 });
 
+test('a correction answered late leaves alone the one being typed since', async ({ page }) => {
+  await loginAs(page, OPERATOR.username);
+  const { id } = await sent(page, '/api/work/items', { unit_id: 'G8', title: 'Synthetic late correction', reference: unique('LATE-FIX-') });
+  await sent(page, `/api/work/items/${id}/procedure`, { key: 'umt_2way_po_qty' });
+  await sent(page, `/api/work/items/${id}/claim`);
+  for (const amount of ['4,300.00', '5,150.00']) await sent(page, `/api/work/items/${id}/entries`, { kind: 'observation', step: 'identify', field: 'umt_amount', amount, system: 'DAI' });
+  await page.goto(`/work/items/${id}`);
+  const entry = (shown: string) => page.getByRole('listitem').filter({ hasText: shown }).filter({ has: page.getByRole('button', { name: 'Correct', exact: true }) });
+  const correct = page.getByRole('dialog', { name: /^Correct: / });
+  const answer = await holdAnswer(page, /\/entries$/);
+  await entry('$4,300.00').getByRole('button', { name: 'Correct', exact: true }).click();
+  await correct.getByLabel('Correct value').fill('4,310.00');
+  await correct.getByLabel('Why').fill('Read the wrong line.');
+  await correct.getByRole('button', { name: 'Record the correction' }).click();
+  await correct.getByRole('button', { name: 'Cancel' }).click();
+  await entry('$5,150.00').getByRole('button', { name: 'Correct', exact: true }).click();
+  await correct.getByLabel('Why').fill('Words of the second');
+  answer();
+  await expect(told(page, 'Corrected. The original is kept.')).toBeAttached();
+  await expect(page.locator('main').getByText('$4,310.00').first(), 'the history holds the first').toBeAttached();
+  await expect(correct).toContainText('$5,150.00');
+  await expect(correct.getByLabel('Why')).toHaveValue('Words of the second');
+});
+
 test('an error report withdrawn late leaves alone the reason being typed for another', async ({ page }) => {
   await loginAs(page, OPERATOR.username);
   const short = unique('LW').toUpperCase();

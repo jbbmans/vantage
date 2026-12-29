@@ -6,6 +6,7 @@ import { useToast } from '@/components/ui/toast';
 import { personName } from '@/components/work';
 import { useIdentity } from '@/lib/queries';
 import * as api from '@/lib/api';
+import { usePending } from '@/lib/useAct';
 import { cn, formatStamp, timeAgo } from '@/lib/utils';
 import { describeEvent } from '../../../shared/caseModel';
 import { fieldsOf, stepObject, actedOn, midSentence, type Procedure } from '../../../shared/procedures';
@@ -72,7 +73,7 @@ export function HistoryPanel({ itemId, events, people, procedure, canCorrect, on
           <Button size="xs" variant="ghost" onClick={() => setShowAll((v) => !v)}><ChevronDown className={cn('h-3.5 w-3.5 transition-transform', showAll && 'rotate-180')} />{showAll ? 'Show less' : `Show all ${ordered.length}`}</Button>
         </div>
       )}
-      {correcting && <CorrectDialog itemId={itemId} entry={correcting} events={events} procedure={procedure} onRefresh={onDone} onClose={() => setCorrecting(null)} onDone={() => { setCorrecting(null); onDone(); }} />}
+      {correcting && <CorrectDialog itemId={itemId} entry={correcting} events={events} procedure={procedure} onRefresh={onDone} onClose={() => setCorrecting(null)} />}
     </Panel>
   );
 }
@@ -109,7 +110,7 @@ function historySentence(e: CaseEventView, procedure: Procedure | null): string 
   }
 }
 
-function CorrectDialog({ itemId, entry, events, procedure, onRefresh, onClose, onDone }: { itemId: string; entry: CaseEventView; events: CaseEventView[]; procedure: Procedure | null; onRefresh: () => void; onClose: () => void; onDone: () => void }) {
+function CorrectDialog({ itemId, entry, events, procedure, onRefresh, onClose }: { itemId: string; entry: CaseEventView; events: CaseEventView[]; procedure: Procedure | null; onRefresh: () => void; onClose: () => void }) {
   const toast = useToast();
   // The field as the research step offers it: a chosen value is corrected from the same list, as the server takes nothing
   // else, and a quantity as a count. A value under no field of this procedure keeps the plain box.
@@ -121,7 +122,7 @@ function CorrectDialog({ itemId, entry, events, procedure, onRefresh, onClose, o
   // with no source starts with none: what is corrected may be something else.
   const [system, setSystem] = useState(() => (entry.body.source === 'source_file' ? 'DAI' : String(entry.body.system ?? '')));
   const [reason, setReason] = useState('');
-  const [busy, setBusy] = useState(false);
+  const [during, busy] = usePending();
   // The value and the reason are two requests, each with its own key. A try that failed goes again under the same key, so
   // one the server did save, its answer lost on the way, is not recorded twice.
   const [key, setKey] = useState(newKey);
@@ -141,8 +142,7 @@ function CorrectDialog({ itemId, entry, events, procedure, onRefresh, onClose, o
     return amount.ok && amount.cents === current.body.amount_cents;
   };
 
-  const submit = async () => {
-    setBusy(true);
+  const submit = () => during(async (here) => {
     let sending: 'value' | 'reason' = 'value';
     try {
       if (!saved()) {
@@ -160,7 +160,8 @@ function CorrectDialog({ itemId, entry, events, procedure, onRefresh, onClose, o
       sending = 'reason';
       await api.recordEntry(itemId, { kind: 'note', text: `Corrected ${String(entry.body.label || entry.body.field).toLowerCase()}: ${reason}`, step: entry.step ?? null }, whyKey);
       toast.success('Corrected. The original is kept.');
-      onDone();
+      onRefresh();
+      if (here()) onClose();
     } catch (e) {
       // The earlier try was saved and this one differs: show the case as it is, and let the change go as a new entry.
       if (e instanceof api.ApiError && e.code === 'idempotency_conflict') {
@@ -169,11 +170,10 @@ function CorrectDialog({ itemId, entry, events, procedure, onRefresh, onClose, o
         // Only after an answer: with the connection down the read fails too, and the page would give way to its error
         // screen, taking this dialog and the reason typed in it.
         onRefresh();
-      }
+      } else if (sending === 'reason' && !here()) onRefresh(); // Closed meanwhile: the history behind has yet to show the correction.
       toast.error(api.errorText(e));
     }
-    finally { setBusy(false); }
-  };
+  });
 
   /** Closed with the correction saved and its reason not: the history behind still has to show the correction. */
   const close = () => { if (target.id !== entry.id) onRefresh(); onClose(); };
