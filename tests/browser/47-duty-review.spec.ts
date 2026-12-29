@@ -320,7 +320,10 @@ test('a duty decided from a Marine’s page shows its files, its discussion and 
   const reread = lead.page.waitForResponse((r) => r.request().method() === 'GET' && r.url().endsWith(`/api/records/duties/${duty.id}`));
   await open.locator('input[type=file]').setInputFiles({ name: 'log-page.pdf', mimeType: 'application/pdf', buffer: pdf('synthetic log page') });
   await toast(lead.page, 'Attached log-page.pdf.');
-  await reread;
+  await expect(open.getByRole('link', { name: 'log-page.pdf' })).toBeVisible();
+  // The dialog is drawn again from that answer before anything in it is pressed: a decision names the version it is on.
+  await (await reread).finished();
+  await lead.page.evaluate(() => new Promise<void>((drawn) => { requestAnimationFrame(() => requestAnimationFrame(() => drawn())); }));
   await decision.getByRole('button', { name: /^Approve 3 points for .+$/ }).click();
   await toast(lead.page, 'Approved for 3 points.');
   await expect(open.getByRole('region', { name: 'Review history' })).toContainText('Approved by You');
