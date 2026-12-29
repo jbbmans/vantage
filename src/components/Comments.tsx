@@ -47,7 +47,6 @@ function DiscussionPanel({ host, canModerate = false, between, privateNow = fals
   const table = host.kind === 'record' ? host.table : 'work_items';
   const [status, setStatus] = useState('');
   const [removing, setRemoving] = useState<DiscussionEntry | null>(null);
-  const [removeBusy, setRemoveBusy] = useState(false);
   const composer = useRef<HTMLTextAreaElement | null>(null);
 
   const entries = useMemo(() => thread.data?.comments ?? [], [thread.data]);
@@ -78,7 +77,6 @@ function DiscussionPanel({ host, canModerate = false, between, privateNow = fals
   const remove = async () => {
     const entry = removing;
     if (!entry || host.kind !== 'record') return;
-    setRemoveBusy(true);
     try {
       await api.deleteComment(host.table, host.id, entry.id);
       // Off the page before the dialog gives focus back, so it is not handed to a button about to vanish.
@@ -87,7 +85,6 @@ function DiscussionPanel({ host, canModerate = false, between, privateNow = fals
       window.setTimeout(() => { if (document.activeElement === document.body || !document.activeElement) composer.current?.focus({ preventScroll: true }); }, 120);
       refresh();
     } catch (e) { toast.error(api.errorText(e)); }
-    finally { setRemoveBusy(false); }
   };
 
   const count = top.length;
@@ -122,7 +119,6 @@ function DiscussionPanel({ host, canModerate = false, between, privateNow = fals
         onOpenChange={(o) => { if (!o) setRemoving(null); }}
         title="Remove this comment?"
         confirmLabel="Remove"
-        loading={removeBusy}
         body={removing && removing.author_id !== me
           ? 'You are removing someone else’s comment as a moderator. It comes off this discussion for everyone, and the removal is recorded.'
           : 'It comes off this discussion for everyone who can see the record. This cannot be undone.'}

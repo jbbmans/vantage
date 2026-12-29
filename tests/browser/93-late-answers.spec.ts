@@ -1,5 +1,5 @@
-import { test, expect } from '@playwright/test';
-import { ensureSetup, holdAnswer, joinUnit, loginAs, OPERATOR, PASSWORD, quickLog, registerAs, unique } from './fixtures';
+import { test, expect, type Route } from '@playwright/test';
+import { confirmSudoIfAsked, ensureSetup, holdAnswer, joinUnit, loginAs, OPERATOR, PASSWORD, quickLog, registerAs, unique } from './fixtures';
 
 /**
  * A dialog left while its answer is on the way. The answer is still said in a message and still brings the page up to
@@ -190,4 +190,41 @@ test('an import of records answered late is not shown over the file chosen since
   await expect(page.getByRole('status').filter({ hasText: 'Imported.' }).first()).toBeAttached();
   await expect(records.getByRole('checkbox', { name: 'Import Meritorious Mast' })).toBeVisible();
   await expect(records.getByRole('button', { name: 'Import 1 record' })).toBeEnabled();
+});
+
+test('a comment, or a console setting, answered late leaves alone what was opened since', async ({ page }) => {
+  await loginAs(page, OPERATOR.username);
+  const made = await page.request.post('/api/records/activities', { headers: H, data: { title: unique('Reconciled the ledger '), date: '2026-02-02', visibility: 'private' } });
+  const { id } = await made.json() as { id: string };
+  for (const body of ['First remark', 'Second remark']) expect((await page.request.post(`/api/records/activities/${id}/comments`, { headers: H, data: { body } })).ok()).toBeTruthy();
+  await page.goto(`/records/${id}`);
+  const remark = (text: string) => page.getByRole('list', { name: 'What has been said' }).locator('li').filter({ hasText: text });
+  const question = page.getByRole('dialog', { name: 'Remove this comment?' });
+  let answer = await holdAnswer(page, /\/comments\/[^/]+$/, { method: 'DELETE' });
+  await remark('First remark').getByRole('button', { name: 'Remove your comment' }).click();
+  await question.getByRole('button', { name: 'Remove' }).click();
+  await question.getByRole('button', { name: 'Cancel' }).click();
+  await remark('Second remark').getByRole('button', { name: 'Remove your comment' }).click();
+  await expect(question.getByRole('button', { name: 'Remove' }), 'the other one’s wait is not this one’s').not.toHaveAttribute('aria-busy', 'true');
+  answer();
+  await expect(page.getByText('First remark')).toHaveCount(0);
+  await expect(question).toBeVisible();
+
+  await page.goto('/console/G8/settings');
+  await confirmSudoIfAsked(page);
+  const refused = { answered: (route: Route) => route.fulfill({ status: 500, json: { error: 'Something went wrong here.' } }) };
+  answer = await holdAnswer(page, /\/api\/orgs\/G8/, { method: 'PUT', ...refused });
+  const edit = page.getByRole('button', { name: 'Edit welcome message' });
+  const field = page.getByRole('textbox', { name: 'Welcome message' });
+  await edit.click();
+  await field.fill('Start with Today.');
+  await page.getByRole('button', { name: 'Save', exact: true }).click();
+  await page.getByRole('button', { name: 'Cancel', exact: true }).click();
+  await edit.click();
+  await field.fill('Ask your section lead.');
+  await expect(page.getByRole('button', { name: 'Save', exact: true })).toBeEnabled();
+  answer();
+  await expect(page.getByRole('alert').filter({ hasText: 'Something went wrong here.' })).toHaveCount(1);
+  await expect(field).not.toHaveAttribute('aria-invalid', 'true');
+  await expect(field).toHaveValue('Ask your section lead.');
 });

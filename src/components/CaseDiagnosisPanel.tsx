@@ -1,10 +1,11 @@
-import { useRef, useState } from 'react';
+import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { BadgeCheck, ListChecks } from 'lucide-react';
 import { Badge, Button, Field, Panel, Select, Textarea, type Tone } from '@/components/ui/primitives';
 import { Dialog } from '@/components/ui/Dialog';
 import { useToast } from '@/components/ui/toast';
 import { GuidanceList, RetireDialog } from '@/components/CaseGuidance';
+import { usePending } from '@/lib/useAct';
 import * as api from '@/lib/api';
 import { FeedbackControls, feedbackLine } from '@/components/DiagnosisFeedback';
 import {
@@ -147,19 +148,14 @@ function ExampleBlock({ itemId, example, onChanged }: { itemId: string; example:
   const [text, setText] = useState('');
   const [section, setSection] = useState<GuidanceSection>('probable_cause');
   const [withdrawing, setWithdrawing] = useState<GuidanceRecord | null>(null);
-  const [validating, setValidating] = useState(false);
-  const pressed = useRef(false);
+  const [during, validating] = usePending(open);
   const run = async (fn: () => Promise<unknown>, done: string) => {
     try { await fn(); toast.success(done); onChanged(); return true; } catch (e) { toast.error(api.errorText(e)); return false; }
   };
-  /** One press, one request: a second while the first is on its way would be refused as a validated example already. */
-  const validate = async () => {
-    if (pressed.current) return;
-    pressed.current = true; setValidating(true);
-    try {
-      if (await run(() => api.validateCaseExample(itemId, { text: text.trim(), section }), 'Validated. Documents like it will offer it.')) { setOpen(false); setText(''); }
-    } finally { pressed.current = false; setValidating(false); }
-  };
+  /** One press, one request: the button ignores a second, which would be refused as a validated example already. */
+  const validate = () => during(async (here) => {
+    if (await run(() => api.validateCaseExample(itemId, { text: text.trim(), section }), 'Validated. Documents like it will offer it.') && here()) { setOpen(false); setText(''); }
+  });
   if (example.current) {
     return (
       <div className="space-y-2">

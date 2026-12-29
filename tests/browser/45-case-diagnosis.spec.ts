@@ -1,6 +1,6 @@
 import { test, expect, type APIRequestContext, type Page } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
-import { ensureSetup, confirmSudoIfAsked, joinUnit, loginAs, registerAs, unique, OPERATOR } from './fixtures';
+import { ensureSetup, confirmSudoIfAsked, holdAnswer, joinUnit, loginAs, registerAs, unique, OPERATOR } from './fixtures';
 import { DIAGNOSIS_ENGINE, type CaseDiagnosis } from '../../shared/caseDiagnosis.ts';
 import { actionKind } from '../../shared/caseActions.ts';
 
@@ -247,6 +247,15 @@ test('a leader who did not resolve a verified case validates it as an example, t
   const lesson = `A vendor’s ship date in writing is what made the balance valid (${tag}).`;
   await dialog.getByLabel('What it shows the next person').fill(lesson);
   expect(await axeDialog(page), 'validating an example').toEqual([]);
+  // Refused after the dialog was left, the next opening of it is not held busy, and keeps what is typed in it.
+  const refuse = await holdAnswer(page, /\/api\/work\/items\/[^/]+\/example$/, { answered: (route) => route.fulfill({ status: 500, json: { error: 'Something went wrong here.' } }) });
+  await dialog.getByRole('button', { name: 'Validate', exact: true }).click();
+  await dialog.getByRole('button', { name: 'Cancel' }).click();
+  await panel.getByRole('button', { name: 'Validate as an example' }).click();
+  await expect(dialog.getByRole('button', { name: 'Validate', exact: true }), 'the first press is not this opening’s').not.toHaveAttribute('aria-busy', 'true');
+  refuse();
+  await expect(page.getByRole('alert').filter({ hasText: 'Something went wrong here.' }).first()).toBeAttached();
+  await expect(dialog.getByLabel('What it shows the next person')).toHaveValue(lesson);
   // Held on its way, a second press sends nothing, and the button says it is busy.
   let sent = 0;
   let release = () => {};

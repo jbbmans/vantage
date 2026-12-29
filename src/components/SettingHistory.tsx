@@ -9,6 +9,7 @@ import { withSudo } from '@/components/SudoDialog';
 import * as api from '@/lib/api';
 import { readFailed } from '@/lib/loadState';
 import { useNextPage } from '@/lib/nextPage';
+import { usePending } from '@/lib/useAct';
 import { formatStamp, timeAgo } from '@/lib/utils';
 import { formatLimit, limitSpec } from '../../shared/limits';
 import { PERIOD_OPTIONS } from '../../shared/metrics';
@@ -146,7 +147,6 @@ export function HistoryTable({ label, queryKey, load, restore, showSetting = tru
   const qc = useQueryClient();
   const toast = useToast();
   const [asking, setAsking] = useState<SettingChange | null>(null);
-  const [busy, setBusy] = useState(false);
   const q = useInfiniteQuery({
     queryKey: [HISTORY_KEY, ...queryKey],
     queryFn: ({ pageParam }) => withSudo(() => load(pageParam)),
@@ -167,7 +167,6 @@ export function HistoryTable({ label, queryKey, load, restore, showSetting = tru
   const offers = changes.some(restorable);
   const putBack = async () => {
     if (!asking || !restore) return;
-    setBusy(true);
     try {
       await withSudo(() => restore.put(asking.id));
       toast.success(`${asking.label} put back. The history keeps the change.`);
@@ -176,8 +175,6 @@ export function HistoryTable({ label, queryKey, load, restore, showSetting = tru
       restore.onRestored?.();
     } catch (e) {
       toast.error(api.errorText(e));
-    } finally {
-      setBusy(false);
     }
   };
   return (
@@ -209,7 +206,7 @@ export function HistoryTable({ label, queryKey, load, restore, showSetting = tru
       </Table>
       {q.isFetchNextPageError && <p className="mt-2 text-sm text-bad" role="alert">Older changes could not load. {api.errorText(q.error)}</p>}
       {q.hasNextPage && <Button size="sm" className="mt-2" loading={q.isFetchingNextPage} onClick={showOlder}>{q.isFetchNextPageError ? 'Try again' : 'Show older changes'}</Button>}
-      <ConfirmDialog open={Boolean(asking)} onOpenChange={(o) => { if (!o) setAsking(null); }} title="Put back an earlier value" confirmLabel="Put back" danger={false} loading={busy}
+      <ConfirmDialog open={Boolean(asking)} onOpenChange={(o) => { if (!o) setAsking(null); }} title="Put back an earlier value" confirmLabel="Put back" danger={false}
         onConfirm={putBack}
         body={asking && (
           <>
@@ -244,21 +241,24 @@ export function InlineSetting({ label, hint, value, editable, onSave, onDraft, n
   multiline?: boolean; rows?: number; maxLength?: number; placeholder?: string; lastChange?: SettingChange | null; history: HistorySource; emptyLabel?: string;
 }) {
   const [draft, setDraft] = useState<string | null>(null);
-  const [busy, setBusy] = useState<'save' | 'draft' | null>(null);
   const [error, setError] = useState<string | null>(null);
   const editButton = useRef<HTMLButtonElement>(null);
   const wasEditing = useRef(false);
   const editing = draft !== null;
+  const [during, sending] = usePending(editing);
+  const [how, setHow] = useState<'save' | 'draft'>('save');
+  const busy = sending ? how : null;
+  const toast = useToast();
   // Back to the Edit button once the field closes, so the keyboard does not land at the top of the page.
   useEffect(() => { if (wasEditing.current && !editing) editButton.current?.focus(); wasEditing.current = editing; }, [editing]);
   const cancel = () => { setDraft(null); setError(null); };
-  const save = async (how: 'save' | 'draft' = 'save') => {
+  const save = (as: 'save' | 'draft' = 'save') => during(async (here) => {
     if (draft === null) return;
-    setBusy(how); setError(null);
-    try { await (how === 'draft' && onDraft ? onDraft : onSave)(draft.trim()); setDraft(null); }
-    catch (e) { setError(api.errorText(e)); }
-    finally { setBusy(null); }
-  };
+    setHow(as); setError(null);
+    // Cancelled meanwhile and opened again, the field holds other words: they stay, and a refusal is said in a message.
+    try { await (as === 'draft' && onDraft ? onDraft : onSave)(draft.trim()); if (here()) setDraft(null); }
+    catch (e) { if (here()) setError(api.errorText(e)); else toast.error(api.errorText(e)); }
+  });
   return (
     <div className="py-3 first:pt-0 last:pb-0" data-setting={label}>
       {editing ? (
