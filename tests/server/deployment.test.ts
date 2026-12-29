@@ -182,6 +182,23 @@ test('on MCEN nobody signs themselves up or founds a Unit Instance, and the Vant
   } finally { await app.close(); }
 });
 
+test('an archive from a deployment that let people sign themselves up does not open that on MCEN', async () => {
+  const source = await startApp(), target = await startApp(MCEN_TEST);
+  try {
+    const from = await source.setupOperator();
+    assert.equal(source.ctx.runtime.selfRegistration, true);
+    source.ctx.saveRuntime();
+    const archive = (await source.call('GET', '/api/platform/export', { token: from.token })).body;
+    const op = (await setup(target)).body as { token: string };
+    const brought = await target.call('POST', '/api/platform/import', { token: op.token, body: archive });
+    assert.equal(brought.status, 200, JSON.stringify(brought.body));
+    const { selfRegistration, selfServiceUnits } = target.ctx.runtime;
+    assert.deepEqual({ selfRegistration, selfServiceUnits }, { selfRegistration: false, selfServiceUnits: false }, 'at once, not from the next start on');
+    const register = await target.call('POST', '/api/auth/register', { headers: consent, body: { username: 'rivera', password: PASSWORD, first_name: 'Ana', last_name: 'Rivera', rank_id: 'LCpl' } });
+    assert.equal(register.status, 404);
+  } finally { await source.close(); await target.close(); }
+});
+
 test('the outbound inventory names each destination without its credentials', async () => {
   const app = await startApp({ VANTAGE_EMAIL_PROVIDER: 'smtp', SMTP_URL: 'smtp://mailer:hunter2-secret@relay.example.mil:587', VANTAGE_AUDIT_SYSLOG: 'tls://siem.example.mil:6514', VANTAGE_CLAMD: 'scanner.example.mil:3310' });
   try {

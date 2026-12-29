@@ -10,6 +10,7 @@ import { appendRestore, chainPoint, settleDroppedMail } from './restoreLog.ts';
 import { SERVICE_ARCHIVE_FORMAT, dataExportProblem } from '../../shared/dataTransfer.ts';
 import { nextTurn, type Spool } from '../lib/spool.ts';
 import { writeLineage } from './recovery.ts';
+import { applyRuntimeLocks } from './deployment.ts';
 import { auditAppendOnlyTriggers, dropAuditAppendOnlyTriggers, dropInstanceBoundaryTriggers, dropMembershipHistoryTriggers, dropPersonnelHistoryTriggers, foundOrganizations, instanceBoundaryTriggers, instanceBoundaryViolations, membershipHistoryTriggers, metaSet, openMissingMembershipPeriods, personnelHistoryTriggers, stampAttachmentUnits, backfillAwardRecorders, linkBilletsByTitle, dropTimeframeTriggers, timeframeTriggers, timeframeViolations, grantDutyReviewToStandardRoles, backfillWorkflowMessages, carryLegacyAnnouncement, SCHEMA_VERSION } from '../db/index.ts';
 import { sealBacklog } from './caseSeal.ts';
 import { loadChainKey, resealStoredSecrets, secretsOf } from '../lib/keys.ts';
@@ -283,6 +284,8 @@ export function importInstance(ctx: AppContext, archive: { format?: string; key_
     ctx.db.pragma('foreign_keys = ON');
   }
   Object.assign(ctx.runtime, loadRuntime(ctx.db, ctx.config));
+  // Settings another deployment saved open are held shut here at once where this one's profile locks them, as at a start.
+  applyRuntimeLocks(ctx.config, ctx.runtime);
   // The archive brought its own chain key (or, from before there was one, chains signed with the secret itself).
   ctx.chainKey = loadChainKey(ctx.db, ctx.config);
   resealStoredSecrets(ctx.db, ctx.config);
