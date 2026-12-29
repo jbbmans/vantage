@@ -1,6 +1,7 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Button } from '@/components/ui/primitives';
 import * as api from '@/lib/api';
+import { stillWaiting } from '@/lib/nextPage';
 import { cn } from '@/lib/utils';
 import { formatNumber } from '../../shared/metrics';
 import { RECORD_COUNTED } from '../../shared/recordLists';
@@ -44,15 +45,16 @@ export function usePagedRows<P extends ListPage>(list: PagedQuery<P>, focusId: (
   }, [moreFrom, rows, list.isFetchingNextPage, focusId, firstShown]);
   const showMore = () => {
     const from = rows.length;
-    list.fetchNextPage().then((r) => { if (!r.isFetchNextPageError) setMoreFrom(from); });
+    const waiting = stillWaiting();
+    list.fetchNextPage().then((r) => { if (waiting() && !r.isFetchNextPageError) setMoreFrom(from); });
   };
   return { rows, first: list.data?.pages[0], showMore };
 }
 
 /** "Showing 50 of 120, newest first.": the rows on screen against all the list holds, which past RECORD_COUNTED is "more than". */
-export function shownOf(shown: number, first: FirstPage | undefined, order: string) {
+export function shownOf(shown: number, first: FirstPage | undefined, order: string, noun?: string) {
   if (first?.total == null) return `Showing ${formatNumber(shown)}, ${order}.`;
-  return `Showing ${formatNumber(shown)} of ${first.total_more ? `more than ${formatNumber(RECORD_COUNTED)}` : formatNumber(Math.max(first.total, shown))}, ${order}.`;
+  return `Showing ${formatNumber(shown)} of ${first.total_more ? `more than ${formatNumber(RECORD_COUNTED)}` : formatNumber(Math.max(first.total, shown))}${noun ? ` ${noun}` : ''}, ${order}.`;
 }
 
 /**
@@ -64,8 +66,15 @@ export function RefreshFailed({ list, className = 'mb-2' }: { list: Pick<PagedQu
   return <p className={cn(className, 'text-xs text-warn')} role="alert">The last refresh failed, so this list may be out of date. {api.errorText(list.error)}</p>;
 }
 
-export function PagedFooter({ list, shown, order, more, onMore, className }: {
+/** What a list with nothing in it says, on a card, and that it may be out of date where it could not be read again. */
+export function EmptyList({ list, children, 'data-tutorial': tutorial }: { list: Pick<PagedQuery, 'isRefetchError' | 'error'>; children: ReactNode; 'data-tutorial'?: string }) {
+  return <><RefreshFailed list={list} /><div className="card" data-tutorial={tutorial}>{children}</div></>;
+}
+
+export function PagedFooter({ list, shown, order, noun, more, onMore, className }: {
   list: PagedQuery; shown: number; order: string;
+  /** What the rows are, where the page counts more than one thing. */
+  noun?: string;
   /** What the next page holds, for its failure: "More training" could not load. */
   more: string;
   onMore: () => void; className?: string;
@@ -73,7 +82,7 @@ export function PagedFooter({ list, shown, order, more, onMore, className }: {
   return (
     <div className={className}>
       <div className="flex flex-wrap items-center justify-between gap-2 px-5 py-2">
-        <p role="status" className="text-xs text-ink-3">{shownOf(shown, list.data?.pages[0], order)}</p>
+        <p role="status" className="text-xs text-ink-3">{shownOf(shown, list.data?.pages[0], order, noun)}</p>
         {list.hasNextPage && <Button size="sm" onClick={onMore} loading={list.isFetchingNextPage}>{list.isFetchNextPageError ? 'Try again' : 'Show more'}</Button>}
       </div>
       {list.isFetchNextPageError && <p className="border-t border-line px-5 py-2 text-xs text-bad" role="alert">{more} could not load. {api.errorText(list.error)}</p>}

@@ -12,7 +12,7 @@ import { personnelRoster } from './personnelRecords.ts';
 import { isAnonymizedDuty } from './duties.ts';
 import { stageOf } from './cases.ts';
 import {
-  CASE_AGE_BANDS, ageOf, caseDay, casesOf, isClosed, namesOf, personName, procedureLabel, requirementStandings, words, type CaseRow, type ReportTarget,
+  CASE_AGE_BANDS, LIMIT_WORDS, SCAN_READ, ageOf, caseDay, isClosed, namesOf, personName, procedureLabel, readCases, requirementStandings, scanned, words, type CaseRow, type ReportTarget,
 } from './reportCenter.ts';
 import { STAGES, STAGE_LABEL, CLOSED_STAGES } from '../../shared/caseModel.ts';
 import { DUTY_STATUS_LABELS, type DutyStatus } from '../../shared/duty.ts';
@@ -63,8 +63,6 @@ interface Reading {
 
 interface Built { specs: VisualSpec[]; sources: Array<SourceRecord<Source>>; notes: string[] }
 
-/** The most rows a section reads, as the report center does. */
-const SCAN_LIMIT = 50_000;
 const DAY_MS = 86_400_000;
 const SECTION_TITLES: Record<AnalyticsSection, string> = { work: 'casework', duty: 'duty', training: 'training', personnel: 'personnel' };
 const day = (iso: string | null | undefined) => (iso ? String(iso).slice(0, 10) : null);
@@ -102,8 +100,10 @@ function buildWork(r: Reading): Built {
   const target = { unitIds: r.units };
   // Open on any day of the window, and open now: the two reads the financial report makes (ADR-0020). The window's
   // days are days where the reader is, so a case opened this evening is in a window that ends today.
-  const live = casesOf(r.ctx, target, {}, { from: r.from, to: r.to, timezone: r.zone });
-  const open = casesOf(r.ctx, target, {}, null, { state: 'open' }).filter((c) => !isClosed(c));
+  const liveRead = readCases(r.ctx, target, {}, { from: r.from, to: r.to, timezone: r.zone });
+  const openRead = readCases(r.ctx, target, {}, null, { state: 'open' });
+  const live = liveRead.rows;
+  const open = openRead.rows.filter((c) => !isClosed(c));
   const openIds = new Set(open.map((c) => c.id));
   const liveIds = new Set(live.map((c) => c.id));
   const every = new Map<string, CaseRow>();
@@ -122,7 +122,8 @@ function buildWork(r: Reading): Built {
     },
     {
       id: 'work_age', question: 'How long have the open documents been open?', kind: 'bars', format: 'number', noun: 'document',
-      keys: CASE_AGE_BANDS.map((b) => ({ key: b.key, label: b.label })), axis: 'Open for', note: 'Every document open today, counted from the day it was opened.',
+      keys: CASE_AGE_BANDS.map((b) => ({ key: b.key, label: b.label })), axis: 'Open for',
+      note: openRead.cut ? `The ${LIMIT_WORDS} open documents that were read, each counted from the day it was opened.` : 'Every document open today, counted from the day it was opened.',
     },
     {
       id: 'work_flow', question: 'Are documents being closed as fast as they arrive?', kind: 'columns', format: 'number', noun: 'document', keys: months,
@@ -181,7 +182,13 @@ function buildWork(r: Reading): Built {
   }
   return {
     specs, sources,
-    notes: [sourceNote(r), 'Open now, the amount open, overdue and age are as of today. Amounts are added as each document records them.'],
+    notes: [
+      sourceNote(r), 'Open now, the amount open, overdue and age are as of today. Amounts are added as each document records them.',
+      // A figure here is what its drill lists, so a cut read is said rather than totalled apart as the financial report does.
+      ...(openRead.cut ? [`Only the ${LIMIT_WORDS} open documents due soonest were read, so open now, the amount open, overdue, age and stage count only the documents read.`] : []),
+      // A document still open is in every window that ends today, so when those alone pass the cap no shorter window helps.
+      ...(liveRead.cut ? [`Only the ${LIMIT_WORDS} documents due soonest of those open in the window were read, so the figures for the window count only the documents read.${openRead.cut ? '' : ' Narrow the window to see the rest.'}`] : []),
+    ],
   };
 }
 
@@ -204,8 +211,9 @@ function buildDuty(r: Reading): Built {
   const columns = 't.id, t.user_id, t.unit_id, t.duty_type_id, t.title, t.location, t.notes, t.date, t.end_date, t.hours, t.days, t.approval_status, t.approved_points, t.submitted_at';
   const span = periodClause('duties', 't', r.from, r.to);
   // Duty is always a unit record (ADR-0023). What was stood in the window, and what waits for review now whenever it was stood.
-  const stood = r.ctx.db.prepare(`SELECT ${columns} FROM duties t ${BY_LAST_DAY.duties} WHERE t.unit_id IN (SELECT value FROM json_each(?)) AND t.deleted_at IS NULL AND ${span.sql} ORDER BY t.date DESC LIMIT ${SCAN_LIMIT}`).all(units, ...span.params) as DutyRow[];
-  const waiting = r.ctx.db.prepare(`SELECT ${columns} FROM duties t WHERE t.unit_id IN (SELECT value FROM json_each(?)) AND t.deleted_at IS NULL AND t.approval_status = 'pending' ORDER BY t.submitted_at LIMIT ${SCAN_LIMIT}`).all(units) as DutyRow[];
+  const stoodRead = scanned(r.ctx.db.prepare(`SELECT ${columns} FROM duties t ${BY_LAST_DAY.duties} WHERE t.unit_id IN (SELECT value FROM json_each(?)) AND t.deleted_at IS NULL AND ${span.sql} ORDER BY t.date DESC LIMIT ${SCAN_READ}`).all(units, ...span.params) as DutyRow[]);
+  const waitingRead = scanned(r.ctx.db.prepare(`SELECT ${columns} FROM duties t WHERE t.unit_id IN (SELECT value FROM json_each(?)) AND t.deleted_at IS NULL AND t.approval_status = 'pending' ORDER BY t.submitted_at LIMIT ${SCAN_READ}`).all(units) as DutyRow[]);
+  const [stood, waiting] = [stoodRead.rows, waitingRead.rows];
   const stoodIds = new Set(stood.map((d) => d.id));
   const waitingIds = new Set(waiting.map((d) => d.id));
   const every = new Map<string, DutyRow>();
@@ -286,8 +294,8 @@ function buildDuty(r: Reading): Built {
       sourceNote(r), 'An entry that spans more than one period counts in each period it touches (ADR-0018).',
       'Only approved duty counts, at its approved points (ADR-0024).',
       ...(r.detail ? [] : [NO_DETAIL]),
-      ...(stood.length === SCAN_LIMIT ? [`Only the latest ${SCAN_LIMIT.toLocaleString('en-US')} duties in the window were read. Narrow the window to see the rest.`] : []),
-      ...(waiting.length === SCAN_LIMIT ? [`Only the ${SCAN_LIMIT.toLocaleString('en-US')} duties waiting longest were read.`] : []),
+      ...(stoodRead.cut ? [`Only the latest ${LIMIT_WORDS} duties in the window were read. Narrow the window to see the rest.`] : []),
+      ...(waitingRead.cut ? [`Only the ${LIMIT_WORDS} duties waiting longest were read.`] : []),
       ...(anonymous ? [`${anonymous === 1 ? 'One duty' : `${anonymous} duties`} a retention schedule anonymized ${anonymous === 1 ? 'counts' : 'count'} in the figures and ${anonymous === 1 ? 'names' : 'name'} nobody.`] : []),
     ],
   };
@@ -304,9 +312,9 @@ interface TrainingRow { id: string; user_id: string; unit_id: string; title: str
 
 function buildTraining(r: Reading): Built {
   const span = periodClause('trainings', 't', r.from, r.to);
-  const rows = r.ctx.db.prepare(`SELECT t.id, t.user_id, t.unit_id, t.title, t.type, t.hours, t.date, t.status, t.provider FROM trainings t ${BY_LAST_DAY.trainings}
+  const { rows, cut } = scanned(r.ctx.db.prepare(`SELECT t.id, t.user_id, t.unit_id, t.title, t.type, t.hours, t.date, t.status, t.provider FROM trainings t ${BY_LAST_DAY.trainings}
       WHERE t.unit_id IN (SELECT value FROM json_each(?)) AND t.visibility = 'unit' AND t.deleted_at IS NULL AND ${span.sql}
-      ORDER BY t.date DESC LIMIT ${SCAN_LIMIT}`).all(JSON.stringify(r.units), ...span.params) as TrainingRow[];
+      ORDER BY t.date DESC LIMIT ${SCAN_READ}`).all(JSON.stringify(r.units), ...span.params) as TrainingRow[]);
   const names = namesOf(r.ctx, rows.filter((x) => r.detailIn.has(x.unit_id)).map((x) => x.user_id));
   // The requirement standing as the training report reads it, over the units read here (ADR-0020).
   const target: ReportTarget = { type: 'training', subject: 'unit', userId: null, unitId: r.unitId, unitIds: r.units, detail: r.detail, detailUnits: r.units.filter((u) => r.detailIn.has(u)), files: [], zone: r.zone };
@@ -401,7 +409,7 @@ function buildTraining(r: Reading): Built {
       sourceNote(r),
       ...(orgId ? ['A requirement is met by a completed course with its title, with its course code, or with its course code in the title.'] : ['Not in a Unit Instance, so no training requirements apply.']),
       ...(r.detail ? [] : [`${NO_DETAIL} The standing shows counts only.`]),
-      ...(rows.length === SCAN_LIMIT ? [`Only the latest ${SCAN_LIMIT.toLocaleString('en-US')} courses in the window were read. Narrow the window to see the rest.`] : []),
+      ...(cut ? [`Only the latest ${LIMIT_WORDS} courses in the window were read. Narrow the window to see the rest.`] : []),
     ],
   };
 }

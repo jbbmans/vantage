@@ -9,6 +9,7 @@ import { formatDate, formatDollars, NO_VALUE } from '../../shared/metrics';
 import { cn, formatRange } from '@/lib/utils';
 import { CountUp } from '@/components/ui/motion';
 import * as api from '@/lib/api';
+import { readFailed } from '@/lib/loadState';
 import { QueryFailure } from '@/components/QueryFailure';
 import type { UnitOverview as Overview } from '../../shared/api/org';
 
@@ -59,9 +60,9 @@ export function TeamStrip({ data }: { data: Overview }) {
 }
 
 export function UnitPulse({ unitId }: { unitId: string }) {
-  const { data, isPending, isError } = useUnitOverview(unitId);
+  const { data, isPending, error } = useUnitOverview(unitId);
   if (isPending) return <Skeleton className="mb-6 h-32" />;
-  if (isError || !data) return null;
+  if (readFailed({ data, error }) || !data) return null;
   const t = data.totals;
   const whole = data.teams.length > 0;
   return (
@@ -86,14 +87,14 @@ export function UnitPulse({ unitId }: { unitId: string }) {
 }
 
 export function UnitOverviewPanel({ unitId }: { unitId: string }) {
-  const { data, isPending, isError, error, refetch } = useUnitOverview(unitId, { roster: true });
+  const { data, isPending, error, refetch } = useUnitOverview(unitId, { roster: true });
   const byTeam = useMemo(() => {
     const groups = new Map<string, NonNullable<Overview['roster']>>();
     for (const p of data?.roster || []) groups.set(p.team, [...(groups.get(p.team) || []), p]);
     return [...groups.entries()];
   }, [data]);
   if (isPending) return <Skeleton className="h-72" />;
-  if (isError) return <QueryFailure error={error} onRetry={() => refetch()} what="This view" />;
+  if (readFailed({ data, error })) return <QueryFailure error={error} onRetry={() => refetch()} what="This view" />;
   if (!data) return <div className="card"><EmptyState icon={Users} title="This view could not be loaded" description="Try another view from the switcher, or reload." /></div>;
   const t = data.totals;
   const whole = data.teams.length > 0;

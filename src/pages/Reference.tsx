@@ -5,6 +5,7 @@ import { PageHeader, Tabs, TabPanel } from '@/components/ui/primitives';
 import { useParam } from '@/components/common';
 import { FMRAC_SOURCE } from '../../shared/fmra';
 import { usePlace } from '@/lib/place';
+import { scrollMotion } from '@/lib/utils';
 import { DiagnoseTab } from './reference/DiagnoseTab';
 import { LifecycleTab } from './reference/LifecycleTab';
 import { MethodsTab } from './reference/MethodsTab';
@@ -34,7 +35,7 @@ export default function Reference() {
   const current = (TABS.some((t) => t.value === tab) ? tab : 'diagnose') as Tab;
   useEffect(() => {
     const id = window.location.hash.slice(1);
-    if (id) window.setTimeout(() => document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 120);
+    if (id) window.setTimeout(() => document.getElementById(id)?.scrollIntoView({ behavior: scrollMotion(), block: 'start' }), 120);
   }, [current]);
 
   return (

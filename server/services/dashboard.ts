@@ -1,7 +1,7 @@
 import type { AppContext } from '../context.ts';
-import { PERMISSIONS, can, subtreeIds, membersAcross, unitTree, type Scope } from '../authz/scope.ts';
-import { isSummable } from '../../shared/constants.ts';
-import { hasOutcome } from '../../shared/writer/facts.ts';
+import { PERMISSIONS, can, detailUnitsFor, scopesFor, subtreeIds, membersAcross, unitTree, type Scope } from '../authz/scope.ts';
+import { isDone, isSummable } from '../../shared/constants.ts';
+import { hasOutcome } from '../../shared/outcome.ts';
 import { withTypedProgress } from './goals.ts';
 import { zonedDay } from '../lib/clock.ts';
 import { periodClause } from './timeframes.ts';
@@ -70,10 +70,11 @@ function unitsById(ctx: AppContext, ids: string[]): Map<string, UnitName> {
 /**
  * What a unit produced in the window (the Output tab, and the unit and leadership reports): the shared records of the
  * units the reader may read. A Marine is listed, and their figures added up, only from units where the reader opens
- * member records, so a figure beside a name never counts a record the reader may not see by Marine.
+ * member records, so a figure beside a name never counts a record the reader may not see by Marine. Readiness is no
+ * shared record: the average scores, and how many reported, count only the Marines whose records the reader may open.
  */
 /** `zone`: whose calendar decides what is overdue and when a counseling is due, the reader's (zoneOf). */
-export function unitDashboard(ctx: AppContext, unitId: string, from: string, to: string, reach: UnitReach, zone = ctx.config.timezone): UnitDashboard {
+export function unitDashboard(ctx: AppContext, unitId: string, from: string, to: string, reach: UnitReach, reader: { id: string; scope: Scope }, zone = ctx.config.timezone): UnitDashboard {
   const db = ctx.db;
   const unitIds = reach.units;
   const units = JSON.stringify(unitIds);
@@ -83,12 +84,15 @@ export function unitDashboard(ctx: AppContext, unitId: string, from: string, to:
   // Each Marine listed once, at their own team among the units the reader sees by Marine.
   const listed = detailUnits.length === unitIds.length ? members : membersAcross(ctx, detailUnits);
   const period = periodClause('activities', 'activities', from, to);
-  const activities = db.prepare(`SELECT user_id, unit_id, date, category, eval_area, quantity, unit_label, dollar_amount, dollar_type, result FROM activities ${BY_LAST_DAY.activities} WHERE unit_id IN (SELECT value FROM json_each(?)) AND visibility = 'unit' AND deleted_at IS NULL AND ${period.sql}`).all(units, ...period.params) as Array<{ user_id: string; unit_id: string; date: string; category: string | null; eval_area: string | null; quantity: number | null; unit_label: string | null; dollar_amount: number | null; dollar_type: string | null; result: string | null }>;
+  // Work done is what it adds up (isDone, shared/constants.ts); how many entries are only planned is said beside it.
+  const shared = db.prepare(`SELECT user_id, unit_id, date, category, eval_area, quantity, unit_label, dollar_amount, dollar_type, result, status FROM activities ${BY_LAST_DAY.activities} WHERE unit_id IN (SELECT value FROM json_each(?)) AND visibility = 'unit' AND deleted_at IS NULL AND ${period.sql}`).all(units, ...period.params) as Array<{ user_id: string; unit_id: string; date: string; category: string | null; eval_area: string | null; quantity: number | null; unit_label: string | null; dollar_amount: number | null; dollar_type: string | null; result: string | null; status: string }>;
+  const activities = shared.filter(isDone);
 
   const byMember = new Map<string, { entries: number; dollars: number; quantity: number; complete: number; lastDate: string | null }>();
   const contributors = new Set<string>();
-  const byCategory: Record<string, { entries: number; dollars: number }> = {};
-  const byArea: Record<string, number> = {};
+  // Kept in maps, since a category is whatever was typed and may be the name of a built-in property.
+  const byCategory = new Map<string, { entries: number; dollars: number }>();
+  const byArea = new Map<string, number>();
   const byWeek = new Map<string, { entries: number; dollars: number }>();
   const byTeam = new Map<string, { entries: number; dollars: number; contributors: Set<string> }>();
   let dollars = 0; let reviewed = 0; let complete = 0;
@@ -106,11 +110,11 @@ export function unitDashboard(ctx: AppContext, unitId: string, from: string, to:
       if (!m.lastDate || a.date > m.lastDate) m.lastDate = a.date;
       byMember.set(a.user_id, m);
     }
-    const cat = a.category || 'Other';
-    byCategory[cat] ||= { entries: 0, dollars: 0 };
-    byCategory[cat].entries += 1; byCategory[cat].dollars = addMoney(byCategory[cat].dollars, summable ? amount : 0);
+    const cat = byCategory.get(a.category || 'Other') || { entries: 0, dollars: 0 };
+    cat.entries += 1; cat.dollars = addMoney(cat.dollars, summable ? amount : 0);
+    byCategory.set(a.category || 'Other', cat);
     const area = a.eval_area || 'Unassigned';
-    byArea[area] = (byArea[area] || 0) + 1;
+    byArea.set(area, (byArea.get(area) || 0) + 1);
     const team = byTeam.get(a.unit_id) || { entries: 0, dollars: 0, contributors: new Set<string>() };
     team.entries += 1; team.dollars = addMoney(team.dollars, summable ? amount : 0); team.contributors.add(a.user_id);
     byTeam.set(a.unit_id, team);
@@ -145,8 +149,13 @@ export function unitDashboard(ctx: AppContext, unitId: string, from: string, to:
   for (const c of counselings) { latest(lastCounseling, c.user_id, c.last); if (named(c.unit_id)) latest(lastCounselingNamed, c.user_id, c.last); }
   const readiness = db.prepare(`SELECT r.user_id, r.pft_score, r.cft_score, r.rifle_qual, r.mcmap_belt, r.pme_complete FROM readiness r WHERE r.user_id IN (SELECT um.user_id FROM unit_members um WHERE um.unit_id IN (SELECT value FROM json_each(?)))`).all(units) as Array<{ user_id: string; pft_score: number | null; cft_score: number | null; rifle_qual: string | null; mcmap_belt: string | null; pme_complete: string | null }>;
   const readinessMap = new Map(readiness.map((r) => [r.user_id, r]));
-  const pfts = readiness.map((r) => r.pft_score).filter((n): n is number => n != null);
-  const cfts = readiness.map((r) => r.cft_score).filter((n): n is number => n != null);
+  // Decided for each Marine as their readiness page decides it (detailUnitsFor), so an average of one is never a score
+  // that page would refuse. With no such Marine there is nothing to say, which is not the same as nobody reporting.
+  const scopes = scopesFor(ctx, listed.map((m) => m.id));
+  const opened = new Set(listed.filter((m) => m.id === reader.id || detailUnitsFor(ctx, reader.scope, m.id, scopes.get(m.id)).length > 0).map((m) => m.id));
+  const reported = readiness.filter((r) => opened.has(r.user_id));
+  const pfts = reported.map((r) => r.pft_score).filter((n): n is number => n != null);
+  const cfts = reported.map((r) => r.cft_score).filter((n): n is number => n != null);
   const avg = (list: number[]) => (list.length ? Math.round(list.reduce((a, b) => a + b, 0) / list.length) : null);
 
   const cutoff = zonedDay(zone, -45);
@@ -173,16 +182,17 @@ export function unitDashboard(ctx: AppContext, unitId: string, from: string, to:
     unit_id: unitId, from, to, rolls_up: Math.max(0, unitIds.length - 1),
     totals: {
       members: members.length, entries: activities.length, contributors: contributors.size, dollars: Math.round(dollars * 100) / 100, reviewed: Math.round(reviewed * 100) / 100,
+      planned: shared.length - activities.length,
       completeness: activities.length ? Math.round((complete / activities.length) * 100) : 0,
       open_tasks: tasks.length, overdue_tasks: overdueTasks,
       active_goals: goals.filter((g) => g.status === 'active').length,
       goals_achieved: goals.filter((g) => g.status === 'achieved').length,
       awards_in_progress: awards.reduce((n, a) => n + a.n, 0),
       counseling_due: members.filter((m) => due(lastCounseling.get(m.id))).length,
-      avg_pft: avg(pfts), avg_cft: avg(cfts), readiness_reported: readiness.length,
+      avg_pft: avg(pfts), avg_cft: avg(cfts), readiness_reported: opened.size ? reported.length : null, readiness_members: opened.size,
     },
-    by_category: Object.entries(byCategory).map(([category, v]) => ({ category, ...v })).sort((a, b) => b.entries - a.entries),
-    by_area: Object.entries(byArea).map(([area, entries]) => ({ area, entries })).sort((a, b) => b.entries - a.entries),
+    by_category: [...byCategory].map(([category, v]) => ({ category, ...v })).sort((a, b) => b.entries - a.entries),
+    by_area: [...byArea].map(([area, entries]) => ({ area, entries })).sort((a, b) => b.entries - a.entries),
     weekly: everyWeek(byWeek, from, to, todayIso),
     by_team: unitIds.length > 1 ? unitIds.filter((id, i) => i > 0 || byTeam.has(id)).map((id) => {
       const unit = names.get(id);
@@ -212,7 +222,7 @@ export function unitOverview(ctx: AppContext, unitId: string, opts: { from: stri
   const parent = unit.parent_id ? db.prepare('SELECT id, name, short_name FROM units WHERE id = ?').get(unit.parent_id) as { id: string; name: string; short_name: string | null } | undefined : undefined;
   const members = membersAcross(ctx, unitIds);
   const period = periodClause('activities', 'activities', opts.from, opts.to);
-  const rows = db.prepare(`SELECT user_id, unit_id, dollar_amount, dollar_type FROM activities ${BY_LAST_DAY.activities} WHERE unit_id IN (SELECT value FROM json_each(?)) AND visibility = 'unit' AND deleted_at IS NULL AND ${period.sql}`)
+  const rows = db.prepare(`SELECT user_id, unit_id, dollar_amount, dollar_type FROM activities ${BY_LAST_DAY.activities} WHERE unit_id IN (SELECT value FROM json_each(?)) AND visibility = 'unit' AND deleted_at IS NULL AND status <> 'planned' AND ${period.sql}`)
     .all(units, ...period.params) as Array<{ user_id: string; unit_id: string; dollar_amount: number | null; dollar_type: string | null }>;
   const fullIn = (id: string) => opts.readable.has(id);
 

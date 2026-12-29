@@ -277,6 +277,17 @@ test('an NCO of G8 files for a team beneath it, which they do not belong to, and
   await sheet.getByLabel('Heading row').fill('25');
   await expect(sheet.getByLabel('Heading row')).toHaveValue('20');
   await sheet.getByLabel('Heading row').fill('1');
+  // Typed over a character at a time, the box holds what was typed, and says why it cannot go on while it is empty.
+  const heading = sheet.getByLabel('Heading row');
+  await heading.press('End');
+  await heading.press('Backspace');
+  await expect(heading).toHaveValue('');
+  await expect(heading).toHaveAccessibleDescription(/Choose a row from the sample below\./);
+  await expect(sheet.getByRole('button', { name: 'Next' })).toBeDisabled();
+  await heading.pressSequentially('3');
+  await expect(heading).toHaveValue('3');
+  await expect(sheet.getByRole('button', { name: 'Next' })).toBeEnabled();
+  await heading.fill('1');
   await sheet.getByRole('button', { name: 'Next' }).click();
   await nco.getByRole('dialog', { name: 'What does each column hold?' }).getByRole('button', { name: 'Preview' }).click();
   await nco.getByRole('dialog', { name: 'Here is what will be filed' }).getByRole('button', { name: 'File 3 rows' }).click();
@@ -393,6 +404,40 @@ test('a long series lists its latest reports, and the rows behind a figure come 
   expect(errors).toEqual([]);
 });
 
+test('the rows a report refused are listed from the last step and from Every report filed', async ({ page }) => {
+  test.setTimeout(120_000);
+  const H = { 'x-vantage-client': '1' };
+  await loginAs(page, OPERATOR.username);
+  const short = unique('EF').toUpperCase();
+  const made = await page.request.post('/api/org/units', { headers: H, data: { name: `Refusal Team ${short}`, short_name: short, parent_id: 'G8' } });
+  expect(made.ok(), await made.text()).toBeTruthy();
+  const team = (await made.json()) as { id: string };
+  await page.goto(`/work/error-reports?unit=${encodeURIComponent(team.id)}`);
+  const columns = await fileReport(page, `ULO ${short}.csv`, [LAST_WEEK, ',1,A row with no identifier,Unmatched,5.00,,Open,,G8'].join('\n'), day(1), 'File the first report');
+  await columns.getByRole('button', { name: 'Preview' }).click();
+  await page.getByRole('dialog', { name: 'Here is what will be filed' }).getByRole('button', { name: 'File 3 rows' }).click();
+
+  const done = page.getByRole('dialog', { name: 'Filed' });
+  await expect(done).toContainText('1 row was refused and is listed with the report.');
+  const fromStep = done.getByRole('button', { name: 'Show the refused rows' });
+  await fromStep.click();
+  const refused = page.getByRole('dialog', { name: `Refused in the report of ${shown(day(1))}` });
+  const line = refused.getByRole('listitem').filter({ hasText: 'Row 5' });
+  await expect(line).toContainText('This row has no value in its key column, so nothing identifies it.');
+  expect(await axe(page), 'the refused rows').toEqual([]);
+  await page.keyboard.press('Escape');
+  await expect(refused).toBeHidden();
+  await expect(fromStep).toBeFocused();
+  await done.getByRole('button', { name: 'Open the comparison' }).click();
+
+  const fromList = page.getByRole('button', { name: `Refused in the report of ${shown(day(1))}: 1. Show the rows` });
+  await fromList.click();
+  await expect(line).toContainText('nothing identifies it');
+  await page.keyboard.press('Escape');
+  await expect(refused).toBeHidden();
+  await expect(fromList).toBeFocused();
+});
+
 test('a Unit Manager keeps the Unit Instance’s kinds of error report in the console', async ({ page }) => {
   await loginAs(page, OPERATOR.username);
   await page.goto('/console/G8/error-reports');
@@ -420,4 +465,85 @@ test('a Marine without the unit’s shared records has no error reports, and is 
   await page.goto('/work/error-reports');
   await expect(page.getByRole('heading', { level: 1, name: 'Error reports' })).toBeVisible();
   await expect(page.getByText(/No unit to show|not available for this unit/)).toBeVisible();
+});
+
+/** A report chosen for a team of its own, so no earlier report of the series sets it up, and read: the sheet step. */
+async function readForNewTeam(page: Page) {
+  await loginAs(page, OPERATOR.username);
+  const short = unique('ES').toUpperCase();
+  const made = await page.request.post('/api/org/units', { headers: { 'x-vantage-client': '1' }, data: { name: `Step Team ${short}`, short_name: short, parent_id: 'G8' } });
+  expect(made.ok(), await made.text()).toBeTruthy();
+  await page.goto(`/work/error-reports?unit=${encodeURIComponent(((await made.json()) as { id: string }).id)}`);
+  await page.getByRole('button', { name: 'File the first report' }).click();
+  const dialog = page.getByRole('dialog', { name: 'File an error report' });
+  const report = dialog.getByRole('combobox', { name: 'Report' });
+  if (!/^ULO/.test((await report.textContent()) || '')) {
+    await report.click();
+    await page.getByRole('option', { name: /^ULO/ }).click();
+  }
+  await dialog.getByLabel('Error report to file').setInputFiles({ name: `ULO ${short}.csv`, mimeType: 'text/csv', buffer: Buffer.from(LAST_WEEK) });
+  await expect(page.getByRole('dialog', { name: 'Which sheet, and where do the headings sit?' })).toBeVisible();
+  return page.getByRole('dialog');
+}
+
+test('one press of Enter moves a filing one step, and focus goes to the start of each', async ({ page }) => {
+  const asked: string[] = [];
+  page.on('request', (r) => { const path = new URL(r.url()).pathname; if (r.method() === 'POST' && path.startsWith('/api/error-reports')) asked.push(path); });
+  const dialog = await readForNewTeam(page);
+  const start = (name: string) => dialog.getByRole('group', { name });
+  await dialog.getByRole('button', { name: 'Next' }).focus();
+  await page.keyboard.press('Enter');
+  await page.keyboard.press('Enter');
+  await expect(dialog.getByRole('heading', { name: 'What does each column hold?' })).toBeVisible();
+  expect(asked, 'the second press previews nothing').toEqual([]);
+  await expect(start('What does each column hold?')).toBeFocused();
+  await dialog.getByRole('button', { name: 'Preview' }).focus();
+  await page.keyboard.press('Enter');
+  await expect(start('Here is what will be filed')).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(dialog.getByRole('button', { name: 'File 3 rows' })).toBeVisible();
+  expect(asked, 'the press after the preview files nothing').toEqual(['/api/error-reports/preview']);
+});
+
+test('going back while filing keeps what each column holds, until the headings are another row', async ({ page }) => {
+  const dialog = await readForNewTeam(page);
+  const next = dialog.getByRole('button', { name: 'Next' });
+  const back = dialog.getByRole('button', { name: 'Back' });
+  const holds = (column: string) => dialog.getByRole('combobox', { name: `What ${column} holds` });
+  const second = dialog.getByRole('combobox', { name: 'Second identifying column' });
+  await next.click();
+  await expect(holds('Office')).toHaveText('Unit or office');
+  await holds('Office').click();
+  await page.getByRole('option', { name: 'Leave out' }).click();
+  await second.click();
+  await page.getByRole('option', { name: 'Line' }).click();
+  await dialog.getByRole('button', { name: 'Preview' }).click();
+  const research = dialog.getByRole('checkbox', { name: /^In research/ });
+  await research.check();
+  await expect(dialog).toContainText('$1,000.00');
+
+  // Back as far as the first step, where the day is corrected, and forward again with the same file.
+  await back.click();
+  await back.click();
+  await back.click();
+  await dialog.getByLabel('Stands on').fill(day(2));
+  await next.click();
+  await next.click();
+  await expect(holds('Office')).toHaveText('Leave out');
+  await expect(second).toHaveText('Line');
+  await dialog.getByRole('button', { name: 'Preview' }).click();
+  await expect(research).toBeChecked();
+  await back.click();
+
+  // Other headings are other columns, so they are worked out again; so are these when the row is changed back.
+  await back.click();
+  await dialog.getByLabel('Heading row').fill('2');
+  await next.click();
+  await expect(holds('B-101')).toBeVisible();
+  await expect(second).toHaveText('No second column');
+  await back.click();
+  await dialog.getByLabel('Heading row').fill('1');
+  await next.click();
+  await expect(holds('Office')).toHaveText('Unit or office');
+  await expect(second).toHaveText('No second column');
 });

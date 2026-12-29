@@ -1,4 +1,4 @@
-import { Router, type Request } from 'express';
+import { Router, type NextFunction, type Request, type Response } from 'express';
 import express from 'express';
 import Database from 'better-sqlite3';
 import { z } from 'zod';
@@ -12,9 +12,10 @@ import { HttpError, badRequest, conflict, forbidden, notFound } from '../lib/err
 import { notify, notifyOrg, notifyStaff } from '../services/notifications.ts';
 import { limitConsoleReads, requireAuth, requirePlatform, requireSudo } from '../auth/middleware.ts';
 import { freshPlatformAuthority } from '../auth/fresh.ts';
-import { anchorAuditChain, audit, auditHead, lastAuditAnchor, recentChainCheck, verifyAuditAnchor, verifyAuditChain, type AuditAnchor } from '../services/audit.ts';
+import { anchorAuditChain, audit, auditHead, lastAuditAnchor, verifyAuditAnchor, type AuditAnchor } from '../services/audit.ts';
 import { AUDIT_CSV_COLUMNS, activityFeed, assertAuditExportFits, auditActions, auditFilterLabel, auditQuery, auditRows, carriesActionList, drawAuditFile, type AuditTrail } from '../services/auditQuery.ts';
 import { sendExport } from '../services/exportLane.ts';
+import { SERVICE_ARCHIVE_MAX_MB } from '../../shared/dataTransfer.ts';
 import { auditForwardingStatus } from '../services/auditSink.ts';
 import { aiStatus, discoverModels, unlockAi } from '../services/ai.ts';
 import { syncMaradmins, maradminSyncState } from '../services/maradmins.ts';
@@ -23,6 +24,7 @@ import { SCHEMA_VERSION, backupDatabase } from '../db/index.ts';
 import { databaseSize } from '../db/size.ts';
 import { VERSION } from '../version.ts';
 import { newId, now } from '../lib/ids.ts';
+import { holdsName, namesOf } from '../lib/people.ts';
 import { zonedDay } from '../lib/clock.ts';
 import { todayOf } from '../lib/zone.ts';
 import { testMessage } from '../services/mailMessages.ts';
@@ -30,18 +32,19 @@ import { checkRecords, dnsHostOf, domainOf, heloName, lastPath, probePath, requi
 import type { AppContext, SessionUser } from '../context.ts';
 import { usageReport, MIN_COHORT } from '../services/usage.ts';
 import { EVENTS } from '../services/telemetry.ts';
-import { openHolds, placeHold, releaseHold, HOLDABLE_TYPES } from '../services/retention.ts';
+import { placeHold, releaseHold, serviceHolds, HOLDABLE_TYPES } from '../services/retention.ts';
 import { buildInventory, inventoryMarkdown } from '../services/privacyInventory.ts';
 import { separationOfDuties } from '../services/separationOfDuties.ts';
 import { verifyAllCases, anchorCaseHeads } from '../services/caseSeal.ts';
 import { sendSignInDetails, MAX_SIGN_IN_BATCH } from '../services/signInMail.ts';
 import { invalidateUserSessions } from '../auth/sessions.ts';
-import { unlockAccount } from '../auth/lockout.ts';
+import { clearFailures, unlockAccount } from '../auth/lockout.ts';
 import { hashPassword } from '../lib/crypto.ts';
 import { isEdipi } from '../services/personnel.ts';
 import { endSupervisionsOf, withPersonnelNote } from '../services/personnelRecords.ts';
 import { APPROVAL_HOURS, CREDENTIAL_ACTIONS, cancelApproval, decideApproval, listApprovals, requestApproval, useApproval, type UsedApproval } from '../services/credentialApprovals.ts';
 import { assignManager, createOrganization, getOrg, listOrganizations, nameFirstOwner, orgCounts, orgRoleHolders, publicOrg, removeManager, setOrgStatus, updateOrganization } from '../services/organizations.ts';
+import { endOpenAccess } from '../services/accessEnding.ts';
 import { accessForPlatform, endAccess, requestAccess, ACCESS_DEFAULT_MINUTES, ACCESS_MAX_MINUTES } from '../services/access.ts';
 import { platformRolesOf, staffWith } from '../authz/platform.ts';
 import { seatedOrgRole } from '../authz/scope.ts';
@@ -60,7 +63,7 @@ import { editAnnouncement, listAnnouncements, postAnnouncement, withdrawAnnounce
 import { cancelScheduledMaintenance, rescheduleMaintenance, scheduleMaintenance } from '../services/maintenanceSchedule.ts';
 import { isLimitKey, type LimitKey } from '../../shared/limits.ts';
 import { ANNOUNCEMENTS_OPEN_MAX } from '../../shared/announcements.ts';
-import { announcementEditSchema, announcementSchema, approvalNoteSchema, latestSettingsQuery, limitApprovalSchema, limitChangeSchema, scheduledMaintenanceEditSchema, scheduledMaintenanceSchema, settingHistoryQuery } from '../../shared/schemas.ts';
+import { announcementEditSchema, announcementSchema, approvalNoteSchema, latestSettingsQuery, limitApprovalSchema, limitChangeSchema, optionalText, requiredText, scheduledMaintenanceEditSchema, scheduledMaintenanceSchema, settingHistoryQuery, text } from '../../shared/schemas.ts';
 import { addEnterpriseGuidance, enterpriseGuidance, retireEnterpriseGuidance } from '../services/caseGuidance.ts';
 import { guidanceInputSchema, retireSchema, type GuidanceInput } from '../../shared/caseGuidance.ts';
 import { applyCatalog, browseCatalog, discardCatalog, listCourseSources, registerCourseSource, stageCatalog, withdrawCourseSource } from '../services/courseCatalog.ts';
@@ -69,7 +72,7 @@ import { MAX_CATALOG_BYTES, type CourseSources } from '../../shared/courses.ts';
 import { instanceFlagStatus, isInstanceFlag, setInstanceFlag } from '../services/instanceFlags.ts';
 import { instanceOperations, operationsSummary } from '../services/instanceOperations.ts';
 import { instanceTiles, platformWaiting } from '../services/consoleHome.ts';
-import { restoreStatus, reviewUpgrade } from '../services/recovery.ts';
+import { recentTrailCheck, restoreStatus, reviewUpgrade, verifyAuditTrail } from '../services/recovery.ts';
 import { checkBackupOffThread, fileFaults } from '../services/backupCheck.ts';
 import { listedUpgrades } from '../db/upgrades.ts';
 import { signInHealth } from '../services/signInHealth.ts';
@@ -121,7 +124,7 @@ function overviewOf(req: Request): PlatformOverview {
   const { db } = req.ctx;
   const count = (sql: string) => (db.prepare(sql).get() as { n: number }).n;
   // The chain's state as the trail's first page shows it: one verification a minute, not one per visit.
-  const chain = recentChainCheck(req.ctx);
+  const chain = recentTrailCheck(req.ctx);
   const health = healthReport(req.ctx, Date.now(), { chain });
   // The size the health check and every refusal measure (ADR-0042), with the check's verdict, so the page shows one size.
   const size = databaseSize(db);
@@ -353,7 +356,7 @@ platformRouter.get('/flags', requirePlatform('platform.view'), wrap((req, res) =
 platformRouter.put('/orgs/:orgId/features/:flag', requirePlatform('platform.settings'), wrap((req, res) => {
   const flag = String(req.params.flag);
   if (!isInstanceFlag(flag)) throw notFound('No such feature.');
-  const body = parse(z.object({ withheld: z.boolean(), reason: z.string().max(500).nullish() }), req.body ?? {});
+  const body = parse(z.object({ withheld: z.boolean(), reason: text(500).nullish() }), req.body ?? {});
   res.json({ withheld: setInstanceFlag(req.ctx, req.user, String(req.params.orgId), flag, { withheld: body.withheld, reason: body.reason ?? null }, ip(req)) } satisfies WithheldFlags);
 }));
 
@@ -380,10 +383,10 @@ platformRouter.get('/maintenance', requirePlatform('platform.view'), wrap((req, 
 
 const maintenanceBody = z.object({
   enabled: z.boolean(),
-  reason: z.string().max(300).optional(),
-  message: z.string().max(240).nullish(),
+  reason: text(300).optional(),
+  message: text(240).nullish(),
   until: z.string().max(40).nullish(),
-  note: z.string().max(300).nullish(),
+  note: text(300).nullish(),
 });
 platformRouter.post('/maintenance', requirePlatform('platform.maintenance'), wrap((req, res) => {
   const body = parse(maintenanceBody, req.body);
@@ -552,7 +555,7 @@ platformRouter.post('/email/test', requirePlatform('platform.email'), wrap(async
 
 platformRouter.get('/orgs', requirePlatform('platform.view'), wrap((req, res) => res.json({ organizations: listOrganizations(req.ctx) } satisfies PlatformOrgs)));
 
-const orgCreate = z.object({ name: z.string().max(120), short_name: z.string().max(40).nullish(), code: z.string().max(40).nullish(), owner_user_id: z.string().max(64).nullish() });
+const orgCreate = z.object({ name: text(120), short_name: text(40).nullish(), code: text(40).nullish(), owner_user_id: z.string().max(64).nullish() });
 platformRouter.post('/orgs', requirePlatform('platform.orgs'), wrap((req, res) => {
   res.status(201).json(createOrganization(req.ctx, req.user, parse(orgCreate, req.body), ip(req)) satisfies PublicOrg);
 }));
@@ -565,12 +568,12 @@ platformRouter.get('/orgs/:orgId', requirePlatform('platform.view'), wrap((req, 
 }));
 
 platformRouter.patch('/orgs/:orgId', requirePlatform('platform.orgs'), wrap((req, res) => {
-  const body = parse(z.object({ name: z.string().max(120).optional(), short_name: z.string().max(40).nullish() }), req.body);
+  const body = parse(z.object({ name: text(120).optional(), short_name: text(40).nullish() }), req.body);
   res.json(updateOrganization(req.ctx, req.user, String(req.params.orgId), body, ip(req), 'enterprise') satisfies PublicOrg);
 }));
 
 platformRouter.post('/orgs/:orgId/status', requirePlatform('platform.orgs'), wrap((req, res) => {
-  const body = parse(z.object({ status: z.enum(['active', 'suspended', 'archived']), reason: z.string().max(500).nullish() }), req.body);
+  const body = parse(z.object({ status: z.enum(['active', 'suspended', 'archived']), reason: text(500).nullish() }), req.body);
   res.json(setOrgStatus(req.ctx, req.user, String(req.params.orgId), body.status, body.reason ?? null, ip(req)) satisfies PublicOrg);
 }));
 
@@ -583,11 +586,11 @@ platformRouter.post('/orgs/:orgId/owner', requirePlatform('platform.orgs'), wrap
 // Vantage Administrator adds to it, each until a date. A fresh copy archives it and starts another with the same people.
 platformRouter.get('/demo-instances', requirePlatform('platform.orgs'), wrap((req, res) => res.json(listDemoInstances(req.ctx) satisfies DemoInstances)));
 platformRouter.post('/demo-instances', requirePlatform('platform.orgs'), wrap((req, res) => {
-  const body = parse(z.object({ name: z.string().max(120).nullish() }), req.body ?? {});
+  const body = parse(z.object({ name: text(120).nullish() }), req.body ?? {});
   res.status(201).json(createDemoInstance(req.ctx, req.user, body, ip(req)) satisfies DemoInstance);
 }));
 const demoPeople = z.object({
-  people: z.array(z.object({ rank: z.string().max(20).nullish(), first_name: z.string().max(60), last_name: z.string().max(60), email: z.string().max(254) })).min(1).max(DEMO_MAX_PEOPLE),
+  people: z.array(z.object({ rank: z.string().max(20).nullish(), first_name: text(60), last_name: text(60), email: z.string().max(254) })).min(1).max(DEMO_MAX_PEOPLE),
   access: z.enum(['manager_and_leader', 'manager', 'leader', 'member']),
   days: z.number().int().min(1).max(DEMO_MAX_DAYS).nullish(),
 });
@@ -622,8 +625,9 @@ platformRouter.get('/accounts', requirePlatform('platform.accounts'), wrap((req,
   const params: unknown[] = [now()];
   if (q) {
     const p = `%${q.replace(/[\\%_]/g, '\\$&')}%`;
-    where.push("(lower(u.username) LIKE ? ESCAPE '\\' OR lower(u.last_name) LIKE ? ESCAPE '\\' OR lower(u.first_name) LIKE ? ESCAPE '\\' OR lower(u.email) LIKE ? ESCAPE '\\' OR u.edipi = ?)");
-    params.push(p, p, p, p, q);
+    const named = holdsName(`${namesOf('u')} || ' ' || u.username`, q);
+    where.push(`(${named.sql} OR lower(u.email) LIKE ? ESCAPE '\\' OR u.edipi = ?)`);
+    params.push(...named.params, p, q);
   }
   if (filter === 'locked') { where.push('u.locked_until > ?'); params.push(now()); }
   if (filter === 'inactive') where.push('u.active = 0');
@@ -663,7 +667,7 @@ function tellInstancesOfSupport(ctx: AppContext, actor: SessionUser, targetId: s
     audit(ctx, { actor_id: actor.id, action: 'vantage_account_support', entity: 'user', entity_id: targetId, subject_id: targetId, org_id, detail: `Vantage support ${what}${approval}`, ip: from });
     const authority = ctx.db.prepare(`SELECT 1 FROM org_roles WHERE org_id = ? AND user_id = ? AND (expires_at IS NULL OR expires_at > ?)
       UNION ALL SELECT 1 FROM units WHERE org_id = ? AND owner_user_id = ? AND active = 1 LIMIT 1`).get(org_id, targetId, now(), org_id, targetId);
-    if (authority) notifyOrg(ctx, org_id, 'org.owners', { kind: 'security', title: `Vantage support ${what} for ${person.first_name} ${person.last_name}`, message: `They hold authority in this Unit Instance.${approvedBy ? ` ${actor.first_name} ${actor.last_name} made the change and ${approvedBy} of Vantage staff approved it.` : ''} If nobody here asked for it, raise it with Vantage.`, actionUrl: '/console/audit' }, targetId);
+    if (authority) notifyOrg(ctx, org_id, 'org.owners', { kind: 'security', title: `Vantage support ${what} for ${person.first_name} ${person.last_name}`, message: `They hold authority in this Unit Instance.${approvedBy ? ` ${actor.first_name} ${actor.last_name} made the change and ${approvedBy} of Vantage staff approved it.` : ''} If nobody here asked for it, raise it with Vantage.`, actionUrl: `/console/${org_id}/audit` }, targetId);
   }
 }
 
@@ -691,20 +695,23 @@ platformRouter.post('/accounts/:userId/temporary-password', requirePlatform('pla
   const password = `${hex.slice(0, 8)}-${hex.slice(8, 16)}-${hex.slice(16)}`;
   const hash = await hashPassword(password);
   // Decided again once the hash is ready (ADR-0035): the session still live and confirmed, the staff member still holding
-  // the permission, and the account read as it stands, then the approval spent with the write.
+  // the permission, and the account read as it stands, then the approval spent with the write. The sessions it ends, its
+  // entry and the people told are kept with it or not at all: this handler waited, so no transaction stands around it.
   const actor = freshPlatformAuthority(ctx, req.sessionId, req.user.id, 'platform.accounts');
   const target = accountTarget(req, actor);
-  const approval = ctx.db.transaction(() => {
-    const used = useApproval(ctx, actor, target.id, 'temporary_password', approvalId);
-    // A new password is support's answer to a locked account, so it unlocks it too.
-    ctx.db.prepare('UPDATE users SET password_hash = ?, must_change_password = 1, failed_sign_ins = 0, locked_until = NULL, updated_at = ? WHERE id = ?').run(hash, now(), target.id);
+  const revoked = ctx.db.transaction(() => {
+    const approval = useApproval(ctx, actor, target.id, 'temporary_password', approvalId);
+    ctx.db.prepare('UPDATE users SET password_hash = ?, must_change_password = 1, updated_at = ? WHERE id = ?').run(hash, now(), target.id);
     revokeTokens(ctx, 'reset', target.id);
-    return used;
-  })();
-  const revoked = invalidateUserSessions(ctx, target.id);
-  audit(ctx, { actor_id: req.user.id, action: 'temporary_password', entity: 'user', entity_id: target.id, subject_id: target.id, detail: `sessions revoked: ${revoked}${approvedBy(approval)}`, ip: ip(req) });
-  tellInstancesOfSupport(ctx, req.user, target.id, 'set a temporary password', ip(req), approval?.approverName);
-  notify(ctx, target.id, { kind: 'security', title: 'Vantage support set a temporary password on your account', message: 'If you did not ask for this, contact Vantage support.', actionUrl: '/settings' });
+    const ended = invalidateUserSessions(ctx, target.id);
+    audit(ctx, { actor_id: req.user.id, action: 'temporary_password', entity: 'user', entity_id: target.id, subject_id: target.id, detail: `sessions revoked: ${ended}${approvedBy(approval)}`, ip: ip(req) });
+    tellInstancesOfSupport(ctx, req.user, target.id, 'set a temporary password', ip(req), approval?.approverName);
+    notify(ctx, target.id, { kind: 'security', title: 'Vantage support set a temporary password on your account', message: 'If you did not ask for this, contact Vantage support.', actionUrl: '/settings' });
+    // A new password is support's answer to a locked account, so it unlocks it too, at the address the wrong guesses came
+    // from as well. Last, because the locks it lifts in memory would not come back with a rollback.
+    clearFailures(ctx, target.id);
+    return ended;
+  }).immediate();
   res.json({ ok: true, password, sessionsRevoked: revoked } satisfies TemporaryPassword);
 }));
 
@@ -733,7 +740,7 @@ platformRouter.post('/accounts/:userId/reset-mfa', requirePlatform('platform.acc
 platformRouter.post('/accounts/:userId/edipi', requirePlatform('platform.accounts'), wrap((req, res) => {
   const ctx = req.ctx;
   const target = accountTarget(req);
-  const { edipi, reason, approvalId } = parse(z.object({ edipi: z.string().trim().max(32).nullable(), reason: z.string().trim().min(10).max(300), approvalId: z.string().trim().min(1).max(64).optional() }), req.body);
+  const { edipi, reason, approvalId } = parse(z.object({ edipi: z.string().trim().max(32).nullable(), reason: requiredText(300).min(10), approvalId: z.string().trim().min(1).max(64).optional() }), req.body);
   if (edipi !== null && !isEdipi(edipi)) throw badRequest('An EDIPI is exactly ten digits.', { fieldErrors: { edipi: 'Ten digits.' } });
   const before = (ctx.db.prepare('SELECT edipi FROM users WHERE id = ?').get(target.id) as { edipi: string | null }).edipi;
   if (edipi === before) return res.json({ ok: true, changed: false, sessionsRevoked: 0 } satisfies EdipiCorrected);
@@ -790,12 +797,12 @@ platformRouter.post('/accounts/:userId/credential-approvals', requirePlatform('p
 }));
 
 platformRouter.post('/credential-approvals/:id/approve', requirePlatform('platform.accounts'), wrap((req, res) => {
-  const { note } = parse(z.object({ note: z.string().trim().max(300).optional() }), req.body ?? {});
+  const { note } = parse(z.object({ note: optionalText(300) }), req.body ?? {});
   res.json({ approval: decideApproval(req.ctx, req.user, String(req.params.id), true, note ?? null, ip(req)) } satisfies CredentialApprovalAnswer);
 }));
 
 platformRouter.post('/credential-approvals/:id/deny', requirePlatform('platform.accounts'), wrap((req, res) => {
-  const { note } = parse(z.object({ note: z.string().trim().max(300).optional() }), req.body ?? {});
+  const { note } = parse(z.object({ note: optionalText(300) }), req.body ?? {});
   res.json({ approval: decideApproval(req.ctx, req.user, String(req.params.id), false, note ?? null, ip(req)) } satisfies CredentialApprovalAnswer);
 }));
 
@@ -831,7 +838,7 @@ platformRouter.post('/staff', requirePlatform('platform.staff'), wrap((req, res)
   if (!user) throw notFound('No such active account.');
   if (user.id === req.user.id) throw forbidden('Another Lead Vantage Administrator gives you a staff role. Giving one up is yours to do.', 'self_grant');
   const passkeys = (ctx.db.prepare('SELECT COUNT(*) AS n FROM passkeys WHERE user_id = ?').get(user.id) as { n: number }).n;
-  if (!user.totp_enabled && !passkeys) throw badRequest('Vantage staff sign in with a second factor. They set one up in Settings first.', { code: 'mfa_required' });
+  if (!user.totp_enabled && !passkeys) throw badRequest('Vantage staff need a second factor on their account. They set one up in Settings first.', { code: 'mfa_required' });
   const r = ctx.db.prepare('INSERT OR IGNORE INTO platform_roles (user_id, role, granted_by, created_at) VALUES (?, ?, ?, ?)').run(user.id, body.role, req.user.id, now());
   if (!r.changes) throw conflict('They already hold that role.');
   invalidateUserSessions(ctx, user.id);
@@ -855,7 +862,7 @@ platformRouter.delete('/staff/:userId/:role', requirePlatform('platform.staff'),
   const r = ctx.db.prepare('DELETE FROM platform_roles WHERE user_id = ? AND role = ?').run(userId, role);
   if (!r.changes) throw notFound('They do not hold that role.');
   // Access opened under a role they no longer hold ends with it.
-  if (!platformRolesOf(ctx, userId).length) ctx.db.prepare("UPDATE access_grants SET status = 'ended', ended_at = ?, ended_by = ? WHERE staff_user_id = ? AND status IN ('pending', 'active')").run(now(), req.user.id, userId);
+  if (!platformRolesOf(ctx, userId).length) endOpenAccess(ctx, req.user, { staffId: userId }, 'their last Vantage role ended', ip(req));
   invalidateUserSessions(ctx, userId);
   audit(ctx, { actor_id: req.user.id, action: 'staff_role_revoked', entity: 'platform', entity_id: userId, subject_id: userId, detail: role, ip: ip(req) });
   const label = PLATFORM_ROLES[role as PlatformRole]?.label ?? role;
@@ -881,7 +888,7 @@ platformRouter.get('/access', requirePlatform('platform.view'), wrap((req, res) 
 }));
 
 platformRouter.post('/access', requirePlatform('platform.access'), wrap((req, res) => {
-  const body = parse(z.object({ org_id: z.string().max(64), reason: z.string().max(1000), minutes: z.coerce.number().int().min(15).max(ACCESS_MAX_MINUTES).optional() }), req.body);
+  const body = parse(z.object({ org_id: z.string().max(64), reason: text(1000), minutes: z.coerce.number().int().min(15).max(ACCESS_MAX_MINUTES).optional() }), req.body);
   res.status(201).json(requestAccess(req.ctx, req.user, body.org_id, body, ip(req)) satisfies AccessGrant);
 }));
 
@@ -913,7 +920,7 @@ platformRouter.get('/audit', requirePlatform('platform.audit'), wrap((req, res) 
     next: rows.length > limit ? page.at(-1)!.seq : null,
     // The chain's state on the first page only, not on every page back, and from a check at most a minute old: a
     // filter applied again and again is not a walk of the whole log each time. The integrity panel checks afresh.
-    chain: q.before ? null : recentChainCheck(req.ctx),
+    chain: q.before ? null : recentTrailCheck(req.ctx),
     // The action list, the whole trail's, on a first page that nothing narrows but one person at most; any other filter
     // keeps the one it was given (carriesActionList).
     actions: carriesActionList(q) ? auditActions(req.ctx, PLATFORM_TRAIL) : null,
@@ -953,7 +960,7 @@ const anchorView = (ctx: AppContext, anchor: AuditAnchor | null) => {
 
 // The integrity panel's check is always a fresh one, as an anchor check's is (verifyAuditAnchor) and the maintenance task's.
 platformRouter.get('/integrity', requirePlatform('platform.audit'), wrap((req, res) => res.json({
-  audit: verifyAuditChain(req.ctx), cases: verifyAllCases(req.ctx),
+  audit: verifyAuditTrail(req.ctx), cases: verifyAllCases(req.ctx),
   // The chain's head now, and the last head written into it, for whoever keeps a copy of anchors off the host.
   head: auditHead(req.ctx), lastAnchor: anchorView(req.ctx, lastAuditAnchor(req.ctx)),
 } satisfies Integrity)));
@@ -1005,11 +1012,11 @@ platformRouter.get('/separation-of-duties', requirePlatform('platform.audit'), w
 // Platform-wide legal holds: a hold on the service itself, over every organization
 
 platformRouter.get('/holds', requirePlatform('platform.data'), wrap((req, res) => {
-  res.json({ holds: openHolds(req.ctx).filter((h) => !h.org_id), holdableTypes: HOLDABLE_TYPES } satisfies PlatformHolds);
+  res.json({ holds: serviceHolds(req.ctx), holdableTypes: HOLDABLE_TYPES } satisfies PlatformHolds);
 }));
 
 platformRouter.post('/holds', requirePlatform('platform.data'), wrap((req, res) => {
-  const body = parse(z.object({ scope: z.enum(['instance', 'user', 'record_type']), subject_id: z.string().max(64).nullable().optional(), record_type: z.string().max(40).nullable().optional(), reason: z.string().min(1).max(1000) }), req.body);
+  const body = parse(z.object({ scope: z.enum(['instance', 'user', 'record_type']), subject_id: z.string().max(64).nullable().optional(), record_type: z.string().max(40).nullable().optional(), reason: text(1000).min(1) }), req.body);
   res.json(placeHold(req.ctx, null, body, req.user.id) satisfies LegalHold);
 }));
 
@@ -1025,8 +1032,8 @@ platformRouter.delete('/holds/:id', requirePlatform('platform.data'), wrap((req,
  * host they are taken on the server (docs/operations.md) and VANTAGE_BROWSER_BACKUPS=false closes this door. Where it
  * stays open, every other Lead Vantage Administrator is told each time it is used.
  */
-function browserCopy(req: Request, what: string) {
-  if (!req.ctx.config.security.browserBackups) throw forbidden(`Downloading ${what} through the browser is turned off. Take it on the server; see Operations in the documentation.`, 'browser_backups_off');
+function browserCopy(req: Request, what: string, instead = 'Take it on the server; see Operations in the documentation.') {
+  if (!req.ctx.config.security.browserBackups) throw forbidden(`Downloading ${what} through the browser is turned off. ${instead}`, 'browser_backups_off');
   // The others are told once the copy is going out, not before: a copy refused on the way (ADR-0035) was not downloaded.
   return () => {
     const name = `${req.user.first_name} ${req.user.last_name}`.trim() || req.user.username;
@@ -1063,7 +1070,7 @@ platformRouter.get('/backup', requirePlatform('platform.data'), wrap(async (req,
       try { copy.pragma('journal_mode = DELETE'); } finally { copy.close(); }
     } catch { /* a copy SQLite cannot switch is one the check below names */ }
     // Checked before it leaves (ADR-0041): a copy that is not sound is never sent or recorded. Its trail is the live
-    // database's, so a fault there is recorded with the copy and answered on the Audit integrity page. It runs on a thread
+    // database's, so a fault there is recorded with the copy and answered by Audit chain on the Overview. It runs on a thread
     // of its own: reading a large copy through would hold every other request meanwhile.
     const check = await checkBackupOffThread(dest, { config: ctx.config });
     const broken = fileFaults(check);
@@ -1100,7 +1107,8 @@ platformRouter.get('/backup', requirePlatform('platform.data'), wrap(async (req,
 }));
 
 platformRouter.get('/export', requirePlatform('platform.data'), wrap(async (req, res) => {
-  const announce = browserCopy(req, 'the service archive');
+  // No script writes the archive, so its refusal names the setting instead of sending the operator to the server.
+  const announce = browserCopy(req, 'the service archive', 'To export the service, set VANTAGE_BROWSER_BACKUPS=true and restart it, then remove the setting afterwards; see Moving the service to another host, under Operations in the documentation.');
   await sendExport(req, res, {
     authority: { platform: 'platform.data' },
     draw: async (spool) => {
@@ -1114,8 +1122,16 @@ platformRouter.get('/export', requirePlatform('platform.data'), wrap(async (req,
   });
 }));
 
+/** Reads an archive of at most this many megabytes, and says the limit when one is larger. */
+export const archiveBody = (megabytes: number) => [
+  express.json({ limit: `${megabytes}mb` }),
+  (error: { type?: string }, _req: Request, _res: Response, next: NextFunction) => next(error.type === 'entity.too.large'
+    ? new HttpError(413, `That file is larger than the import takes: a service archive can be at most ${megabytes} MB. A larger service moves as a database backup; see Moving the service to another host, under Operations in the documentation.`, 'too_large')
+    : error),
+] as const;
+
 // Loading an archive turns foreign keys off, which a transaction would ignore.
-platformRouter.post('/import', requirePlatform('platform.data'), express.json({ limit: '512mb' }), wrapOutsideTransaction((req, res) => {
+platformRouter.post('/import', requirePlatform('platform.data'), ...archiveBody(SERVICE_ARCHIVE_MAX_MB), wrapOutsideTransaction((req, res) => {
   let counts;
   try { counts = importInstance(req.ctx, req.body, req.user.id); } catch (error) { throw badRequest((error as Error).message); }
   res.json({ ok: true, counts, note: 'All sessions were reset. Sign in again.' } satisfies InstanceImported);

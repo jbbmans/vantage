@@ -486,6 +486,25 @@ test('an amendment keeps what it replaced, why and by whom; the Marine acknowled
   }
 });
 
+test('a counselor who saves over a counseling they finalized in another tab is told to amend it', async () => {
+  const draft = await written();
+  const path = `/api/records/counselings/${draft.id}`;
+  await finalize(draft);
+  const kept = stored(draft.id);
+  const late = await put(lopez.token, path, { version: draft.version, summary: 'Typed in the other tab.' });
+  assert.equal(late.status, 403, JSON.stringify(late.body));
+  assert.equal(late.body.code, 'counseling_final');
+  assert.equal(late.body.error, 'This counseling is final. Amend it to change what it says.');
+  // Nobody else hears it: a records manager, a reader and the Marine did not write it, and it was never theirs to edit.
+  for (const who of [reyes, nguyen, diaz]) {
+    const other = await put(who.token, path, { version: draft.version, summary: 'Rewritten.' });
+    assert.equal(other.status, 403);
+    assert.equal(other.body.code, 'forbidden');
+    assert.equal(other.body.error, 'That record is not yours to edit.');
+  }
+  assert.deepEqual(stored(draft.id), kept, 'and nothing changed');
+});
+
 test('a counselor who no longer counsels the Marine reads what they wrote but no longer moves it', async () => {
   const draft = await written();
   const final = await finalize(await written());
@@ -500,6 +519,8 @@ test('a counselor who no longer counsels the Marine reads what they wrote but no
     const read = await get(lopez.token, `/api/records/counselings/${final.id}`);
     assert.equal(read.status, 200, 'its counselor still reads it');
     assert.equal(read.body.workflow.amend, false);
+    const edit = await put(lopez.token, `/api/records/counselings/${final.id}`, { version: final.version, summary: 'Late correction.' });
+    assert.deepEqual([edit.status, edit.body.code], [403, 'forbidden'], 'nor told to amend what they may not');
     assert.equal((await post(lopez.token, `/api/records/counselings/${final.id}/amend`, { version: final.version, summary: 'Late correction.', reason: 'x' })).status, 403);
     assert.equal((await post(lopez.token, `/api/records/counselings/${draft.id}/share`, { version: draft.version })).status, 403);
     assert.equal((await post(lopez.token, `/api/records/counselings/${draft.id}/finalize`, { version: draft.version })).status, 403);
@@ -740,6 +761,23 @@ test('anonymizing a counseling takes its words, its particulars and its history�
     const history = await get(diaz.token, `/api/records/counselings/${c.id}/revisions`);
     assert.equal(history.body.revisions[0].reason, REDACTED);
     assert.equal(history.body.revisions[0].content.summary, REDACTED);
+    // Nor does a file name anyone: the Marine's own export, the record's, or its counselor's, which would name the Marine.
+    const said = (whose: { id: string }) => {
+      const archive = buildPersonalExport(app.ctx, whose.id);
+      const record = (archive.records.counselings as Array<Record<string, any>>).find((r) => r.id === c.id)!;
+      const kept = (archive.counseling_revisions as Array<Record<string, any>>).find((r) => r.counseling_id === c.id)!;
+      return [record.counselor_label, record.subject_label, kept.amended_by];
+    };
+    assert.deepEqual(said(diaz), [undefined, undefined, null]);
+    assert.deepEqual(said(lopez), [undefined, undefined, 'me'], 'what the counselor did themselves stays theirs');
+    const single = await file(diaz.token, `/api/records/counselings/${c.id}/export?format=json`);
+    assert.equal(single.status, 200);
+    assert.ok(!single.buffer!.toString('utf8').includes('Lopez'));
+    // Brought back in, it is by another Marine: the retention notice is nobody's name.
+    const staged = await app.call('POST', '/api/me/imports', { token: diaz.token, raw: single.buffer!, headers: { 'content-type': 'application/json', 'x-filename': 'counseling.json' } });
+    assert.equal(staged.status, 201, JSON.stringify(staged.body).slice(0, 300));
+    assert.equal(staged.body.rows[0].author, 'Another Marine');
+    assert.equal((await del(diaz.token, `/api/me/imports/${staged.body.id}`)).status, 200);
     assert.equal((await post(lopez.token, `/api/records/counselings/${c.id}/amend`, { version: stored(c.id).version, summary: 'Again', reason: 'x' })).status, 403, 'an anonymized counseling stays as it is');
   } finally {
     saveSchedule(app.ctx, 'G8', { record_type: 'counselings', retain_days: 3650, disposition: 'anonymize', enabled: false, authority: 'Unit SOP' }, op.id);
@@ -764,6 +802,7 @@ test('its history leaves with it: in the instance export and the Marine’s own 
   assert.equal(kept.content.fields.summary, 'Exported words.');
   assert.equal(kept.reason, 'Exported reason.');
   assert.match(String(kept.amended_by), /Lopez/);
+  assert.match(String((mine.records.counselings as Array<Record<string, any>>).find((r) => r.id === c.id)!.counselor_label), /Lopez/, 'one nobody has anonymized names its counselor');
   const zip = readZip(buildPersonalExportZip(app.ctx, diaz.id).buffer);
   assert.ok([...zip.keys()].some((name) => name.endsWith('counseling-revisions.csv')));
   const counselor = buildPersonalExport(app.ctx, lopez.id);
@@ -823,11 +862,33 @@ test('a counseling leaves Vantage as a document only for its Marine, its counsel
   const pdf = await file(reyes.token, `${path}/export?format=pdf`);
   assert.equal(pdf.buffer!.subarray(0, 5).toString('latin1'), '%PDF-');
 
+  // The signed worksheet its counselor keeps with it is the same paper, so its files follow the same rule: neither named
+  // nor sent to a reader who may not take the unsigned one. Each reader is told whether its files are theirs to change.
+  const signed = await app.call('POST', `${path}/attachments`, { token: lopez.token, raw: Buffer.from('%PDF-1.7\n% synthetic signed worksheet\ntrailer<<>>\n%%EOF\n'), headers: { 'content-type': 'application/pdf', 'x-vantage-filename': 'signed-worksheet.pdf' } });
+  assert.equal(signed.status, 201, JSON.stringify(signed.body));
+  for (const [name, who] of outside) {
+    const seq = lastSeq();
+    for (const way of [`${path}/attachments`, `${path}/attachments/${signed.body.id}`]) {
+      const res = await get(who.token, way);
+      assert.equal(res.status, 403, `${name}: ${way} is refused`);
+      assert.equal(res.body.code, 'counseling_document', 'and says why');
+    }
+    assert.deepEqual(auditSince(seq).filter((a) => a.action === 'download_attachment'), [], `${name}: no file was taken, so none is on the trail as taken`);
+    assert.equal((await get(who.token, path)).body.manage_files, false, `${name} is offered no change to its files`);
+  }
+  for (const [name, who] of inside) {
+    assert.deepEqual((await get(who.token, `${path}/attachments`)).body.attachments.map((a: { original_name: string }) => a.original_name), ['signed-worksheet.pdf'], `${name} sees its file`);
+    assert.equal((await file(who.token, `${path}/attachments/${signed.body.id}`)).status, 200, `${name} opens it`);
+    assert.equal((await get(who.token, path)).body.manage_files, who === lopez, `${name}: only its counselor changes a final counseling’s files`);
+  }
+  assert.equal((await del(diaz.token, `${path}/attachments/${signed.body.id}`)).status, 403, 'its Marine does not remove it');
+
   // Opening the Marine's records is what it takes, not the role's name: an NCO given that right, above the Marine, draws it.
   app.ctx.db.prepare("UPDATE roles SET permissions = permissions | ? WHERE id = 'G8:nco'").run(PERMISSIONS.VIEW_MEMBER_DETAIL);
   try {
     assert.equal((await get(nguyen.token, path)).body.takes_out, true);
     assert.equal((await file(nguyen.token, `${path}/export?format=pdf`)).status, 200);
+    assert.equal((await file(nguyen.token, `${path}/attachments/${signed.body.id}`)).status, 200, 'and its files with it');
     // And not over a Marine at their own level: Nguyen's counseling is not a fellow NCO's to take out.
     await enroll(app, op.token, 'G8', kim.id, 'nco');
     const peers = await finalize(await written({}, lopez.token, nguyen.id));

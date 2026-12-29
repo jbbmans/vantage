@@ -54,6 +54,41 @@ test('a demonstration instance is made, a person is added in one step, sees only
   expect(password).toMatch(/^[a-z]+-[a-z]+-[a-z]+-\d{4}$/);
   await axe(page, 'the sign-in details shown once');
 
+  // A second person, before the first one's details are handed over: both are kept until Done, and a password already
+  // shown stays when its person is added again, which makes no new one.
+  const add = async (first: string, last: string, address: string) => {
+    await form.getByLabel('First name').fill(first);
+    await form.getByLabel('Last name').fill(last);
+    await form.getByLabel('Email').fill(address);
+    await form.getByRole('button', { name: 'Add this person' }).click();
+    await confirmSudoIfAsked(page);
+    await expect(form.getByLabel('Email'), 'the form is ready for the next person').toHaveValue('');
+  };
+  await add('Riley', 'Example', `${unique('riley.example.')}@example.mil`);
+  await expect(details).toContainText('Riley Example');
+  await expect(details, 'the first person’s details are still there').toContainText(password);
+  await expect(details.getByText(/^Temporary password [a-z]+-/)).toHaveCount(2);
+  await add('Alex', 'Morgan', email);
+  await expect(details.getByRole('listitem')).toHaveCount(2);
+  await expect(details.getByRole('listitem').filter({ hasText: 'Alex Morgan' })).toContainText(password);
+  // A browser that refuses the clipboard says so, as it does for a join code.
+  await page.evaluate(() => {
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: () => Promise.reject(new Error('refused')) } });
+    document.execCommand = () => false;
+  });
+  await page.getByRole('button', { name: 'Copy the sign-in details for Riley Example' }).click();
+  await expect(page.getByRole('alert').filter({ hasText: 'Could not copy.' })).toBeVisible();
+
+  // A fresh copy is another instance with the same people. Details not handed over yet are still to hand over: they are
+  // shown once, and the accounts keep their passwords.
+  await page.getByRole('button', { name: 'Fresh copy' }).click();
+  await page.getByRole('dialog', { name: 'Start a fresh copy?' }).getByRole('button', { name: 'Fresh copy' }).click();
+  await confirmSudoIfAsked(page);
+  await toast(page, 'A fresh copy is ready.');
+  await expect(page.getByRole('table', { name: 'People in the demonstration' }).getByRole('row').filter({ hasText: email })).toBeVisible();
+  await expect(details.getByRole('listitem').filter({ hasText: 'Alex Morgan' })).toContainText(password);
+  await expect(details.getByRole('listitem')).toHaveCount(2);
+
   // The person, in a browser of their own: a temporary password changed first, then the demonstration and nothing else.
   const demoId = ((await (await page.request.get('/api/platform/demo-instances', { headers: H })).json()).instances[0].orgId) as string;
   const theirs = await browser.newContext();

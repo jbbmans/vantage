@@ -1,24 +1,14 @@
-import { ShieldAlert } from 'lucide-react';
 import { formatNumber } from '../../../shared/metrics';
 import { cn } from '@/lib/utils';
+import { keyText } from '../../../shared/documentName';
 import { PROCEDURES } from '../../../shared/procedures';
 import type { PreviewResult } from '../../../shared/api/work';
+import { RowsToCheck } from './RowsToCheck';
+import { meaning } from './MappingStep';
 
-/** How many rows to check are listed one by one. */
-const LISTED = 50;
-/** From this many rows to check, the reasons that repeat are counted above the list. */
-const SUMMED_FROM = 10;
-
-/** The reasons more than one row shares, most rows first, and how many rows have a reason nobody else has. */
-function kindsOf(rejections: PreviewResult['rejections']) {
-  const byReason = new Map<string, number>();
-  for (const r of rejections) byReason.set(r.reason, (byReason.get(r.reason) ?? 0) + 1);
-  const repeated = [...byReason].filter(([, rows]) => rows > 1).sort((a, b) => b[1] - a[1]);
-  return { repeated, others: rejections.length - repeated.reduce((sum, [, rows]) => sum + rows, 0) };
-}
-
-export function PreviewStep({ preview }: { preview: PreviewResult }) {
-  const kinds = kindsOf(preview.rejections);
+export function PreviewStep({ preview, mapping }: { preview: PreviewResult; mapping: Record<string, string> }) {
+  // A changed field goes by what the mapping step calls it, a changed column by its own heading, even one spelled like a field.
+  const changed = (name: string) => (mapping[name] && mapping[name] !== name ? name : meaning(name));
   return (
     <div className="space-y-4">
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
@@ -56,7 +46,7 @@ export function PreviewStep({ preview }: { preview: PreviewResult }) {
               </li>
             ))}
           </ul>
-          <p className="mt-1.5 text-2xs text-ink-3">Each document opens with its full diagnosis. A reading from words alone ranks as inference until somebody applies a procedure.</p>
+          <p className="mt-1.5 text-2xs text-ink-3">Extended view on each document shows its full diagnosis. A reading from words alone ranks as inference until somebody applies a procedure.</p>
         </div>
       )}
 
@@ -72,32 +62,7 @@ export function PreviewStep({ preview }: { preview: PreviewResult }) {
         </p>
       )}
 
-      {preview.rejections.length > 0 && (
-        <div>
-          <h3 className="mb-2 flex items-center gap-2 text-md font-semibold text-ink"><ShieldAlert className="h-4 w-4 text-warn" />Rows to check</h3>
-          {/* A whole column that went unread is said once, ahead of its rows: fifty rows saying the same thing hide it. */}
-          {preview.column_warnings.map((warning) => (
-            <p key={warning} role="alert" className="mb-2 rounded-md border border-warn/40 bg-warn/5 px-3 py-2 text-sm text-ink">{warning}</p>
-          ))}
-          {kinds.repeated.length > 0 && preview.rejections.length > SUMMED_FROM && (
-            <ul aria-label="Issues by kind" className="mb-2 space-y-0.5 text-xs">
-              {kinds.repeated.map(([reason, rows]) => (
-                <li key={reason}><span className="fig font-medium text-ink">{formatNumber(rows)} rows</span> <span className="text-ink-3">{reason}</span></li>
-              ))}
-              {kinds.others > 0 && <li><span className="fig font-medium text-ink">{formatNumber(kinds.others)} {kinds.others === 1 ? 'row' : 'rows'}</span> <span className="text-ink-3">each with a reason of its own, listed below.</span></li>}
-            </ul>
-          )}
-          {preview.rejections.length > LISTED && <p className="text-xs text-ink-2">The first {LISTED} of {formatNumber(preview.rejections.length)} are listed.</p>}
-          <ul className="max-h-48 space-y-1 overflow-y-auto text-xs">
-            {preview.rejections.slice(0, LISTED).map((r, i) => (
-              <li key={`${r.source_row}-${i}`} className="rounded-md border border-line px-3 py-1.5">
-                <span className="font-medium text-ink">{r.field_warning ? 'Field warning' : 'Skipped'} · Row {r.source_row}{r.value ? `: ${r.value}` : ''}</span>
-                <span className="block text-ink-3">{r.reason}</span>
-              </li>
-            ))}
-          </ul>
-        </div>
-      )}
+      {preview.rejections.length > 0 && <RowsToCheck rejections={preview.rejections} total={preview.rejections.length} columnWarnings={preview.column_warnings} />}
 
       {preview.will_update.length > 0 && (
         <details className="rounded-md border border-line">
@@ -105,8 +70,8 @@ export function PreviewStep({ preview }: { preview: PreviewResult }) {
           <ul className="space-y-1 px-3 pb-3 text-xs">
             {preview.will_update.slice(0, 50).map((r) => (
               <li key={r.existing_id} className="border-b border-line py-1">
-                <span className="fig font-medium text-ink">{r.natural_key}</span>
-                <span className="ml-2 text-ink-3">{r.changes.join(', ') || 'a kept column'}</span>
+                <span className="fig font-medium text-ink">{keyText(r.natural_key)}</span>
+                <span className="ml-2 text-ink-3">{r.changes.map(changed).join(', ') || 'no value'}</span>
               </li>
             ))}
           </ul>

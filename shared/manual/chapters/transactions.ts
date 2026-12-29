@@ -15,6 +15,7 @@ export const TRANSACTIONS: ManualChapter = {
       paragraphs: [
         'Each transaction that needs work, such as an unliquidated obligation (ULO) or an unmatched transaction (UMT) on a report, is a document in **Work → Queue**. A document carries the figures from the row it came from, the unit it belongs to, who holds it, its stage, its due date, and the sealed history of everything recorded on it. Figures that came from an imported sheet stay read-only for everyone; what people find and do is recorded beside them.',
         'Documents come into the queue from a spreadsheet the unit imports (chapter 8), from the desk reference’s diagnoser, or one at a time. The queue lists them for the units you belong to; its filters narrow the list, and a set of filters can be saved as a view to come back to.',
+        'Three buttons at the top of a document move it: **Open**, **Working** and **Done**. **Working** on a document nobody holds claims it for you. **Done** closes it; where its procedure asks for evidence first, it shows what is left to verify. The stages in the table say more than the three buttons: every stage between **Open** and **Done** counts as **Working**.',
       ],
       screen: 'queue',
       table: {
@@ -41,10 +42,10 @@ export const TRANSACTIONS: ManualChapter = {
           needs: ['The document number or reference, or the filters that find it.'],
           steps: [
             { text: 'Open **Work → Queue**. The line under the title says how many documents the view holds and how many you hold. To see more documents at once, tick **Compact rows** under the list: each document takes one line.' },
-            { text: 'Narrow the list with the buttons above it, such as **Open to claim** or **Overdue**, or select **Filter** to choose a **Procedure**, a **State** or **Who is holding it**. To find one document, type its document number in the search box.' },
+            { text: 'Narrow the list with the buttons above it, such as **Open to claim** or **Overdue**, or select **Filter** to choose a **Procedure**, a **Stage** or **Who is holding it**. To find one document, type its document number in the search box.' },
             { text: 'Select **Claim** on the document’s row, or open the document and select **Claim** at its top. On **Today**, each document under **Open to claim** has the same button.' },
           ],
-          result: 'The message **It is yours. It is on your assigned list now.** appears, and the document shows you as its holder. Claiming alone is not credit for anything; what you record on the document is.',
+          result: 'On the queue and on **Today**, a message says **You picked up** and which document, then **It is on your assigned list now.** On the document’s own page it says **It is yours. It is on your assigned list now.** The document shows you as its holder. Claiming alone is not credit for anything; what you record on the document is.',
           mistakes: ['Claiming many documents at once and leaving them. Claim what you will work now; a claimed document waits on you.'],
           troubleshooting: [
             { problem: 'Claim is not shown.', fix: 'Someone already holds the document, or your role in its unit does not carry Claim work.' },
@@ -67,7 +68,7 @@ export const TRANSACTIONS: ManualChapter = {
           result: 'The message **View saved.** appears. The view is listed under **Saved views** at the top of the queue.',
           mistakes: ['Saving a view with a search for one document. Save filters you will use again; search for single documents.'],
           troubleshooting: [
-            { problem: 'The saved view shows different documents from before.', fix: 'A view keeps the filters, not the cases: it lists what matches them today.' },
+            { problem: 'The saved view shows different documents from before.', fix: 'A view keeps the filters, not the documents: it lists what matches them today.' },
           ],
           permissions: 'Everyone who can open the queue.',
         },
@@ -108,8 +109,8 @@ export const TRANSACTIONS: ManualChapter = {
           needs: ['The kind of problem the document is, from its figures and its report.'],
           steps: [
             { text: 'Open the document and claim it.' },
-            { text: 'Under **Work this under a procedure**, choose the procedure that fits.' },
-            { text: 'If the import already chose one, read why, then confirm it or choose another.' },
+            { text: 'If the page says **This looks like** the right procedure, select **Use it**. Otherwise turn on **Extended view** in the document’s heading, choose the procedure that fits under **Work this under a procedure**, and select **Apply**.' },
+            { text: 'If the import already chose one from the row’s words alone, turn on **Extended view** and find **Confirm the issue type**. Select **Confirm**, or choose another and select **Apply**.' },
           ],
           result: 'The message **The document now follows its procedure.** appears, or **Confirmed. The diagnosis now builds on this procedure.** for a choice you confirmed, and **Next step** shows the first step to do.',
           mistakes: ['Accepting a procedure the import read from the row’s words alone. Words on a row are a lead, not a reading of the figures; confirm it against them.'],
@@ -125,21 +126,20 @@ export const TRANSACTIONS: ManualChapter = {
           when: 'You have done a step: researched a document, made a correction, checked a posting.',
           needs: ['What you did and what you found, and the figures or evidence the step asks for.'],
           steps: [
-            { text: 'Open the document you hold. **Next step** is the first thing under the document’s heading: it says what to do, and its form is where you record it. **How to do this** under it says why, and when the step is done.' },
+            { text: 'Open the document you hold. On one under a procedure, **Next step** is the first thing under the document’s heading: it says what to do, and its form is where you record it. **How to do this** under it says why, and when the step is done.' },
             { text: 'Select **Copy** beside the document number at the top of the document, look the document up in the system and do the step there, then return to the document.' },
-            { text: 'Under **Record what you did**, write it in **What did you do?**. A decision, a verification or a funds check has its own button: **Record the decision**, **Record the verification** or **Record the check**.' },
+            { text: 'Fill in the step’s form and select its button. By the kind of step, that is **Record what you found**, **Record the decision**, **Record as prepared** or **Record as submitted**, **Record the check**, **Record the verification** or, for what the system shows, **Record it**.' },
             { text: 'A calculation step works its figure out from the document, such as with **Calculate the open residual**. To check yourself, enter **Your figure first** before you select it.' },
-            { text: 'To keep the step on your own record too, tick **Also add this to my own record**.' },
-            { text: 'If the step finishes the work, tick **This closes it out**. Then select **Record it**.' },
+            { text: 'A document with no procedure has the form **What did you do?** instead. Write what you did under **What happened**. An entry on your own record is made with it unless you clear **Also add this to my own record**. If the work is finished and **This closes it out** is offered, tick it. Then select **Record what you did**.' },
           ],
-          result: 'The message **Recorded.** appears, or **Recorded, and added to your own record.** The step is in the case’s history for good, and **Next step** moves on with the cursor in its first box.',
+          result: 'A message says what was recorded, such as **Decision recorded.**; with no procedure it is **Recorded.** or **Recorded, and added to your own record.** What you recorded is in the document’s history for good. Under a procedure, **Next step** moves on with the cursor in its first box.',
           mistakes: [
             'Recording a funds check as if it obligated funds. A passed funds check does not obligate funds.',
             'Closing a document before the correction is verified in the system. Record the verification first.',
           ],
           troubleshooting: [
             { problem: 'A step says the decision recorded on the document rules it out.', fix: 'A decision made earlier means the step does not apply. Select **Go to the decision** to read it, or **Back to the next step**.' },
-            { problem: 'A notice says the source sheet changed after the document was picked up.', fix: 'A reimport changed the row. Read the changed values in the history, then select **I have reviewed it**. Research you recorded was not touched.' },
+            { problem: 'A notice says the source sheet changed after the document was picked up.', fix: 'A reimport changed the row. Read the changed values in the history, which **Extended view** shows, then select **I have reviewed it**. Research you recorded was not touched.' },
           ],
           permissions: HOLDER,
         },
@@ -153,7 +153,7 @@ export const TRANSACTIONS: ManualChapter = {
             { text: 'Open the document. To give it back to the queue, select **Release**.' },
             { text: 'To hand it to someone, select **Hand off**, choose the person and, if it helps them, write where it stands.' },
             { text: 'To do the same without opening the document, find its row in **Work → Queue**, select the name under **Held by** and choose who takes it.' },
-            { text: 'To assign several documents at once, tick the box on each row in **Work → Queue**, or the box in the heading for every row on the page, then select **Assign to** and choose a name. **Copy** beside it copies the ticked rows, ready to paste into a spreadsheet.' },
+            { text: 'To assign several documents at once, tick the box on each row in **Work → Queue**, or the box in the heading for every row on the page, then select **Assign to** and choose a name. One change takes up to 100 documents. To hand out more, start from **Open to claim**: with more than 100 ticked, select **Keep the first 100** and assign those. They leave that list, so tick the box in the heading again for the rest. **Copy** beside **Assign to** copies the ticked rows, ready to paste into a spreadsheet.' },
             { text: 'To claim or release several, or to assign them with a note, select **Update selected** instead. Choose **Claim for myself**, **Release to the queue** or **Assign or hand off**, and select **Preview changes** before you apply them.' },
           ],
           result: 'A released document shows **Released back to the queue.** and has no holder. A handed-off document shows its new holder, who is told. The bulk change lists each document it could not change and why.',

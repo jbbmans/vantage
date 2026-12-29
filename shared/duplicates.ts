@@ -1,6 +1,6 @@
 const NOISE = new Set(['a', 'an', 'the', 'and', 'or', 'of', 'to', 'for', 'with', 'in', 'on', 'at', 'by', 'from', 'via', 'per', 'totaling', 'totalling', 'across', 'over']);
 
-export interface DupSource { id?: string; title?: string | null; date?: string | null; dollar_amount?: number | string | null; quantity?: number | string | null; created_at?: string }
+export interface DupSource { id?: string; title?: string | null; date?: string | null; start_time?: string | null; dollar_amount?: number | string | null; quantity?: number | string | null; created_at?: string }
 
 export function titleFingerprint(title = ''): string {
   return String(title).toLowerCase().replace(/[^a-z0-9\s]/g, ' ').split(/\s+/).filter((w) => w && !NOISE.has(w)).sort().join(' ');
@@ -10,7 +10,10 @@ export function signature(a: DupSource = {}): string {
   const date = String(a.date || '').slice(0, 10);
   const money = a.dollar_amount == null || a.dollar_amount === '' ? '' : Number(a.dollar_amount).toFixed(2);
   const qty = a.quantity == null || a.quantity === '' ? '' : String(Number(a.quantity));
-  return [date, money, qty, titleFingerprint(a.title || '')].join('|');
+  const parts = [date, money, qty, titleFingerprint(a.title || '')];
+  // As an entry's fingerprint does on save (ADR-0018): a day watch and a night watch of one title on one day are two.
+  if (a.start_time) parts.push(a.start_time);
+  return parts.join('|');
 }
 
 export function titleSimilarity(a = '', b = ''): number {

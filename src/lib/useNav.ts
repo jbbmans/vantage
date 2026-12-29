@@ -1,5 +1,5 @@
 import { useCallback, useMemo } from 'react';
-import { FOOTER, GROUPS, HEADER_PAGES, HOME, type NavGroup, type NavPage, type Requirement } from '@/config/nav';
+import { consoleEntry, FOOTER, GROUPS, HEADER_PAGES, HOME, type NavGroup, type NavPage, type Requirement } from '@/config/nav';
 import { teamSections, type TeamSection } from '@/lib/teamAccess';
 import { useIdentity } from '@/lib/queries';
 import { useView } from '@/lib/view';
@@ -44,12 +44,13 @@ export function useNav(): { groups: NavGroup[]; footer: NavPage[]; visibleNav: N
     if (when.unitRecords && view?.level !== 'full') return false;
     return true;
   }, [identity, teams, view, off]);
+  const teamOnly = identity?.teamConsoleOnly;
   // The groups in the service's order (ADR-0079); a sort that keeps ties as they were, so Vantage's order is the default.
   const groups = useMemo(() => {
     const place = placeIn(order);
     return [...GROUPS].sort((a, b) => place(a) - place(b))
-      .filter((g) => allowed(g.when)).map((g) => ({ ...g, pages: g.pages.filter((p) => allowed(p.when)) })).filter((g) => g.pages.length);
-  }, [allowed, order]);
+      .filter((g) => allowed(g.when)).map((g) => ({ ...g, pages: g.pages.filter((p) => allowed(p.when)).map((p) => consoleEntry(p, teamOnly)) })).filter((g) => g.pages.length);
+  }, [allowed, order, teamOnly]);
   const footer = useMemo(() => FOOTER.filter((p) => allowed(p.when)), [allowed]);
   const header = useMemo(() => HEADER_PAGES.filter((p) => allowed(p.when)), [allowed]);
   /** Every page offered, titled with its group where the label alone is ambiguous ("Overview"). */

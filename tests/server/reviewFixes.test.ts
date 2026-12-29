@@ -3,8 +3,9 @@ import { existsSync, readFileSync } from 'node:fs';
 import assert from 'node:assert/strict';
 import { startApp, enroll, mockGenAi, type TestApp, today } from './helpers.ts';
 import { exportInstance } from '../../server/services/exports.ts';
-import { pruneSources, storedBytesFor } from '../../server/services/intake.ts';
+import { assertCapacity, pruneSources, storedBytesFor } from '../../server/services/intake.ts';
 import { buildPersonalExport } from '../../server/services/personalExport.ts';
+import { limitSpec } from '../../shared/limits.ts';
 
 let app: TestApp;
 let op: { token: string; id: string; unitId: string };
@@ -87,15 +88,23 @@ test('an upload is refused once one person is holding their share of the file st
   const before = storedBytesFor(app.ctx, op.id);
   assert.ok(before > 0, 'uploads are counted against the person who made them');
 
-  const original = app.ctx.config.intake.maxBytesPerUser;
+  const { maxBytesPerUser: original, retainDays } = app.ctx.config.intake;
   app.ctx.config.intake.maxBytesPerUser = before;
   try {
     const refused = await upload(op.token, 'one-too-many.csv', CSV);
     assert.equal(refused.status, 507, JSON.stringify(refused.body));
     assert.match(refused.body.error, /limit here is/i);
     assert.equal(refused.body.code, 'storage_quota');
+    // Nobody can remove an upload, and a Vantage Administrator may not be able to raise the limit, so neither is promised.
+    assert.match(refused.body.error, /MB\. Older files are cleared after a time\. To upload sooner, ask a Vantage Administrator about the limit\.$/);
+    // Where uploads are kept for good, waiting does not help and is not suggested.
+    app.ctx.config.intake.retainDays = 0;
+    assert.match((await upload(op.token, 'one-too-many.csv', CSV)).body.error, /MB\. To upload more, ask a Vantage Administrator about the limit\.$/);
+    assert.doesNotMatch(String(limitSpec('intakeBytesPerUser')?.lowering), /remove some/, 'nor does the console say a person can make room');
+    // The other refusal, for a full database, names nothing its reader cannot do either.
+    assert.throws(() => assertCapacity(app.ctx, op.id, Number.MAX_SAFE_INTEGER), (e: Error) => !/clear old sources/.test(e.message) && /Ask a Vantage Administrator about its limit\.$/.test(e.message));
   } finally {
-    app.ctx.config.intake.maxBytesPerUser = original;
+    Object.assign(app.ctx.config.intake, { maxBytesPerUser: original, retainDays });
   }
 });
 
@@ -155,6 +164,10 @@ test('the app shell precaches fonts that actually ship', () => {
     if (url === '/') continue;
     assert.ok(existsSync(new URL(`../../public${url}`, import.meta.url)), `${url} is precached but does not ship`);
   }
+  const css = readFileSync(new URL('../../src/styles/index.css', import.meta.url), 'utf8');
+  const declared = [...css.matchAll(/@font-face\s*\{[^}]*url\('(\/fonts\/[^']+)'\)/g)].map((m) => m[1]);
+  assert.ok(declared.length > 0, 'the stylesheet declares its fonts');
+  assert.deepEqual(urls.filter((url) => url.startsWith('/fonts/')).sort(), declared.sort(), 'the fonts kept for offline are the ones the stylesheet declares');
   assert.ok(!/cache\.addAll\(SHELL_URLS\)/.test(sw), 'one missing file must not take the whole shell down with it');
 });
 

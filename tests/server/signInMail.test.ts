@@ -1,7 +1,12 @@
 import { test, after, before } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { startApp, PASSWORD, type TestApp } from './helpers.ts';
 import { layout } from '../../server/services/mailLayout.ts';
+import { appendRestore, chainPoint } from '../../server/services/restoreLog.ts';
+import { PROJECT_ROOT } from '../../server/config.ts';
+import { FAQS } from '../../src/config/site.ts';
 
 let app: TestApp;
 let op: { token: string; id: string; unitId: string };
@@ -89,11 +94,47 @@ test('sending again replaces the earlier link, and the audience remembers who wa
   assert.ok(blake.sent_at);
 });
 
+test('a restore ends the links sent before it, so whoever had not used theirs reads as not sent', async () => {
+  const sentAt = async (username: string) => (await app.call('GET', '/api/orgs/G8/accounts/sign-in-details', { token: op.token })).body.recipients.find((p: { username: string }) => p.username === username).sent_at;
+  const before = { avery: await sentAt('avery.stone'), blake: await sentAt('blake.rivers') };
+  assert.ok(before.avery && before.blake);
+  const point = chainPoint(app.ctx.db);
+  const record = { by: null, hostUser: null, reason: null, change: null, restored: { ...point, file: null, bytes: null }, replaced: null, sameDatabase: null, lost: null, undone: null, safetyCopy: null, audited: true };
+  // One put back by hand keeps the links the file held.
+  appendRestore(app.ctx.db, { ...record, method: 'detected' });
+  assert.equal(await sentAt('blake.rivers'), before.blake);
+  appendRestore(app.ctx.db, { ...record, method: 'script' });
+  assert.equal(await sentAt('blake.rivers'), null, 'the link they hold opens nothing now');
+  assert.equal(await sentAt('avery.stone'), before.avery, 'who signed in with theirs has had them');
+  await app.call('POST', '/api/orgs/G8/accounts/sign-in-details', { token: op.token, body: { userIds: [idOf('blake.rivers')] } });
+  assert.ok(await sentAt('blake.rivers'), 'sent again since');
+});
+
 test('someone who already signs in is told their password still works', async () => {
   await app.call('POST', '/api/orgs/G8/accounts/sign-in-details', { token: op.token, body: { userIds: [idOf('avery.stone')] } });
   const mail = app.ctx.mailer.outbox.at(-1)!;
   assert.match(mail.text, /Your Vantage sign-in, SSgt Stone/);
   assert.match(mail.text, /keep using it/);
+});
+
+// Someone locked out looks for the words they were given, so the mail, the notice on a spent link and the public page
+// are each held to the words of the sign-in form itself.
+const login = (file: string) => readFileSync(join(PROJECT_ROOT, 'src', 'pages', 'login', file), 'utf8');
+const signInLink = (mode: string) => login('SignInForms.tsx').match(new RegExp(`goTo\\('${mode}'\\)\\}>([^<]+)</button>`))![1];
+
+test('the sign-in mail sends someone with a spent link to the control the sign-in page has', async () => {
+  await app.call('POST', '/api/orgs/G8/accounts/sign-in-details', { token: op.token, body: { userIds: [idOf('blake.rivers')] } });
+  const mail = app.ctx.mailer.outbox.at(-1)!;
+  assert.ok(mail.text.includes(`use “${signInLink('forgot')}” on the sign-in page`), mail.text);
+});
+
+test('the notice on a spent link names the same control', () => {
+  assert.ok(login('AccountForms.tsx').includes(`Request a new one with “${signInLink('forgot')}”`));
+});
+
+test('the public page says how to ask for help in the sign-in page’s words', () => {
+  const [, answer] = FAQS.find(([q]) => q === 'How do I get access?')!;
+  assert.ok(answer.includes(`choose “${signInLink('help')}” on the sign-in page`), answer);
 });
 
 test('only an owner who recently confirmed their password may send, and batches are bounded', async () => {

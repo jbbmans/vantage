@@ -11,12 +11,16 @@ import { mapAreaToTrack, trackForGrade } from '../../shared/evaluationTracks.ts'
 import * as J from '../../shared/jepes.ts';
 import { estimateJepes } from '../../shared/jepesEstimate.ts';
 import { recordHealth, todayActions } from '../../shared/health.ts';
+import { typedNumber } from '../../shared/typedNumber.ts';
 import { passwordProblem, passwordStrength } from '../../shared/password.ts';
 import { activitySchema, fieldErrors, goalSchema, projectSchema, readinessSchema, registrationSchema } from '../../shared/schemas.ts';
 import { totpCode, verifyTotp, base32Encode, base32Decode, generateTotpSecret } from '../../server/auth/totp.ts';
 import { parseMaradminFeed } from '../../server/services/maradmins.ts';
 import { encryptSecret, decryptSecret, hashPassword, verifyPassword } from '../../server/lib/crypto.ts';
-import { comparePeriods } from '../../shared/delta.ts';
+import { comparePeriods, comparisonToText } from '../../shared/delta.ts';
+import { rangeOfDays } from '../../shared/dateRange.ts';
+import { buildAnalysis } from '../../shared/analytics.ts';
+import { JEPES_CORE } from '../../shared/constants.ts';
 import { localClock } from '../../server/services/digest.ts';
 import { isValid, parse, startOfDay } from 'date-fns';
 
@@ -30,6 +34,16 @@ test('fiscal year starts 1 October and quarters map correctly', () => {
   assert.equal(M.fiscalQuarterOf(new Date(2025, 9, 5)), 1);
   assert.equal(M.fiscalQuarterOf(new Date(2026, 6, 5)), 4);
   assert.equal(M.fiscalQuarterRange(new Date(2026, 7, 19)).label, 'FY26 Q4');
+});
+
+test('a typed number: commas, spaces and a dollar sign are set aside, a blank is no figure, and anything else is refused', () => {
+  for (const [typed, value] of [['1,200', 1200], [' 1 200 ', 1200], ['$1,118.385', 1118.385], ['-5', -5], ['0', 0], [30, 30], [0, 0]] as const) {
+    assert.deepEqual(typedNumber(typed), { ok: true, value }, JSON.stringify(typed));
+  }
+  for (const blank of ['', '  ', '$', ' $ ', null, undefined]) assert.deepEqual(typedNumber(blank), { ok: true, value: null }, JSON.stringify(blank));
+  for (const typed of ['30 ULOs', '12 months', 'forty', '1.2.3', '-', 'Infinity', NaN]) {
+    assert.deepEqual(typedNumber(typed), { ok: false, error: 'That is not a number.' }, String(typed));
+  }
 });
 
 const sample = [
@@ -47,6 +61,36 @@ test('metrics separate reviewed dollars and roll quantities per unit', () => {
   assert.equal(m.totalQuantity, 67);
   assert.equal(m.withOutcome, 1);
   assert.deepEqual(M.aggregateMetrics([]).byUnit, []);
+});
+
+test('one unit typed in the singular and the plural is one figure, within a period and between two', () => {
+  const m = M.aggregateMetrics([{ quantity: 4, unit_label: 'ULO' }, { quantity: 6, unit_label: 'ULOs' }, { quantity: 1, unit_label: 'discrepancies' }]);
+  assert.deepEqual(m.byUnit.map((u) => [u.unit, u.total, u.count]), [['ulo', 10, 2], ['discrepancies', 1, 1]]);
+
+  const period = { from: '2026-08-01', to: '2026-08-31', label: 'Aug' }; const prior = { from: '2026-07-01', to: '2026-07-31', label: 'Jul' };
+  const activities = [
+    { id: 'now', title: 'Reconciled', date: '2026-08-10', quantity: 4, unit_label: 'ULO' }, { id: 'before', title: 'Reconciled', date: '2026-07-10', quantity: 6, unit_label: 'ULOs' },
+    { id: 'gone', title: 'Closed', date: '2026-07-11', quantity: 2, unit_label: 'UMTs' }, { id: 'new', title: 'Trained', date: '2026-08-11', quantity: 3, unit_label: 'Marines' },
+  ];
+  const cmp = comparePeriods(activities, rangeOfDays(period.from, period.to));
+  assert.deepEqual(cmp.byUnit.map((u) => [u.unit, u.current, u.prior, u.isNew, u.lapsed]), [['ulo', 4, 6, false, false], ['marines', 3, 0, true, false], ['umts', 0, 2, false, true]]);
+  assert.ok(cmp.notes.includes('New this period: marines.') && cmp.notes.includes('Nothing logged this period for umts.'), JSON.stringify(cmp.notes));
+
+  const a = buildAnalysis({ activities, period, prior, today: '2026-08-31', areas: JEPES_CORE, track: 'jepes' });
+  assert.deepEqual(a.byUnitLabel.map((u) => [u.unit, u.total, u.prior]), [['ulo', 4, 6], ['marines', 3, 0]]);
+});
+
+test('a unit or a category named like a built-in property is a name like any other', () => {
+  const before = Object.getOwnPropertyNames(Object.prototype).length;
+  const names = ['__proto__', 'constructor', 'toString'];
+  try {
+    const m = M.aggregateMetrics(names.flatMap((name) => [{ quantity: 2, unit_label: name, category: name }, { quantity: 1, unit_label: name, category: name }]));
+    assert.deepEqual(m.byUnit.map((u) => [u.unit, u.total, u.count]), names.map((n) => [n.toLowerCase(), 3, 2]));
+    assert.deepEqual(Object.entries(m.byCategory).map(([name, b]) => [name, b.count, b.quantity]), names.map((n) => [n, 2, 3]));
+    assert.equal(Object.getOwnPropertyNames(Object.prototype).length, before, 'and nothing else is changed by adding it up');
+  } finally {
+    for (const key of ['total', 'count', 'dollars', 'quantity']) for (const o of [Object.prototype, Object, Object.prototype.toString]) Reflect.deleteProperty(o, key);
+  }
 });
 
 test('formatters', () => {
@@ -188,6 +232,11 @@ test('evaluation track mapping and coaching', () => {
   assert.equal(J.fitnessClass(240), '1st class');
   assert.ok(!E.recommendFitrep({ pft_score: '  ', cft_score: ' ' }).some((r) => /fitness/.test(r.id)));
   assert.ok(E.recommendFitrep({ pft_score: 180 }).some((r) => r.id === 'fitness'));
+  // A CFT with no PFT entered is compared with nothing; beside a higher PFT it is the weaker of the two.
+  const cftStep = (profile: Record<string, unknown>) => E.recommendFitrep(profile).find((r) => r.id === 'fitness-cft')!;
+  assert.equal(cftStep({ cft_score: 240 }).title, 'CFT 240 prints in Section A of the report');
+  assert.doesNotMatch(cftStep({ cft_score: 240 }).detail, /as the PFT/);
+  assert.equal(cftStep({ pft_score: 280, cft_score: 240 }).title, 'CFT 240 is the weaker of your two recorded scores');
   // A number the record always has is 0 when left blank, never a missing value the database refuses.
   for (const v of ['', '  ', '$']) {
     assert.equal(projectSchema.parse({ name: 'P', progress: v }).progress, 0, JSON.stringify(v));
@@ -221,6 +270,21 @@ test('delta compares against the prior equivalent window', () => {
   assert.equal(cmp.headline.activities.current, 4);
   assert.equal(cmp.headline.activities.prior, 1);
   assert.ok(cmp.notes.length);
+});
+
+test('the comparison copied as text writes money as the files do, in the symbol this Vantage uses', () => {
+  const range = { start: new Date(2026, 7, 1), end: new Date(2026, 7, 31, 23, 59, 59), label: 'Aug' };
+  const cmp = comparePeriods([{ date: '2026-08-10', dollar_amount: 1118.4, dollar_type: 'obligated' }, { date: '2026-07-10', dollar_amount: 1618.9, dollar_type: 'obligated' }], range);
+  const text = comparisonToText(cmp);
+  for (const amount of ['$1,118.40', '$1,618.90', '-$500.50']) assert.ok(text.includes(amount), `${amount} in\n${text}`);
+  assert.ok(!text.includes('$-'), 'the sign comes before the symbol');
+  const rise = comparisonToText({ ...cmp, headline: { ...cmp.headline, dollars: { ...cmp.headline.dollars, current: 1618.9, prior: 1118.4, diff: 500.5 } } });
+  assert.ok(rise.includes('+$500.50'));
+  try {
+    M.setCurrencySymbol('€');
+    const euros = comparisonToText(cmp);
+    assert.ok(euros.includes('-€500.50') && !euros.includes('$'), euros);
+  } finally { M.setCurrencySymbol('$'); }
 });
 
 test('password policy and strength', () => {
@@ -311,6 +375,22 @@ test('quick log does not read "14 Marines" as a March date', async () => {
   const dated = parseQuickLog('Briefed 14 Marines on 12 Mar', now);
   assert.equal(dated.date.getMonth(), 2);
   assert.equal(dated.date.getDate(), 12);
+});
+
+test('Log activity keeps a battalion written 3/5 in the title, and still reads a month and day as a date', () => {
+  const now = new Date(2026, 11, 28, 9);
+  const ymd = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  const read = (text: string) => { const p = Q.parseQuickLog(text, now); return [p.title, ymd(p.date)]; };
+  for (const said of ['Processed 14 MIPRs for 3/5', 'Trained with 1/6', 'Fixed the DTS accounts at 2/7', 'Delivered 9 radios to 3/5, 1/6 and 2/7']) assert.deepEqual(read(said), [said, '2026-12-28']);
+  const p = Q.parseQuickLog('Processed 14 MIPRs for 3/5 Marines', now);
+  assert.deepEqual(p.quantities, [{ value: 14, unit: 'MIPRs' }], 'its number is not a count');
+  assert.ok(!p.inferred.some((chip) => chip.startsWith('date:')));
+  // The date is the next pair, where the sentence has one.
+  assert.deepEqual(read('Processed 14 MIPRs for 3/5 on 12/1'), ['Processed 14 MIPRs for 3/5', '2026-12-01']);
+  for (const said of ['Processed 14 MIPRs on 3/5', 'Reconciled 14 ULOs 3/5', 'Worked 14 ULOs from 3/5 to 3/9', 'Worked the watch bill for 3/5 to 3/9', 'Ran the report for 3/5/26', 'Ran the report for 03/05']) assert.equal(read(said)[1], '2026-03-05', said);
+  // No battalion is a 9/30 or a 3/31: a report for the end of a month keeps its date.
+  assert.equal(read('Ran the report for 9/30')[1], '2026-09-30');
+  assert.equal(read('Ran the report for 3/31')[1], '2026-03-31');
 });
 
 test('zonedNow reports the wall clock of the configured timezone', async () => {

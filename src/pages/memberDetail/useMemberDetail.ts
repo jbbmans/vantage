@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useToast } from '@/components/ui/toast';
@@ -10,6 +10,7 @@ import { keys, useIdentity, useMemberFitnessReports, useOrg, useRoles, useTrack,
 import * as api from '@/lib/api';
 import { useForgetVisit, useRememberVisit } from '@/lib/recent';
 import { DEFAULT_PERIOD, aggregateMetrics, rangeForPeriod, dayKey } from '../../../shared/metrics';
+import { isDone } from '../../../shared/constants';
 import { trackForGrade } from '../../../shared/evaluationTracks';
 import { estimateJepes } from '../../../shared/jepesEstimate';
 import { useMediaQuery } from '@/lib/utils';
@@ -42,15 +43,20 @@ export function useMemberDetail() {
   const [award, setAward] = useState<any>(null);
   const [duty, setDuty] = useState<DutyMode | null>(null);
   const [dutyView, setDutyView] = useState<Duty | null>(null);
+  // A duty moves on with its files (ADR-0024 §3), so the open one is read again after one is added, described or removed,
+  // and a decision made from here is on the duty as it stands. One closed meanwhile does not open again.
+  const refreshDutyView = useCallback((duty: string) => {
+    void api.getRecord('duties', duty).then((fresh) => setDutyView((v) => (v && v.id === duty ? fresh : v))).catch(() => undefined);
+  }, []);
   const [trainingView, setTrainingView] = useState<Training | null>(null);
   const [profile, setProfile] = useState<any>(null);
   const [prep, setPrep] = useState<{ output: Record<string, unknown>; meta: { model: string; tokens: number } } | null>(null);
   const myTrack = useTrack();
   const person = record?.person;
-  useForgetVisit(identity?.user.id, `/team/${id}`, Boolean(personnel.error));
+  useForgetVisit(identity?.user.id, `/team/${id}`, personnel.error);
   useRememberVisit(identity?.user.id, person && id !== identity?.user.id ? { to: `/team/${id}`, title: `${person.rank_abbr ? `${person.rank_abbr} ` : ''}${person.last_name}, ${person.first_name}`, kind: 'marine' } : null);
   const track = person ? trackForGrade(person.rank_grade) : myTrack;
-  const metrics = useMemo(() => aggregateMetrics(data?.activities || [], cfg), [data, cfg]);
+  const metrics = useMemo(() => aggregateMetrics((data?.activities || []).filter(isDone), cfg), [data, cfg]);
   // The Marine's own figures worked on the published tables, as they see it (ADR-0046); opening them is audited.
   const est = useMemo(() => (readiness && Object.keys(readiness).length ? estimateJepes(readiness) : null), [readiness]);
   // A Marine's fitness reports are read only when the overview shows them: each read by someone else is logged (ADR-0047).
@@ -77,7 +83,7 @@ export function useMemberDetail() {
 
   return {
     id, navigate, toast, qc, identity, org, personnel, record, data, isPending, error, refetch, readiness, rolesData, tab, setTab, wide, counseling, setCounseling,
-    amending, setAmending, award, setAward, duty, setDuty, dutyView, setDutyView, trainingView, setTrainingView, profile, setProfile, prep, setPrep, person, track,
+    amending, setAmending, award, setAward, duty, setDuty, dutyView, setDutyView, refreshDutyView, trainingView, setTrainingView, profile, setProfile, prep, setPrep, person, track,
     metrics, est, fitrep, isSelf, unitId, memberParams, memberMetrics, figurePeriod, canCounsel, restoreAward, resumeAward, canManage, until, setUntil, why, unitLabel,
   };
 }

@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Link, useSearchParams } from 'react-router-dom';
-import { AlertTriangle, FileDown, Download, Copy, Sparkles, Printer, ShieldCheck } from 'lucide-react';
-import { Button, Select, Panel, Segmented, Skeleton, EmptyState, Stat } from '@/components/ui/primitives';
+import { AlertTriangle, FileDown, Download, Sparkles, Printer, ShieldCheck } from 'lucide-react';
+import { Button, Select, Panel, Segmented, Skeleton, Stat } from '@/components/ui/primitives';
 import { useToast } from '@/components/ui/toast';
 import { ConfirmDialog } from '@/components/ui/Dialog';
 import { AiAction, AiResult, ModelPicker } from '@/components/AiPanel';
@@ -18,6 +18,8 @@ import { usePeriodParam } from '@/lib/usePeriodParam';
 import { metricsPeriod, periodQuery } from '@/lib/periodParams';
 import { trackMeta, type Track } from '../../shared/evaluationTracks';
 import { copyToClipboard } from '@/lib/utils';
+import { readFailed } from '@/lib/loadState';
+import { QueryFailure } from '@/components/QueryFailure';
 import ReportAnalysis from './ReportAnalysis';
 import NarrativeStudio, { choicesToParams, editStateOf, keyPart, useNarrativeChoices } from '@/components/NarrativeStudio';
 import { usePlace } from '@/lib/place';
@@ -25,6 +27,7 @@ import { track as trackEvent } from '@/lib/telemetry';
 import MarineStatisticsView from '@/components/MarineStatistics';
 import { BulletPackage } from './reports/BulletPackage';
 import { DeltaView } from './reports/DeltaView';
+import { WorksheetPanels } from './reports/WorksheetPanels';
 
 const AUDITED_READ = { staleTime: 60_000, refetchOnWindowFocus: false, retry: false } as const;
 /** Periods that end today and move with it. */
@@ -91,7 +94,7 @@ export default function Reports({ embedded }: { embedded?: boolean } = {}) {
   const q = { ...periodQuery({ period, from, to, custom }), style: picked || undefined, track: track || undefined, limit, user_id: subjectId || undefined, unit_id: unitParam || undefined };
   // Reading a Marine's or a unit's report is audited and rebuilt from every entry in the period, so it is read when asked
   // for, not again on every focus; an edit to a record invalidates it.
-  const { data: report, isPending, error } = useQuery({ queryKey: keys.report(q), queryFn: () => api.report(q), enabled: !months, ...AUDITED_READ });
+  const { data: report, isPending, error, refetch } = useQuery({ queryKey: keys.report(q), queryFn: () => api.report(q), enabled: !months, ...AUDITED_READ });
   const { data: delta, error: deltaError, refetch: refetchDelta } = useQuery({ queryKey: keys.delta(q), queryFn: () => api.reportDelta(q), enabled: view === 'delta', ...AUDITED_READ });
   const metricParams = useMemo(
     () => ({ ...metricsPeriod({ period, from, to, custom }), user_id: subjectId || undefined, unit_id: unitParam || undefined, scope: subjectId || unitParam ? undefined : 'me' }),
@@ -121,13 +124,12 @@ export default function Reports({ embedded }: { embedded?: boolean } = {}) {
   // An edit the record has moved on from, or one that cannot be checked, goes into the PDFs as written: say so in every view.
   const edit = useMemo(() => (report ? editStateOf(choices, report.activities, report.casework) : null), [report, choices]);
   const pkgText = useMemo(() => (report ? packageToText(report.pkg, `${meta.inputName} · ${report.subject} · ${report.label}`) : ''), [report, meta.inputName]);
-  const worksheet = report?.worksheet ?? null;
   const copy = async (text: string, what: string) => { if (await copyToClipboard(text)) toast.success(`${what} copied.`); else toast.error('Could not copy.'); };
   // A PDF of an edited narrative is refused when it states a figure the record does not give: the author is asked, by
   // name of each figure, and their word that the figures are theirs goes with the second request.
   const [figureAsk, setFigureAsk] = useState<{ kind: 'pdf' | 'analysis'; figures: string[] } | null>(null);
   const download = async (kind: 'pdf' | 'csv' | 'analysis', own = false) => {
-    const params = { ...q, limit: 12, ...choicesToParams(choices), own_figures: own ? 1 : undefined };
+    const params = { ...q, ...choicesToParams(choices), own_figures: own ? 1 : undefined };
     try { const name = await api.downloadFile(kind === 'pdf' ? api.reportPdfUrl(params) : kind === 'analysis' ? api.analysisPdfUrl(params) : api.reportCsvUrl(q), kind === 'pdf' ? 'vantage-report.pdf' : kind === 'analysis' ? 'vantage-analysis.pdf' : 'vantage-activities.csv'); toast.success(`Downloaded ${name}.`); }
     catch (e) {
       if (kind !== 'csv' && e instanceof api.ApiError && e.code === 'unsupported_figures') setFigureAsk({ kind, figures: (e.extra.figures as string[]) || [] });
@@ -157,7 +159,7 @@ export default function Reports({ embedded }: { embedded?: boolean } = {}) {
         <Segmented className="sm:ml-auto" label="View" value={view} onChange={pick} options={[{ value: 'narrative', label: 'Narrative' }, { value: 'bullets', label: 'Bullets' }, { value: 'delta', label: 'Period over period' }, { value: 'analysis', label: 'Full analysis', 'data-tutorial': 'analysis-full' }, ...(own ? [{ value: 'month' as const, label: 'By month' }] : [])]} />
       </div>
 
-      {months ? <MarineStatisticsView picker={false} /> : isPending ? <Skeleton className="h-72" /> : error || !report ? <div className="card"><EmptyState title="Could not build the report" description={api.errorText(error)} /></div> : (
+      {months ? <MarineStatisticsView picker={false} /> : isPending ? <Skeleton className="h-72" /> : readFailed({ data: report, error }) || !report ? <QueryFailure error={error} what="This report" onRetry={() => refetch()} /> : (
         <>
           {drawnFrom.length > 0 && (
             <p className="mb-4 flex items-center gap-2 rounded-md border border-line bg-surface-2 px-3 py-2 text-xs text-ink-2">
@@ -174,14 +176,14 @@ export default function Reports({ embedded }: { embedded?: boolean } = {}) {
           )}
           <div className="mb-4">
             <h2 className="eyebrow mb-2">What the work produced, {report.label}</h2>
-            <MetricTotalsGrid
+            {reportMetrics.isPending ? <Skeleton className="h-28" /> : readFailed(reportMetrics) ? <QueryFailure error={reportMetrics.error} onRetry={() => reportMetrics.refetch()} what="These figures" /> : <MetricTotalsGrid
               headline={reportMetrics.data?.headline || []}
               tracked={reportMetrics.data?.tracked || []}
               prior={reportMetrics.data?.priorHeadline || []}
               params={metricParams}
               emptyTitle="Nothing measurable in this period"
               emptyDescription="Widen the period, or add a quantity or a value to the work you logged."
-            />
+            />}
             <div className="mt-3 grid grid-cols-2 gap-3 lg:grid-cols-2">
               <Stat label="Awards in period" value={report.counts.awards} />
               <Stat label="Training hours in period" value={formatNumber(report.counts.trainingHours)} />
@@ -191,15 +193,9 @@ export default function Reports({ embedded }: { embedded?: boolean } = {}) {
           {view === 'narrative' && (
             <NarrativeStudio
               report={report} title={effectiveTrack === 'fitrep' ? 'Section C draft' : 'Billet accomplishments'} choices={choices} setChoices={setChoices} onCopy={(t) => copy(t, 'Narrative')}
-              aside={<>
-                {worksheet ? <>
-                  {([['PME and self-education', 'The worksheet’s PME/Self Education block: courses, PME and reading in the period.', worksheet.pme, 'PME block'],
-                    ['Other', 'The worksheet’s Other block: awards, commendatory correspondence, community involvement.', worksheet.other, 'Other block']] as const).map(([title, subtitle, lines, what]) => (
-                    <Panel key={title} title={title} subtitle={subtitle} action={lines.length ? <Button size="sm" variant="ghost" onClick={() => copy(lines.map((l) => `-${l}`).join('\n'), what)}><Copy className="h-3.5 w-3.5" />Copy</Button> : undefined}>
-                      {lines.length ? <ul className="space-y-1 font-mono text-sm text-ink">{lines.map((l, i) => <li key={i}>-{l}</li>)}</ul> : <p className="text-sm text-ink-3">Nothing in this period.</p>}
-                    </Panel>
-                  ))}
-                </> : <Panel title="Recognitions in period">{report.awards.length === 0 && report.trainings.length === 0 ? <p className="text-sm text-ink-3">No awards or training in this period.</p> : <ul className="space-y-1 text-sm">{report.awards.map((a, i) => <li key={`a${i}`} className="flex justify-between gap-2"><span className="truncate text-ink">{a.name}</span><span className="shrink-0 text-xs text-ink-3"><DateText value={a.date} /></span></li>)}{report.trainings.map((t, i) => <li key={`t${i}`} className="flex justify-between gap-2"><span className="truncate text-ink-2">{t.title}</span><span className="fig shrink-0 text-xs text-ink-3">{t.hours ? `${t.hours} h` : ''}</span></li>)}</ul>}</Panel>}
+              aside={(written) => <>
+                {report.worksheet ? <WorksheetPanels report={report} narrative={written} copy={copy} />
+                : <Panel title="Recognitions in period">{report.awards.length === 0 && report.trainings.length === 0 ? <p className="text-sm text-ink-3">No awards or training in this period.</p> : <ul className="space-y-1 text-sm">{report.awards.map((a, i) => <li key={`a${i}`} className="flex justify-between gap-2"><span className="truncate text-ink">{a.name}</span><span className="shrink-0 text-xs text-ink-3"><DateText value={a.date} /></span></li>)}{report.trainings.map((t, i) => <li key={`t${i}`} className="flex justify-between gap-2"><span className="truncate text-ink-2">{t.title}</span><span className="fig shrink-0 text-xs text-ink-3">{t.hours ? `${t.hours} h` : ''}</span></li>)}</ul>}</Panel>}
                 {identity?.instance.aiEnabled && !subjectId && (
                   <Panel title="AI narrative draft" subtitle="From the same entries; verify every figure" action={<ModelPicker className="h-8 w-40 text-xs" />}>
                     <AiAction workflow="report_narrative" input={{ from: report.from, to: report.to, track: effectiveTrack, character_limit: report.narrative.limit }} label="Draft narrative" onResult={(output, meta2) => setAiOut({ output, meta: meta2 })} size="md" />

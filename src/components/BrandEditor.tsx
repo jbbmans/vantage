@@ -2,6 +2,7 @@ import { useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { ImageUp, Trash2 } from 'lucide-react';
 import { Button, Panel, Segmented, Skeleton } from '@/components/ui/primitives';
+import { Failed } from '@/components/Failed';
 import { ConfirmDialog } from '@/components/ui/Dialog';
 import { useToast } from '@/components/ui/toast';
 import { withSudo } from '@/components/SudoDialog';
@@ -30,6 +31,8 @@ export interface BrandSource {
   follow: { choices: { accent: string; density: keyof typeof DENSITY_LABELS; textSize: keyof typeof TEXT_SIZE_LABELS }; whose: string };
   /** Where the mark shows, for the page to say. */
   markWhere: string;
+  /** What people see where there is no mark, for the page and for the question before one is removed. */
+  noMark: { now: string; removed: string };
   editable: boolean;
   onChanged?: () => void;
 }
@@ -42,13 +45,14 @@ const accentLabel = (id: string) => ACCENTS.find((a) => a.id === id)?.label ?? i
  * Vantage offers or Follow, and a mark uploaded as a PNG. No colour, font, CSS or markup of anyone's own, ever.
  */
 export function BrandEditor({ source }: { source: BrandSource }) {
-  const { data, isPending, refetch } = useQuery({ queryKey: [...source.queryKey], queryFn: source.load });
+  const { data, isPending, error, refetch } = useQuery({ queryKey: [...source.queryKey], queryFn: source.load });
   const toast = useToast(); const qc = useQueryClient();
   const [busy, setBusy] = useState<string | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const [removing, setRemoving] = useState(false);
   const picker = useRef<HTMLInputElement>(null);
-  if (isPending || !data) return <Skeleton className="h-64" />;
+  if (isPending) return <Skeleton className="h-64" />;
+  if (!data) return <Failed error={error} retry={() => refetch()} />;
   const { brand } = data;
   const { follow, editable } = source;
   const theme = document.documentElement.getAttribute('data-theme') || 'light';
@@ -94,14 +98,14 @@ export function BrandEditor({ source }: { source: BrandSource }) {
         <div className="space-y-4">
           <div>
             <p className="mb-2 text-xs font-semibold text-ink-2">Density</p>
-            <Segmented label="Density" value={brand.density ?? FOLLOW} disabled={!editable || busy !== null} onChange={(v) => void choose({ density: v === FOLLOW ? null : v as BrandChoices['density'] }, 'Density')}
+            <Segmented label="Density" value={brand.density ?? FOLLOW} immediate disabled={!editable} saving={busy !== null} onChange={(v) => void choose({ density: v === FOLLOW ? null : v as BrandChoices['density'] }, 'Density')}
               options={[{ value: FOLLOW, label: `Follow (${DENSITY_LABELS[follow.choices.density]})` }, ...DENSITIES.map((d) => ({ value: d, label: DENSITY_LABELS[d] }))]} />
             <LastChanged change={source.latest.density} className="mt-1 text-xs text-ink-3" />
             <HistoryDisclosure subject="Density" {...source.history('density')} />
           </div>
           <div>
             <p className="mb-2 text-xs font-semibold text-ink-2">Text size</p>
-            <Segmented label="Text size" value={brand.textSize ?? FOLLOW} disabled={!editable || busy !== null} onChange={(v) => void choose({ textSize: v === FOLLOW ? null : v as BrandChoices['textSize'] }, 'Text size')}
+            <Segmented label="Text size" value={brand.textSize ?? FOLLOW} immediate disabled={!editable} saving={busy !== null} onChange={(v) => void choose({ textSize: v === FOLLOW ? null : v as BrandChoices['textSize'] }, 'Text size')}
               options={[{ value: FOLLOW, label: `Follow (${TEXT_SIZE_LABELS[follow.choices.textSize]})` }, ...TEXT_SIZES.map((t) => ({ value: t, label: TEXT_SIZE_LABELS[t] }))]} />
             <LastChanged change={source.latest.textSize} className="mt-1 text-xs text-ink-3" />
             <HistoryDisclosure subject="Text size" {...source.history('textSize')} />
@@ -112,7 +116,7 @@ export function BrandEditor({ source }: { source: BrandSource }) {
         <div className="flex min-h-16 items-center">
           {brand.mark
             ? <img src={source.markUrl(brand.mark)} alt="The mark in use" className="h-16 w-auto max-w-[12rem] rounded-md border border-line bg-surface object-contain p-1" />
-            : <p className="text-sm text-ink-3">None. Vantage’s own mark shows instead.</p>}
+            : <p className="text-sm text-ink-3">{source.noMark.now}</p>}
         </div>
         {editable && (
           <div className="mt-3 flex flex-wrap gap-2">
@@ -126,7 +130,7 @@ export function BrandEditor({ source }: { source: BrandSource }) {
         <LastChanged change={source.latest.mark} className="mt-2 text-xs text-ink-3" />
         <HistoryDisclosure subject="Mark" {...source.history('mark')} />
         <ConfirmDialog open={removing} onOpenChange={setRemoving} title="Remove the mark?" confirmLabel="Remove" loading={busy === 'Remove'} onConfirm={() => void remove()}
-          body="Vantage’s own mark shows in its place. You can upload it again at any time." />
+          body={source.noMark.removed} />
       </Panel>
     </div>
   );

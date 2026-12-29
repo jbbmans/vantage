@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { ArrowDown, ArrowUp, RotateCcw } from 'lucide-react';
 import { Button, Panel, Skeleton } from '@/components/ui/primitives';
+import { Failed } from '@/components/Failed';
 import { ModuleEditor, type ModuleSource } from '@/components/ModuleEditor';
 import { HistoryDisclosure, LastChanged, type HistorySource } from '@/components/SettingHistory';
 import { useToast } from '@/components/ui/toast';
@@ -21,10 +22,11 @@ const SETTINGS = ['modulesOff', 'menuOrder'] as const;
  * the order of the menu's groups for everyone. Each is a setting with a history, like any other.
  */
 export function Modules() {
-  const { data, isPending, refetch } = useAdmin('overview', api.platformOverview);
+  const { data, isPending, error, refetch } = useAdmin('overview', api.platformOverview);
   const latest = usePlatformLatest(SETTINGS);
   const can = usePlatformCan();
-  if (isPending || !data?.runtime) return <Skeleton className="h-64" />;
+  if (isPending) return <Skeleton className="h-64" />;
+  if (!data?.runtime) return <Failed error={error} retry={() => refetch()} />;
   const editable = can('platform.settings');
   const changed = () => { void refetch(); void latest.refetch(); };
   const source: ModuleSource = {

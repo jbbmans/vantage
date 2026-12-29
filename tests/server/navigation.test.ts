@@ -1,19 +1,19 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 
 // The menu is the information architecture (ADR-0016): every surface reads it, so its invariants are the IA's.
 // It is the web app's file, typed by tsconfig.web.json and its '@/' paths; node runs it as it is, so it is loaded by a
 // path this project's type check does not follow.
-interface Page { to: string; label: string; key?: string }
+interface Page { to: string; label: string; hint: string; key?: string; keywords?: string }
 interface Group { id: string; label: string; key: string; foot?: boolean; pages: Page[] }
 interface Nav {
-  ALL_PAGES: Page[]; FOOTER: Page[]; GROUPS: Group[]; HOME: Page; MOVED: Record<string, string>;
+  ALL_PAGES: Page[]; consoleEntry(page: Page, teamOnly: boolean | undefined): Page; FOOTER: Page[]; GROUPS: Group[]; HOME: Page; MOVED: Record<string, string>;
   groupFor(pathname: string): Group | undefined; movedTo(pathname: string, search: string): string | null;
   pageFor(pathname: string): Page | undefined; placeName(to: string): string;
 }
 const NAV = '../../src/config/nav.ts';
-const { ALL_PAGES, FOOTER, GROUPS, HOME, MOVED, groupFor, movedTo, pageFor, placeName } = await import(NAV) as Nav;
+const { ALL_PAGES, consoleEntry, FOOTER, GROUPS, HOME, MOVED, groupFor, movedTo, pageFor, placeName } = await import(NAV) as Nav;
 
 test('the menu is the specification’s top-level structure, with Help and Settings at the foot', () => {
   const top = [HOME.label, ...GROUPS.filter((g) => !g.foot).map((g) => g.label)];
@@ -43,6 +43,23 @@ test('every G key is used once, and the old ones still open their pages', () => 
   assert.equal(opens('c'), '/career/training');
   assert.equal(opens('a'), '/team/invitations');
   assert.equal(opens('k'), undefined, 'K (Knowledge) is retired');
+});
+
+test('the console’s entry says what it opens for someone who has only the Team console, and is unchanged for everyone else', () => {
+  const entry = pageFor('/console')!;
+  const theirs = consoleEntry(entry, true);
+  // Search matches the label, the hint and the other words, in lower case.
+  assert.match(`${theirs.label} ${theirs.hint} ${theirs.keywords ?? ''}`.toLowerCase(), /team console/);
+  assert.doesNotMatch(theirs.hint, /Unit Instance/, 'it promises no authority they do not hold');
+  const console = readFileSync(new URL('../../src/console/TeamConsole.tsx', import.meta.url), 'utf8');
+  assert.ok(console.includes(`lede: '${theirs.hint}.'`), 'the hint is the line the Team console opens with');
+  assert.equal(theirs.label, 'Team console', 'it goes by the name the console gives itself');
+  assert.ok(console.includes(`railLabel="${theirs.label}"`));
+  assert.match(theirs.keywords ?? '', /unit manager console/, 'and is still found by the name the sign-in screen uses');
+  assert.equal(theirs.to, '/console');
+  assert.equal(theirs.key, 'o');
+  for (const teamOnly of [false, undefined]) assert.equal(consoleEntry(entry, teamOnly), entry);
+  for (const page of ALL_PAGES.filter((p) => p !== entry)) assert.equal(consoleEntry(page, true), page, page.to);
 });
 
 test('each page sits in one group, and every page in the menu is a route', () => {
@@ -105,6 +122,47 @@ test('placeName names a place the way the menu does', () => {
   assert.equal(placeName('/'), 'Today');
   assert.equal(placeName('/settings'), 'Settings');
   assert.equal(placeName('/nowhere'), '/nowhere');
+});
+
+/** A document as one line of text, so a sentence that wraps still reads as a sentence. */
+const prose = (path: string) => readFileSync(new URL(`../../${path}`, import.meta.url), 'utf8').replace(/\s+/g, ' ');
+
+test('the information architecture’s table lists every page of every group, as the menu does', () => {
+  const doc = readFileSync(new URL('../../docs/product/INFORMATION_ARCHITECTURE.md', import.meta.url), 'utf8').split('\n');
+  for (const g of GROUPS) {
+    const row = doc.find((l) => l.startsWith(`| **${g.label}** (`) || l.startsWith(`| ${g.label} (`));
+    assert.ok(row, `no row for ${g.label}`);
+    const pages = row.split(' | ')[2];
+    for (const p of g.pages) assert.ok(pages.includes(p.label), `${g.label} leaves out ${p.label}`);
+  }
+});
+
+test('the architecture guide’s sentence about the menu names every group in order, and Help', () => {
+  // Only that sentence: "Work" and "Records" are ordinary words everywhere else in the guide.
+  const sentence = /The menu is defined once in `src\/config\/nav\.ts`.*?with (\w+) at the foot\./.exec(prose('docs/engineering/ARCHITECTURE.md'));
+  assert.ok(sentence, 'the sentence is there');
+  assert.ok(sentence[0].includes(`(${GROUPS.filter((g) => !g.foot).map((g) => g.label).join(', ')})`), sentence[0]);
+  assert.equal(sentence[1], GROUPS.find((g) => g.foot)!.label);
+});
+
+test('a place the README and the product documents send a reader to is in the menu under that group', () => {
+  for (const path of ['README.md', 'docs/product/USERS.md', 'docs/product/OPERATING_MODEL.md']) {
+    const places = [...prose(path).matchAll(/((?:[A-Z][a-z]+(?: & )?)+) → ([A-Z][a-z]+)/g)];
+    assert.ok(places.length, path);
+    for (const [place, group, page] of places) {
+      // Settings is one page, so what follows its arrow is a section of it and not a page of the menu.
+      if (FOOTER.some((p) => p.label === group)) continue;
+      assert.ok(GROUPS.find((g) => g.label === group)?.pages.some((p) => p.label.startsWith(page)), `${path}: ${place}`);
+    }
+  }
+});
+
+test('no guide sends a reader to Team, a group the menu no longer has', () => {
+  // The guides directly under docs/, and the README. The decision records below them keep the words of their day.
+  const guides = ['README.md', ...readdirSync(new URL('../../docs/', import.meta.url)).filter((f) => f.endsWith('.md')).map((f) => `docs/${f}`)];
+  assert.ok(guides.length > 5, guides.join(', '));
+  assert.ok(!GROUPS.some((g) => g.label === 'Team'));
+  for (const path of guides) assert.doesNotMatch(prose(path), /\bTeam(?: →|\*{0,2} in the app\b)/, path);
 });
 
 test('every old address still lands on a page in the menu, with its query kept', () => {

@@ -85,7 +85,9 @@ Someone may write, be asked, be named, be offered in the person picker, or be pu
 
 A counselor is pushed comments only while `stillCounsels`. Mentions and the picker look only among the record's Marine
 and the members of its Unit Instance, then keep those who speak. `@username` exactly, or a first and last name run
-together when exactly one such person matches; never after a letter or digit, so an e-mail address is no mention. At
+together when exactly one such person matches; never after a letter or digit, so an e-mail address is no mention.
+(Amended 2026-12-29: an account made from a card is named by its first and last name, tagged where two people share one,
+because its username is the card's number.) At
 most 10 people per message (400, never quietly cut). The answer to a comment says who was told and which names were not.
 
 ### 3. Notices know what they are about
@@ -117,7 +119,8 @@ nothing new.
 
 **A bulk hand-off or release** sends one summary per person per Unit Instance, counting only the cases that run
 applied, and sends it even when the run stops on a server error. A retry with the same key reports what it applied
-itself; a pure replay sends nothing.
+itself; a pure replay sends nothing. A new holder's summary of one case is about that case and opens it, as a hand-off
+from the case's own page does.
 
 **A notice about a Unit Instance names it** (`org_id`) even when it names no record: a member added or moved, a role, a
 leader's message, a help request, an access grant, a sign-out or a CAC link made by that Unit Instance. An instance
@@ -157,8 +160,10 @@ they lost access (a counseling taken back, claims released because they left) is
   its discussion redacted, its open requests closed and its notices removed at the next run of its schedule; the
   Governance console counts these in its preview and lets a run start for them alone. A moved record's notices and
   discussion follow it.
+- A hold on a person keeps whole, from anonymizing as from destroying, a counseling they gave or amended, an award they recorded and a duty they recorded or reviewed on anyone's record.
 - Soft-deleted comments are purged with the recycle bin after 30 days.
-- A withdrawn or closed request takes back its unread notice.
+- A withdrawn or closed request takes back its unread notice. So does a comment that is removed, or edited to name
+  somebody no longer, for whoever it had named.
 - A record with a question or review request still open with someone other than its Marine does not move to another
   Unit Instance until it is answered or withdrawn (ADR-0008). Others' comments and answers, a review's verdict among
   them even with no note, already keep it there; a withdrawn request does not.

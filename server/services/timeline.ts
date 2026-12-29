@@ -49,7 +49,7 @@ const HREF: Record<keyof typeof SOURCES, (id: string) => string> = {
   awards: (id) => `/career/awards?open=${encodeURIComponent(id)}`,
   counselings: (id) => `/career/counseling?open=${encodeURIComponent(id)}`,
   duties: (id) => `/record/duty?open=${encodeURIComponent(id)}`,
-  goals: () => '/goals',
+  goals: (id) => `/records/goals/${encodeURIComponent(id)}`,
 };
 
 interface Item { kind: string; source: keyof typeof SOURCES; id: string; day: string; last_day: string; end_date: string | null; ongoing: number; title: string; detail: string | null; status: string | null; created_at: string; from_work: number }

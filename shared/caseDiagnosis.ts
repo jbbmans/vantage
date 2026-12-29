@@ -16,7 +16,8 @@
  * inference, ranks last, and nothing else in the diagnosis is built on it until a person confirms the issue type; and
  * nothing ever raises a statement's rank above the source it came from.
  */
-import { formatCents, parseMoney } from './money.ts';
+import { formatCents, toCents } from './money.ts';
+import { readSheetAmount, showsNoFigure } from './sheetValues.ts';
 import { diagnose, type Diagnosis as BalanceReading } from './fmra/diagnose.ts';
 import {
   NORMAL_CONDITIONS, UMT, UMT_ERRORS, UMT_INSUFFICIENT_FUNDS, INVOICE_HOLDS, FEEDER_REJECTS, INTERFACE_ERRORS, ROUTES, ERROR_CLASSES,
@@ -251,7 +252,8 @@ const LIFECYCLE = [
   { key: 'paid', field: 'paid_amount', label: 'Paid' },
 ] as const;
 type FigureKey = (typeof LIFECYCLE)[number]['key'];
-interface Figure { label: string; cents: number | null; shown: boolean; from: string; evidence: string[] }
+/** `unread` is what the sheet's cell holds when it holds something that is not a figure anyone can read, and nothing better is on the case. */
+interface Figure { label: string; cents: number | null; shown: boolean; unread: string | null; from: string; evidence: string[] }
 
 interface LabelMatch { issue: IssueKey; key: string; label: string; from: string; feeder: 'dts' | 'gcss' | null; basis: Basis }
 
@@ -307,8 +309,38 @@ function latestObservation(events: CaseEvent[], field: string): CaseEvent | null
   return best;
 }
 
+/** The sheet's column each value an import records is read from. A hold's or a UMT's amount is read from the row's own. */
+const SHEET_FIELD_OF: Partial<Record<string, SheetField>> = {
+  commitment_amount: 'commitment', obligation_amount: 'obligation', delivered_amount: 'delivered', paid_amount: 'paid',
+  purchase_method: 'purchase_method', error_text: 'error_text',
+};
+
+/**
+ * Whether the case's file and row, which are those of the newest import that changed it, hold what this entry recorded.
+ * A reimport records only a value that changed, so an entry from before it still comes from the newest file where that
+ * file's row says the same. Where it does not (a column no longer mapped, or a cell now blank), an earlier sheet said it.
+ */
+function inNewestImport(input: DiagnosisInput, e: CaseEvent): boolean {
+  const later = input.events.slice(input.events.findIndex((x) => x.id === e.id) + 1).filter((x) => x.kind === 'source_revised');
+  if (!later.length) return true;
+  const field = SHEET_FIELD_OF[e.body.field];
+  if (!field) return !later.some((x) => (x.body.changes as Array<{ field: string }> | undefined)?.some((c) => c.field === 'amount'));
+  return (input.sheet || []).some((s) => {
+    if (s.field !== field) return false;
+    if (field === 'purchase_method') return methodFromText(s.value) === e.body.value_text;
+    if (field === 'error_text') return s.value.trim().slice(0, 500) === e.body.value_text;
+    const held = readCell(s.value);
+    return held.unread == null && held.cents === (e.body.not_shown ? null : e.body.amount_cents);
+  });
+}
+
+const EARLIER_SHEET = 'Imported from an earlier sheet';
+
 function fromOf(input: DiagnosisInput, e: CaseEvent): string {
-  if (e.body.source === 'source_file') return importedFrom(input);
+  if (e.body.source === 'source_file') {
+    if (inNewestImport(input, e)) return importedFrom(input);
+    return e.body.system === 'Entered with the work' ? 'Entered with the document' : EARLIER_SHEET;
+  }
   const who = e.actor_id ? input.people?.[e.actor_id] || 'A former member' : 'Vantage';
   const where = e.body.system ? `, read in ${e.body.system}` : '';
   const ref = e.body.reference ? `, reference ${e.body.reference}` : '';
@@ -319,6 +351,19 @@ const isClosed = (input: DiagnosisInput) => input.item.stage === 'resolved' || i
 
 const importedFrom = (input: DiagnosisInput) => (input.item.filename ? `Imported from ${input.item.filename}${input.item.source_row ? `, row ${input.item.source_row}` : ''}` : 'Entered with the document');
 
+/** A sheet's figure as the import reads it. A blank or a dash is no figure; anything else that is not one is kept to be said. */
+function readCell(value: string): { cents: number | null; unread: string | null } {
+  const raw = value.trim();
+  if (showsNoFigure(raw)) return { cents: null, unread: null };
+  const parsed = readSheetAmount(raw);
+  return parsed.ok ? { cents: toCents(parsed.amount), unread: null } : { cents: null, unread: raw.slice(0, 40) };
+}
+
+/** What is said of a figure nobody has: the sheet showed none, or it showed something that could not be read. */
+const noFigure = (label: string, unread: string | null, where: 'report' | 'sheet') => (unread
+  ? { text: `${label}: could not be read from the sheet.`, why: `The cell holds “${unread}”, and a figure is never guessed.` }
+  : { text: `${label}: not shown on the ${where}.`, why: 'A dash or a blank is not a zero.' });
+
 function read(input: DiagnosisInput): Reading {
   const events = standing(input.events.map((e, i) => ({ ...e, seq: e.seq ?? i })));
   const applied = input.procedure;
@@ -327,16 +372,18 @@ function read(input: DiagnosisInput): Reading {
   const figures: Reading['figures'] = {};
   for (const f of LIFECYCLE) {
     const e = latestObservation(events, f.field);
+    const cell = sheet.get(f.key);
+    const held = cell ? readCell(cell.value) : null;
     if (e) {
       const shown = !e.body.not_shown && Number.isSafeInteger(e.body.amount_cents);
-      figures[f.key] = { label: f.label, cents: shown ? e.body.amount_cents : null, shown, from: fromOf(input, e), evidence: [e.id] };
+      // A reimported cell that cannot be read leaves the figure an import recorded standing, so that figure is not the cell's.
+      const unread = e.body.source === 'source_file' ? held?.unread ?? null : null;
+      const from = unread ? `Recorded by an import. The ${cell!.column} column now holds “${unread}”, which could not be read` : fromOf(input, e);
+      figures[f.key] = { label: f.label, cents: shown ? e.body.amount_cents : null, shown, unread: shown ? null : unread, from, evidence: [e.id] };
       continue;
     }
-    const cell = sheet.get(f.key);
-    if (!cell) continue;
-    const raw = cell.value.trim();
-    const parsed = raw && !/^[-–\u2014]$/.test(raw) ? parseMoney(raw) : null;
-    figures[f.key] = { label: f.label, cents: parsed?.ok ? parsed.cents : null, shown: Boolean(parsed?.ok), from: `${importedFrom(input)}, column “${cell.column}”`, evidence: [] };
+    if (!cell || !held) continue;
+    figures[f.key] = { label: f.label, cents: held.cents, shown: held.cents != null, unread: held.unread, from: `${importedFrom(input)}, column “${cell.column}”`, evidence: [] };
   }
 
   const methodEvent = latestObservation(events, 'purchase_method');
@@ -490,14 +537,15 @@ export function diagnoseCase(input: DiagnosisInput): CaseDiagnosis {
         const figure = LIFECYCLE.find((f) => f.field === field.key);
         const fromSheet = figure ? r.figures[figure.key] : null;
         if (e?.body.not_shown || (!e && fromSheet && !fromSheet.shown)) {
-          missing.push(unknown(`${field.label}: not shown on the report.`, `A dash or a blank is not a zero. Read it in ${step.help.system || 'the system of record'} and record it.`, { evidence: e ? [e.id] : [] }));
+          const said = noFigure(field.label, fromSheet?.unread ?? null, 'report');
+          missing.push(unknown(said.text, `${said.why} Read it in ${step.help.system || 'the system of record'} and record it.`, { evidence: e ? [e.id] : [] }));
           continue;
         }
         // A mapped text column the import brought in (the error text, the purchase method) is on the case already,
         // until someone records the field, which replaces it.
         const cell = e || figure ? null
           : field.key === 'purchase_method' ? r.method
-            : input.sheet?.find((c) => c.field === field.key && c.value.trim() && !/^[-–\u2014]$/.test(c.value.trim()));
+            : input.sheet?.find((c) => c.field === field.key && !showsNoFigure(c.value));
         if (e || fromSheet || cell) continue;
         if (field.optional) { optional.push(field.label); continue; }
         missing.push(unknown(`${field.label}: not recorded.`, `${step.title}${step.help.system ? ` · ${step.help.system}` : ''}.`));
@@ -512,7 +560,9 @@ export function diagnoseCase(input: DiagnosisInput): CaseDiagnosis {
   } else {
     for (const f of LIFECYCLE) {
       const fig = r.figures[f.key];
-      if (fig && !fig.shown) missing.push(unknown(`${f.label}: not shown on the sheet.`, 'A dash or a blank is not a zero.'));
+      if (!fig || fig.shown) continue;
+      const said = noFigure(f.label, fig.unread, 'sheet');
+      missing.push(unknown(said.text, said.why));
     }
     if (!r.label) missing.push(unknown('The exact error text from the report.', 'An exact error label narrows the research. Copy it as the report words it.'));
     if (!r.balance) missing.push(unknown('The lifecycle figures: commitment, obligation, delivered and paid.', 'For one document, line and scope.'));
@@ -725,7 +775,9 @@ export function diagnoseCase(input: DiagnosisInput): CaseDiagnosis {
     // Closed without Vantage's resolution step: it came in closed, or was closed some other way. It is not asked to be
     // resolved again, and it is never shown as a verified resolution.
     const closedBy = [...r.events].reverse().find((e) => e.kind === 'stage_changed' && e.body.to === 'resolved');
-    resolution.push(fact('The document is marked resolved.', closedBy ? fromOf(input, closedBy) : `${importedFrom(input)}, which marked it resolved`, { evidence: closedBy ? [closedBy.id] : [] }));
+    // An import never closes a document that was open, so one imported again since was closed by a file before the newest.
+    const cameFrom = r.events.some((e) => e.kind === 'source_revised') ? EARLIER_SHEET : importedFrom(input);
+    resolution.push(fact('The document is marked resolved.', closedBy ? fromOf(input, closedBy) : `${cameFrom}, which marked it resolved`, { evidence: closedBy ? [closedBy.id] : [] }));
     resolution.push(unknown('Whether its resolution was verified.', 'No resolution is recorded in Vantage, so nothing here shows what closed it or how it was checked. Confirm it in the system of record before relying on it.'));
   } else if (input.item.stage !== 'not_applicable') resolution.push(decide('Resolve the document.', 'A person resolves it, on the evidence. Vantage does not resolve a document on its own.'));
   addGuidance(r, 'resolution_criteria', resolution);
@@ -909,10 +961,13 @@ export function summarize(d: CaseDiagnosis): DiagnosisSummary {
 
 const verified = (events: CaseEvent[], check: string) => latestVerification(events, check)?.body.result === 'verified';
 
-/** The figures a report left blank, which the arithmetic subtracts as zero and nothing else does. */
+/** The figures a report left blank, or gave in a form nobody can read, which the arithmetic subtracts as zero and nothing else does. */
 function notShownNote(r: Reading): string | null {
-  const blank = LIFECYCLE.filter((f) => r.figures[f.key] && !r.figures[f.key]!.shown).map((f) => f.label.toLowerCase());
-  return blank.length ? `Not shown: ${listText(blank)}. Subtracted as zero for the arithmetic only; that is not evidence of zero.` : null;
+  const named = (unread: boolean) => LIFECYCLE.filter((f) => r.figures[f.key] && !r.figures[f.key]!.shown && Boolean(r.figures[f.key]!.unread) === unread).map((f) => f.label.toLowerCase());
+  const blank = named(false);
+  const unread = named(true);
+  if (!blank.length && !unread.length) return null;
+  return [blank.length ? `Not shown: ${listText(blank)}.` : '', unread.length ? `Could not be read: ${listText(unread)}.` : '', 'Subtracted as zero for the arithmetic only; that is not evidence of zero.'].filter(Boolean).join(' ');
 }
 
 /** Whether an external step that watches several actions (correction_posted) was reported for this one. */

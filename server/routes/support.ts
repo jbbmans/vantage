@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import { z } from 'zod';
+import { text } from '../../shared/schemas.ts';
 import { wrap, parse, clientIp } from '../lib/http.ts';
 import { forbidden } from '../lib/errors.ts';
 import { requireAuth } from '../auth/middleware.ts';
@@ -14,8 +15,8 @@ import type { HelpRequested, SupportTicket, SupportTicketDetail, SupportTickets 
 export const supportRouter = Router();
 
 const raiseSchema = z.object({
-  subject: z.string().max(200),
-  body: z.string().max(8000),
+  subject: text(200),
+  body: text(8000),
   category: z.enum(TICKET_CATEGORIES).optional(),
   unit_id: z.string().max(64).nullable().optional(),
 });
@@ -23,8 +24,8 @@ const raiseSchema = z.object({
 export const publicSupportRouter = Router();
 publicSupportRouter.post('/tickets', wrap((req, res) => {
   const q = parse(raiseSchema.extend({
-    requester_email: z.string().max(200).optional(),
-    requester_name: z.string().max(120).optional(),
+    requester_email: text(200).optional(),
+    requester_name: text(120).optional(),
   }), req.body);
   if (!req.get('x-vantage-client')) throw forbidden('Request rejected: missing client header.', 'csrf');
 

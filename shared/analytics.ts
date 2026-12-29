@@ -2,16 +2,19 @@ import { aggregateMetrics, toDate, dayKey, type MetricSource } from './metrics.t
 import { takeawaysOf, type Takeaway } from './analysisStory.ts';
 import { movement, type Movement } from './delta.ts';
 import { strength } from './bullets.ts';
-import { DEFAULT_METRICS, isSummable, categoryNames, valueType, type MetricsConfig } from './constants.ts';
+import { DEFAULT_METRICS, isDone, isSummable, categoryNames, valueType, type MetricsConfig } from './constants.ts';
 import { recordHealth, type HealthIssue } from './health.ts';
 import { anchorDay, inPeriod } from './timeframe.ts';
 import { sumMoney } from './money.ts';
+import { hasOutcome } from './outcome.ts';
 
 export interface AnalysisActivity extends MetricSource {
   id?: string; title?: string | null; date?: string | null; end_date?: string | null; ongoing?: number | boolean | null; system?: string | null; organization?: string | null; status?: string | null;
   evidence_links?: Array<{ url?: string }> | null; notes?: string | null; created_at?: string;
 }
-export interface AnalysisGoal { title: string; status: string; current_value?: number | null; target_value?: number | null; unit_label?: string | null; period_end?: string | null; metric?: string | null; updated_at?: string; created_at?: string }
+export interface AnalysisGoal { title: string; status: string; current_value?: number | null; target_value?: number | null; unit_label?: string | null; period_end?: string | null; metric?: string | null; updated_at?: string; created_at?: string
+  /** As the goal's own card works it out (metricEngine.ts progress), so a goal to bring a number down is not read as the figure over its target. */
+  progress?: { percent: number } | null }
 export interface AnalysisTraining { title: string; date?: string | null; end_date?: string | null; ongoing?: number | boolean | null; hours?: number | null; type?: string | null; status?: string | null }
 export interface AnalysisAward { name: string; period_start?: string | null; date?: string | null; status: string; type?: string | null }
 export interface AnalysisCounseling { date?: string | null; type?: string | null; acknowledged_at?: string | null }
@@ -81,7 +84,7 @@ const ledgerRow = (a: AnalysisActivity, cfg: MetricsConfig, strengthOf: Map<Anal
 function shares(current: AnalysisActivity[], prior: AnalysisActivity[], keyOf: (a: AnalysisActivity) => string, names: readonly string[], cfg: MetricsConfig): Share[] {
   const cur = new Map<string, { entries: number; value: number; quantity: number; outcomes: number }>();
   const pre = new Map<string, number>();
-  for (const a of current) { const k = keyOf(a); const b = cur.get(k) || { entries: 0, value: 0, quantity: 0, outcomes: 0 }; b.entries += 1; b.value += isSummable(a.dollar_type, cfg) ? Number(a.dollar_amount) || 0 : 0; b.quantity += Number(a.quantity) || 0; b.outcomes += a.result && String(a.result).trim() ? 1 : 0; cur.set(k, b); }
+  for (const a of current) { const k = keyOf(a); const b = cur.get(k) || { entries: 0, value: 0, quantity: 0, outcomes: 0 }; b.entries += 1; b.value += isSummable(a.dollar_type, cfg) ? Number(a.dollar_amount) || 0 : 0; b.quantity += Number(a.quantity) || 0; b.outcomes += hasOutcome(a.result) ? 1 : 0; cur.set(k, b); }
   for (const a of prior) { const k = keyOf(a); pre.set(k, (pre.get(k) || 0) + 1); }
   const keys = [...new Set([...names, ...cur.keys(), ...pre.keys()])];
   return keys.map((name) => { const b = cur.get(name) || { entries: 0, value: 0, quantity: 0, outcomes: 0 }; const p = pre.get(name) || 0; return { name, entries: b.entries, value: r2(b.value), quantity: b.quantity, share: pct(b.entries, current.length), priorEntries: p, movement: movement(b.entries, p), outcomeRate: pct(b.outcomes, b.entries) }; })
@@ -107,12 +110,12 @@ export interface AnalysisInput {
 export function buildAnalysis(input: AnalysisInput): Analysis {
   const cfg = input.metrics || DEFAULT_METRICS;
   const { period, prior, areas } = input;
-  const all = input.activities.filter((a) => a.status !== 'planned');
+  const all = input.activities.filter(isDone);
   const current = all.filter((a) => activityIn(a, period.from, period.to)).sort((a, b) => String(b.date).localeCompare(String(a.date)));
   // Each entry's strength (five points, shared/writer/strength.ts), read once for the track it is written for.
   const strengthOf = new Map(current.map((a) => [a, strength(a as never, input.track === 'fitrep' ? 'fitrep' : 'jepes', cfg)]));
   const previous = all.filter((a) => activityIn(a, prior.from, prior.to));
-  const planned = input.activities.filter((a) => a.status === 'planned' && activityIn(a, period.from, period.to)).length;
+  const planned = input.activities.filter((a) => !isDone(a) && activityIn(a, period.from, period.to)).length;
   const counted = (a: AnalysisActivity) => anchorDay('activities', a, period.from);
   const m = aggregateMetrics(current, cfg);
   const pm = aggregateMetrics(previous, cfg);
@@ -139,9 +142,12 @@ export function buildAnalysis(input: AnalysisInput): Analysis {
   ];
 
   const spanDays = Math.max(1, Math.round((toDate(period.to)!.getTime() - toDate(period.from)!.getTime()) / DAY) + 1);
-  const weeks = Math.max(1, spanDays / 7);
   const priorWeeks = Math.max(1, (Math.round((toDate(prior.to)!.getTime() - toDate(prior.from)!.getTime()) / DAY) + 1) / 7);
   const todayT = toDate(input.today)!.getTime();
+  // A rate is over the days gone, today included: over the whole of a period still running it would read as a slower pace
+  // than the one the projection carries on. At least a week, so one busy first day is not read as a week of them.
+  const daysGone = Math.min(spanDays, Math.round((todayT - toDate(period.from)!.getTime()) / DAY) + 1);
+  const weeks = Math.max(1, daysGone / 7);
   const elapsed = todayT >= toDate(period.to)!.getTime() ? 1 : todayT <= toDate(period.from)!.getTime() ? 0 : (todayT - toDate(period.from)!.getTime()) / (toDate(period.to)!.getTime() - toDate(period.from)!.getTime());
   const elapsedFraction = spanDays > 45 && spanDays < 400 ? r2(elapsed) : null;
   const project = (v: number) => (elapsedFraction != null && elapsedFraction >= 0.1 && elapsedFraction < 1 ? Math.round(v / elapsedFraction) : null);
@@ -151,7 +157,7 @@ export function buildAnalysis(input: AnalysisInput): Analysis {
   const firstDay = current.map(counted).filter((d): d is string => Boolean(d)).sort()[0];
   const monthly = monthsBetween(period.from > '1970-01-01' || !firstDay ? period.from : firstDay, period.to).map((month) => {
     const rows = current.filter((a) => monthKey(counted(a) ?? '') === month);
-    return { month, label: monthLabel(month), entries: rows.length, value: sumMoney(rows.map((a) => (isSummable(a.dollar_type, cfg) ? a.dollar_amount : 0))), quantity: rows.reduce((n, a) => n + (Number(a.quantity) || 0), 0), withOutcome: rows.filter((a) => a.result && String(a.result).trim()).length };
+    return { month, label: monthLabel(month), entries: rows.length, value: sumMoney(rows.map((a) => (isSummable(a.dollar_type, cfg) ? a.dollar_amount : 0))), quantity: rows.reduce((n, a) => n + (Number(a.quantity) || 0), 0), withOutcome: rows.filter((a) => hasOutcome(a.result)).length };
   });
 
   const byCategory = shares(current, previous, (a) => a.category || 'Other', categoryNames(cfg), cfg);
@@ -162,7 +168,7 @@ export function buildAnalysis(input: AnalysisInput): Analysis {
     .filter((t) => t.amount || t.prior || t.summable);
   const bySystem = groupBy(current, (a) => a.system, cfg);
   const byOrganization = groupBy(current, (a) => a.organization, cfg);
-  const byUnitLabel = m.byUnit.map((u) => { const p = pm.byUnit.find((x) => x.unit === u.unit)?.total || 0; return { unit: u.unit, total: u.total, entries: u.count, prior: p, movement: movement(u.total, p) }; }).slice(0, 12);
+  const byUnitLabel = m.byUnit.map((u) => { const p = pm.byUnit.find((x) => x.key === u.key)?.total || 0; return { unit: u.unit, total: u.total, entries: u.count, prior: p, movement: movement(u.total, p) }; }).slice(0, 12);
 
   const valued = current.filter((a) => isSummable(a.dollar_type, cfg) && Number(a.dollar_amount) > 0).sort((a, b) => Number(b.dollar_amount) - Number(a.dollar_amount));
   const top3 = sumMoney(valued.slice(0, 3).map((a) => a.dollar_amount));
@@ -185,13 +191,13 @@ export function buildAnalysis(input: AnalysisInput): Analysis {
   const meanPerWeek = current.length / weekCount;
   const variance = (counts.reduce((n, c) => n + Math.pow(c - meanPerWeek, 2), 0) + (weekCount - counts.length) * Math.pow(meanPerWeek, 2)) / weekCount;
   const busiest = [...perWeek.entries()].sort((a, b) => b[1] - a[1])[0];
-  const consistency = { spanDays, activeDays: days.length, entriesPerActiveDay: days.length ? r2(current.length / days.length) : 0, longestGapDays: longestGap, weeks: weekCount, zeroWeeks: Math.max(0, weekCount - perWeek.size), busiestWeek: busiest ? { week: busiest[0], entries: busiest[1] } : null, meanPerWeek: r2(meanPerWeek), stdevPerWeek: r2(Math.sqrt(Math.max(0, variance))) };
+  const consistency = { spanDays, activeDays: days.length, entriesPerActiveDay: days.length ? r2(current.length / days.length) : 0, longestGapDays: longestGap, weeks: weekCount, zeroWeeks: Math.max(0, weekCount - perWeek.size), busiestWeek: busiest ? { week: busiest[0], entries: busiest[1] } : null, meanPerWeek: runRate.entriesPerWeek, stdevPerWeek: r2(Math.sqrt(Math.max(0, variance))) };
 
   const field = (key: string, label: string, test: (a: AnalysisActivity) => boolean) => { const count = current.filter(test).length; return { key, label, count, pct: pct(count, current.length) }; };
   const strengths = current.map((a) => strengthOf.get(a) ?? 0);
   const coverage = {
     fields: [
-      field('outcome', 'States an outcome', (a) => Boolean(a.result && String(a.result).trim())),
+      field('outcome', 'States an outcome', (a) => hasOutcome(a.result)),
       field('quantity', 'Carries a quantity', (a) => Number(a.quantity) > 0),
       field('value', `Carries ${label.toLowerCase()}`, (a) => Number(a.dollar_amount) > 0),
       field('area', 'Tagged to an area', (a) => Boolean(a.eval_area && a.eval_area !== 'Unassigned')),
@@ -207,7 +213,7 @@ export function buildAnalysis(input: AnalysisInput): Analysis {
   };
   const quality = recordHealth({ activities: current as never, goals: goals as never, profile: input.profile || null, track: input.track, now: toDate(input.today) || new Date() });
 
-  const goalItems = goals.map((g) => { const target = Number(g.target_value) || 0; const cur = Number(g.current_value) || 0; return { title: g.title, status: g.status, current: r2(cur), target, pct: target ? Math.min(100, Math.round((cur / target) * 100)) : 0, unit_label: g.unit_label || null, period_end: g.period_end || null }; });
+  const goalItems = goals.map((g) => { const target = Number(g.target_value) || 0; const cur = Number(g.current_value) || 0; const pct = g.progress?.percent ?? (target ? Math.min(100, (cur / target) * 100) : 0); return { title: g.title, status: g.status, current: r2(cur), target, pct: Math.round(pct), unit_label: g.unit_label || null, period_end: g.period_end || null }; });
   const by = (s: string) => goals.filter((g) => g.status === s).length;
   const closed = by('achieved') + by('missed');
   const goalSummary = { total: goals.length, active: by('active'), achieved: by('achieved'), missed: by('missed'), paused: by('paused'), attainment: closed ? Math.round((by('achieved') / closed) * 100) : 0, items: goalItems };

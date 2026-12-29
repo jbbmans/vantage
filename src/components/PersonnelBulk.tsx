@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Eye } from 'lucide-react';
+import { ScrollRegion } from '@/components/common';
 import { Button, Field, Input, Select, Badge } from '@/components/ui/primitives';
 import { Dialog } from '@/components/ui/Dialog';
 import { useToast } from '@/components/ui/toast';
@@ -78,18 +79,18 @@ export default function PersonnelBulkDialog({ open, onOpenChange, unitId, unitLa
         {action === 'billet' && <Field label="Billet" hint={billets.length ? 'A billet listed for each Marine’s unit, or for every unit.' : 'This command lists no billets yet. The Unit Manager console keeps the list.'}><Select value={value || '__none'} onValueChange={setValue} options={[{ value: '__none', label: 'No billet (clear it)' }, ...billets.map((b) => ({ value: b.id, label: b.code ? `${b.title} (${b.code})` : b.title }))]} /></Field>}
         {action === 'responsibility' && <Field label="Responsibility" required><Input maxLength={80} value={value} onChange={(e) => setValue(e.target.value)} placeholder="Safety NCO" /></Field>}
         {action === 'move' && <Field label="Move to"><Select value={value} onValueChange={setValue} placeholder="Choose a team" options={targets.sort((x, y) => y.depth - x.depth).map((t) => ({ value: t.id, label: t.label }))} /></Field>}
-        {action === 'move' && <p className="text-2xs text-ink-3">Their roles in the team they leave go with them where the new team has the same role; their entries stay where they were, and they are signed out everywhere.</p>}
+        {action === 'move' && <p className="text-2xs text-ink-3">Their roles in the team they leave go with them where the new team has the same role; their entries stay where they were, and they are signed out everywhere. Their assignment start and end stay with the old team; set them again in the new one.</p>}
         <Field label="Why (optional)" hint="Kept with each change in their history"><Input maxLength={200} value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Reorganization, 1 Nov" /></Field>
         {error && <p role="alert" className="text-sm text-bad">{error}</p>}
         {preview && (
           <section aria-label="Preview" className="rounded-md border border-line">
             <p className="border-b border-line px-3 py-2 text-xs text-ink-2">{preview.refused ? `${preview.refused} of ${preview.results.length} cannot be changed, so nothing will be. Deselect them or fix what is in the way, then preview again.` : `All ${preview.results.length} can be changed.`}</p>
-            <ul className="max-h-64 overflow-auto">{preview.results.map((r) => (
+            <ScrollRegion label="What would change for each Marine" axis="y" className="max-h-64 overflow-y-auto"><ul>{preview.results.map((r) => (
               <li key={r.user_id} className="row flex items-start justify-between gap-2 px-3 py-2 text-sm">
                 <span className="min-w-0"><span className="block text-ink">{names.get(r.user_id) || r.user_id}</span><span className={r.ok ? 'block text-xs text-ink-3' : 'block text-xs text-bad'}>{describe(r)}</span></span>
                 <Badge tone={r.ok ? 'good' : 'bad'}>{r.ok ? 'Ready' : 'Refused'}</Badge>
               </li>
-            ))}</ul>
+            ))}</ul></ScrollRegion>
           </section>
         )}
       </div>

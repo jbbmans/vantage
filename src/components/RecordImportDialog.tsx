@@ -1,15 +1,17 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { FileUp, AlertTriangle, CheckCircle2, Undo2, Info } from 'lucide-react';
+import { ScrollRegion } from '@/components/common';
 import { Dialog } from '@/components/ui/Dialog';
 import { Button, Badge, Field, Input, Select, Segmented, Switch, type Tone } from '@/components/ui/primitives';
 import { placeName } from '@/config/nav';
 import { cn, humanize } from '@/lib/utils';
 import {
   IMPORT_TABLES, RECORD_COLUMNS, TABLE_LABELS, isImportTable, isRecordTypeHeader,
-  type ImportReview, type ImportReviewRow, type ImportTable, type RowOutcome, type TransferColumn,
+  type ImportResults, type ImportReview, type ImportReviewRow, type ImportTable, type RowOutcome, type TransferColumn,
 } from '../../shared/recordTransfer';
 import { useRecordImportDialog } from './recordImportDialog/useRecordImportDialog';
+import { formatDate } from '../../shared/metrics';
 
 const OUTCOME: Record<RowOutcome, { label: string; tone: Tone }> = {
   new: { label: 'New', tone: 'good' },
@@ -34,7 +36,7 @@ const counted = (n: number, t: ImportTable) => `${n} ${n === 1 ? one(t) : TABLE_
  */
 export default function RecordImportDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (o: boolean) => void }) {
   const {
-    review, plan, busy, error, filter, setFilter, openRow, setOpenRow, mappingOpen, setMappingOpen, resultHeading, reset, stage, replan, choose, commit, undo, release,
+    review, plan, busy, error, filter, setFilter, openRow, setOpenRow, mappingOpen, setMappingOpen, resultHeading, reset, stage, replan, choose, restore, unrestored, commit, undo, release,
     close, groups, writes, profileWrites, fileWrites, suggested,
   } = useRecordImportDialog(open, onOpenChange);
 
@@ -59,7 +61,7 @@ export default function RecordImportDialog({ open, onOpenChange }: { open: boole
       ) : (
         <div className={cn('space-y-4', busy === 'plan' && 'opacity-70')} aria-busy={busy === 'plan'}>
           <div className="flex flex-wrap items-center gap-2 text-sm">
-            <Badge tone="accent">{review.filename || 'File'}</Badge><span className="text-ink-3">{SOURCE[review.source]}{review.exported?.exported_at ? ` · exported ${review.exported.exported_at.slice(0, 10)}` : ''}{review.exported?.username ? ` by @${review.exported.username}` : ''}</span>
+            <Badge tone="accent">{review.filename || 'File'}</Badge><span className="text-ink-3">{SOURCE[review.source]}{review.exported?.exported_at ? ` · exported ${formatDate(review.exported.exported_at)}` : ''}{review.exported?.username ? ` by @${review.exported.username}` : ''}</span>
             <Button size="xs" variant="ghost" className="ml-auto" onClick={async () => { await release(); reset(); }}>Choose another file</Button>
           </div>
           {review.notes.length > 0 && <ul className="space-y-1 rounded-md border border-info/30 bg-info/5 p-3 text-xs text-ink-2">{review.notes.map((n) => <li key={n} className="flex gap-2"><Info className="mt-0.5 h-3.5 w-3.5 shrink-0 text-info" aria-hidden />{n}</li>)}</ul>}
@@ -106,7 +108,7 @@ export default function RecordImportDialog({ open, onOpenChange }: { open: boole
               <Segmented size="sm" label="Show" value={filter} onChange={setFilter} options={[{ value: 'all', label: 'All' }, { value: 'attention', label: 'Needs a look' }]} />
             </div>
           )}
-          {groups.map(([table, rows]) => <RowGroup key={table} table={table} rows={rows} openRow={openRow} setOpenRow={setOpenRow} choose={choose} disabled={Boolean(busy)} />)}
+          {groups.map(([table, rows]) => <RowGroup key={table} table={table} rows={rows} openRow={openRow} setOpenRow={setOpenRow} choose={choose} restore={restore} unrestored={unrestored} disabled={Boolean(busy)} />)}
           {filter === 'attention' && review.rows.length > 0 && !groups.length && <p className="text-sm text-ink-3">Nothing needs a look. Everything reads as it should.</p>}
 
           {review.profile && review.profile.changes.length > 0 && (
@@ -127,7 +129,8 @@ export default function RecordImportDialog({ open, onOpenChange }: { open: boole
           {review.attachments.problems.length > 0 && (
             <section aria-labelledby="ri-files" className="rounded-md border border-warn/40 bg-warn/5 p-3 text-sm">
               <h3 id="ri-files" className="flex items-center gap-2 font-medium text-ink"><AlertTriangle className="h-4 w-4 text-warn" aria-hidden />{review.attachments.problems.length === 1 ? 'One file stays out' : `${review.attachments.problems.length} files stay out`}</h3>
-              <ul className="mt-1 max-h-32 list-disc space-y-0.5 overflow-y-auto pl-5 text-xs text-ink-2">{review.attachments.problems.slice(0, 50).map((p, i) => <li key={`${p.name}-${i}`}>{p.name}: {p.reason}</li>)}</ul>
+              <ScrollRegion label="Files that stay out, and why" axis="y" className="mt-1 max-h-32 overflow-y-auto"><ul className="list-disc space-y-0.5 pl-5 text-xs text-ink-2">{review.attachments.problems.slice(0, 50).map((p, i) => <li key={`${p.name}-${i}`}>{p.name}: {p.reason}</li>)}</ul></ScrollRegion>
+              {review.attachments.problems.length > 50 && <p className="mt-1 text-xs text-ink-3">…and {review.attachments.problems.length - 50} more</p>}
             </section>
           )}
           {review.notImported.length > 0 && (
@@ -142,7 +145,7 @@ export default function RecordImportDialog({ open, onOpenChange }: { open: boole
   );
 }
 
-function RowGroup({ table, rows, openRow, setOpenRow, choose, disabled }: { table: ImportTable; rows: ImportReviewRow[]; openRow: string | null; setOpenRow: (r: string | null) => void; choose: (ref: string, c: { include?: boolean; as?: ImportTable; fix?: Record<string, unknown> }) => void; disabled: boolean }) {
+function RowGroup({ table, rows, openRow, setOpenRow, choose, restore, unrestored, disabled }: { table: ImportTable; rows: ImportReviewRow[]; openRow: string | null; setOpenRow: (r: string | null) => void; choose: (ref: string, c: { include?: boolean; as?: ImportTable; fix?: Record<string, unknown> }) => void; restore: (row: ImportReviewRow) => void; unrestored: Record<string, string>; disabled: boolean }) {
   const [all, setAll] = useState(false);
   const shown = all ? rows : rows.slice(0, SHOWN);
   const id = `ri-group-${table}`;
@@ -161,13 +164,14 @@ function RowGroup({ table, rows, openRow, setOpenRow, choose, disabled }: { tabl
                   <p className="truncate font-medium text-ink">{r.title || <span className="text-ink-3">Untitled</span>}</p>
                   <p className="text-xs text-ink-3">{[r.date, r.source, r.as !== r.from ? `read as ${one(r.from)}` : '', r.placement === 'private' ? 'comes in private' : r.placement === 'own_unit' ? 'comes in under your own unit' : '', r.author ? `by ${r.author}` : ''].filter(Boolean).join(' · ')}</p>
                   {r.reason && <p className={cn('mt-0.5 text-xs', r.outcome === 'problem' ? 'text-bad' : 'text-ink-2')}>{r.reason}</p>}
+                  {r.deleted && unrestored[r.ref] && <p role="alert" className="mt-0.5 text-xs text-bad">{unrestored[r.ref]}</p>}
                   {r.duplicateOf && <p className="mt-0.5 text-xs text-ink-3">Yours: {r.duplicateOf.title}</p>}
                   {r.suggestion && r.as === 'activities' && (
                     <p className="mt-1 flex flex-wrap items-center gap-2 text-xs text-ink-2">{r.suggestion.why} It stays an activity unless you say otherwise.
                       <Button size="xs" variant="soft" disabled={disabled} onClick={() => choose(r.ref, { as: r.suggestion!.to })}>Import as {one(r.suggestion.to)}</Button></p>
                   )}
                 </div>
-                <span className="flex shrink-0 items-center gap-2"><Badge tone={OUTCOME[r.outcome].tone}>{OUTCOME[r.outcome].label}</Badge>{canChoose && <Button size="xs" variant="ghost" aria-expanded={expanded} onClick={() => setOpenRow(expanded ? null : r.ref)}>{r.outcome === 'problem' ? 'Fix' : 'Change'}</Button>}</span>
+                <span className="flex shrink-0 items-center gap-2"><Badge tone={OUTCOME[r.outcome].tone}>{OUTCOME[r.outcome].label}</Badge>{r.deleted && r.duplicateOf?.table !== 'career_steps' && <Button size="xs" variant="soft" disabled={disabled} aria-label={`Restore ${r.title || 'this record'}`} onClick={() => restore(r)}>Restore</Button>}{canChoose && <Button size="xs" variant="ghost" aria-expanded={expanded} onClick={() => setOpenRow(expanded ? null : r.ref)}>{r.outcome === 'problem' ? 'Fix' : 'Change'}</Button>}</span>
               </div>
               {expanded && canChoose && <RowEditor row={r} disabled={disabled} onApply={(c) => { choose(r.ref, c); setOpenRow(null); }} />}
             </li>
@@ -217,6 +221,18 @@ function ColumnMapping({ sheet, table, onChange }: { sheet: ImportReview['sheets
   );
 }
 
+/** What an undo did, in a sentence: only what it did, so a count of none is left out. */
+function undoneText(u: NonNullable<ImportResults['undone']>): string {
+  const parts = [
+    u.removed ? `${u.removed} ${u.removed === 1 ? 'record was' : 'records were'} removed` : '',
+    u.files ? `${u.files} ${u.files === 1 ? 'file was' : 'files were'} taken off` : '',
+    u.restored ? `${u.restored} ${u.restored === 1 ? 'was put back as it was' : 'were put back as they were'}` : '',
+    u.kept ? `${u.kept} changed since the import ${u.kept === 1 ? 'was kept as it is' : 'were kept as they are'}` : '',
+  ].filter(Boolean);
+  if (!parts.length) return 'There was nothing left to remove or put back.';
+  return `${parts.length > 1 ? `${parts.slice(0, -1).join(', ')} and ${parts.at(-1)}` : parts[0]}.`;
+}
+
 function Results({ review, suggested, headingRef, onLeave }: { review: ImportReview; suggested: number; headingRef: React.RefObject<HTMLHeadingElement | null>; onLeave: () => void }) {
   const r = review.results;
   const made = Object.entries(r?.created ?? {}).filter(([t]) => isImportTable(t)) as Array<[ImportTable, number]>;
@@ -224,7 +240,8 @@ function Results({ review, suggested, headingRef, onLeave }: { review: ImportRev
   return (
     <div className="space-y-3 text-sm">
       <h3 ref={headingRef} tabIndex={-1} className="flex items-start gap-2 font-medium text-ink outline-none"><CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-good" aria-hidden />{review.status === 'undone' ? 'This import was undone.' : 'Imported.'}</h3>
-      {review.status === 'undone' && r?.undone && <p className="text-ink-2">{r.undone.removed} {r.undone.removed === 1 ? 'record went' : 'records went'} to the recycle bin, {r.undone.restored} {r.undone.restored === 1 ? 'was' : 'were'} put back as they were{r.undone.kept ? `, and ${r.undone.kept} changed since the import ${r.undone.kept === 1 ? 'was' : 'were'} kept as ${r.undone.kept === 1 ? 'it is' : 'they are'}` : ''}.</p>}
+      {review.status === 'undone' && r?.undone && <p className="text-ink-2">{undoneText(r.undone)}</p>}
+      {review.status === 'undone' && (r?.undone?.removed ?? 0) > 0 && <p className="text-ink-2">Only activities can be restored from Records, for 30 days. Import the file again to bring the rest back.</p>}
       <ul className="space-y-1 text-ink-2">
         {made.length > 0 && <li>Added {made.map(([t, n]) => counted(n, t)).join(', ')}.</li>}
         {changed.length > 0 && <li>Updated {changed.map(([t, n]) => counted(n, t)).join(', ')}.</li>}
@@ -234,7 +251,7 @@ function Results({ review, suggested, headingRef, onLeave }: { review: ImportRev
         {!made.length && !changed.length && !r?.attachments && !r?.profile.length && <li>Nothing new was written.</li>}
       </ul>
       {review.status === 'imported' && suggested > 0 && <p className="text-ink-2">{suggested === 1 ? 'One activity reads' : `${suggested} activities read`} like an award or training. {suggested === 1 ? 'It stays' : 'They stay'} in Activities until you move {suggested === 1 ? 'it' : 'each one'}: Vantage offers the move on {suggested === 1 ? 'its' : 'each'} page. <Link to="/record/activities" onClick={onLeave} className="link">{placeName('/record/activities')}</Link></p>}
-      {review.status === 'imported' && <p className="text-xs text-ink-3">Undo sends what this import added to the recycle bin and puts back what it changed, unless you change it again first.</p>}
+      {review.status === 'imported' && <p className="text-xs text-ink-3">Undo removes what this import added and puts back what it changed, unless you change it again first.</p>}
     </div>
   );
 }

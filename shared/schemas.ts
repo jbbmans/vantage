@@ -23,7 +23,8 @@ const NUL = '\u0000';
 
 export const isoDate = z.string().regex(ISO_DATE, 'Must be a date (YYYY-MM-DD).').refine(isRangeDay, 'Not a real calendar date.');
 
-const text = (max: number) => z.string().max(max, `Too long (limit ${max} characters).`).refine((v) => !v.includes(NUL), 'Contains a null byte.');
+/** Text of `max` characters at most, refused past that in a plain sentence. */
+export const text = (max: number) => z.string().max(max, `Too long (limit ${max} characters).`).refine((v) => !v.includes(NUL), 'Contains a null byte.');
 const optText = (max: number) => text(max).nullish().transform((v) => (v === undefined ? undefined : v === null || v === '' ? null : v));
 const optDate = isoDate.nullish().or(z.literal('')).transform((v) => (v === undefined ? undefined : v ? v : null));
 /** Text a case or its guidance takes: trimmed, and refused past `max` characters. A blank optional one is stored as null. */
@@ -74,6 +75,9 @@ const evidenceLinks = z.array(evidenceLink).max(20).optional();
 export const visibilityField = z.enum(VISIBILITIES).optional();
 export const unitIdField = z.string().max(64).nullish();
 
+/** How long an entry's outcome can be. */
+export const RESULT_MAX = 2000;
+
 export const activitySchema = z.object({
   title: text(300).trim().min(1, 'Required.'),
   date: optDate,
@@ -85,7 +89,7 @@ export const activitySchema = z.object({
   // Kept to the cent (VANTAGE-REP-001).
   dollar_amount: optNumber(0, 1_000_000_000_000).transform((v) => roundMoney(v)),
   dollar_type: optText(40).transform((v) => (typeof v === 'string' ? v.trim().toLowerCase() : v)),
-  result: optText(2000),
+  result: optText(RESULT_MAX),
   organization: optText(200),
   system: optText(120),
   project_id: optText(64),

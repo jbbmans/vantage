@@ -252,6 +252,29 @@ test('search returns only what the caller may see', async () => {
   assert.equal((await app.call('GET', '/api/search?q=rivera', { token: outsider.token })).body.results.length, 0);
 });
 
+test('a search result opens the record it names, not the list the record is in', async () => {
+  const made: Record<string, string> = {};
+  for (const [table, body] of [
+    ['activities', { title: 'Findable entry', date: '2026-09-01' }], ['tasks', { title: 'Findable task' }],
+    ['projects', { name: 'Findable project' }], ['goals', { title: 'Findable goal' }],
+    ['awards', { name: 'Findable award', type: 'loa', status: 'presented', date: '2026-09-01' }], ['trainings', { title: 'Findable course', type: 'pme', date: '2026-09-01' }],
+  ] as const) {
+    const res = await app.call('POST', `/api/records/${table}`, { token: rivera.token, body });
+    assert.equal(res.status, 201, JSON.stringify(res.body));
+    made[table] = res.body.id;
+  }
+  const res = await app.call('GET', '/api/search?q=findable', { token: rivera.token });
+  assert.equal(res.status, 200);
+  assert.deepEqual(Object.fromEntries(res.body.results.map((r: { type: string; to: string }) => [r.type, r.to])), {
+    activity: `/records/${made.activities}`,
+    task: `/records/tasks/${made.tasks}`,
+    project: `/records/projects/${made.projects}`,
+    goal: `/records/goals/${made.goals}`,
+    award: `/career/awards?open=${made.awards}`,
+    training: `/career/training?open=${made.trainings}`,
+  });
+});
+
 test('preferences validate and persist; profile email change needs sudo', async () => {
   const bad = await app.call('PUT', '/api/me/prefs', { token: rivera.token, body: { theme: 'purple' } });
   assert.equal(bad.status, 400);
@@ -409,6 +432,35 @@ test('restoring an activity whose identical twin is live is a conflict, not a cr
   assert.equal((await app.call('POST', `/api/records/activities/${first.body.id}/restore`, { token: rivera.token })).status, 200);
 });
 
+test('a leader refused a restore is told which entry is in the way only where they may read it', async () => {
+  const work = { title: 'Twin a leader deleted', date: '2026-02-03', quantity: 5, unit_label: 'MIPRs' };
+  const log = async (visibility: string) => {
+    const made = await app.call('POST', '/api/records/activities', { token: rivera.token, body: { ...work, visibility } });
+    assert.equal(made.status, 201, JSON.stringify(made.body));
+    return made.body.id as string;
+  };
+  const first = await log('unit');
+  assert.equal((await app.call('DELETE', `/api/records/activities/${first}`, { token: nguyen.token })).status, 200);
+  const kept = await log('private');
+  // Named as its Marine has since renamed it, so its words cannot come from the entry the leader deleted.
+  app.ctx.db.prepare('UPDATE activities SET title = ? WHERE id = ?').run('Renamed by its Marine', kept);
+  const refused = await app.call('POST', `/api/records/activities/${first}/restore`, { token: nguyen.token });
+  assert.equal(refused.status, 409);
+  assert.equal(refused.body.code, 'duplicate');
+  assert.ok(!('duplicate_id' in refused.body), 'the entry they may not open is not pointed at');
+  assert.doesNotMatch(refused.text, new RegExp(`${kept}|Renamed by its Marine|private`, 'i'));
+  const owner = await app.call('POST', `/api/records/activities/${first}/restore`, { token: rivera.token });
+  assert.equal(owner.body.duplicate_id, kept, 'its own Marine is told which');
+
+  // Shared, it is one the leader reads, and they need to know which it is to resolve it.
+  assert.equal((await app.call('DELETE', `/api/records/activities/${kept}`, { token: rivera.token })).status, 200);
+  const shared = await log('unit');
+  const named = await app.call('POST', `/api/records/activities/${first}/restore`, { token: nguyen.token });
+  assert.equal(named.status, 409);
+  assert.equal(named.body.duplicate_id, shared);
+  assert.match(named.body.error, /Twin a leader deleted/);
+});
+
 test('a soft-deleted project keeps its task links so a restore brings it back whole', async () => {
   const p = await app.call('POST', '/api/records/projects', { token: rivera.token, body: { name: 'Recoverable project' } });
   const t = await app.call('POST', '/api/records/tasks', { token: rivera.token, body: { title: 'Linked task', project_id: p.body.id } });
@@ -417,6 +469,29 @@ test('a soft-deleted project keeps its task links so a restore brings it back wh
   assert.equal((await app.call('GET', `/api/records/tasks/${t.body.id}`, { token: rivera.token })).body.project_id, p.body.id);
   assert.equal((await app.call('POST', `/api/records/projects/${p.body.id}/restore`, { token: rivera.token })).status, 200);
   assert.equal((await app.call('GET', `/api/records/tasks/${t.body.id}`, { token: rivera.token })).body.project_id, p.body.id);
+});
+
+test('deleting a shared project counts only the shared, live entries under it in the unit’s access log', async () => {
+  const make = async (token: string, table: string, body: Record<string, unknown>) => {
+    const made = await app.call('POST', `/api/records/${table}`, { token, body });
+    assert.equal(made.status, 201, JSON.stringify(made.body));
+    return made.body.id as string;
+  };
+  const detail = (id: string) => (app.ctx.db.prepare("SELECT detail FROM audit_log WHERE action = 'delete' AND entity = 'projects' AND entity_id = ?").get(id) as { detail: string }).detail;
+  const shared = await make(nguyen.token, 'projects', { name: 'Shared project with linked work', visibility: 'unit', unit_id: 'G8' });
+  await make(nguyen.token, 'tasks', { title: 'Shared linked task', visibility: 'unit', unit_id: 'G8', project_id: shared });
+  const gone = await make(nguyen.token, 'tasks', { title: 'Deleted linked task', visibility: 'unit', unit_id: 'G8', project_id: shared });
+  assert.equal((await app.call('DELETE', `/api/records/tasks/${gone}`, { token: nguyen.token })).status, 200);
+  const own = await make(rivera.token, 'activities', { title: 'Private linked activity', date: '2026-08-11', project_id: shared });
+  assert.equal((await app.call('DELETE', `/api/records/projects/${shared}`, { token: nguyen.token })).status, 200);
+  assert.equal(detail(shared), '1 tasks, 0 activities still linked');
+  assert.equal((app.ctx.db.prepare('SELECT project_id FROM activities WHERE id = ?').get(own) as { project_id: string }).project_id, shared, 'the link itself stays, for a restore');
+
+  // A private project is no unit's to read about: its owner's own entries are counted as they are.
+  const mine = await make(rivera.token, 'projects', { name: 'Private project with linked work' });
+  await make(rivera.token, 'activities', { title: 'Private activity under my own project', date: '2026-08-12', project_id: mine });
+  assert.equal((await app.call('DELETE', `/api/records/projects/${mine}`, { token: rivera.token })).status, 200);
+  assert.equal(detail(mine), '0 tasks, 1 activities still linked');
 });
 
 test('import quota counts only rows that create records', async () => {

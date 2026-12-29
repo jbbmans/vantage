@@ -206,7 +206,7 @@ test('RPT-7: the comparison reads only the two periods it compares, and says wha
       const awards = db().prepare('SELECT date FROM awards WHERE user_id = ? AND deleted_at IS NULL').all(who.id) as Array<{ date: string | null }>;
       const trainings = db().prepare('SELECT date, end_date, ongoing, hours FROM trainings WHERE user_id = ? AND deleted_at IS NULL').all(who.id) as never;
       const goals = db().prepare('SELECT status FROM goals WHERE user_id = ? AND deleted_at IS NULL').all(who.id) as Array<{ status: string }>;
-      return JSON.parse(JSON.stringify(comparePeriods(all as never, range, { areas: areasFor(track), awards, trainings, goals })));
+      return JSON.parse(JSON.stringify(comparePeriods(all as never, range, { areas: areasFor(track), awards, trainings, goals, metrics: app.ctx.runtime.metrics })));
     };
     const { result: byRank, sql } = await preparedDuring(() => get(who.token, '/api/reports/delta?period=last90'));
     assert.equal(byRank.status, 200, JSON.stringify(byRank.body));

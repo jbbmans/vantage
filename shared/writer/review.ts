@@ -1,4 +1,4 @@
-import { GLOSSARY, IN_PROGRESS, PRIOR_AWARD, VERB_FORMS } from './lexicon.ts';
+import { FIRST_I, FIRST_MINE, GLOSSARY, IN_PROGRESS, NOT_AFTER_NUMBERED, PRIOR_AWARD, VERB_FORMS } from './lexicon.ts';
 import { nameOf, readEntry, type AreaKind, type AreaNames, type Fact } from './facts.ts';
 import type { Held, Sentence } from './compose.ts';
 import { strengthOf } from './strength.ts';
@@ -170,7 +170,8 @@ export function reviewWriting(n: Written, ctx: ReviewContext): Review {
   if (inferred.length) findings.push({ id: 'inferred', tone: 'consider', basis: 'data', title: `${inferred.length} ${inferred.length === 1 ? 'entry has' : 'entries have'} no area`, detail: 'The writer placed them by what they say. Tag them so they land where you mean them to.', sources: inferred.flatMap((f) => f.sources), action: { kind: 'tag' } });
 
   // An outcome left out is worth a look; work with none ranks below it anyway (score.ts).
-  const strongLeft = n.left.filter((s) => s.tier >= 1);
+  // One that reads like a sentence of the text was not left for want of room, and Compact would not bring it in.
+  const strongLeft = n.left.filter((s) => s.tier >= 1 && !s.alike);
   if (strongLeft.length) findings.push({ id: 'left', tone: 'consider', basis: 'data', title: `${strongLeft.length} ${strongLeft.length === 1 ? 'entry with an outcome' : 'entries with an outcome'} did not fit`, detail: 'Pin the ones that matter most, leave out a weaker one, or switch to Compact.' });
   if (n.fits && n.length && n.length < n.limit * 0.5) findings.push({ id: 'room', tone: 'consider', basis: 'data', title: `Room for ${n.limit - n.length} more characters`, detail: 'Log more of the work, with outcomes, and the writer will use the space.' });
 
@@ -186,8 +187,8 @@ export function reviewWriting(n: Written, ctx: ReviewContext): Review {
 }
 
 const SPECIAL = /[^\x20-\x7e\n]/;
-// "I", "my", "we" and the rest, as typed; not the "I" of "Phase I" or "Level I-B".
-const FIRST_PERSON_TYPED = /(?<!\b(?:Phase|Level|Tier|Part|Class|Stage|Block|Annex|Appendix|Volume|Book|Chapter|Echelon|Type|Mod|Course|Section|Spiral|Title)\s)\b(?:I|[Mm]e|[Mm]y|[Mm]ine|[Ww]e|[Oo]ur|us|[Mm]yself)\b(?!-)/;
+// "I", "my", "we" and the rest, as typed; not the "I" of "Phase I", "Level I-B" or "I MEF".
+const FIRST_PERSON_TYPED = new RegExp(String.raw`${NOT_AFTER_NUMBERED}(?:${FIRST_I}|\b(?:[Mm]e|[Mm]y|[Ww]e|[Oo]ur|us|[Mm]yself)\b)(?!-)|${FIRST_MINE}`);
 
 /** What an edit is reviewed with: the track's areas and how the text names them, and the command's value types. */
 export interface EditContext { areas: readonly string[]; labels: Record<string, string>; headers?: Record<string, string>; names: AreaNames; track: 'jepes' | 'fitrep'; metrics?: MetricsConfig }

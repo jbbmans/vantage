@@ -2,9 +2,10 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { ArrowLeft, Copy, Paperclip, Trash2, RotateCcw, ExternalLink, Lock, Users, Pencil, Sparkles, CopyPlus, ArrowRightLeft } from 'lucide-react';
-import { Button, Badge, Panel, EmptyState, Skeleton, Segmented, Tooltip } from '@/components/ui/primitives';
+import { Button, Badge, Panel, Skeleton, Segmented, Tooltip } from '@/components/ui/primitives';
 import { ConfirmDialog } from '@/components/ui/Dialog';
 import { useToast } from '@/components/ui/toast';
+import { PageFailure, QueryFailure } from '@/components/QueryFailure';
 import RecordDialog from '@/components/RecordDialog';
 import { ActivityFields, toActivityDraft, type ActivityDraft } from '@/components/ActivityForm';
 import { AiAction, AiResult } from '@/components/AiPanel';
@@ -18,11 +19,12 @@ import DownloadMenu, { recordDownloads } from '@/components/DownloadMenu';
 import { can, keys, useDeleteRecord, useIdentity, useRestoreRecord, useTrack, unitName, useOrg, useMetrics } from '@/lib/queries';
 import { PERMISSIONS } from '../../shared/permissions';
 import * as api from '@/lib/api';
+import { readFailed } from '@/lib/loadState';
 import { useForgetVisit, useRememberVisit } from '@/lib/recent';
 import { composeBullet, STRENGTH_MAX, STRENGTH_TOOLTIP, type BulletStyle } from '../../shared/bullets';
 import { coachEntry } from '../../shared/writer/coach';
 import { spellOut } from '../../shared/writer/realize';
-import { formatDollars, formatNumber } from '../../shared/metrics';
+import { formatDollarsExact, formatNumber } from '../../shared/metrics';
 import { valueType } from '../../shared/constants';
 import { mapAreaToTrack, trackMeta } from '../../shared/evaluationTracks';
 import { isDrawnFromWork } from '../../shared/recordKinds';
@@ -41,13 +43,13 @@ export default function RecordDetail() {
   // asking for it while it goes to where it is now, rather than fetching it again and flashing "not available".
   const [movedAway, setMovedAway] = useState<string | null>(null);
   const gone = movedAway === id;
-  const { data: a, isPending, error } = useQuery({ queryKey: keys.record('activities', id), queryFn: () => api.getRecord('activities', id), retry: false, enabled: !gone });
-  const { data: files, refetch: refetchFiles } = useQuery({ queryKey: ['attachments', 'activities', id], queryFn: () => api.attachments('activities', id), enabled: Boolean(a) && Boolean(identity?.instance.attachmentsEnabled) });
+  const { data: a, isPending, error, refetch } = useQuery({ queryKey: keys.record('activities', id), queryFn: () => api.getRecord('activities', id), retry: false, enabled: !gone });
+  const { data: files, isPending: filesPending, error: filesError, refetch: refetchFiles } = useQuery({ queryKey: ['attachments', 'activities', id], queryFn: () => api.attachments('activities', id), enabled: Boolean(a) && Boolean(identity?.instance.attachmentsEnabled) });
   // Withheld from this record's Unit Instance (ADR-0014): files attached stay readable; nothing new is added.
   const filesWithheld = Boolean(identity?.instance.attachmentsEnabled) && files?.enabled === false;
   const remove = useDeleteRecord('activities');
   useRememberVisit(identity?.user.id, a && !a.deleted_at ? { to: `/records/${id}`, title: a.title, kind: 'entry' } : null);
-  useForgetVisit(identity?.user.id, `/records/${id}`, gone || Boolean(error) || Boolean(a?.deleted_at));
+  useForgetVisit(identity?.user.id, `/records/${id}`, error, gone || Boolean(a?.deleted_at));
   const restore = useRestoreRecord('activities');
   const [style, setStyle] = useState<BulletStyle>(track === 'fitrep' ? 'fitrep' : 'jepes');
   const [editing, setEditing] = useState<ActivityDraft | null>(null);
@@ -78,7 +80,7 @@ export default function RecordDetail() {
   const canMove = Boolean(a && mine && !a.deleted_at && !a.frozen_at && !isDrawnFromWork(a.fingerprint));
 
   if (isPending) return <div className="page space-y-3"><Skeleton className="h-8 w-40" /><Skeleton className="h-40" /><Skeleton className="h-64" /></div>;
-  if (error || !a) return <div className="page"><div className="card"><EmptyState title="That entry is not available" description={api.errorText(error) || 'It may have been deleted, or it is private to another Marine.'} action={<Button onClick={() => navigate('/records')}>Back to records</Button>} /></div></div>;
+  if (readFailed({ data: a, error }) || !a) return <PageFailure error={error} onRetry={() => refetch()} what="This entry" missing="That entry is not available" why="It may have been deleted, or it is private to another Marine." back={<Button onClick={() => navigate('/records')}>Back to records</Button>} />;
 
   const upload = async (file: File) => {
     setUploading(true);
@@ -130,7 +132,7 @@ export default function RecordDetail() {
           <Panel title="Details">
             <DescriptionList items={[
               ['Result', a.result], ['Quantity', a.quantity != null ? `${formatNumber(a.quantity)} ${a.unit_label || ''}` : null],
-              ['Transaction value', a.dollar_amount != null ? `${formatDollars(a.dollar_amount)}${dollarType ? ` · ${dollarType.label}` : ''}` : null],
+              ['Transaction value', a.dollar_amount != null ? `${formatDollarsExact(a.dollar_amount)}${dollarType ? ` · ${dollarType.label}` : ''}` : null],
               [trackMeta(track).areaLabel, mapAreaToTrack(a.eval_area, track) === 'Unassigned' ? <span className="text-warn">Untagged</span> : mapAreaToTrack(a.eval_area, track)], ['Organization', a.organization], ['System', a.system], ['Status', <StatusBadge value={a.status} />],
               ['Notes', a.notes ? <span className="whitespace-pre-wrap">{a.notes}</span> : null],
             ]} />
@@ -148,7 +150,7 @@ export default function RecordDetail() {
         <div className="space-y-4">
           <Panel title="Attachments" subtitle={filesWithheld ? 'turned off for this Unit Instance' : identity?.instance.attachmentsEnabled ? 'PDFs and images, kept in Vantage' : 'turned off on Vantage'} action={canEdit && identity?.instance.attachmentsEnabled && !filesWithheld && !a.deleted_at ? <Button size="sm" loading={uploading} onClick={() => fileInput.current?.click()}><Paperclip className="h-3.5 w-3.5" />Add</Button> : undefined}>
             <input ref={fileInput} type="file" className="sr-only" aria-label="Attach a file" tabIndex={-1} accept={(files?.allowedTypes || []).join(',')} onChange={(e) => { const f = e.target.files?.[0]; if (f) upload(f); }} />
-            {!identity?.instance.attachmentsEnabled ? <p className="text-sm text-ink-3">Use evidence links instead.</p> : !files?.attachments?.length ? <p className="text-sm text-ink-3">{filesWithheld ? 'No files. Vantage has turned attachments off for this Unit Instance; use evidence links instead.' : `No files yet. Attach the LOA, the screenshot, or the signed sheet. Max ${Math.round((files?.maxBytes || 0) / 1_048_576) || 8} MB each.`}</p> : (
+            {!identity?.instance.attachmentsEnabled ? <p className="text-sm text-ink-3">Use evidence links instead.</p> : filesPending ? <Skeleton className="h-8" /> : readFailed({ data: files, error: filesError }) ? <QueryFailure error={filesError} onRetry={() => refetchFiles()} what="Attachments" className="py-2" /> : !files?.attachments?.length ? <p className="text-sm text-ink-3">{filesWithheld ? 'No files. Vantage has turned attachments off for this Unit Instance; use evidence links instead.' : `No files yet. Attach the LOA, the screenshot, or the signed sheet. Max ${Math.round((files?.maxBytes || 0) / 1_048_576) || 8} MB each.`}</p> : (
               <ul className="space-y-1.5">{files.attachments.map((f) => (
                 <li key={f.id} className="flex items-center gap-2 text-sm"><a href={api.attachmentUrl('activities', id, f.id)} className="link min-w-0 flex-1 truncate">{f.original_name}</a><ScanBadge status={f.scan_status} /><span className="fig text-2xs text-ink-3">{Math.max(1, Math.round(f.size_bytes / 1024))} KB</span>{canEdit && <button type="button" className="text-ink-3 hover:text-bad" aria-label={`Remove ${f.original_name}`} onClick={async () => { try { await api.deleteAttachment('activities', id, f.id); refetchFiles(); } catch (e) { toast.error(api.errorText(e)); } }}>×</button>}</li>
               ))}</ul>

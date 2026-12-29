@@ -6,8 +6,9 @@ interface ClientModule {
   listWorkItems: (params: Record<string, string>, options: { signal: AbortSignal }) => Promise<unknown>;
   ApiError: new (...args: never[]) => Error & { status: number; code: string | null };
   sessionExpiresAt: () => number | null;
+  downloadFile: (url: string, fallbackName: string) => Promise<string>;
 }
-const { api, ApiError, listWorkItems, sessionExpiresAt } = await import(new URL('../../src/lib/api.ts', import.meta.url).href) as ClientModule;
+const { api, ApiError, downloadFile, listWorkItems, sessionExpiresAt } = await import(new URL('../../src/lib/api.ts', import.meta.url).href) as ClientModule;
 const { storedTheme } = await import(new URL('../../src/lib/theme.ts', import.meta.url).href) as { storedTheme: () => string };
 
 test('an unreadable successful response is refused instead of masquerading as a saved null result', async () => {
@@ -65,6 +66,64 @@ test('a 401 for a session a newer sign-in replaced keeps that sign-in; a 401 for
   }
 });
 
+test('a tab that finds a newer sign-in asks whose it is: the same person keeps the page, anybody else gets the start page and nothing they did not send', async () => {
+  const map = new Map<string, string>();
+  const session = { get length() { return map.size; }, key: (i: number) => [...map.keys()][i] ?? null, getItem: (k: string) => map.get(k) ?? null, setItem: (k: string, v: string) => { map.set(k, v); }, removeItem: (k: string) => { map.delete(k); }, clear: () => map.clear() };
+  let marker = 'first-sign-in';
+  let signedInAs = 'u1';
+  const wentTo: string[] = [];
+  const events: string[] = [];
+  const sent: Array<[string, string, string | null]> = [];
+  const body = { hidden: false };
+  const win = Object.assign(new EventTarget(), { sessionStorage: session, location: { replace: (to: string) => wentTo.push(to) } });
+  for (const name of ['vantage:signed-in', 'vantage:signed-out']) win.addEventListener(name, () => events.push(name));
+  const saved = ['document', 'window'].map((k) => [k, Object.getOwnPropertyDescriptor(globalThis, k)] as const);
+  const doc = Object.defineProperty(Object.assign(new EventTarget(), { body, hidden: false }), 'cookie', { get: () => `vantage_signed_in=${marker}` });
+  Object.defineProperty(globalThis, 'document', { configurable: true, value: doc });
+  Object.defineProperty(globalThis, 'window', { configurable: true, value: win });
+  let refuseOnce = false;
+  const fetch = mock.method(globalThis, 'fetch', async (url: string, init: RequestInit) => {
+    sent.push([init.method ?? '', url, new Headers(init.headers).get('x-vantage-background')]);
+    if (refuseOnce) { refuseOnce = false; marker = 'overtaken'; signedInAs = 'u2'; return Response.json({ error: 'Sign in.' }, { status: 401 }); }
+    return Response.json(url === '/api/me' ? { user: { id: signedInAs } } : {});
+  });
+  const refused = (error: unknown) => error instanceof Error && (error as { status?: number }).status === 401;
+  /** A copy of its own: this is one tab, from its start. */
+  const tab = async (name: string) => (await import(new URL(`../../src/lib/api/client.ts?tab=${name}`, import.meta.url).href) as ClientModule).api;
+  try {
+    const first = await tab('one');
+    await first.get('/me');
+    map.set('vantage.draft.u1.quicklog', '"half a sentence"');
+
+    // A role change ended their sessions and they signed in again in another tab: it is asked once, and they keep the page.
+    marker = 'second-sign-in';
+    sent.length = 0;
+    await Promise.all([first.post('/records/activities', {}), first.get('/me/org')]);
+    assert.deepEqual(sent, [['GET', '/api/me', '1'], ['POST', '/api/records/activities', null], ['GET', '/api/me/org', null]]);
+    assert.deepEqual([wentTo, map.size, body.hidden], [[], 1, false]);
+
+    // Somebody else has signed in: what this tab was about to save is not sent, then or later, and their marker stays.
+    marker = 'third-sign-in'; signedInAs = 'u2';
+    sent.length = 0;
+    await assert.rejects(first.post('/records/activities', {}), refused);
+    await assert.rejects(first.post('/events', {}), refused);
+    assert.deepEqual(sent, [['GET', '/api/me', '1']]);
+    assert.deepEqual([wentTo, map.size, body.hidden, marker], [['/'], 0, true, 'third-sign-in']);
+
+    // The same when the sign-in overtakes a request already on its way, which is then refused.
+    signedInAs = 'u1'; wentTo.length = 0;
+    const second = await tab('two');
+    await second.get('/me');
+    refuseOnce = true;
+    await assert.rejects(second.get('/me/org'), refused);
+    assert.deepEqual([wentTo, marker], [['/'], 'overtaken']);
+    assert.deepEqual(events, [], 'neither tab was told it had signed in or out');
+  } finally {
+    fetch.mock.restore();
+    for (const [key, d] of saved) { if (d) Object.defineProperty(globalThis, key, d); else Reflect.deleteProperty(globalThis, key); }
+  }
+});
+
 test('an unknown saved theme falls back to the system instead of becoming an invalid theme attribute', () => {
   const previous = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
   let value = 'invalid-theme';
@@ -94,6 +153,75 @@ test('signing out forgets what was opened on this device, in both storages, and 
     await logout();
     assert.deepEqual(local.keys(), ['vantage.theme'], 'the recent lists go; the theme stays');
     assert.deepEqual(session.keys(), [], 'and from the session too, with the drafts');
+  } finally {
+    fetch.mock.restore();
+    for (const [key, d] of saved) { if (d) Object.defineProperty(globalThis, key, d); else Reflect.deleteProperty(globalThis, key); }
+  }
+});
+
+test('a browser closed without signing out forgets what was opened there at its next start, and one still signed in does not', async () => {
+  // The sign-in cookies end with the browser and local storage does not, so the next start is signed out with the last
+  // person's list still on the device: no request is sent, so none is answered 401, and nothing else would clear it.
+  const recent = '[{"to":"/team/members/1","title":"Cpl Alvarez","kind":"marine"}]';
+  const start = async (name: string, page: { cookie: string } | object) => {
+    const map = new Map(Object.entries({ 'vantage.recent.u1': recent, 'vantage.theme': 'dark', 'vantage.narrative.u1': 'text in progress', 'vantage.returnTo': '/work' }));
+    const local = { get length() { return map.size; }, key: (i: number) => [...map.keys()][i] ?? null, getItem: (k: string) => map.get(k) ?? null, setItem: (k: string, v: string) => { map.set(k, v); }, removeItem: (k: string) => { map.delete(k); } };
+    const saved = ['localStorage', 'document'].map((k) => [k, Object.getOwnPropertyDescriptor(globalThis, k)] as const);
+    Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: local });
+    Object.defineProperty(globalThis, 'document', { configurable: true, value: page });
+    try {
+      // A copy of its own, so this is the page starting and not the module the other tests share.
+      await import(new URL(`../../src/lib/api/client.ts?start=${name}`, import.meta.url).href);
+      return [...map.keys()].sort();
+    } finally {
+      for (const [key, d] of saved) { if (d) Object.defineProperty(globalThis, key, d); else Reflect.deleteProperty(globalThis, key); }
+    }
+  };
+  const kept = ['vantage.narrative.u1', 'vantage.returnTo', 'vantage.theme'];
+  assert.deepEqual(await start('signed-out', { cookie: 'other=1' }), kept, 'signed out: the list goes, and the Marine’s own unsaved text and choices stay');
+  assert.deepEqual(await start('signed-in', { cookie: 'other=1; vantage_signed_in=abc' }), [...kept, 'vantage.recent.u1'].sort(), 'still signed in: the list is offered back');
+  assert.deepEqual(await start('unreadable', { get cookie(): string { throw new Error('SecurityError'); } }), [...kept, 'vantage.recent.u1'].sort(), 'cookies that cannot be read say nothing about who is signed in');
+});
+
+test('a download that gets no answer from Vantage says so in the words every other action uses', async () => {
+  const failure = async (answer: () => Response, action: () => Promise<unknown>) => {
+    const fetch = mock.method(globalThis, 'fetch', async () => answer());
+    try { await action(); } catch (error) { return error; } finally { fetch.mock.restore(); }
+    return assert.fail('it was refused');
+  };
+  const lost = () => { throw new TypeError('Failed to fetch'); };
+  const restarting = () => new Response('<html>Bad gateway</html>', { status: 502, headers: { 'content-type': 'text/html' } });
+  for (const [answer, status, code] of [[lost, 0, 'offline'], [restarting, 502, 'updating']] as const) {
+    const saved = await failure(answer, () => api.get('/synthetic'));
+    const downloaded = await failure(answer, () => downloadFile('/api/synthetic', 'synthetic.csv'));
+    assert.ok(saved instanceof ApiError && downloaded instanceof ApiError, `an ApiError, not the browser's own: ${String(downloaded)}`);
+    assert.deepEqual([downloaded.status, downloaded.code, downloaded.message], [status, code, saved.message]);
+  }
+  // The connection goes while the file is on its way: the answer began, and there is no whole file to save.
+  const cut = () => new Response(new ReadableStream({ start: (c) => c.error(new TypeError('network error')) }));
+  const halfway = await failure(cut, () => downloadFile('/api/synthetic', 'synthetic.csv'));
+  assert.ok(halfway instanceof ApiError && halfway.code === 'offline', String(halfway));
+});
+
+test('a download Vantage itself refuses keeps the reason it gave, and one refused for want of a session signs out', async () => {
+  const saved = ['document', 'window'].map((k) => [k, Object.getOwnPropertyDescriptor(globalThis, k)] as const);
+  const events: string[] = [];
+  const win = new EventTarget();
+  win.addEventListener('vantage:signed-out', () => events.push('signed-out'));
+  Object.defineProperty(globalThis, 'document', { configurable: true, value: { cookie: '' } });
+  Object.defineProperty(globalThis, 'window', { configurable: true, value: win });
+  let answer = new Response('{}');
+  const fetch = mock.method(globalThis, 'fetch', async () => answer);
+  try {
+    await api.get('/synthetic');
+    for (const [status, body] of [[503, { error: 'Exports are paused while the backup runs.' }], [403, { error: 'Confirm your password.', code: 'sudo_required' }]] as const) {
+      answer = Response.json(body, { status });
+      await assert.rejects(downloadFile('/api/synthetic', 'synthetic.csv'), (error) => error instanceof ApiError && error.status === status && error.message === body.error && error.code === ('code' in body ? body.code : null));
+    }
+    assert.deepEqual(events, []);
+    answer = Response.json({ error: 'Sign in.' }, { status: 401 });
+    await assert.rejects(downloadFile('/api/synthetic', 'synthetic.csv'), (error) => error instanceof ApiError && error.status === 401);
+    assert.deepEqual(events, ['signed-out']);
   } finally {
     fetch.mock.restore();
     for (const [key, d] of saved) { if (d) Object.defineProperty(globalThis, key, d); else Reflect.deleteProperty(globalThis, key); }

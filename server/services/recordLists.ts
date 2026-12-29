@@ -9,7 +9,7 @@ import { zonedDay } from '../lib/clock.ts';
 import { zoneOf } from '../lib/zone.ts';
 import { REDACTED, summableKeys } from '../../shared/constants.ts';
 import { isRangeDay, shiftDay } from '../../shared/dateRange.ts';
-import { areasFor, mapAreaToTrack, type Track } from '../../shared/evaluationTracks.ts';
+import { areasFor, mapAreaToTrack, trackForGrade, type Track } from '../../shared/evaluationTracks.ts';
 import { findDuplicates, screenImport, type DupSource } from '../../shared/duplicates.ts';
 import { strength } from '../../shared/bullets.ts';
 import { MAX_IMPORT_ROWS } from '../../shared/csv.ts';
@@ -21,6 +21,7 @@ import {
 import { TABLES, binClause, listRecords, listedRows } from './records.ts';
 import { recordPeriodClause } from './timeframes.ts';
 import { auditListedRecords } from './audit.ts';
+import { placeholderResults } from './outcomes.ts';
 import { trackOf } from './reports.ts';
 
 /**
@@ -116,8 +117,8 @@ function baseWhere(ctx: AppContext, user: SessionUser, scope: Scope, table: Reco
   return { where: ['t.deleted_at IS NULL', readable.clause], params: [...readable.params] };
 }
 
-/** Whitespace as the page's trim() reads it, for an outcome that is only spaces. */
-const BLANK = 'char(32, 9, 10, 11, 12, 13, 160)';
+/** A column held to a list of values, given as one parameter: their JSON. */
+const among = (column: string) => `${column} IN (SELECT value FROM json_each(?))`;
 const OPEN_TASK = "COALESCE(t.status, '') <> 'completed'";
 
 /**
@@ -129,10 +130,30 @@ function areaClause(track: Track, area: string): { sql: string; params: unknown[
   const named = [...new Set([...areasFor('jepes'), ...areasFor('fitrep')])];
   if (area === 'Unassigned') {
     const known = named.filter((n) => mapAreaToTrack(n, track) !== 'Unassigned');
-    return { sql: `(t.eval_area IS NULL OR t.eval_area NOT IN (SELECT value FROM json_each(?)))`, params: [JSON.stringify(known)] };
+    return { sql: `(t.eval_area IS NULL OR NOT ${among('t.eval_area')})`, params: [JSON.stringify(known)] };
   }
   const matching = named.filter((n) => mapAreaToTrack(n, track) === area);
-  return matching.length ? { sql: 't.eval_area IN (SELECT value FROM json_each(?))', params: [JSON.stringify(matching)] } : { sql: '0 = 1', params: [] };
+  return matching.length ? { sql: among('t.eval_area'), params: [JSON.stringify(matching)] } : { sql: '0 = 1', params: [] };
+}
+
+/**
+ * The entries of several Marines that an area takes in, each read by the track of the Marine who owns it and never the
+ * reader's. The area may be either track's name for it: "MOS / Mission Accomplishment" is a Sgt's "Mission
+ * Accomplishment", and the other way round. A name the owner's track has no counterpart for ("Intellect and Wisdom" on
+ * JEPES, where it is only a part of another area) takes in the entries tagged with exactly it.
+ */
+export function ownersAreaClause(ctx: AppContext, area: string): { sql: string; params: unknown[] } {
+  const on = (track: Track) => {
+    const own = mapAreaToTrack(area, track);
+    const counterpart = own === area || mapAreaToTrack(own, track === 'fitrep' ? 'jepes' : 'fitrep') === area;
+    return counterpart ? areaClause(track, own) : { sql: 't.eval_area = ?', params: [area] };
+  };
+  const ranks = (ctx.db.prepare('SELECT id, grade FROM ranks').all() as Array<{ id: string; grade: string | null }>).filter((r) => trackForGrade(r.grade) === 'fitrep').map((r) => r.id);
+  const [fitrep, jepes] = [on('fitrep'), on('jepes')];
+  return {
+    sql: `CASE WHEN t.user_id IN (SELECT u.id FROM users u WHERE ${among('u.rank_id')}) THEN ${fitrep.sql} ELSE ${jepes.sql} END`,
+    params: [JSON.stringify(ranks), ...fitrep.params, ...jepes.params],
+  };
 }
 
 /** LIKE text with its wildcards taken literally, as the work list and correspondence search it. */
@@ -159,10 +180,10 @@ export function recordListWhere(ctx: AppContext, user: SessionUser, scope: Scope
     if (q.owner === 'others') add('t.user_id <> ?', user.id);
     if (q.category) add('t.category = ?', q.category);
     if (q.area) { const area = areaClause(trackOf(ctx, user.id), q.area); add(area.sql, ...area.params); }
-    if (q.quality === 'needs-detail') add(`TRIM(COALESCE(t.result, ''), ${BLANK}) = ''`);
+    if (q.quality === 'needs-detail') add(`(t.result IS NULL OR ${among('t.result')})`, JSON.stringify(placeholderResults(ctx, where.join(' AND '), params).map((r) => r.result)));
     if (q.quality === 'untagged') add("(t.eval_area IS NULL OR t.eval_area IN ('', 'Unassigned'))");
     if (q.quality === 'no-numbers') add('t.quantity IS NULL AND t.dollar_amount IS NULL');
-    if (q.quality === 'duplicates') add('t.id IN (SELECT value FROM json_each(?))', JSON.stringify([...(opts.duplicates ?? [])]));
+    if (q.quality === 'duplicates') add(among('t.id'), JSON.stringify([...(opts.duplicates ?? [])]));
     if (q.q?.trim()) {
       const needle = likeText(q.q);
       const fold = folded(needle);
@@ -300,15 +321,15 @@ function strengthPage(ctx: AppContext, user: SessionUser, w: Where, q: RecordLis
 
 // Possible duplicates
 
-const DUPLICATE_COLUMNS = 't.id, t.date, t.dollar_amount, t.quantity, t.title, t.created_at';
+const DUPLICATE_COLUMNS = 't.id, t.date, t.start_time, t.dollar_amount, t.quantity, t.title, t.created_at';
 /** The reader's own entries first, then newest first: what a duplicate read keeps when the per-person limit cuts it. */
 const OWN_FIRST = `CASE WHEN t.user_id = ? THEN 0 ELSE 1 END, ${LIST_ORDERS.date.keys.map((k) => `${k.sql} DESC`).join(', ')}`;
 const idsOf = (rows: DupSource[]) => new Set(findDuplicates(rows).flatMap((g) => g.records.map((r) => String(r.id))));
 
 /**
- * The entries that look like another (shared/duplicates.ts findDuplicates: the same day, amount, count and title words,
- * whoever logged them), among every entry the reader may read in the live list, or in their bin: what the page has
- * always counted, whatever its filters. The signature cannot be written in SQL, so the columns it reads are read here, at
+ * The entries that look like another (shared/duplicates.ts findDuplicates: the same day, start time, amount, count and
+ * title words, whoever logged them), among every entry the reader may read in the live list, or in their bin: what the
+ * page has always counted, whatever its filters. The signature cannot be written in SQL, so the columns it reads are read here, at
  * most the per-person record limit of them, the reader's own first; `more` says there were others it did not read.
  */
 function duplicateScreen(ctx: AppContext, user: SessionUser, scope: Scope, deleted: boolean): { ids: Set<string>; more: boolean } {
@@ -343,16 +364,18 @@ function summaryOf(ctx: AppContext, user: SessionUser, scope: Scope, table: Summ
   const w = recordListWhere(ctx, user, scope, table, q, { status: table !== 'tasks', duplicates: dup?.ids });
   const from = `FROM ${table} t WHERE ${w.where.join(' AND ')}`;
   if (dup) {
-    // aggregateMetrics (shared/metrics.ts): the dollars of a summable value type, or of none; an outcome that says something.
+    // aggregateMetrics (shared/metrics.ts): the dollars of a summable value type, or of none; an outcome that says something. Of work done (isDone).
     const sums = ctx.db.prepare(`SELECT COUNT(*) AS count,
-        COALESCE(SUM(CASE WHEN t.dollar_type IS NULL OR t.dollar_type = '' OR t.dollar_type IN (SELECT value FROM json_each(?)) THEN COALESCE(t.dollar_amount, 0) ELSE 0 END), 0) AS dollars,
-        COALESCE(SUM(TRIM(COALESCE(t.result, ''), ${BLANK}) <> ''), 0) AS with_outcome ${from}`).get(JSON.stringify(summableKeys(ctx.runtime.metrics)), ...w.params) as { count: number; dollars: number; with_outcome: number };
+        COALESCE(SUM(t.status = 'planned'), 0) AS planned,
+        COALESCE(SUM(CASE WHEN t.status <> 'planned' AND (t.dollar_type IS NULL OR t.dollar_type = '' OR t.dollar_type IN (SELECT value FROM json_each(?))) THEN COALESCE(t.dollar_amount, 0) ELSE 0 END), 0) AS dollars,
+        COUNT(CASE WHEN t.status <> 'planned' THEN t.result END) AS with_result ${from}`).get(JSON.stringify(summableKeys(ctx.runtime.metrics)), ...w.params) as { count: number; planned: number; dollars: number; with_result: number };
+    const unsaid = placeholderResults(ctx, `${w.where.join(' AND ')} AND t.status <> 'planned'`, w.params).reduce((n, r) => n + r.n, 0);
     const base = baseWhere(ctx, user, scope, 'activities', q.deleted);
     const held = ctx.db.prepare(`SELECT EXISTS (SELECT 1 FROM activities t WHERE ${base.where.join(' AND ')} AND t.user_id <> ?) AS shared,
         EXISTS (SELECT 1 FROM activities t WHERE ${base.where.join(' AND ')}) AS entries`).get(...base.params, user.id, ...base.params) as { shared: number; entries: number };
     return {
-      count: sums.count, summable_dollars: cents(sums.dollars), with_outcome: sums.with_outcome, duplicates: dup.ids.size, has_shared: held.shared === 1, has_entries: held.entries === 1,
-      ...(dup.more ? { duplicates_more: true } : {}),
+      count: sums.count, summable_dollars: cents(sums.dollars), with_outcome: sums.with_result - unsaid, duplicates: dup.ids.size, has_shared: held.shared === 1, has_entries: held.entries === 1,
+      ...(sums.planned ? { planned: sums.planned } : {}), ...(dup.more ? { duplicates_more: true } : {}),
     } satisfies ActivityListSummary;
   }
   if (table === 'trainings') {
@@ -451,10 +474,11 @@ export function recordListCount(ctx: AppContext, user: SessionUser, scope: Scope
 }
 
 /**
- * The reader's own live activities, whole (the whole list's owner=mine read): Readiness adds up all of them, dated or
- * not. Cut, like the whole list, at the per-person record limit, which own entries can only pass if it is lowered; the
- * count of them all then comes with the rows, since the page cannot read the whole list's X-Vantage-Rows. Their own
- * entries are no one else's read, so the audit of the rows given records nothing.
+ * The reader's own live activities, whole (the whole list's owner=mine read): Readiness adds up those done, dated or
+ * not, and leaves the planned ones among them out (isDone, shared/constants.ts). Cut, like the whole list, at the
+ * per-person record limit, which own entries can only pass if it is lowered; the count of them all then comes with the
+ * rows, since the page cannot read the whole list's X-Vantage-Rows. Their own entries are no one else's read, so the
+ * audit of the rows given records nothing.
  */
 export function ownActivities(ctx: AppContext, user: SessionUser, scope: Scope, ip?: string | null): OwnActivities {
   let total: number | null = null;
@@ -489,6 +513,7 @@ export const importScreenBody = z.strictObject({
     id: z.string().max(100).nullish(),
     title: z.string().max(2000).nullish(),
     date: z.string().max(40).nullish(),
+    start_time: z.string().max(8).nullish(),
     dollar_amount: z.number().finite().nullish(),
     quantity: z.number().finite().nullish(),
   })).max(MAX_IMPORT_ROWS),
@@ -507,8 +532,8 @@ export function screenActivityImport(ctx: AppContext, user: SessionUser, rows: I
   const updates = rows.filter((r) => r.id && own.has(r.id)).map((r) => ({ ...own.get(r.id!)!, index: r.index }));
   const fresh = rows.filter((r) => !(r.id && own.has(r.id))).map((r) => ({ ...r, id: r.id ?? undefined }));
   const days = [...new Set(fresh.map((r) => String(r.date || '').slice(0, 10)))];
-  const existing = days.length ? ctx.db.prepare(`SELECT id, title, date, dollar_amount, quantity FROM activities t WHERE t.user_id = ? AND t.deleted_at IS NULL AND substr(COALESCE(t.date, ''), 1, 10) IN (SELECT value FROM json_each(?))`)
-    .all(user.id, JSON.stringify(days)) as Array<{ id: string; title: string | null; date: string | null; dollar_amount: number | null; quantity: number | null }> : [];
+  const existing = days.length ? ctx.db.prepare(`SELECT id, title, date, start_time, dollar_amount, quantity FROM activities t WHERE t.user_id = ? AND t.deleted_at IS NULL AND substr(COALESCE(t.date, ''), 1, 10) IN (SELECT value FROM json_each(?))`)
+    .all(user.id, JSON.stringify(days)) as Array<{ id: string; title: string | null; date: string | null; start_time: string | null; dollar_amount: number | null; quantity: number | null }> : [];
   const screened = screenImport(fresh, existing);
   return {
     updates,

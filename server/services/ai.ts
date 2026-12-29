@@ -1,5 +1,6 @@
 import { withGoalProgress } from './records.ts';
 import { createHash, randomUUID } from 'node:crypto';
+import { documentNumber } from '../../shared/documentName.ts';
 import { summableKeys } from '../../shared/constants.ts';
 import { record } from './telemetry.ts';
 import type { AppContext, SessionUser } from '../context.ts';
@@ -17,6 +18,7 @@ import { periodClause } from './timeframes.ts';
 import { rangeProblems } from '../../shared/dateRange.ts';
 import { readableSubtree } from './dashboard.ts';
 import { limitOf } from './limits.ts';
+import { placeholderResults } from './outcomes.ts';
 import type { AiAssistResult, AiModelUsage, AiOperatorStatus, AiStatus } from '../../shared/api/misc.ts';
 import { sqlSumMoney } from '../../shared/money.ts';
 import { setTimeout as delay } from 'node:timers/promises';
@@ -78,38 +80,43 @@ function sanitize(row: Record<string, unknown>) {
   };
 }
 
-// What ran in the period: any entry with a day in it (ADR-0018).
+// What ran in the period: any entry with a day in it (ADR-0018), done and not still planned (isDone, shared/constants.ts).
 const ACTIVITY_CONTEXT = 'date, end_date, ongoing, title, category, eval_area, quantity, unit_label, dollar_amount, dollar_type, result, organization, system, status';
 
 function ownActivities(ctx: AppContext, userId: string, from: string, to: string, limit = 150) {
   const period = periodClause('activities', 'activities', from, to);
-  return (ctx.db.prepare(`SELECT ${ACTIVITY_CONTEXT} FROM activities WHERE user_id = ? AND deleted_at IS NULL AND ${period.sql} ORDER BY date DESC LIMIT ?`).all(userId, ...period.params, limit) as Array<Record<string, unknown>>).map(sanitize);
+  return (ctx.db.prepare(`SELECT ${ACTIVITY_CONTEXT} FROM activities WHERE user_id = ? AND deleted_at IS NULL AND status <> 'planned' AND ${period.sql} ORDER BY date DESC LIMIT ?`).all(userId, ...period.params, limit) as Array<Record<string, unknown>>).map(sanitize);
 }
 
 function sharedActivities(ctx: AppContext, userId: string, unitId: string, from: string, to: string, limit = 150) {
   const period = periodClause('activities', 'activities', from, to);
-  return (ctx.db.prepare(`SELECT ${ACTIVITY_CONTEXT} FROM activities WHERE user_id = ? AND unit_id = ? AND visibility = 'unit' AND deleted_at IS NULL AND ${period.sql} ORDER BY date DESC LIMIT ?`).all(userId, unitId, ...period.params, limit) as Array<Record<string, unknown>>).map(sanitize);
+  return (ctx.db.prepare(`SELECT ${ACTIVITY_CONTEXT} FROM activities WHERE user_id = ? AND unit_id = ? AND visibility = 'unit' AND deleted_at IS NULL AND status <> 'planned' AND ${period.sql} ORDER BY date DESC LIMIT ?`).all(userId, unitId, ...period.params, limit) as Array<Record<string, unknown>>).map(sanitize);
 }
 
 /** Totals of the shared entries of the units given: the caller decides which units the reader may read. */
 function aggregate(ctx: AppContext, unitIds: readonly string[], from: string, to: string) {
-  const period = periodClause('activities', 'activities', from, to);
-  const base = `FROM activities WHERE unit_id IN (SELECT value FROM json_each(?)) AND visibility = 'unit' AND deleted_at IS NULL AND ${period.sql}`;
+  const period = periodClause('activities', 't', from, to);
+  const where = `t.unit_id IN (SELECT value FROM json_each(?)) AND t.visibility = 'unit' AND t.deleted_at IS NULL AND t.status <> 'planned' AND ${period.sql}`;
+  const base = `FROM activities t WHERE ${where}`;
   const units = JSON.stringify(unitIds);
   const headline = summableKeys(ctx.runtime.metrics);
   const headlineSum = headline.length
     ? sqlSumMoney(`CASE WHEN dollar_type IN (${headline.map(() => '?').join(',')}) OR dollar_type IS NULL THEN dollar_amount ELSE 0 END`)
     : '0';
+  const unsaid = new Map<string, number>();
+  for (const r of placeholderResults(ctx, where, [units, ...period.params], "COALESCE(t.category, 'Uncategorized')")) unsaid.set(r.by, (unsaid.get(r.by) || 0) + r.n);
   return {
     from, to,
-    categories: ctx.db.prepare(`SELECT COALESCE(category, 'Uncategorized') AS category, COUNT(*) AS entries, COALESCE(SUM(quantity), 0) AS action_amount, ${headlineSum} AS headline_transaction_value, SUM(CASE WHEN NULLIF(trim(result), '') IS NOT NULL THEN 1 ELSE 0 END) AS with_result ${base} GROUP BY 1 ORDER BY entries DESC`).all(...headline, units, ...period.params),
+    categories: (ctx.db.prepare(`SELECT COALESCE(category, 'Uncategorized') AS category, COUNT(*) AS entries, COALESCE(SUM(quantity), 0) AS action_amount, ${headlineSum} AS headline_transaction_value, COUNT(result) AS with_result ${base} GROUP BY 1 ORDER BY entries DESC`).all(...headline, units, ...period.params) as Array<{ category: string; with_result: number }>)
+      .map((c) => ({ ...c, with_result: c.with_result - (unsaid.get(c.category) || 0) })),
     dollar_types: ctx.db.prepare(`SELECT COALESCE(dollar_type, 'unclassified') AS dollar_type, COUNT(*) AS entries, ${sqlSumMoney('dollar_amount')} AS transaction_value ${base} AND dollar_amount IS NOT NULL GROUP BY 1 ORDER BY transaction_value DESC`).all(units, ...period.params),
     contributors: (ctx.db.prepare(`SELECT COUNT(DISTINCT user_id) AS n ${base}`).get(units, ...period.params) as { n: number }).n,
   };
 }
 
-type GoalRow = { title: string; description?: string | null; target_value: number | null; current_value: number; unit_label: string | null; status: string; period_end: string | null; metric: string; user_id: string; assignee_id?: string | null };
-const goalView = (g: GoalRow) => ({ title: g.title, target_value: g.target_value, current_value: g.current_value, unit: g.unit_label, status: g.status, period_end: g.period_end });
+type GoalRow = { title: string; description?: string | null; target_value: number | null; current_value: number; unit_label: string | null; status: string; period_end: string | null; metric: string; user_id: string; assignee_id?: string | null; progress?: { percent: number } };
+// How far along it is goes with the figures: 100 of 50 is where a number to bring down starts, not one passed.
+const goalView = (g: GoalRow) => ({ title: g.title, target_value: g.target_value, current_value: g.current_value, percent_complete: g.progress ? Math.round(g.progress.percent) : null, unit: g.unit_label, status: g.status, period_end: g.period_end });
 
 function buildPayload(ctx: AppContext, user: SessionUser, workflow: string, input: unknown, reqKey: object) {
   const safe = (input && typeof input === 'object' && !Array.isArray(input) ? input : {}) as Record<string, unknown>;
@@ -190,14 +197,14 @@ function buildPayload(ctx: AppContext, user: SessionUser, workflow: string, inpu
       const item = readableItem(ctx, user, scope, str(safe.item_id, 64));
       const events = standing(caseEventsOf(eventsFor(ctx, item.id)));
       const procedure = procedureOf(item).procedure;
-      const observed = events.filter((e) => e.kind === 'observation').map((e) => ({ field: e.body.field, label: e.body.label || e.body.field, value: e.body.display ?? null, not_shown: Boolean(e.body.not_shown), source: e.body.source || 'manual_observation', reference: e.body.reference || null }));
+      const observed = events.filter((e) => e.kind === 'observation').map((e) => ({ field: e.body.field, label: e.body.label || e.body.field, value: e.body.display ?? null, not_shown: Boolean(e.body.not_shown), source: e.body.source || 'manual_observation', reference: e.body.reference || null, ...(e.body.field === 'other' && e.body.text ? { words: e.body.text } : {}) }));
       const latest = (field: string) => [...events].reverse().find((e) => e.kind === 'observation' && e.body.field === field);
       const cents = (field: string) => { const e = latest(field); return e && !e.body.not_shown && Number.isSafeInteger(e.body.amount_cents) ? (e.body.amount_cents as number) : null; };
       const method = (latest('purchase_method')?.body.value_text || null) as MethodKey | null;
       const hasFigures = ['commitment_amount', 'obligation_amount', 'delivered_amount', 'paid_amount'].some((f) => latest(f));
       const reading = hasFigures ? diagnose({ method, commitment: cents('commitment_amount'), obligation: cents('obligation_amount'), delivered: cents('delivered_amount'), paid: cents('paid_amount') }) : null;
       return {
-        case: { reference: item.reference || item.natural_key, title: item.title, stage: stageOf(item), procedure: procedure ? { title: procedure.title, version: procedure.version, authority: procedure.authority, limitations: procedure.limitations } : null },
+        case: { reference: documentNumber(item), title: item.title, stage: stageOf(item), procedure: procedure ? { title: procedure.title, version: procedure.version, authority: procedure.authority, limitations: procedure.limitations } : null },
         observed,
         decisions: events.filter((e) => e.kind === 'decision').map((e) => ({ decision: e.body.decision, choice: e.body.choice, rationale: e.body.rationale || null })),
         actions: events.filter((e) => e.kind === 'action_submitted' || e.kind === 'action_prepared' || e.kind === 'external_event').map((e) => ({ kind: e.kind, step: e.body.step || null, event: e.body.event || null })),

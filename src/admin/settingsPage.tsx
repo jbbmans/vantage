@@ -1,6 +1,7 @@
 import { Link } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
 import { Panel, Skeleton } from '@/components/ui/primitives';
+import { Failed } from '@/components/Failed';
 import { HistoryTable, InlineSetting, useHistoryRefresh } from '@/components/SettingHistory';
 import { DraftNote, useDraftSetting } from '@/components/DraftBar';
 import { platformDraftSource } from '@/components/SettingDraftBanner';
@@ -21,13 +22,14 @@ const IDENTITY_SETTINGS = ['displayName', 'organizationName', 'reportMarking', '
  * message, each changed in place or drafted (ADR-0075), with every change to the service's settings below.
  */
 export function RuntimeSettings() {
-  const { data, isPending, refetch } = useAdmin('overview', api.platformOverview);
+  const { data, isPending, error, refetch } = useAdmin('overview', api.platformOverview);
   const latest = usePlatformLatest(IDENTITY_SETTINGS);
   const mayChange = usePlatformCan();
   const toast = useToast(); const qc = useQueryClient();
   const refreshHistory = useHistoryRefresh();
   const draft = useDraftSetting(platformDraftSource);
-  if (isPending || !data?.runtime) return <Skeleton className="h-64" />;
+  if (isPending) return <Skeleton className="h-64" />;
+  if (!data?.runtime) return <Failed error={error} retry={() => refetch()} />;
   const last = latest.data?.latest ?? {};
   const note = (setting: string) => <DraftNote source={platformDraftSource} setting={setting} />;
   const save = (setting: (typeof IDENTITY_SETTINGS)[number], label: string) => async (value: string) => {

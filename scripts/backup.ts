@@ -109,7 +109,7 @@ console.log(`Checked: SQLite's integrity check passes, schema ${check.schema}${c
 console.log(`SHA-256 ${check.sha256}, kept beside it as ${basename(checksumFileOf(dest))}.`);
 const trailFaults = check.faults.filter((f) => TRAIL_FAULTS.has(f.fault));
 // A fresh copy's trail is the live database's: the copy is kept, and the fault is the live database's to answer.
-if (trailFaults.length) console.warn(`${trailFaults.map((f) => f.message).join(' ')} The copy holds what the live database holds; see Audit integrity in the console.`);
+if (trailFaults.length) console.warn(`${trailFaults.map((f) => f.message).join(' ')} The copy holds what the live database holds; see Overview → Audit chain in the Vantage Administrator console.`);
 else if (!secrets) console.log('The audit trail was not checked here: VANTAGE_SECRET is not set. The drill checks it: node scripts/restore.ts DRILL --from <backup.db>.');
 
 // The copy is made whatever happens next. Recording it is a convenience, never a reason to fail the backup. The running

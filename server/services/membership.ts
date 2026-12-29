@@ -31,6 +31,15 @@ export function noteMembershipEnd(ctx: AppContext, userId: string, unitId: strin
     .run(reason, by, userId, unitId);
 }
 
+/**
+ * Whether somebody was a member of this unit and is not one now. A person who left and came back has not left, and one
+ * who works in the unit from above it without ever being its member never did.
+ */
+export function hasLeftUnit(ctx: AppContext, userId: string, unitId: string): boolean {
+  if (ctx.db.prepare('SELECT 1 FROM unit_members WHERE user_id = ? AND unit_id = ?').get(userId, unitId)) return false;
+  return Boolean(ctx.db.prepare('SELECT 1 FROM unit_membership_periods WHERE user_id = ? AND unit_id = ? AND ended_at IS NOT NULL').get(userId, unitId));
+}
+
 /** Names who changed a person's billet or primary unit on the periods the triggers split for it since `since`. */
 export function noteMembershipChangesBy(ctx: AppContext, userId: string, by: string, since: string) {
   ctx.db.prepare(`UPDATE unit_membership_periods SET started_by = ? WHERE user_id = ? AND started_by IS NULL AND start_reason IN ('billet_changed', 'primary_changed') AND started_at >= ?`).run(by, userId, since);

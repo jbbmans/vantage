@@ -9,7 +9,7 @@ import { periodClause } from './timeframes.ts';
 import { isoDay, zonedDay, zonedNow } from '../lib/clock.ts';
 import { caseworkFor } from './record.ts';
 import type { Density, Format } from '../../shared/writer/realize.ts';
-import { worksheetBlocks } from '../../shared/writer/worksheet.ts';
+import { entriesInText, worksheetBlocks } from '../../shared/writer/worksheet.ts';
 import type { Report, ReportActivity, ReportPerson, ReportUnit } from '../../shared/api/misc.ts';
 
 export type { ReportUnit };
@@ -73,7 +73,8 @@ export function buildReport(ctx: AppContext, opts: { userId: string; unitId?: st
   // What ran in the period: anything with a day in it, so work begun before the period and still going counts (ADR-0018).
   const inPeriod = (table: 'activities' | 'awards' | 'trainings') => periodClause(table, table, from, to);
   const [a, w, t] = [inPeriod('activities'), inPeriod('awards'), inPeriod('trainings')];
-  const activities = ctx.db.prepare(`SELECT ${REPORT_ACTIVITY_COLUMNS.join(', ')} FROM activities WHERE ${where} AND deleted_at IS NULL AND ${a.sql} ORDER BY date DESC`).all(...params, ...a.params) as ReportActivity[];
+  // Work done, and not work planned (isDone): these rows are what the narrative is written from, here and on the page.
+  const activities = ctx.db.prepare(`SELECT ${REPORT_ACTIVITY_COLUMNS.join(', ')} FROM activities WHERE ${where} AND deleted_at IS NULL AND status <> 'planned' AND ${a.sql} ORDER BY date DESC`).all(...params, ...a.params) as ReportActivity[];
   const awards = ctx.db.prepare(`SELECT name, period_start, date, status FROM awards WHERE ${where} AND deleted_at IS NULL AND ${w.sql} ORDER BY date DESC`).all(...params, ...w.params) as Array<{ name: string; period_start: string | null; date: string | null; status: string }>;
   const trainings = ctx.db.prepare(`SELECT title, date, end_date, start_time, end_time, ongoing, hours, status FROM trainings WHERE ${where} AND deleted_at IS NULL AND ${t.sql} ORDER BY date DESC`).all(...params, ...t.params) as Array<{ title: string; date: string | null; end_date: string | null; start_time: string | null; end_time: string | null; ongoing: number; hours: number | null; status: string | null }>;
   const cfg = narrativeConfig(track);
@@ -93,7 +94,7 @@ export function buildReport(ctx: AppContext, opts: { userId: string; unitId?: st
     format: n.format ?? 'bullets', spellOut: n.spell ?? true,
   });
   // FITREP input goes on the MRO worksheet, whose PME and Other blocks sit beside Section C.
-  const worksheet = track === 'fitrep' ? worksheetBlocks({ activities: onTrack as never, trainings, awards, metrics: metricsConfig }) : null;
+  const worksheet = track === 'fitrep' ? worksheetBlocks({ activities: onTrack as never, trainings, awards, metrics: metricsConfig, inText: entriesInText(narrative) }) : null;
   const pkg = buildPackage(activities as never, { style: opts.style || (track === 'fitrep' ? 'fitrep' : 'jepes'), track: track === 'fitrep' ? 'fitrep' : 'jepes', limitPerArea: opts.limit ?? 8, areas: areasFor(track), names: cfg.names, metrics: metricsConfig, recentFrom });
   const metrics = aggregateMetrics(activities as never, metricsConfig);
   // The unit the report was built for, with its id: the studio keeps a leader's edit under the unit the server chose.

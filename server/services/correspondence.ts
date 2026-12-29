@@ -2,6 +2,7 @@ import { z } from 'zod';
 import type { AppContext, SessionUser } from '../context.ts';
 import type { Scope } from '../authz/scope.ts';
 import { assertSameInstance, can, isMember, PERMISSIONS } from '../authz/scope.ts';
+import { audit } from './audit.ts';
 import { record } from './telemetry.ts';
 import { badRequest, conflict, forbidden, notFound } from '../lib/errors.ts';
 import { newId, now } from '../lib/ids.ts';
@@ -10,21 +11,12 @@ import { zoneOf } from '../lib/zone.ts';
 import { parseEml, looksLikeOutlookMsg, EmlError, type ParsedEmail } from '../lib/eml.ts';
 import { sanitizeEmailHtml, htmlToText } from '../lib/sanitizeHtml.ts';
 import { readable as readableWork, readableItem, type WorkItemRow } from './work.ts';
-import { ITEM_THREADS_SHOWN, THREADS_COUNTED } from '../../shared/api/correspondence.ts';
+import { CONTACT_LIMITS, ITEM_THREADS_SHOWN, MESSAGE_TEXT_MAX, THREAD_MOVES, THREAD_SUBJECT_MAX, THREADS_COUNTED } from '../../shared/api/correspondence.ts';
 import type {
   ContactRow, ImportResult, ThreadDetail, ThreadMessage, ThreadMessageRow, ThreadPage, ThreadRow, ThreadState, ThreadSummary,
 } from '../../shared/api/correspondence.ts';
 
 export const THREAD_STATES = ['draft', 'sent', 'awaiting_reply', 'response_received', 'ksd_received', 'resolved'] as const satisfies readonly ThreadState[];
-
-const TRANSITIONS: Record<ThreadState, ThreadState[]> = {
-  draft: ['sent', 'resolved'],
-  sent: ['awaiting_reply', 'response_received', 'ksd_received', 'resolved'],
-  awaiting_reply: ['response_received', 'ksd_received', 'resolved'],
-  response_received: ['awaiting_reply', 'ksd_received', 'resolved'],
-  ksd_received: ['awaiting_reply', 'resolved'],
-  resolved: ['awaiting_reply'],
-};
 
 export function assertPlacement(scope: Scope, unitId: string | null, visibility: string) {
   if (visibility === 'private') return;
@@ -77,15 +69,16 @@ export interface ContactChange { action: 'create_contact' | 'edit_contact'; cont
  * kind of change it was, never the contact's words, for the audit trail.
  */
 export function saveContact(ctx: AppContext, user: SessionUser, scope: Scope, input: Record<string, unknown>, id?: string): ContactChange {
-  const name = String(input.name || '').trim().slice(0, 200);
+  const cut = (field: keyof typeof CONTACT_LIMITS) => String(input[field] || '').slice(0, CONTACT_LIMITS[field]) || null;
+  const name = String(input.name || '').trim().slice(0, CONTACT_LIMITS.name);
   if (!name) throw badRequest('Give the contact a name.');
   const visibility = input.visibility === 'private' ? 'private' : 'unit';
   const unitId = (input.unit_id as string | null) || null;
   assertPlacement(scope, unitId, visibility);
-  const email = String(input.email || '').trim().toLowerCase().slice(0, 255) || null;
+  const email = String(input.email || '').trim().toLowerCase().slice(0, CONTACT_LIMITS.email) || null;
   if (email && !email.includes('@')) throw badRequest('That does not look like an email address.');
   const at = now();
-  const fields = [name, email, String(input.organization || '').slice(0, 200) || null, String(input.role || '').slice(0, 120) || null, String(input.phone || '').slice(0, 60) || null, String(input.notes || '').slice(0, 4000) || null];
+  const fields = [name, email, cut('organization'), cut('role'), cut('phone'), cut('notes')];
 
   if (id) {
     const expected = input.version == null ? null : Number(input.version);
@@ -269,7 +262,7 @@ export function listThreads(ctx: AppContext, user: SessionUser, scope: Scope, fi
 }
 
 export function createThread(ctx: AppContext, user: SessionUser, scope: Scope, input: Record<string, unknown>) {
-  const subject = String(input.subject || '').trim().slice(0, 500);
+  const subject = String(input.subject || '').trim().slice(0, THREAD_SUBJECT_MAX);
   if (!subject) throw badRequest('Give the thread a subject.');
   const visibility = input.visibility === 'private' ? 'private' : 'unit';
   const unitId = (input.unit_id as string | null) || null;
@@ -311,14 +304,14 @@ export function threadDetail(ctx: AppContext, user: SessionUser, scope: Scope, i
       WHERE l.thread_id = ? AND w.deleted_at IS NULL ORDER BY w.natural_key`
   ).all(id) as Array<WorkItemRow & { link_id: string; linked_at: string }>)
     .filter((w) => readableWork(scope, user, w))
-    .map((w) => ({ id: w.link_id, work_item_id: w.id, created_at: w.linked_at, natural_key: w.natural_key, title: w.title, state: w.state }));
+    .map((w) => ({ id: w.link_id, work_item_id: w.id, created_at: w.linked_at, reference: w.reference, natural_key: w.natural_key, title: w.title, state: w.state }));
   // The thread's own content is the reader's to see; its contact only under the contact's own rule (ADR-0035).
   const contactClause = contactReadableSql(user, scope);
   const contact = thread.contact_id
     ? ctx.db.prepare(`SELECT c.* FROM contacts c JOIN threads t ON t.id = ? WHERE c.id = ? AND ${SAME_INSTANCE_CONTACT} AND ${contactClause.sql}`)
       .get(thread.id, thread.contact_id, ...contactClause.params) as ContactRow | undefined ?? null
     : null;
-  return { thread, messages, links, contact, contact_hidden: Boolean(thread.contact_id) && !contact };
+  return { thread, messages, links, contact, contact_hidden: Boolean(thread.contact_id) && !contact, can_edit: writable(scope, user, thread) };
 }
 
 export interface StateChange { state: ThreadState; at?: string | null; follow_up_at?: string | null; version?: number | null }
@@ -331,7 +324,7 @@ export function setThreadState(ctx: AppContext, user: SessionUser, scope: Scope,
     if (!readable(scope, user, thread)) throw forbidden('That correspondence is not yours.');
     if (!writable(scope, user, thread)) throw forbidden('Only the person who owns this thread, or a leader who can edit shared records, can move it.');
     if (change.version != null && thread.version !== change.version) throw conflict('This thread changed while you were looking at it. Reload and try again.');
-    if (thread.state !== change.state && !TRANSITIONS[thread.state].includes(change.state)) {
+    if (thread.state !== change.state && !THREAD_MOVES[thread.state].includes(change.state)) {
       throw badRequest(
         change.state === 'ksd_received' && thread.state === 'draft'
           ? 'A supporting document cannot arrive before anything was sent.'
@@ -377,27 +370,41 @@ export interface MessageInput {
   sent_at?: string | null;
 }
 
-export function addMessage(ctx: AppContext, user: SessionUser, scope: Scope, threadId: string, input: MessageInput) {
-  const thread = readableThread(ctx, user, scope, threadId);
-  if (!writable(scope, user, thread)) throw forbidden('That correspondence is not yours to add to.');
-  const direction = input.direction === 'inbound' ? 'inbound' : 'outbound';
-  const at = now();
-  const sentAt = input.sent_at && /^\d{4}-\d{2}-\d{2}/.test(input.sent_at) ? input.sent_at : at;
-  const id = newId();
-  ctx.db.prepare(
-    `INSERT INTO thread_messages (id, thread_id, direction, source, from_name, from_email, to_emails, cc_emails, sent_at, subject, body_text, created_by, created_at)
-     VALUES (?, ?, ?, 'manual', ?, ?, ?, ?, ?, ?, ?, ?, ?)`
-  ).run(
-    id, threadId, direction,
-    String(input.from_name || '').slice(0, 200) || null,
-    String(input.from_email || '').toLowerCase().slice(0, 255) || null,
-    JSON.stringify((input.to_emails || []).slice(0, 100).map((e) => String(e).toLowerCase().slice(0, 255))),
-    JSON.stringify((input.cc_emails || []).slice(0, 100).map((e) => String(e).toLowerCase().slice(0, 255))),
-    sentAt, String(input.subject || thread.subject).slice(0, 500), String(input.body_text || '').slice(0, 100_000) || null,
-    user.id, at,
-  );
-  ctx.db.prepare(`UPDATE threads SET ${LATEST_MESSAGE}, version = version + 1, updated_at = ? WHERE id = ?`).run(sentAt, sentAt, at, threadId);
-  return ctx.db.prepare('SELECT * FROM thread_messages WHERE id = ?').get(id) as ThreadMessageRow;
+/**
+ * A message that went out sends a thread still in draft, on the trail as moving it by hand is, so a thread never says
+ * "Written, not sent." over a message it lists as sent. One received leaves a draft as it is.
+ */
+function sendDraft(ctx: AppContext, user: SessionUser, scope: Scope, thread: ThreadRow, direction: 'inbound' | 'outbound', ip?: string | null) {
+  if (direction !== 'outbound' || thread.state !== 'draft') return;
+  setThreadState(ctx, user, scope, thread.id, { state: 'sent' });
+  audit(ctx, { actor_id: user.id, action: 'thread_state', entity: 'threads', entity_id: thread.id, unit_id: thread.unit_id, detail: 'sent', ip });
+}
+
+/** Files a message written by hand on a thread. */
+export function addMessage(ctx: AppContext, user: SessionUser, scope: Scope, threadId: string, input: MessageInput, ip?: string | null) {
+  return ctx.db.transaction(() => {
+    const thread = readableThread(ctx, user, scope, threadId);
+    if (!writable(scope, user, thread)) throw forbidden('That correspondence is not yours to add to.');
+    const direction = input.direction === 'inbound' ? 'inbound' : 'outbound';
+    sendDraft(ctx, user, scope, thread, direction, ip);
+    const at = now();
+    const sentAt = input.sent_at && /^\d{4}-\d{2}-\d{2}/.test(input.sent_at) ? input.sent_at : at;
+    const id = newId();
+    ctx.db.prepare(
+      `INSERT INTO thread_messages (id, thread_id, direction, source, from_name, from_email, to_emails, cc_emails, sent_at, subject, body_text, created_by, created_at)
+       VALUES (?, ?, ?, 'manual', ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+    ).run(
+      id, threadId, direction,
+      String(input.from_name || '').slice(0, 200) || null,
+      String(input.from_email || '').toLowerCase().slice(0, 255) || null,
+      JSON.stringify((input.to_emails || []).slice(0, 100).map((e) => String(e).toLowerCase().slice(0, 255))),
+      JSON.stringify((input.cc_emails || []).slice(0, 100).map((e) => String(e).toLowerCase().slice(0, 255))),
+      sentAt, String(input.subject || thread.subject).slice(0, THREAD_SUBJECT_MAX), String(input.body_text || '').slice(0, MESSAGE_TEXT_MAX) || null,
+      user.id, at,
+    );
+    ctx.db.prepare(`UPDATE threads SET ${LATEST_MESSAGE}, version = version + 1, updated_at = ? WHERE id = ?`).run(sentAt, sentAt, at, threadId);
+    return ctx.db.prepare('SELECT * FROM thread_messages WHERE id = ?').get(id) as ThreadMessageRow;
+  })();
 }
 
 /** Cut stored HTML at a tag boundary, never inside a tag or attribute. */
@@ -440,7 +447,8 @@ export function storeParsedMessage(
  * Whether the caller may put a saved message where the request says, decided from the request alone before its file is
  * read: a conversation they name must be one they may add to, and otherwise the unit and visibility they give must be
  * somewhere they may place a new one. importEml decides again once it has the message, which may join a conversation
- * it answers instead; a request that says nothing the caller may do is refused either way.
+ * it answers instead (asked to be private, only a private one of the caller's own); a request that says nothing the
+ * caller may do is refused either way.
  */
 export function assertEmlTarget(ctx: AppContext, user: SessionUser, scope: Scope, opts: { threadId?: string | null; unitId?: string | null; visibility?: 'private' | 'unit' }): void {
   if (opts.threadId) {
@@ -455,7 +463,7 @@ export function importEml(
   user: SessionUser,
   scope: Scope,
   buffer: Buffer,
-  opts: { threadId?: string | null; unitId?: string | null; visibility?: 'private' | 'unit'; contactId?: string | null; direction?: 'inbound' | 'outbound' },
+  opts: { threadId?: string | null; unitId?: string | null; visibility?: 'private' | 'unit'; contactId?: string | null; direction?: 'inbound' | 'outbound'; ip?: string | null },
 ): ImportResult {
   if (looksLikeOutlookMsg(buffer)) {
     throw badRequest('That is an Outlook .msg file. In Outlook, use Save As and choose the .eml format, then upload that. Vantage does not open .msg files.');
@@ -486,8 +494,10 @@ export function importEml(
         return { thread: already, message: existing, created: false, replayed: true };
       }
       // A reply joins the conversation it answers (nearest reference first), when that is one this person can add to.
+      // Asked to be private, it joins only a private one of their own: anywhere else, others could read it.
+      const joins = (t: ThreadRow) => writable(scope, user, t) && (opts.visibility !== 'private' || (t.visibility === 'private' && t.owner_id === user.id));
       for (const ref of [parsed.inReplyTo, ...[...parsed.references].reverse()]) {
-        thread = (ref && holding(ref).find((t) => writable(scope, user, t))) || null;
+        thread = (ref && holding(ref).find(joins)) || null;
         if (thread) break;
       }
     }
@@ -509,6 +519,7 @@ export function importEml(
       }
     }
 
+    sendDraft(ctx, user, scope, thread, direction, opts.ip);
     const message = storeParsedMessage(ctx, thread.id, parsed, { direction, source: 'eml', createdBy: user.id });
     if (direction === 'inbound' && ['sent', 'awaiting_reply'].includes(thread.state)) {
       ctx.db.prepare("UPDATE threads SET state = 'response_received', response_at = COALESCE(response_at, ?), version = version + 1, updated_at = ? WHERE id = ?")

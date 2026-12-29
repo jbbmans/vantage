@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { BadgeCheck, ListChecks } from 'lucide-react';
 import { Badge, Button, Field, Panel, Select, Textarea, type Tone } from '@/components/ui/primitives';
@@ -147,8 +147,18 @@ function ExampleBlock({ itemId, example, onChanged }: { itemId: string; example:
   const [text, setText] = useState('');
   const [section, setSection] = useState<GuidanceSection>('probable_cause');
   const [withdrawing, setWithdrawing] = useState<GuidanceRecord | null>(null);
+  const [validating, setValidating] = useState(false);
+  const pressed = useRef(false);
   const run = async (fn: () => Promise<unknown>, done: string) => {
     try { await fn(); toast.success(done); onChanged(); return true; } catch (e) { toast.error(api.errorText(e)); return false; }
+  };
+  /** One press, one request: a second while the first is on its way would be refused as a validated example already. */
+  const validate = async () => {
+    if (pressed.current) return;
+    pressed.current = true; setValidating(true);
+    try {
+      if (await run(() => api.validateCaseExample(itemId, { text: text.trim(), section }), 'Validated. Documents like it will offer it.')) { setOpen(false); setText(''); }
+    } finally { pressed.current = false; setValidating(false); }
   };
   if (example.current) {
     return (
@@ -156,7 +166,7 @@ function ExampleBlock({ itemId, example, onChanged }: { itemId: string; example:
         <p className="flex items-center gap-2 text-sm font-medium text-ink"><BadgeCheck className="h-4 w-4 text-good" aria-hidden />A validated example for the next document like it</p>
         <GuidanceList entries={[example.current]} label="This document as an example" empty="" onRetire={example.may_withdraw ? setWithdrawing : undefined} retireLabel="Withdraw" />
         <RetireDialog entry={withdrawing} title="Withdraw this example" action="Withdraw it" onClose={() => setWithdrawing(null)}
-          onRetire={async (reason) => { if (await run(() => api.withdrawCaseExample(itemId, reason), 'Example withdrawn. It is kept with your reason.')) setWithdrawing(null); }} />
+          onRetire={(reason) => run(() => api.withdrawCaseExample(itemId, reason), 'Example withdrawn. It is kept with your reason.')} />
       </div>
     );
   }
@@ -167,7 +177,7 @@ function ExampleBlock({ itemId, example, onChanged }: { itemId: string; example:
       <Button size="sm" onClick={() => setOpen(true)} data-tutorial="case-diagnosis-example"><BadgeCheck className="h-4 w-4" />Validate as an example</Button>
       <Dialog open={open} onOpenChange={setOpen} size="md" title="Validate as an example"
         description="Diagnoses of documents of the same issue type in this Unit Instance will offer it, ranked below official guidance, the command’s SOPs and the training reference, and only to readers who may open this document."
-        footer={<><Button variant="ghost" onClick={() => setOpen(false)}>Cancel</Button><Button variant="primary" disabled={!text.trim()} onClick={async () => { if (await run(() => api.validateCaseExample(itemId, { text: text.trim(), section }), 'Validated. Documents like it will offer it.')) { setOpen(false); setText(''); } }}>Validate</Button></>}>
+        footer={<><Button variant="ghost" onClick={() => setOpen(false)}>Cancel</Button><Button variant="primary" loading={validating} disabled={!text.trim()} onClick={validate}>Validate</Button></>}>
         <div className="space-y-4">
           <Field label="What it shows the next person" required hint="What told the cause apart, and what fixed it. Up to 1,000 characters.">
             <Textarea rows={4} maxLength={1000} value={text} onChange={(e) => setText(e.target.value)} />

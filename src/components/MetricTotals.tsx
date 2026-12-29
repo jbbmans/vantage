@@ -10,6 +10,7 @@ import type { MetricFigure } from '../../shared/metricEngine';
 import { QueryFailure } from '@/components/QueryFailure';
 import { cn } from '@/lib/utils';
 import { useReturnFocus } from '@/components/analytics';
+import { readFailed } from '@/lib/loadState';
 
 export function formatMetric(total: Pick<MetricFigure, 'kind' | 'value' | 'unit'>, exact = false): string {
   if (total.kind === 'money') return exact ? formatDollarsExact(total.value) : formatDollars(total.value);
@@ -85,7 +86,7 @@ export function MetricCard({ total, prior, params, tone = 'headline' }: MetricCa
  * The outcomes behind one figure. A smaller figure (one month of a chart, one category) narrows `params` to it (month,
  * category), and `figure` is that figure, so the list is checked against what was on screen. The server sends the first
  * of a long list and says how many there are. An outcome is opened where it can be: an activity at its record, a
- * training of one's own at one's training; another Marine's training is listed without a link, since no page here
+ * training of one's own as that training; another Marine's training is listed without a link, since no page here
  * opens it.
  */
 export function ContributorsDialog({ total, params, onClose, figure, title }: {
@@ -99,7 +100,7 @@ export function ContributorsDialog({ total, params, onClose, figure, title }: {
   const count = query.data?.count ?? 0;
   const sum = query.data?.value ?? 0;
   const shown = figure ?? { value: total.value, outcomes: total.outcomes, label: `${params.from || 'the start'} to ${params.to || 'today'}` };
-  const linkFor = (r: MetricContributor) => (r.table === 'activities' ? `/records/${r.id}` : r.user_id === identity?.user.id ? '/career/training' : null);
+  const linkFor = (r: MetricContributor) => (r.table === 'activities' ? `/records/${r.id}` : r.user_id === identity?.user.id ? `/career/training?open=${encodeURIComponent(r.id)}` : null);
   return (
     <Dialog
       open
@@ -111,7 +112,7 @@ export function ContributorsDialog({ total, params, onClose, figure, title }: {
     >
       {query.isPending ? (
         <div className="space-y-2">{[0, 1, 2].map((i) => <Skeleton key={i} className="h-12" />)}</div>
-      ) : query.isError ? (
+      ) : readFailed(query) ? (
         <QueryFailure error={query.error} onRetry={() => query.refetch()} what="These outcomes" className="py-2" />
       ) : rows.length === 0 ? (
         <EmptyState title="Nothing counted here" description="No outcome in this period contributed to this figure." />

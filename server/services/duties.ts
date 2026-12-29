@@ -1,12 +1,14 @@
 import { z } from 'zod';
 import type { AppContext, SessionUser } from '../context.ts';
 import { PERMISSIONS, can, detailUnitsFor, isMember, orgOfUnit, scopeFor, type Scope } from '../authz/scope.ts';
-import { badRequest, forbidden } from '../lib/errors.ts';
+import { badRequest, conflict, forbidden } from '../lib/errors.ts';
 import { REDACTED } from '../../shared/constants.ts';
 import {
   CLAIMED_CONDITIONS, DUTY_STATUSES, DUTY_STATUS_LABELS, dutyConditions, dutyFacts, dutyFromActivity, dutyProblems, dutyRecorder, isDecidedDuty, readsLikeDuty, scoreDuty,
   type DutyCandidate, type DutyCandidatesResponse, type DutyOptionsResponse, type DutyScoringBasis, type DutyScoringVersion, type DutyStatus,
 } from '../../shared/duty.ts';
+import { formatDate } from '../../shared/metrics.ts';
+import { militaryTime } from '../../shared/timeframe.ts';
 import type { Duty } from '../../shared/types.ts';
 import type { DutyPage, DutySummary } from '../../shared/api/record.ts';
 import { rangeFields } from '../lib/dateRange.ts';
@@ -15,7 +17,7 @@ import { listScoringPolicies, scoringToday } from './dutyScoring.ts';
 import { holdState, type HoldState } from './holds.ts';
 import { periodClause } from './timeframes.ts';
 import { auditListedRecords } from './audit.ts';
-import { dutyReviewAuthority, readableClause, type RecordRow } from '../authz/records.ts';
+import { canRead, dutyReviewAuthority, readableClause, type RecordRow } from '../authz/records.ts';
 import { NO_REVIEW_OPTIONS, dutyReviewOptions, type DutyReviewOptions } from '../../shared/dutyReview.ts';
 
 /**
@@ -115,6 +117,28 @@ export function assertRecordersToChange(row: Row, userId: string, doing: 'rescor
  */
 export function filesChanged(ctx: AppContext, table: string, recordId: string): void {
   if (table === 'duties') ctx.db.prepare('UPDATE duties SET version = version + 1 WHERE id = ?').run(recordId);
+}
+
+/** What one duty a Marine stood is told by, beside whose it is: its type, from its start. */
+const SAME_DUTY = ['duty_type_id', 'date', 'start_time'] as const;
+
+/** Whether an edit makes a duty another one: its type, its first day or its start time changes. */
+export const becomesAnotherDuty = (row: Row, data: Row) => SAME_DUTY.some((k) => data[k] !== undefined && data[k] !== row[k]);
+
+/**
+ * One duty is recorded once, whoever records it, or its points would add twice: two of one type never start at the same
+ * moment (the import's rule too, ADR-0023 §7). `duty` is the duty as it would be saved, and `exceptId` that duty itself
+ * when it is here already. One that was returned or rejected holds no place, so the same duty can be recorded again; this
+ * is asked of it before it waits for review once more. The one already there is named only to someone who may read it.
+ */
+export function assertDutyOnce(ctx: AppContext, scope: Scope, userId: string, duty: Row, exceptId = ''): void {
+  const twin = ctx.db.prepare(`SELECT * FROM duties WHERE user_id = ? AND duty_type_id = ? AND date = ? AND start_time = ? AND id <> ?
+                                AND deleted_at IS NULL AND approval_status NOT IN ('returned', 'rejected') ORDER BY created_at LIMIT 1`)
+    .get(duty.user_id, duty.duty_type_id, duty.date, duty.start_time, exceptId) as (Row & RecordRow) | undefined;
+  if (!twin) return;
+  if (!canRead(scope, userId, twin)) throw conflict('This duty is already recorded for that Marine.', 'duplicate');
+  const name = (!isAnonymizedDuty(twin as Row) && twin.title) || typeById(ctx, twin.duty_type_id)?.name || 'Duty';
+  throw conflict(`This duty is already recorded (“${String(name)}”, from ${formatDate(twin.date, 'd MMM yyyy')} ${militaryTime(twin.start_time as string)}). ${exceptId ? 'Open that one instead.' : 'Open that one instead of recording it again.'}`, 'duplicate', { duplicate_id: twin.id });
 }
 
 /** A duty a reviewer has decided is refused any change, with words that say why. */

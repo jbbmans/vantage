@@ -1,18 +1,19 @@
 import Database from 'better-sqlite3';
-import { chmodSync, closeSync, existsSync, renameSync, rmSync, statfsSync, statSync, unlinkSync } from 'node:fs';
+import { chmodSync, closeSync, existsSync, renameSync, rmSync, statSync, unlinkSync } from 'node:fs';
 import { basename, dirname, join, resolve } from 'node:path';
 import { userInfo } from 'node:os';
 import { loadConfig } from '../server/config.ts';
 import { SCHEMA_VERSION, backupDatabase, copyFilePrivate, metaGet, metaSet, openDatabase } from '../server/db/index.ts';
-import { sha256File, writeChecksumFile } from '../server/db/copies.ts';
+import { noRoomToRestore, sha256File, writeChecksumFile } from '../server/db/copies.ts';
 import { upgradeHistory } from '../server/db/upgrades.ts';
 import { describeUnopened, loadChainKey, resealStoredSecrets, sealedUnderPreviousSecret, unopenedSealedValues } from '../server/lib/keys.ts';
 import { verifyAuditChainOf } from '../server/services/audit.ts';
 import { checkBackup, fileFaults } from '../server/services/backupCheck.ts';
 import { backupHistory } from '../server/services/backupLog.ts';
 import { recordDrill, type DrillRecord } from '../server/services/drillLog.ts';
-import { appendRestore, chainPoint, lostSince, writeLineageFile, type ChainPoint, type RestoreRecord } from '../server/services/restoreLog.ts';
+import { appendRestore, chainPoint, lostSince, settleDroppedMail, writeLineageFile, type ChainPoint, type RestoreRecord } from '../server/services/restoreLog.ts';
 import { VERSION } from '../server/version.ts';
+import type { RuntimeSettings } from '../shared/settings.ts';
 
 /**
  * Restoring the whole service from a backup, on the host (ADR-0014). It is the one way to put an infrastructure backup
@@ -23,9 +24,9 @@ import { VERSION } from '../server/version.ts';
  * Before anything is replaced it checks the backup (ADR-0041): SQLite's full integrity check, one self-contained file, a
  * schema this build can run, its bytes matching the `.sha256` beside it, the chain key opening under the secret and every
  * entry of the audit trail verifying. The copy it puts in place starts with nobody signed in, no links or queued mail,
- * and no support approval waiting; it keeps this host's history of releases, upgrades, backups, drills and restores; and
- * it records the restore, with what it undid, for the service to write into the audit trail at its next start and tell
- * Vantage staff and every Unit Instance's Lead Unit Managers.
+ * and no support or limit approval waiting; it keeps this host's history of releases, upgrades, backups, drills and restores, and
+ * maintenance on when it was on here; and it records the restore, with what it undid, for the service to write into the
+ * audit trail at its next start and tell Vantage staff and every Unit Instance's Lead Unit Managers.
  *
  * The drill (`DRILL`, and `REPLACE-DATABASE --dry-run`, which is the drill and the check on who authorized it) runs with
  * the service up (ADR-0041). It takes no lock and replaces nothing: it applies every step above to a scratch copy beside
@@ -176,11 +177,8 @@ if (!check.ok) {
 const schema = check.schema!;
 
 // 3. A private copy of the backup beside the live database: the backup is never written, and the swap is one rename
-try {
-  const fs = statfsSync(dir);
-  const free = Number(fs.bavail) * Number(fs.bsize);
-  if (free < (check.bytes ?? 0) + (1 << 20)) abandon(`${dir} has ${Math.ceil(free / 1_048_576)} MB free, and the restored copy needs about ${Math.ceil((check.bytes ?? 0) / 1_048_576) + 1} MB there. Make room, then run this again.`, 'space');
-} catch { /* a file system that cannot say its free space is copied to as it is */ }
+const short = noRoomToRestore(live, check.bytes ?? 0, { drill: drillOnly });
+if (short) abandon(`${short} Make room, then run this again.`, 'space');
 try {
   copyFilePrivate(source, temp);
   if (sha256File(temp) !== check.sha256) abandon('The backup changed while it was copied. Check what else is writing to it, then run this again.');
@@ -316,16 +314,27 @@ if (!rehearse && liveDb) {
 // 7. The copy keeps this host's history, starts with nobody signed in, and records the restore
 const HOST_HISTORY = ['release_history', 'backup_history', 'last_backup_at', 'upgrade_history', 'restore_history', 'drill_history'];
 const at = new Date().toISOString();
+/** A database's saved settings, or none when they cannot be read. */
+const settingsIn = (d: Database.Database): Partial<RuntimeSettings> => {
+  try { return (JSON.parse(metaGet(d, 'runtime') || '{}') as Partial<RuntimeSettings> | null) ?? {}; } catch { return {}; }
+};
+// Maintenance started for the restore stays on, so nobody works in the restored database before it is checked. Nothing
+// else of the settings here is kept, and a window its schedule started is held as one started by hand: its planned end
+// may pass during the restore, and would open the service at once.
+const here = liveDb && liveReadable ? settingsIn(liveDb) : {};
+const closed = here.maintenance === true;
 db.transaction(() => {
   if (liveDb && liveReadable) {
     for (const key of HOST_HISTORY) { const value = metaGet(liveDb, key); if (value !== null) metaSet(db, key, value); }
     if (!metaGet(db, 'database_id') && replaced?.database_id && sameDatabase === true) metaSet(db, 'database_id', replaced.database_id);
   }
+  if (closed) metaSet(db, 'runtime', JSON.stringify({ ...settingsIn(db), maintenance: true, maintenanceWindow: here.maintenanceWindow ? { ...here.maintenanceWindow, scheduledId: null } : null }));
   // A session, a link or a queued message from the backup's day would sign someone in, or send, as of then.
   for (const table of ['sessions', 'tokens', 'passkey_challenges', 'email_queue', 'oidc_states', 'connector_auth_states']) if (hasTable(table)) db.prepare(`DELETE FROM ${table}`).run();
-  // An approval to change somebody's sign-in belongs to the backup's day; it is asked for again.
-  if (hasTable('credential_approvals')) {
-    db.prepare("UPDATE credential_approvals SET status = 'cancelled', decided_at = COALESCE(decided_at, ?), decision_note = COALESCE(decision_note, 'Cancelled by a restore of the database.') WHERE status IN ('pending', 'approved')").run(at);
+  if (hasTable('email_log')) settleDroppedMail(db);
+  // An approval to change somebody's sign-in, or a limit, belongs to the backup's day; it is asked for again.
+  for (const table of ['credential_approvals', 'limit_approvals']) if (hasTable(table)) {
+    db.prepare(`UPDATE ${table} SET status = 'cancelled', decided_at = COALESCE(decided_at, ?), decision_note = COALESCE(decision_note, 'Cancelled by a restore of the database.') WHERE status IN ('pending', 'approved')`).run(at);
   }
   appendRestore(db, {
     at, method: 'script',
@@ -387,4 +396,4 @@ if (config.operations.lineageFile) {
   placed.close();
 }
 
-console.log(`${summary}\n\nRestored. ${safetyCopy ? `The database it replaced is kept as ${safetyCopy}, with its SHA-256 beside it; it holds what the restore undid. ` : ''}Start Vantage: it writes the restore into the audit trail and tells Vantage staff and every Unit Instance's Lead Unit Managers. Everyone signs in again.`);
+console.log(`${summary}\n\nRestored. ${safetyCopy ? `The database it replaced is kept as ${safetyCopy}, with its SHA-256 beside it; it holds what the restore undid. ` : ''}Start Vantage: it writes the restore into the audit trail and tells Vantage staff and every Unit Instance's Lead Unit Managers. Everyone signs in again.${closed ? ' Maintenance is still on: end it once the restored database is checked.' : ''}`);

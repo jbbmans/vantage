@@ -116,7 +116,8 @@ transaction, as before. On a database that already existed:
 
 The running service audits each record once, in the same transaction that marks it audited (`auditUpgrades`):
 
-- **`upgrade_verified`, `upgrade_rows_lost` or `upgrade_failed`** in the platform trail.
+- **`upgrade_verified`, `upgrade_rows_lost` or `upgrade_failed`** in the platform trail. A verified entry names
+  the rows a migration removed on purpose.
 - **`upgrade_rows_lost` in each affected Unit Instance's trail**, as enterprise administration.
 - **Notifications** to Vantage staff and to each affected Unit Instance's Lead Unit Managers, for a loss or a
   failure.
@@ -189,8 +190,13 @@ VANTAGE_RESTORE=1 npm run restore -- REPLACE-DATABASE --from <backup.db> --by <u
 2. Keeps the live database as `vantage-before-restore-<stamp>.db` beside it.
 3. In one transaction on the copy:
    - carries this host's histories over: releases, backups, upgrades, restores;
-   - clears sessions, sign-in and email links, the mail queue and pending sign-in states;
-   - cancels support approvals that were pending or approved;
+   - keeps maintenance on when the live database can be read and has it on, with its reason, message and expected end,
+     so nobody works in the restored database before it is checked. No other setting is carried, and a window its
+     schedule started then ends only when somebody ends it. A live database that cannot be read has nothing to carry:
+     the backup's own state applies, and the service normally opens at its start;
+   - clears sessions, sign-in and email links, the mail queue and pending sign-in states, and marks the messages the
+     mail log had as queued as failed, since nothing sends them now;
+   - cancels support approvals, and approvals to change a limit (ADR-0053), that were pending or approved;
    - appends its record to `meta.restore_history`, `audited: false`.
 4. Renames the copy over the live database and writes the lineage (§5).
 
@@ -220,6 +226,15 @@ to disable).
   schema.
 - **When it is written:** at every start, every minute, and at shutdown. It is written whole (a temporary file,
   renamed) and readable by its owner only.
+- **When the trail no longer holds the entry the lineage names:** the running service leaves the lineage as it was, so
+  the next start can still compare, and the integrity page, the health report and the maintenance check say so. A
+  start, an archive import and starting over change the trail on purpose and write it anew.
+- **When the file at the path is no longer the one the server opened:** the server writes the lineage only while
+  the one there still names its own database.
+  - A reset run beside the service (`scripts/factory-reset.ts`) erases the lineage too, so the old server writes
+    nothing more, and the next start does not take the reset for a replacement.
+  - A copy put over the database by hand leaves the lineage in place. The old server still notes its newest entry,
+    so the next start finds the work the copy does not hold.
 - **What a start checks:** whether the database still holds that entry with that hash. When it does not, and
   no `npm run restore` at or after the lineage explains it, the start records a `detected` restore:
   - `other_database`: another database is in place;

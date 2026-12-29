@@ -32,10 +32,10 @@ const contrast = (x, y) => { const [a, b] = [lum(x), lum(y)].sort((p, q) => q - 
 
 // Paper (ADR-0064): warm grey ink on white, the sidebar (the rail) a quieter grey beside it, one blue. Must match the base
 // blocks in index.css.
-const LIGHT = { canvas: [255, 255, 255], surface: [255, 255, 255], 'surface-2': [247, 247, 245], 'surface-3': [239, 239, 237], line: [233, 233, 231], 'line-strong': [221, 220, 216], ink: [55, 53, 47], 'ink-2': [74, 73, 69], 'ink-3': [107, 106, 102], rail: [247, 247, 245], 'rail-ink': [74, 73, 69], 'rail-active': [234, 234, 231], deep: [47, 47, 47], 'deep-2': [63, 63, 63] };
-const DARK = { canvas: [25, 25, 25], surface: [32, 32, 32], 'surface-2': [38, 38, 38], 'surface-3': [47, 47, 47], line: [47, 47, 47], 'line-strong': [58, 58, 58], ink: [230, 230, 227], 'ink-2': [195, 194, 190], 'ink-3': [163, 162, 158], rail: [32, 32, 32], 'rail-ink': [195, 194, 190], 'rail-active': [44, 44, 44], deep: [15, 15, 15], 'deep-2': [38, 38, 38] };
+const LIGHT = { canvas: [255, 255, 255], surface: [255, 255, 255], 'surface-2': [247, 247, 245], 'surface-3': [239, 239, 237], line: [233, 233, 231], 'line-strong': [221, 220, 216], control: [140, 139, 135], ink: [55, 53, 47], 'ink-2': [74, 73, 69], 'ink-3': [107, 106, 102], rail: [247, 247, 245], 'rail-ink': [74, 73, 69], 'rail-active': [234, 234, 231], deep: [47, 47, 47], 'deep-2': [63, 63, 63] };
+const DARK = { canvas: [25, 25, 25], surface: [32, 32, 32], 'surface-2': [38, 38, 38], 'surface-3': [47, 47, 47], line: [47, 47, 47], 'line-strong': [58, 58, 58], control: [116, 115, 112], ink: [230, 230, 227], 'ink-2': [195, 194, 190], 'ink-3': [163, 162, 158], rail: [32, 32, 32], 'rail-ink': [195, 194, 190], 'rail-active': [44, 44, 44], deep: [15, 15, 15], 'deep-2': [38, 38, 38] };
 
-const TINT = { surface: 0.014, canvas: 0.009, 'surface-2': 0.012, 'surface-3': 0.016, line: 0.016, 'line-strong': 0.02, ink: 0.042, 'ink-2': 0.034, 'ink-3': 0.03, rail: 0.02, 'rail-ink': 0.03, 'rail-active': 0.03, deep: 0.03, 'deep-2': 0.035 };
+const TINT = { surface: 0.014, canvas: 0.009, 'surface-2': 0.012, 'surface-3': 0.016, line: 0.016, 'line-strong': 0.02, control: 0.026, ink: 0.042, 'ink-2': 0.034, 'ink-3': 0.03, rail: 0.02, 'rail-ink': 0.03, 'rail-active': 0.03, deep: 0.03, 'deep-2': 0.035 };
 
 // Each palette names its accent, the accent's ink, its soft fill and a second accent; the marker (the page you are on, a
 // key figure's rule) is the accent itself, and the signal (the one global action) is too unless the palette names one.
@@ -71,7 +71,9 @@ function check(name, n, s, dark) {
   const need = (x, y, min, what) => { const r = contrast(x, y); if (r < min) bad.push(`${what} ${r.toFixed(2)} < ${min}`); };
   need(n.ink, n.surface, 11.5, 'ink on cards');
   need(n['ink-2'], n.surface, 7, 'secondary text on cards');
-  for (const f of ['canvas', 'surface-2', 'surface-3']) need(n['ink-3'], n[f], f === 'surface-3' ? 4.0 : 4.5, `muted text on ${f}`);
+  for (const f of ['canvas', 'surface-2', 'surface-3']) need(n['ink-3'], n[f], 4.5, `muted text on ${f}`);
+  // The edge that shows where a control is (WCAG 1.4.11), on whatever a form stands on.
+  for (const f of ['canvas', 'surface', 'surface-2']) need(n.control, n[f], 3, `a control's edge on ${f}`);
   need(n['rail-ink'], n.rail, 7, 'rail text');
   need(s.accent, n.surface, 4.5, 'accent text on cards');
   need(s['accent-ink'], s.accent, 4.5, 'text on the accent');

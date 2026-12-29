@@ -14,7 +14,7 @@ import {
 import { audit, auditListedRecords } from './audit.ts';
 import { notify } from './notifications.ts';
 import { closeRequests } from './comments.ts';
-import { isAnonymizedDuty, withDutyNames, type StoredDuty } from './duties.ts';
+import { assertDutyOnce, isAnonymizedDuty, withDutyNames, type StoredDuty } from './duties.ts';
 import type { Duty } from '../../shared/types.ts';
 
 /**
@@ -164,6 +164,10 @@ export function reviewDuty(ctx: AppContext, user: SessionUser, id: string, body:
   if (action === 'reopen') needs(status !== 'pending', 'This duty is already waiting for review.', 'duty_not_decided');
   if (action === 'change_points') needs(status === 'approved', `This duty is ${standing}. Only an approved duty has approved points to change.`, 'duty_not_approved');
   if (action === 'return' && row.frozen_at) throw forbidden('This duty is frozen because its Marine left the unit, so nobody could correct it. Approve it or reject it.', 'duty_frozen');
+
+  // Returned or rejected, it held no place and may have been recorded again since: it does not wait beside that one, or both
+  // could be approved. An approved duty is reopened whatever stands beside it, so one credited twice can be undone.
+  if (action === 'resubmit' || (action === 'reopen' && status !== 'approved')) assertDutyOnce(ctx, scope, user.id, row as Row, id);
 
   // 3. What was asked.
   const needsReason = action === 'return' || action === 'reject' || action === 'reopen' || action === 'change_points' || (action === 'approve' && differs);

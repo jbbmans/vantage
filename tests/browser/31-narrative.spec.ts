@@ -415,3 +415,52 @@ test('the studio lists every entry and where it went; the Marine leaves one out,
   await expect(said).toBeFocused();
   await expect(said).toBeInViewport();
 });
+
+test('a volunteer entry kept in the Section C draft leaves the worksheet’s Other block, and goes back to it when left out', async ({ page, request }) => {
+  await ensureSetup(request);
+  await registerAs(page, unique('blocks'), { rank_id: 'SSgt' });
+  const today = new Date().toISOString().slice(0, 10);
+  for (const data of [
+    { title: 'Reconciled 30 ULOs in SABRS', quantity: 30, unit_label: 'ULOs', result: 'cleared the aged backlog', category: 'Fiscal & Financial' },
+    { title: 'Volunteered at the base food pantry', quantity: 12, unit_label: 'hours', category: 'Volunteer Service' },
+  ]) {
+    const res = await page.request.post('/api/records/activities', { headers: H, data: { ...data, date: today, visibility: 'private' } });
+    expect(res.ok(), await res.text()).toBeTruthy();
+  }
+  await page.goto('/reports/analysis');
+  const narrative = page.getByTestId('narrative');
+  const other = page.locator('section').filter({ has: page.getByRole('heading', { name: 'Other', exact: true }) });
+  const row = page.getByRole('list', { name: 'Sources' }).getByRole('listitem').filter({ hasText: 'Volunteered' });
+  await expect(narrative).not.toContainText('food pantry');
+  await expect(other).toContainText('12 hours at the base food pantry');
+
+  await row.getByRole('button', { name: /^Keep anyway: / }).click();
+  await expect(narrative).toContainText('12 hours at the base food pantry');
+  await expect(other).toContainText('Nothing in this period.');
+
+  await row.getByRole('button', { name: /^Leave out: / }).click();
+  await expect(narrative).not.toContainText('food pantry');
+  await expect(other).toContainText('12 hours at the base food pantry');
+});
+
+test('both PDFs are asked for the number of bullets the page shows', async ({ page, request }) => {
+  await ensureSetup(request);
+  await registerAs(page, unique('perarea'));
+  const res = await page.request.post('/api/records/activities', { headers: H, data: { title: 'Reconciled 30 ULOs in SABRS', quantity: 30, unit_label: 'ULOs', date: new Date().toISOString().slice(0, 10), visibility: 'private' } });
+  expect(res.ok(), await res.text()).toBeTruthy();
+  await page.goto('/reports/analysis?view=bullets');
+  const limitOf = async (button: RegExp, path: string) => {
+    const asked = page.waitForRequest((r) => new URL(r.url()).pathname === path);
+    const downloading = page.waitForEvent('download');
+    await page.getByRole('button', { name: button }).click();
+    await downloading;
+    return new URL((await asked).url()).searchParams.get('limit');
+  };
+  const perArea = page.getByRole('combobox', { name: 'Bullets per area' });
+  await expect(perArea).toContainText('8 per area');
+  expect(await limitOf(/^Export JEPES input PDF$/, '/api/reports/pdf')).toBe('8');
+  await perArea.click();
+  await page.getByRole('option', { name: '4 per area' }).click();
+  expect(await limitOf(/^Export JEPES input PDF$/, '/api/reports/pdf')).toBe('4');
+  expect(await limitOf(/^Export analysis PDF$/, '/api/reports/analysis.pdf')).toBe('4');
+});

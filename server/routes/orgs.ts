@@ -15,7 +15,7 @@ import {
 } from '../services/organizations.ts';
 import { accessForOrg, decideAccess, endAccess } from '../services/access.ts';
 import { parseRoster, planSync, holdBackRoleHolders, applySync, divergence, rosterStats, isEdipi, summarizePlan, SOURCED_FIELDS } from '../services/personnel.ts';
-import { listSchedules, saveSchedule, openHolds, placeHold, releaseHold, runDisposition, dispositionHistory, RETAINABLE_TYPES, HOLDABLE_TYPES } from '../services/retention.ts';
+import { listSchedules, saveSchedule, openHolds, namedHolds, holdPeople, placeHold, releaseHold, runDisposition, dispositionHistory, RETAINABLE_TYPES, HOLDABLE_TYPES } from '../services/retention.ts';
 import { buildInventory, inventoryMarkdown } from '../services/privacyInventory.ts';
 import { readRoster, planAccounts, applyAccounts } from '../services/accountImport.ts';
 import { signInAudience, sendSignInDetails, MAX_SIGN_IN_BATCH } from '../services/signInMail.ts';
@@ -23,6 +23,7 @@ import { explainAccess } from '../services/explain.ts';
 import { currentSessionUser, invalidateUserSessions, liveSession } from '../auth/sessions.ts';
 import { unlockAccount } from '../auth/lockout.ts';
 import { now } from '../lib/ids.ts';
+import { isCardUsername } from '../lib/people.ts';
 import { todayOf } from '../lib/zone.ts';
 import { notify } from '../services/notifications.ts';
 import { authorityBeyond, tellOtherInstances } from '../services/identity.ts';
@@ -33,8 +34,8 @@ import { discardDrafts, listDrafts, publishDrafts, putDraft } from '../services/
 import type { SettingDraft, SettingDrafts, SettingRestored, SettingsPublished } from '../../shared/settings.ts';
 import { editAnnouncement, listAnnouncements, postAnnouncement, withdrawAnnouncement } from '../services/announcements.ts';
 import { ANNOUNCEMENTS_OPEN_MAX } from '../../shared/announcements.ts';
-import { announcementEditSchema, announcementSchema, latestSettingsQuery, settingHistoryQuery } from '../../shared/schemas.ts';
-import { AUDIT_CSV_COLUMNS, activityFeed, assertAuditExportFits, auditActions, auditDay, auditFilterLabel, auditQuery, auditRows, carriesActionList, drawAuditFile, type AuditTrail } from '../services/auditQuery.ts';
+import { announcementEditSchema, announcementSchema, latestSettingsQuery, settingHistoryQuery, text } from '../../shared/schemas.ts';
+import { AUDIT_CSV_COLUMNS, SUBJECT_NAME, activityFeed, assertAuditExportFits, auditActions, auditDay, auditFilterLabel, auditQuery, auditRows, carriesActionList, drawAuditFile, type AuditTrail } from '../services/auditQuery.ts';
 import { sendExport } from '../services/exportLane.ts';
 import {
   addStandardDutyTypes, addStandardErrorReportTypes, applyConfigurationImport, exportUnitConfiguration, planConfigurationImport, saveBillet, saveDutyType,
@@ -53,7 +54,7 @@ import { infrastructureBodyProblem, infrastructureFileProblem } from '../../shar
 import { TRAINING_TYPES } from '../../shared/constants.ts';
 import type { PeriodKey } from '../../shared/metrics.ts';
 import type {
-  AccessGrant, AccountImport, AccountPlan, AccountUnlocked, AddedStandard, AnnouncementAnswer, AnnouncementsResponse, Configuration, ConfigurationImport, DispositionRunResult, InstanceHome, LegalHold, MemberExplanation,
+  AccessGrant, AccountImport, AccountPlan, AccountUnlocked, AddedStandard, AnnouncementAnswer, AnnouncementsResponse, Configuration, ConfigurationImport, DispositionRunResult, HoldPeople, InstanceHome, LegalHold, MemberExplanation,
   LatestChanges, MemberHistory, OrgAccess, OrgCaseGuidance, OrgList, OrgMemberRemoved, OrgOperations, OrgOverview, OrgRetention, OrgRoleHolders, OrgRoles, OrgUnits, PersonnelSync,
   PersonnelSyncSummary, PublicOrg, RetentionSchedule, RosterDivergence, RosterStats, SignInAudience, SignInResults, UnitRoles,
 } from '../../shared/api/orgs.ts';
@@ -134,8 +135,8 @@ orgsRouter.get('/:orgId/home', inOrg('org.view'), wrap((req, res) => {
 
 orgsRouter.patch('/:orgId', inOrg('org.settings', 'org.owners'), wrap((req, res) => {
   const body = parse(z.object({
-    name: z.string().max(120).optional(),
-    short_name: z.string().max(40).nullish(),
+    name: text(120).optional(),
+    short_name: text(40).nullish(),
     settings: z.object({ vantageAccess: z.enum(['approval', 'notify']).optional() }).optional(),
   }), req.body);
   const scope = scopeFor(req.ctx, req.user, req);
@@ -178,7 +179,7 @@ orgsRouter.put('/:orgId/today-layout', inOrg('org.settings'), wrap((req, res) =>
 
 // What the Unit Instance says to its members on Today: plain text, blank for none. Its history is the settings history's.
 orgsRouter.put('/:orgId/welcome', inOrg('org.settings'), wrap((req, res) => {
-  const body = parse(z.object({ message: z.string().max(4000) }), req.body);
+  const body = parse(z.object({ message: text(4000) }), req.body);
   res.json({ message: setWelcomeMessage(req.ctx, req.user, orgOf(req).id, body.message, ip(req)) });
 }));
 
@@ -388,8 +389,12 @@ orgsRouter.post('/:orgId/accounts/import', inOrg('org.members'), accountRoster, 
   try { filename = decodeURIComponent(filename); } catch {}
   const rows = readRoster(buffer, filename.slice(0, 200));
   if (req.query.apply !== '1') return res.json(planAccounts(req.ctx, org.id, rows) satisfies AccountPlan);
-  const result = await applyAccounts(req.ctx, req.user, org.id, rows, ip(req), { stillAllowed: () => stillInOrg(req, 'org.members') });
-  audit(req.ctx, { actor_id: req.user.id, action: 'accounts_imported', entity: 'organization', entity_id: org.id, org_id: org.id, detail: `${result.created} created; ${result.counts.exists} already existed; ${result.counts.error} skipped; ${result.counts.new_units} new units; ${result.withheld.length} roles held back until the account signs in as its own`, ip: ip(req) });
+  const result = await applyAccounts(req.ctx, req.user, org.id, rows, ip(req), {
+    stillAllowed: () => stillInOrg(req, 'org.members'),
+    recorded: (made) => {
+      audit(req.ctx, { actor_id: req.user.id, action: 'accounts_imported', entity: 'organization', entity_id: org.id, org_id: org.id, detail: `${made.created} created; ${made.counts.exists} already existed; ${made.counts.error} skipped; ${made.counts.new_units} new units; ${made.withheld.length} roles held back until the account signs in as its own`, ip: ip(req) });
+    },
+  });
   res.json(result satisfies AccountImport);
 }));
 
@@ -486,7 +491,7 @@ orgsRouter.post('/:orgId/personnel/link', inOrg('org.personnel'), wrap((req, res
 
 orgsRouter.get('/:orgId/retention', inOrg('org.retention', 'org.holds'), wrap((req, res) => {
   const org = orgOf(req);
-  res.json({ schedules: listSchedules(req.ctx, org.id), retainableTypes: RETAINABLE_TYPES, holdableTypes: HOLDABLE_TYPES, holds: openHolds(req.ctx, org.id), history: dispositionHistory(req.ctx, org.id, 50) } satisfies OrgRetention);
+  res.json({ schedules: listSchedules(req.ctx, org.id), retainableTypes: RETAINABLE_TYPES, holdableTypes: HOLDABLE_TYPES, holds: namedHolds(req.ctx, org.id), history: dispositionHistory(req.ctx, org.id, 50) } satisfies OrgRetention);
 }));
 
 orgsRouter.put('/:orgId/retention/schedule', inOrg('org.retention'), wrap((req, res) => {
@@ -494,8 +499,8 @@ orgsRouter.put('/:orgId/retention/schedule', inOrg('org.retention'), wrap((req, 
     record_type: z.string().max(40),
     retain_days: z.coerce.number().int().min(1).max(36_500),
     disposition: z.enum(['destroy', 'anonymize', 'review']),
-    authority: z.string().max(300).nullable().optional(),
-    notes: z.string().max(1000).nullable().optional(),
+    authority: text(300).nullable().optional(),
+    notes: text(1000).nullable().optional(),
     enabled: z.boolean().optional(),
   }), req.body);
   res.json(saveSchedule(req.ctx, orgOf(req).id, body, req.user.id) satisfies RetentionSchedule);
@@ -507,12 +512,18 @@ orgsRouter.post('/:orgId/retention/run', inOrg('org.retention'), wrap((req, res)
   res.json({ applied: apply && !result.blocked, ...result } satisfies DispositionRunResult);
 }));
 
+/** Whom a hold may name, by name, whoever has left among them: a Records Officer places holds and does not hold the member list. */
+orgsRouter.get('/:orgId/holds/people', inOrg('org.holds'), wrap((req, res) => {
+  const { q } = parse(z.object({ q: z.string().max(120).optional() }), req.query);
+  res.json(holdPeople(req.ctx, orgOf(req).id, q ?? '') satisfies HoldPeople);
+}));
+
 orgsRouter.post('/:orgId/holds', inOrg('org.holds'), wrap((req, res) => {
   const body = parse(z.object({
     scope: z.enum(['instance', 'user', 'record_type']),
     subject_id: z.string().max(64).nullable().optional(),
     record_type: z.string().max(40).nullable().optional(),
-    reason: z.string().min(1).max(1000),
+    reason: text(1000).min(1),
   }), req.body);
   res.json(placeHold(req.ctx, orgOf(req).id, body, req.user.id) satisfies LegalHold);
 }));
@@ -546,7 +557,7 @@ function orgTrail(req: Request, unit?: string): AuditTrail {
     where: `${own.where}${unit ? ' AND al.unit_id = ?' : ''}`,
     params: [...own.params, ...(unit ? [unit] : [])],
     hideCacUsernames: true,
-    columns: "u.first_name || ' ' || u.last_name AS actor_name, s.first_name || ' ' || s.last_name AS subject_name, (SELECT 1 FROM platform_roles p WHERE p.user_id = al.actor_id LIMIT 1) AS actor_is_staff",
+    columns: `u.first_name || ' ' || u.last_name AS actor_name, ${SUBJECT_NAME} AS subject_name, (SELECT 1 FROM platform_roles p WHERE p.user_id = al.actor_id LIMIT 1) AS actor_is_staff`,
     names: true,
   };
 }
@@ -629,9 +640,6 @@ orgsRouter.get('/:orgId/export', inOrg('org.export'), wrap(async (req, res) => {
   });
 }));
 
-/** A username Vantage made from a card is the person's EDIPI (server/auth/cac.ts); exports leave it out. */
-const CAC_USERNAME = /^edipi-\d+$/i;
-
 /**
  * The Unit Instance's roster as a spreadsheet, for its S-1: who serves where, in which billet and with which roles. No
  * EDIPI, no email address, and nothing anyone recorded. Downloading it is in the trail.
@@ -645,7 +653,7 @@ orgsRouter.get('/:orgId/roster.csv', inOrg('org.export'), wrap(async (req, res) 
       const rows = allOrgMembers(req.ctx, org.id).flatMap((m) => {
         const person = m as unknown as { username: string; first_name: string; last_name: string; rank_abbr: string | null; active: number; units: Array<{ unit_id: string; unit: string; billet: string | null; is_primary: number; roles: string | null }> };
         const instanceRoles = holders.filter((h) => h.user_id === m.id).map((h) => ORG_ROLES[h.role].label).join('; ');
-        const base = { last_name: person.last_name, first_name: person.first_name, rank: person.rank_abbr ?? '', username: CAC_USERNAME.test(person.username) ? '' : person.username, status: person.active ? 'active' : 'off', unit_instance_roles: instanceRoles };
+        const base = { last_name: person.last_name, first_name: person.first_name, rank: person.rank_abbr ?? '', username: isCardUsername(person.username) ? '' : person.username, status: person.active ? 'active' : 'off', unit_instance_roles: instanceRoles };
         return person.units.length
           ? person.units.map((u) => ({ ...base, unit_id: u.unit_id, unit: u.unit, billet: u.billet ?? '', primary: u.is_primary ? 'yes' : '', unit_roles: u.roles ?? '' }))
           : [{ ...base, unit_id: '', unit: '', billet: '', primary: '', unit_roles: '' }];
@@ -685,14 +693,16 @@ orgsRouter.get('/:orgId/unit-roles', inOrg('org.roles', 'org.members', 'org.owne
 
 orgsRouter.get('/:orgId/configuration', inOrg('org.view'), wrap((req, res) => res.json(unitConfiguration(req.ctx, orgOf(req).id) satisfies Configuration)));
 
-const text = (max: number) => z.string().max(max);
 const billetBody = z.object({ unit_id: z.string().max(64).nullish(), title: text(80).optional(), code: text(20).nullish(), description: text(300).nullish(), active: z.boolean().optional() });
 const dutyTypeBody = z.object({ code: text(20).optional(), name: text(60).optional(), description: text(300).nullish(), active: z.boolean().optional() });
 const errorTypeBody = z.object({ code: text(20).optional(), name: text(80).optional(), description: text(300).nullish(), active: z.boolean().optional() });
 const trainingTypes = TRAINING_TYPES as unknown as [(typeof TRAINING_TYPES)[number], ...Array<(typeof TRAINING_TYPES)[number]>];
+// Said in the words saveTrainingRequirement uses for the same limit, since a value past it is refused here first.
+const MONTHS = '1 to 120 months.';
+const intervalMonths = z.number().int(MONTHS).min(1, MONTHS).max(120, MONTHS).nullish();
 const requirementBody = z.object({
   unit_id: z.string().max(64).nullish(), title: text(120).optional(), type: z.enum(trainingTypes).optional(), course_code: text(40).nullish(),
-  interval_months: z.number().int().min(1).max(120).nullish(), description: text(300).nullish(), active: z.boolean().optional(),
+  interval_months: intervalMonths, description: text(300).nullish(), active: z.boolean().optional(),
 });
 
 orgsRouter.post('/:orgId/billets', inOrg('org.config'), wrap((req, res) => {
@@ -787,12 +797,12 @@ orgsRouter.get('/:orgId/configuration/export', inOrg('org.export'), wrap(async (
 const configurationFile = z.object({
   format: z.literal(UNIT_CONFIG_FORMAT),
   generated_at: z.string().max(40).optional(),
-  organization: z.object({ id: z.string().max(64), name: z.string().max(120) }).optional(),
+  organization: z.object({ id: z.string().max(64), name: text(120) }).optional(),
   billets: z.array(z.object({ unit_id: z.string().max(64).nullish(), title: text(80).trim().min(1), code: text(20).nullish(), description: text(300).nullish() })).max(2000).default([]),
   dutyTypes: z.array(z.object({ code: text(20).default(''), name: text(60).trim().min(1), description: text(300).nullish() })).max(500).default([]),
   trainingRequirements: z.array(z.object({
     unit_id: z.string().max(64).nullish(), title: text(120).trim().min(1), type: z.enum(trainingTypes), course_code: text(40).nullish(),
-    interval_months: z.number().int().min(1).max(120).nullish(), description: text(300).nullish(),
+    interval_months: intervalMonths, description: text(300).nullish(),
   })).max(2000).default([]),
   errorReportTypes: z.array(z.object({ code: text(20).default(''), name: text(80).trim().min(1), description: text(300).nullish() })).max(500).default([]),
   settings: z.object({
@@ -829,12 +839,12 @@ orgsRouter.post('/:orgId/configuration/import', inOrg('org.config'), wrap((req, 
 orgsRouter.get('/:orgId/access', inOrg('org.access', 'org.audit'), wrap((req, res) => res.json({ grants: accessForOrg(req.ctx, orgOf(req).id) } satisfies OrgAccess)));
 
 orgsRouter.post('/:orgId/access/:id/approve', inOrg('org.access'), wrap((req, res) => {
-  const { note } = parse(z.object({ note: z.string().max(500).nullish() }), req.body ?? {});
+  const { note } = parse(z.object({ note: text(500).nullish() }), req.body ?? {});
   res.json(decideAccess(req.ctx, req.user, orgOf(req).id, String(req.params.id), true, note ?? null, ip(req)) satisfies AccessGrant);
 }));
 
 orgsRouter.post('/:orgId/access/:id/deny', inOrg('org.access'), wrap((req, res) => {
-  const { note } = parse(z.object({ note: z.string().max(500).nullish() }), req.body ?? {});
+  const { note } = parse(z.object({ note: text(500).nullish() }), req.body ?? {});
   res.json(decideAccess(req.ctx, req.user, orgOf(req).id, String(req.params.id), false, note ?? null, ip(req)) satisfies AccessGrant);
 }));
 

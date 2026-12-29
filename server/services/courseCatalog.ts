@@ -26,6 +26,7 @@ import { zonedDay } from '../lib/clock.ts';
 import { zoneOf } from '../lib/zone.ts';
 import { infrastructureFileProblem } from '../../shared/dataTransfer.ts';
 import { MAX_IMPORT_COLUMNS, parseDelimited } from '../../shared/csv.ts';
+import { showsNoFigure } from '../../shared/sheetValues.ts';
 import type { CourseSourceInput } from '../../shared/courseSchemas.ts';
 import {
   CATALOG_FIELDS, CATALOG_HEADERS, CATALOG_LIMITS, CEUS_MAX, COURSE_CODE_MAX, MAX_CATALOG_BYTES, MAX_CATALOG_ROWS, STAGED_CATALOG_HOURS,
@@ -210,10 +211,10 @@ function columnsOf(headers: string[]): { index: Partial<Record<CatalogField, num
   return { index, named, ignored: ignored.slice(0, 50) };
 }
 
-/** A number as a workbook or a person writes it ("40", "1,200", "2.3333333333", ".5"), kept to four decimal places. */
+/** A number as a workbook or a person writes it ("40", "1,200", "2.3333333333", ".5"), kept to four decimal places. A lone dash is none. */
 function readNumber(raw: string, max: number): number | null | 'bad' {
   const v = raw.trim();
-  if (!v) return null;
+  if (showsNoFigure(v)) return null;
   const plain = /^\d{1,3}(,\d{3})+(\.\d{1,20})?$/.test(v) ? v.replace(/,/g, '') : v;
   if (!/^(\d{1,6}(\.\d{1,20})?|\.\d{1,20})$/.test(plain)) return 'bad';
   const n = Math.round(Number(plain) * 10_000) / 10_000;

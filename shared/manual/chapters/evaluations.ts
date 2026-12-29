@@ -43,7 +43,7 @@ export const EVALUATIONS: ManualChapter = {
             { text: 'Open **Evaluations & Reports → Analysis** and choose **Narrative**. Choose the period the evaluation covers.' },
             { text: 'Choose the **Format**, **Bullets** or **Paragraph**, the **Length**, and the **Density**: **Best fit**, **Full** or **Compact**. Tick **Spell out acronyms** if your senior wants them spelled out.' },
             { text: 'Under **Sources**, select **Leave out** beside an entry that should not be in the text, **Put back** to return one, or **Always keep** to keep one that did not fit.' },
-            { text: 'To join two statements about one result, select **Group with another statement**, choose the other, and select **Group them**.' },
+            { text: 'To join two statements about one result, select one in the text, open **Group with another statement**, and select **Group** beside the other. Where Vantage offers a group under **Groups**, select **Group them**.' },
             { text: 'Read **Reviewer** and its grade, and what it says would add to it. Select **Another wording** for a different draft from the same entries.' },
             { text: 'Select a sentence to see where it came from, why it made the cut, and the other ways it can be written.' },
             { text: 'To change the words yourself, select **Edit text** and write in the box. Select **Copy** to copy the text.' },
@@ -56,6 +56,7 @@ export const EVALUATIONS: ManualChapter = {
           troubleshooting: [
             { problem: 'The narrative says nothing was logged in this period.', fix: 'Widen the period, or log the work you did.' },
             { problem: 'Format, Length and Density do nothing.', fix: 'They wait while your edited text stands. Select **Back to the written version** to use them again, or **Start over** to clear every choice.' },
+            { problem: 'Group with another statement is not shown.', fix: 'No other statement of the same area can be joined to that one, or you are looking at your edited text.' },
             { problem: 'The page warns that the record changed after the narrative was edited.', fix: 'An entry changed since you edited the text. Select **Check the narrative** and read it against the record.' },
           ],
           permissions: 'Everyone, for their own record.',
@@ -84,7 +85,7 @@ export const EVALUATIONS: ManualChapter = {
       id: 'bullets',
       title: 'The bullet package',
       paragraphs: [
-        'The **Bullets** view writes one bullet for each entry that has a result and a number, grouped by evaluation area. **Bullet style** writes them in the JEPES or FITREP style, or as for a résumé, and **Bullets per area** sets how many each area holds. Entries Vantage held back are listed under **Held back from the input**, each with the reason.',
+        'The **Bullets** view writes bullets from the finished work in the period, grouped by evaluation area, the strongest first. **Bullet style** writes them in the JEPES or FITREP style, or as for a résumé, and **Bullets per area** sets how many each area holds. An entry with no result or number can still get one, ranked below stronger work, and repeated work of one kind may be written as a single total. Entries Vantage held back are listed under **Held back from the input**, each with the reason.',
       ],
       workflows: [
         {
@@ -92,16 +93,16 @@ export const EVALUATIONS: ManualChapter = {
           title: 'Copy your bullet package',
           purpose: 'Take your strongest accomplishments, written as bullets, into a counseling, an award write-up or your evaluation input.',
           when: 'You need bullets for a write-up, or your senior asks for them.',
-          needs: ['Entries logged with a result and a number.'],
+          needs: ['Entries logged in the period. Those with a result and a number make the strongest bullets.'],
           steps: [
             { text: 'Open **Evaluations & Reports → Analysis** and choose **Bullets**. Choose the period.' },
             { text: 'Choose a **Bullet style** and how many **Bullets per area**.' },
             { text: 'Select **Copy all**, or the copy button beside one bullet.' },
           ],
           result: 'The bullets are copied, ready to paste where you need them.',
-          mistakes: ['Logging work without a result or a number, then expecting it among the bullets. Those entries are held back; add what came of the work to the entry.'],
+          mistakes: ['Copying a bullet that says only what you did. An entry with no result or number is still printed, as a weak bullet; add what came of the work to the entry first.'],
           troubleshooting: [
-            { problem: 'The view says there is nothing to package.', fix: 'No entry in the period has a result and a number. Add them to the entries that should count.' },
+            { problem: 'The view says there is nothing to package.', fix: 'The period holds no finished work. Widen the period, or log the work you did.' },
           ],
           permissions: 'Everyone, for their own record.',
         },
@@ -123,17 +124,17 @@ export const EVALUATIONS: ManualChapter = {
           needs: ['The period the report covers.', 'The records it should cite, already logged.'],
           steps: [
             { text: 'Open **Evaluations & Reports → Write a JEPES or FITREP report** and select **New report**.' },
-            { text: 'Give it a **Title**, choose the **Period**, and select **Start**. The period stays as you set it; only records dated inside it can be cited.' },
+            { text: 'Give it a **Title**, choose the **Period**, and select **Start**. The period stays as you set it; only records with at least one day inside it can be cited, and an award goes by its award date.' },
             { text: 'Select **Choose records**, tick the records the report cites, and select the **Use** button, which counts them.' },
             { text: 'Write each section under its heading: **Mission accomplishment**, **Leadership** and **Individual character** to start. Select **Add a section** for another, and rename any heading.' },
             { text: 'To check a claim, select a cited record in the list beside the text, then **Back to writing**.' },
             { text: 'Say under **What changed in this revision** what you did, and select **Save revision**.' },
           ],
-          result: 'The report is saved as a revision, with the records it cites. It is listed under **Your reports**, and **Records → Drafts** lists it as a draft waiting on you.',
+          result: 'The report is saved as a revision, with the records it cites. It is listed on **Write a JEPES or FITREP report**, and **Records → Drafts** lists it as a draft waiting on you.',
           mistakes: ['Citing records the text does not use. Cite what each claim stands on, so a reader can check it.'],
           troubleshooting: [
             { problem: 'Save revision cannot be selected.', fix: 'A report cannot be saved without cited records. Select **Choose records** first.' },
-            { problem: 'The record picker says nothing is in this period.', fix: 'Nothing you logged is dated inside the report’s period. Log the work first, or start a new report for a wider period.' },
+            { problem: 'The record picker says nothing is in this period.', fix: 'Nothing you logged has a day inside the report’s period. Log the work first, or start a new report for a wider period.' },
             { problem: 'Vantage says the wording was written against facts that have since changed.', fix: 'Read the records marked as changed, select **I have read the updated facts**, correct the text if it needs it, and save again.' },
           ],
           permissions: 'Everyone, for their own record. A written report is private to its author.',
@@ -145,7 +146,7 @@ export const EVALUATIONS: ManualChapter = {
           when: 'Your senior or a reviewer asks for your report, or you keep a copy of a finished one.',
           needs: ['A report with at least one saved revision.'],
           steps: [
-            { text: 'Open the report from **Your reports**.' },
+            { text: 'Open the report from **Write a JEPES or FITREP report**.' },
             { text: 'Select **Export revision** to export the latest, or select **History** and **Export** beside an earlier revision.' },
           ],
           result: 'A text file downloads holding that revision as it was saved, with the records it cites.',

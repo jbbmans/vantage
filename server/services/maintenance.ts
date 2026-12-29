@@ -6,8 +6,10 @@ import type { AppContext, MaintenanceWindow, SessionUser } from '../context.ts';
 import { whoActs } from '../context.ts';
 import { badRequest, conflict } from '../lib/errors.ts';
 import { now } from '../lib/ids.ts';
+import { momentInWords } from '../lib/momentInWords.ts';
 import { pruneSessions, sessionCount } from '../auth/sessions.ts';
-import { audit, verifyAuditChain } from './audit.ts';
+import { audit } from './audit.ts';
+import { verifyAuditTrail } from './recovery.ts';
 import { verifyAllCases } from './caseSeal.ts';
 import { notifyStaff } from './notifications.ts';
 import { installTopologyGuard } from './deployment.ts';
@@ -38,8 +40,7 @@ export function maintenanceNotice(ctx: AppContext): string {
   if (!window?.until) return `${said} Try again shortly.`;
   // Past the expected end it says so, rather than naming a time already gone. Staff see the overrun on Operations.
   if (Date.parse(window.until) <= Date.now()) return `${said} It is taking longer than planned. Try again shortly.`;
-  const by = new Date(window.until).toLocaleString('en-US', { timeZone: ctx.config.timezone, month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', timeZoneName: 'short' });
-  return `${said} It is expected to end by ${by}.`;
+  return `${said} It is expected to end by ${momentInWords(ctx, window.until)}.`;
 }
 
 /** The part of the window anyone may see before signing in: never the reason, which is for staff and the audit trail. */
@@ -154,7 +155,7 @@ export const MAINTENANCE_TASKS: Record<string, MaintenanceTask> = {
     hint: 'Recomputes the audit trail’s chain and every document history’s seal. Changes nothing.',
     needsMaintenance: false,
     run: (ctx) => {
-      const chain = verifyAuditChain(ctx);
+      const chain = verifyAuditTrail(ctx);
       const cases = verifyAllCases(ctx);
       return {
         ok: chain.ok && cases.ok,

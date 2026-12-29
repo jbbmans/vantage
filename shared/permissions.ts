@@ -119,7 +119,7 @@ export type OrgRole = 'owner' | 'admin' | 'records' | 'auditor';
 const ALL_ORG = ORG_PERMISSION_LIST.map((p) => p.key) as OrgPermission[];
 export const ORG_ROLES: Record<OrgRole, { label: string; description: string; permissions: OrgPermission[] }> = {
   owner: { label: 'Lead Unit Manager', description: 'A Unit Manager who also assigns the Unit Instance’s roles, decides whether Vantage support needs approval, and runs retention, holds and the privacy inventory. Does not read Marines’ records.', permissions: ALL_ORG },
-  admin: { label: 'Unit Manager', description: 'Runs the Unit Instance’s structure and configuration: members, units and teams, billets, unit roles, duty and training configuration, work settings, the personnel feed and its exports. Does not read Marines’ records.', permissions: ['org.view', 'org.settings', 'org.members', 'org.units', 'org.roles', 'org.config', 'org.personnel', 'org.export', 'org.audit'] },
+  admin: { label: 'Unit Manager', description: 'Runs the Unit Instance’s structure and configuration: members, units and teams, billets, unit roles, duty and training configuration, work settings, the personnel feed and its exports. Reads the audit trail. Does not read Marines’ records.', permissions: ['org.view', 'org.settings', 'org.members', 'org.units', 'org.roles', 'org.config', 'org.personnel', 'org.export', 'org.audit'] },
   records: { label: 'Records Officer', description: 'Retention schedules, legal holds, the privacy inventory and the audit trail.', permissions: ['org.view', 'org.retention', 'org.holds', 'org.audit', 'org.privacy'] },
   auditor: { label: 'Unit Auditor', description: 'Reads the audit trail and the privacy inventory. Changes nothing.', permissions: ['org.view', 'org.audit', 'org.privacy'] },
 };

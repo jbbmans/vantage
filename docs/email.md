@@ -21,7 +21,7 @@ Vantage can deliver its own mail. For each recipient it looks up the receiving d
 4. Press **Check everything** again until all three read *Published*, then **Send test** to an address you can open. In the message's original headers, look for `dkim=pass` and `dmarc=pass`.
 5. After a week of clean delivery, change the DMARC record to `p=reject`.
 
-A receiver that answers "try again later" (greylisting, a busy server) is retried automatically on a backoff for up to two days, or 30 minutes for a reset link, which is dead after that anyway. The queued copy is encrypted and deleted when it is delivered or given up. A refusal is final and its exact reason is shown on the Email tab and in `email_log`.
+A receiver that answers "try again later" (greylisting, a busy server) is retried automatically on a backoff for up to two days. A message whose link stops working sooner is retried only until it does: 30 minutes for a reset link, an hour for an address confirmation. Sign-in details are retried for the three days their link works, the weekly digest for 12 hours and a console test for an hour. The queued copy is encrypted and deleted when it is delivered or given up. A refusal is final and its exact reason is shown on the Email tab and in `email_log`.
 
 ### What the host has to allow
 
@@ -56,7 +56,8 @@ Resend accepts a few requests a second. When it answers 429 (or is briefly unava
 
 ## SMTP
 
-Any SMTP relay works: `VANTAGE_EMAIL_PROVIDER=smtp` and `SMTP_URL=smtps://user:pass@smtp.example.com:465`.
+Any SMTP relay works: `VANTAGE_EMAIL_PROVIDER=smtp` and `SMTP_URL=smtps://user:pass@smtp.example.com:465`. An address
+that does not begin with `smtp://` or `smtps://` stops the start.
 
 On MCEN the relay is reached only over TLS 1.2 or later, to a certificate that checks: `smtps://` (465), or `smtp://`
 that must start TLS (587). An `SMTP_URL` that sets its own TLS terms in its query stops the start, as does a `%` in
@@ -70,7 +71,7 @@ roots, so a relay certificate signed by an enterprise CA needs that CA in `NODE_
 - Invitations: 7-day link, sent when the leader supplies an address.
 - Email change: confirmation link before the address changes.
 - Weekly digest: opt-in per user, at their chosen day and hour in the time zone they chose, or the instance's when they chose none; what they logged, what is overdue, and what is closing.
-- Team messages: a leader who manages a unit's members can email everyone in it and the teams beneath it from **Team → Email the team**. Each Marine gets their own copy, replies go to the leader, everyone also sees it in Vantage, and it is recorded in the unit's access log. Five messages an hour per leader.
+- Team messages: a leader who manages a unit's members can email everyone in it and the teams beneath it from **Personnel → Roster → Email the team**. Each Marine gets their own copy, replies go to the leader, everyone also sees it in Vantage, and it is recorded in the unit's access log. Five messages an hour per leader.
 
 ## Team messages and their files
 

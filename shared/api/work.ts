@@ -59,6 +59,7 @@ export interface PreviewResult {
   sheet_name: string;
   total_rows: number;
   will_insert: NormalizedRow[];
+  /** `changes`: the fields a row changes, then the heading of each changed column that none of those fields was read from. */
   will_update: Array<NormalizedRow & { existing_id: string; claimed_by: string | null; changes: string[]; revisions: Array<{ field: string; from: string | null; to: string | null }> }>;
   procedures?: Record<string, number>;
   readings: PreviewReading[];
@@ -108,6 +109,16 @@ export interface WorkActionRow {
   activity_id: string | null; idempotency_key: string | null; created_at: string;
 }
 
+/** What an action takes at most, in characters. `entry` is what of its note the record entry drafted from it can hold. */
+export const ACTION_LIMITS = { note: 5000, entry: 2000, unit_label: 60 } as const;
+
+/** Why a note cannot be recorded as it stands, said on the form before it is sent and by the server that refuses it. */
+export function actionNoteProblem(length: number, intoRecord: boolean): string | undefined {
+  if (length > ACTION_LIMITS.note) return `This takes ${ACTION_LIMITS.note.toLocaleString('en-US')} characters at most. Shorten what happened.`;
+  if (intoRecord && length > ACTION_LIMITS.entry) return `Your own record takes ${ACTION_LIMITS.entry.toLocaleString('en-US')} characters at most. Shorten what happened, or untick “Also add this to my own record” to keep all of it on the document.`;
+  return undefined;
+}
+
 /** POST /api/work/items/:id/actions: the action, the work after it, and the record entry drafted from it, if any. */
 export interface WorkActionResult { action: WorkActionRow; item: WorkItemView; activity_id: string | null; replayed: boolean }
 
@@ -127,11 +138,13 @@ export interface ClearQueuePreview {
   held_by_others: Array<{ user_id: string; name: string; count: number }>;
 }
 
-/** GET /api/work/deleted: a case deleted in the last 30 days that the reader may restore. */
+/** A case deleted in the last 30 days that the reader may restore. */
 export interface DeletedWorkEntry {
   id: string; reference: string | null; natural_key: string | null; title: string; amount: WorkItemView['amount']; unit_id: string | null;
   deleted_at: string; restorable_until: string;
 }
+/** GET /api/work/deleted: the newest of them, and how many there are in all. */
+export interface DeletedWork { items: DeletedWorkEntry[]; total: number }
 
 /** A saved arrangement of the workbench as stored, its filters JSON text. Saving one answers with it. */
 export interface WorkViewRow { id: string; user_id: string; unit_id: string | null; name: string; shared: number; config: string; created_at: string; updated_at: string }

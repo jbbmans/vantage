@@ -72,7 +72,7 @@ recordsRouter.get('/goals/:id/contributors', wrap((req, res) => {
   // them anyway. A member who can see the goal still sees its progress, which is a total.
   const scope = scopeFor(req.ctx, req.user, req);
   if (raw.measure_scope === 'unit' && !can(scope, PERMISSIONS.VIEW_RECORDS, raw.unit_id as string | null)) return res.json([] satisfies GoalContributor[]);
-  res.json(goalContributors(req.ctx, raw as never, { scope, userId: req.user.id }));
+  res.json(goalContributors(req.ctx, raw as never, { scope, userId: req.user.id, ip: clientIp(req) }));
 }));
 
 recordsRouter.post('/activities/import', wrap((req, res) => {
@@ -224,7 +224,8 @@ recordsRouter.get('/counselings/:id/worksheet', wrap((req, res) => {
 
 // Files on records, and a training's evidence (ADR-0025). Whoever may open the record may list and open its files;
 // whoever may edit it may add one, correct what is said about one, and remove one. Nothing here asks for a permission
-// of its own: a file is exactly as reachable as the record it hangs on.
+// of its own: a file is exactly as reachable as the record it hangs on. A counseling's files, a signed worksheet among
+// them, are the exception: they are for whoever may take its worksheet out (ADR-0027 §6a).
 const attachmentBody = (req: express.Request, res: express.Response, next: express.NextFunction) =>
   express.raw({ type: () => true, limit: limitOf(req.ctx, 'attachmentMaxBytes') })(req, res, next);
 
@@ -237,6 +238,7 @@ function attachableRecord(req: express.Request, needEdit = false, again = false)
   const scope = again ? scopeFor(req.ctx, req.user) : scopeFor(req.ctx, req.user, req);
   // A counseling draft, or one shared for review, is not there for anyone else: the same 404 as an id that is not (ADR-0027).
   if (!canRead(scope, req.user.id, row)) throw unfinalized(row) ? notFound('No such record.') : forbidden('You cannot read attachments for that record.');
+  if (table === 'counselings') assertTakesOutCounseling(req.ctx, req.user, row, again ? {} : req);
   // A final counseling's counselor keeps its files, a signed worksheet among them, though its words no longer change (ADR-0027).
   if (needEdit && !(table === 'counselings' ? mayManageCounselingFiles(req.ctx, scope, req.user.id, row) : canEdit(scope, req.user.id, row))) throw forbidden('That record is not yours to update.');
   return { table, row };
@@ -322,20 +324,20 @@ recordsRouter.post('/:table/:id/attachments', wrap((req, _res, next) => { upload
   if (liveCount(req, table, current.id) >= limit) throw full();
   const id = newId();
   try {
-    // This handler awaits the scan, so it runs outside the request's transaction (wrap): the file and the move of its
-    // duty's version are written together here, or not at all.
+    // This handler awaits the scan, so it runs outside the request's transaction (wrap): the file, the move of its
+    // duty's version and the audit entry are written together here, or not at all.
     ctx.db.transaction(() => {
       // The file keeps the unit its record sits in now, so a later move is judged by where it was added (ADR-0008).
       ctx.db.prepare('INSERT INTO attachments (id, record_table, record_id, uploaded_by, unit_id, original_name, mime_type, size_bytes, sha256, content, created_at, kind, description, scan_status) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
         .run(id, table, current.id, req.user.id, current.unit_id ?? null, inspected.filename, inspected.mime, inspected.size, inspected.sha256, req.body, now(), details.kind, details.description, scanStatus);
       filesChanged(ctx, table, current.id);
-    })();
+      // The trail names the file and what it is, never its name or what was written about it.
+      audit(ctx, { actor_id: req.user.id, action: 'upload_attachment', entity: table, entity_id: current.id, subject_id: current.user_id !== req.user.id ? current.user_id : null, unit_id: current.unit_id, detail: `attachment ${id}; ${inspected.size} bytes; ${inspected.mime}${details.kind ? `; ${details.kind}` : ''}; scan ${scanStatus}`, ip: clientIp(req) });
+    }).immediate();
   } catch (error) {
     if (String((error as Error).message).includes('UNIQUE')) throw conflict('That exact file is already attached.', 'duplicate_attachment');
     throw error;
   }
-  // The trail names the file and what it is, never its name or what was written about it.
-  audit(ctx, { actor_id: req.user.id, action: 'upload_attachment', entity: table, entity_id: current.id, subject_id: current.user_id !== req.user.id ? current.user_id : null, unit_id: current.unit_id, detail: `attachment ${id}; ${inspected.size} bytes; ${inspected.mime}${details.kind ? `; ${details.kind}` : ''}; scan ${scanStatus}`, ip: clientIp(req) });
   const saved = ctx.db.prepare(`${ATTACHMENT_SELECT} WHERE a.id = ?`).get(id) as AttachmentRecord;
   res.status(201).json(attachmentMeta(saved));
 }));

@@ -8,7 +8,8 @@ import { VERSION } from '../version.ts';
 import { newId, now } from '../lib/ids.ts';
 import { parseJson } from '../lib/json.ts';
 import { conflict, notFound } from '../lib/errors.ts';
-import { audit, recentChainCheck, type ChainCheck } from './audit.ts';
+import { audit, type ChainCheck } from './audit.ts';
+import { recentTrailCheck } from './recovery.ts';
 import { auditForwardingStatus } from './auditSink.ts';
 import { backupHistory } from './backupLog.ts';
 import { drillHistory } from './drillLog.ts';
@@ -188,6 +189,43 @@ export function trackedJob(ctx: AppContext, name: string, label: string, everyMs
   return async () => { await runJob(ctx, job, fn, null); };
 }
 
+/**
+ * A job this far apart is run by the age of its last saved run, not by a timer of its own: a service restarted or
+ * released more often than that would begin the timer again each time and never come to the job.
+ */
+export const LONG_INTERVAL_MS = 6 * 3_600_000;
+const LONG_JOBS_SINCE = 'long_jobs_since';
+
+/** Notes when this database's scheduled jobs first ran, once: a job with no saved run is counted from then. */
+export function noteJobsStarted(ctx: AppContext) {
+  if (metaGet(ctx.db, LONG_JOBS_SINCE) === null) metaSet(ctx.db, LONG_JOBS_SINCE, now());
+}
+
+/** When a job last ran: in this process, or for one far apart in any process that shares the database. */
+function lastRunOf(ctx: AppContext, state: JobState): string | null {
+  if (state.everyMs < LONG_INTERVAL_MS) return state.lastRunAt;
+  const saved = (ctx.db.prepare('SELECT MAX(started_at) AS at FROM job_runs WHERE job = ?').get(state.name) as { at: string | null }).at;
+  // This process's own run counts too, so a run that could not be saved is not run again at every look.
+  return [saved, state.lastRunAt].filter((at): at is string => at !== null).sort().at(-1) ?? null;
+}
+
+/** The moment a job's next run is counted from: its last run, or without one the start of its schedule. */
+const countedFrom = (ctx: AppContext, state: JobState, last: string | null) =>
+  Date.parse(last ?? (state.everyMs < LONG_INTERVAL_MS ? null : metaGet(ctx.db, LONG_JOBS_SINCE)) ?? state.registeredAt);
+
+/**
+ * Runs a registered job when its interval has passed since its last run, less a minute so an hourly look does not slip an
+ * hour. A look that finds it not due starts nothing and saves nothing. Never throws.
+ */
+export async function runWhenDue(ctx: AppContext, name: string, at = Date.now()): Promise<void> {
+  const job = jobs.get(ctx)?.get(name);
+  if (!job) return;
+  try {
+    if (at - countedFrom(ctx, job.state, lastRunOf(ctx, job.state)) < job.state.everyMs - 60_000) return;
+  } catch (e) { console.warn(`${job.state.label}: its last run could not be read: ${(e as Error).message}`); return; }
+  await runJob(ctx, job, job.fn, null);
+}
+
 const resultOf = (value: unknown) => (typeof value === 'string' && value.trim() ? value.replace(/\s+/g, ' ').trim().slice(0, 300) : null);
 
 /**
@@ -283,9 +321,10 @@ export async function runJobByHand(ctx: AppContext, user: SessionUser, name: str
 export function jobStatus(ctx: AppContext, at = Date.now()): JobStatus[] {
   return [...(jobs.get(ctx)?.values() ?? [])].map(({ state: job }) => {
     // Twice the interval and a minute's grace: a job later than that is not running.
-    const due = Date.parse(job.lastRunAt ?? job.registeredAt) + job.everyMs * 2 + 60_000;
+    const lastRunAt = lastRunOf(ctx, job);
+    const due = countedFrom(ctx, job, lastRunAt) + job.everyMs * 2 + 60_000;
     const overdue = at > due;
-    return { ...job, overdue, status: (job.consecutiveFailures || overdue ? 'warn' : 'ok') as HealthStatus };
+    return { ...job, lastRunAt, overdue, status: (job.consecutiveFailures || overdue ? 'warn' : 'ok') as HealthStatus };
   });
 }
 
@@ -319,16 +358,19 @@ function diskCheck(ctx: AppContext): HealthCheck | null {
   } catch (e) { return { id: 'disk', label: 'Disk', status: 'warn', summary: `Free space could not be read: ${(e as Error).message}` }; }
 }
 
-function auditChecks(ctx: AppContext, verified?: ChainCheck): HealthCheck[] {
+/** A wait in the unit a reader would say it in, as a backup's age is. */
+const waited = (ms: number) => (ms < 7_200_000 ? `${Math.floor(ms / 60_000)} minutes` : ms < 172_800_000 ? `${Math.floor(ms / 3_600_000)} hours` : `${Math.floor(ms / 86_400_000)} days`);
+
+function auditChecks(ctx: AppContext, at: number, verified?: ChainCheck): HealthCheck[] {
   // Every health report shares the chain check of the last minute: verifying walks the whole service's log.
-  const chain = verified ?? recentChainCheck(ctx);
+  const chain = verified ?? recentTrailCheck(ctx);
   const checks: HealthCheck[] = [{ id: 'audit_chain', label: 'Audit trail', status: chain.ok ? 'ok' : 'fail', summary: chain.ok ? `Intact across ${chain.count} entries.` : `Broken: ${chain.reason}.` }];
-  const forwarding = auditForwardingStatus(ctx);
+  const forwarding = auditForwardingStatus(ctx, at);
   const mcen = ctx.config.deployment.profile === 'mcen';
   if (forwarding.syslog) {
     const s = forwarding.syslog;
-    const trouble = !s.connected || s.dropped > 0;
-    checks.push({ id: 'audit_forwarding', label: 'Audit forwarding', status: trouble ? 'warn' : 'ok', summary: `${s.transport.toUpperCase()} to ${s.target}: ${s.connected ? 'connected' : 'not connected'}, ${s.sent} sent, ${s.queued} waiting, ${s.dropped} dropped.${s.lastError ? ` Last error: ${s.lastError}` : ''}` });
+    const trouble = !s.connected || s.dropped > 0 || s.late;
+    checks.push({ id: 'audit_forwarding', label: 'Audit forwarding', status: trouble ? 'warn' : 'ok', summary: `${s.transport.toUpperCase()} to ${s.target}: ${s.connected ? 'connected' : 'not connected'}, ${s.sent} sent, ${s.queued} waiting, ${s.dropped} dropped.${s.late ? ` The oldest waiting record is ${waited(at - Date.parse(s.waitingSince!))} old.` : ''}${s.lastError ? ` Last error: ${s.lastError}` : ''}` });
   } else if (forwarding.stdout) checks.push({ id: 'audit_forwarding', label: 'Audit forwarding', status: 'ok', summary: 'Each entry is written to standard output for the host’s log collector.' });
   else checks.push({ id: 'audit_forwarding', label: 'Audit forwarding', status: mcen ? 'warn' : 'info', summary: 'Audit entries stay in the database only. Set VANTAGE_AUDIT_SYSLOG or VANTAGE_AUDIT_STDOUT to send them to the SIEM.' });
   return checks;
@@ -342,6 +384,10 @@ function backupCheck(ctx: AppContext, at: number): HealthCheck {
 }
 
 function emailCheck(ctx: AppContext, at: number): HealthCheck {
+  // Email somebody chose but did not finish setting up is a fault to fix; email left off is a choice.
+  const { provider } = ctx.config.email;
+  const missing = ctx.mailer.enabled ? null : provider === 'resend' ? 'RESEND_API_KEY' : provider === 'smtp' ? 'SMTP_URL' : null;
+  if (missing) return { id: 'email', label: 'Email', status: 'warn', summary: `VANTAGE_EMAIL_PROVIDER is ${provider}, but ${missing} is not set, so nothing is sent by email.` };
   if (!ctx.mailer.enabled) return { id: 'email', label: 'Email', status: 'info', summary: 'No mail relay is set, so nothing is sent by email.' };
   const since = new Date(at - 86_400_000).toISOString();
   const failures = ctx.db.prepare("SELECT kind, COUNT(*) AS n FROM email_log WHERE status = 'failed' AND created_at >= ? GROUP BY kind ORDER BY n DESC, kind").all(since) as Array<{ kind: string; n: number }>;
@@ -425,7 +471,7 @@ function upgradeCheck(ctx: AppContext): HealthCheck | null {
 function restoreCheck(ctx: AppContext, at: number): HealthCheck | null {
   const last = restoreHistory(ctx.db).at(-1);
   if (!last || at - Date.parse(last.at) > 14 * 86_400_000) return null;
-  if (last.method === 'detected') return { id: 'restore', label: 'Restore', status: 'warn', summary: `On ${last.at.slice(0, 10)} a start found the database replaced outside the restore command (${last.finding === 'other_database' ? 'another database' : 'put back to an earlier state'}). See Backup and restore.` };
+  if (last.method === 'detected') return { id: 'restore', label: 'Restore', status: 'warn', summary: `On ${last.at.slice(0, 10)} a start found the database replaced outside the restore command (${last.finding === 'other_database' ? 'another database' : 'put back to an earlier state'}). A Lead Vantage Administrator can see what changed under Backup and restore.` };
   return { id: 'restore', label: 'Restore', status: 'info', summary: `Restored on ${last.at.slice(0, 10)}${last.method === 'archive' ? ' from a service archive' : ' from a backup'}${last.lost ? `; ${last.lost.entries} audit entries after it were undone` : ''}.` };
 }
 
@@ -444,7 +490,7 @@ const formatCount = (n: number) => n.toLocaleString('en-US');
 /** Every check, worst first, and the service's status: the worst of them. Informational notes never lower it. */
 export function healthReport(ctx: AppContext, at = Date.now(), { chain }: { chain?: ChainCheck } = {}): HealthReport {
   const checks = [
-    databaseCheck(ctx), diskCheck(ctx), schemaCheck(ctx), upgradeCheck(ctx), ...auditChecks(ctx, chain), backupCheck(ctx, at), restoreCheck(ctx, at), emailCheck(ctx, at),
+    databaseCheck(ctx), diskCheck(ctx), schemaCheck(ctx), upgradeCheck(ctx), ...auditChecks(ctx, at, chain), backupCheck(ctx, at), restoreCheck(ctx, at), emailCheck(ctx, at),
     jobsCheck(ctx, at), upkeepCheck(ctx, at), ...signInChecks(ctx, at), maintenanceCheck(ctx, at), ...instanceChecks(ctx), notFoundCheck(),
   ].filter((c): c is HealthCheck => Boolean(c));
   const rank: Record<HealthStatus, number> = { fail: 0, warn: 1, info: 2, ok: 3 };

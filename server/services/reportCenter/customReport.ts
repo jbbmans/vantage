@@ -4,7 +4,7 @@ import { zonedDay } from '../../lib/clock.ts';
 import { recordPeriodClause } from '../timeframes.ts';
 import { stageOf } from '../cases.ts';
 import { withGoalProgress } from '../records.ts';
-import { isSummable, summableKeys, valueType } from '../../../shared/constants.ts';
+import { isDone, isSummable, summableKeys, valueType } from '../../../shared/constants.ts';
 import { STAGE_LABEL } from '../../../shared/caseModel.ts';
 import { CUSTOM_DATASETS, type Cell, type ReportColumn, type ReportFigure, type ReportQuery, type ReportSection } from '../../../shared/reportCatalog.ts';
 import { SCAN_READ, scanned, LIMIT_WORDS, r2, addTo, words, day, table, namesOf } from './helpers.ts';
@@ -21,22 +21,25 @@ const monthOrder = (g: string) => { if (g === 'Undated') return '0'; const [m, y
 
 /** The key a row's own flag sits under when its value is of a type that is listed but never added up. */
 const COUNTS = '__counts';
-/** A row's measure as a total adds it: a value of a type that is not added up adds nothing. */
-const measureOf = (r: Record<string, Cell>, m: string) => (m === 'dollar_amount' && r[COUNTS] === 0 ? 0 : Number(r[m]) || 0);
+/** And the key it sits under when the row is work planned and not yet done (isDone), which is listed but adds nothing. */
+const PLANNED = '__planned';
+/** A row's measure as a total adds it: a value of a type that is not added up adds nothing, nor does work only planned. */
+const measureOf = (r: Record<string, Cell>, m: string) => (r[PLANNED] === 1 || (m === 'dollar_amount' && r[COUNTS] === 0) ? 0 : Number(r[m]) || 0);
 
 /**
  * The rows a custom report lists, newest first, and when the read stopped at its cap, the count and the measures of
  * every record it would have held (`whole`). A goal's progress is worked out from its rows, so on a cut read its
- * measures add up the goals listed (`listedMeasures`).
+ * measures add up the goals listed (`listedMeasures`). `narrows` is whether a shorter period can bring the rest in.
  */
-interface CustomRead { rows: Array<Record<string, Cell>>; cut: boolean; whole: { count: number; measures: Record<string, number> } | null; listedMeasures: boolean }
+interface CustomRead { rows: Array<Record<string, Cell>>; cut: boolean; whole: { count: number; measures: Record<string, number> } | null; listedMeasures: boolean; narrows: boolean }
 
 /** The column a custom dataset is newest by, so a read cut at its cap keeps the latest records. */
 const CUSTOM_NEWEST: Record<string, string> = { activities: 'date', trainings: 'date', awards: 'date', counselings: 'date', goals: 'period_end', tasks: 'due_date' };
 
 /** Each measure a custom dataset adds up, in SQL on alias t, as measureOf adds it from a row. */
-function measureSql(m: string, summable: string): { sql: string; params: unknown[] } {
-  if (m === 'dollar_amount') return { sql: `COALESCE(SUM(CASE WHEN t.dollar_type IS NULL OR t.dollar_type = '' OR t.dollar_type IN (SELECT value FROM json_each(?)) THEN t.dollar_amount END), 0) AS ${m}`, params: [summable] };
+function measureSql(dataset: string, m: string, summable: string): { sql: string; params: unknown[] } {
+  if (m === 'dollar_amount') return { sql: `COALESCE(SUM(CASE WHEN t.status <> 'planned' AND (t.dollar_type IS NULL OR t.dollar_type = '' OR t.dollar_type IN (SELECT value FROM json_each(?))) THEN t.dollar_amount END), 0) AS ${m}`, params: [summable] };
+  if (dataset === 'activities') return { sql: `COALESCE(SUM(CASE WHEN t.status <> 'planned' THEN t.${m} END), 0) AS ${m}`, params: [] };
   return { sql: `COALESCE(SUM(t.${m}), 0) AS ${m}`, params: [] };
 }
 
@@ -50,8 +53,10 @@ function customRows(ctx: AppContext, t: ReportTarget, dataset: string, q: Report
     const names = namesOf(ctx, cases.map((c) => c.claimed_by));
     const at = Date.now();
     const whole = read.cut ? caseTotals(ctx, t, { ...q, procedure: undefined }, zonedDay(t.zone), {}, days) : null;
+    // A document still open is in every period that ends today, so when those alone pass the cap no shorter one helps.
+    const openPastCap = read.cut && caseTotals(ctx, t, { ...q, procedure: undefined }, zonedDay(t.zone), { state: 'open' }).count >= SCAN_READ;
     return {
-      cut: read.cut, listedMeasures: false,
+      cut: read.cut, listedMeasures: false, narrows: !openPastCap,
       whole: whole && { count: whole.count, measures: { amount: whole.amount } },
       rows: cases.map((c) => ({
         reference: c.reference, title: c.title, procedure: procedureLabel(c), stage: STAGE_LABEL[stageOf(c as never)] || null, amount: c.amount == null ? null : Number(c.amount),
@@ -76,7 +81,7 @@ function customRows(ctx: AppContext, t: ReportTarget, dataset: string, q: Report
   let whole: CustomRead['whole'] = null;
   if (read.cut) {
     // A goal's current value is its progress, worked out from its rows, so only its count is taken from every goal.
-    const measures = table === 'goals' ? [] : CUSTOM_DATASETS[dataset].measures.map((m) => measureSql(m, JSON.stringify(summableKeys(cfg))));
+    const measures = table === 'goals' ? [] : CUSTOM_DATASETS[dataset].measures.map((m) => measureSql(dataset, m, JSON.stringify(summableKeys(cfg))));
     const sums = ctx.db.prepare(`SELECT COUNT(*) AS count${measures.map((m) => `, ${m.sql}`).join('')} FROM ${table} t WHERE ${where.join(' AND ')}`)
       .get(...measures.flatMap((m) => m.params), ...params) as Record<string, number>;
     const { count, ...rest } = sums;
@@ -92,7 +97,7 @@ function customRows(ctx: AppContext, t: ReportTarget, dataset: string, q: Report
       quantity: n(r.quantity), unit_label: s(r.unit_label), dollar_amount: n(r.dollar_amount), dollar_type: r.dollar_type ? valueType(r.dollar_type as string, cfg)?.label || s(r.dollar_type) : null,
       result: s(r.result), organization: s(r.organization), system: s(r.system), status: words(s(r.status)), visibility: r.visibility === 'unit' ? 'Unit' : 'Private',
       // Whether its value counts toward a total, as the activity report counts it; never a column of its own.
-      [COUNTS]: isSummable(r.dollar_type as string | null, cfg) ? 1 : 0,
+      [COUNTS]: isSummable(r.dollar_type as string | null, cfg) ? 1 : 0, [PLANNED]: isDone(r) ? 0 : 1,
     }),
     trainings: (r) => ({ date: day(r.date as string), end_date: day(r.end_date as string), owner: owner(r), title: s(r.title), type: words(s(r.type)), hours: n(r.hours), provider: s(r.provider), status: words(s(r.status)) }),
     awards: (r) => ({ date: day(r.date as string), period_start: day(r.period_start as string), owner: owner(r), name: s(r.name), type: words(s(r.type)), status: words(s(r.status)), recommending_official: s(r.recommending_official), approving_authority: s(r.approving_authority) }),
@@ -101,7 +106,7 @@ function customRows(ctx: AppContext, t: ReportTarget, dataset: string, q: Report
     goals: (r) => ({ title: s(r.title), owner: owner(r), category: s(r.category), status: words(s(r.status)), current_value: n(r.current_value), target_value: n(r.target_value), unit_label: s(r.unit_label), period_start: day(r.period_start as string), period_end: day(r.period_end as string) }),
     tasks: (r) => ({ title: s(r.title), owner: owner(r), assignee: names.get((r.assignee_id || r.user_id) as string) || null, status: words(s(r.status)), priority: words(s(r.priority)), due_date: day(r.due_date as string) }),
   };
-  return { cut: read.cut, whole, listedMeasures: read.cut && table === 'goals', rows: rows.map(map[table]) };
+  return { cut: read.cut, whole, listedMeasures: read.cut && table === 'goals', narrows: true, rows: rows.map(map[table]) };
 }
 
 export function buildCustom(ctx: AppContext, t: ReportTarget, q: ReportQuery, period: Period | null): Built {
@@ -114,7 +119,7 @@ export function buildCustom(ctx: AppContext, t: ReportTarget, q: ReportQuery, pe
   // The Marine column says nothing on a report about one Marine, unless it is asked for.
   const picked = [...new Set(asked.length ? asked : ds.defaults.filter((c) => c !== 'owner' || t.subject === 'unit'))];
   const columns = picked.map((c) => ds.columns.find((x) => x.key === c)!);
-  const { rows, cut, whole, listedMeasures } = customRows(ctx, t, key, q, period);
+  const { rows, cut, whole, listedMeasures, narrows } = customRows(ctx, t, key, q, period);
   const sortKey = q.sort && ds.sorts.includes(q.sort) ? q.sort : ds.sorts[0];
   const dir = q.direction === 'asc' ? 1 : q.direction === 'desc' ? -1 : ds.columns.find((c) => c.key === sortKey)?.kind === 'date' ? -1 : 1;
   rows.sort((a, b) => {
@@ -157,10 +162,11 @@ export function buildCustom(ctx: AppContext, t: ReportTarget, q: ReportQuery, pe
     sections, primary: 'rows',
     notes: [
       sourceNote(ctx, t),
+      ...(rows.some((r) => r[PLANNED] === 1) ? ['Planned entries are listed, and left out of the totals until they are done.'] : []),
       ...(key === 'tasks' ? ['A task is in the period by its due date; one with no due date is left out of a dated period.'] : []),
       ...(key === 'counselings' ? ['Counselings are dated, never quoted.'] : []),
       ...(key === 'work' ? ['A document is in the period when it was open on any day of it.'] : []),
-      ...(cut ? [`Only the ${LIMIT_WORDS} ${key === 'work' ? 'documents due soonest' : 'newest records'} are listed, and a grouping counts those; ${listedMeasures ? 'the count is of every record, and the totals add up the ones listed' : 'the count and the totals are of every record'}. Narrow the period to see the rest.`] : []),
+      ...(cut ? [`Only the ${LIMIT_WORDS} ${key === 'work' ? 'documents due soonest' : 'newest records'} are listed, and a grouping counts those; ${listedMeasures ? 'the count is of every record, and the totals add up the ones listed' : 'the count and the totals are of every record'}.${narrows ? ' Narrow the period to see the rest.' : ''}`] : []),
     ],
     filters: [
       { label: 'Records', value: ds.label }, { label: 'Columns', value: columns.map((c) => c.label).join(', ') },

@@ -1,11 +1,14 @@
 import { test, after, before } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { startApp, enroll, PASSWORD, type TestApp } from './helpers.ts';
 import { PERMISSIONS } from '../../shared/permissions.ts';
 import { totpCode } from '../../server/auth/totp.ts';
 import { sanitizeEmailHtml } from '../../server/lib/sanitizeHtml.ts';
 import { parseMaradminFeed } from '../../server/services/maradmins.ts';
 import { resetLimiters } from '../../server/auth/limiter.ts';
+import { scheduledJobs } from '../../server/app.ts';
+import { healthReport } from '../../server/services/operations.ts';
 
 let app: TestApp;
 let op: { token: string; id: string; unitId: string };
@@ -171,6 +174,64 @@ test('the public health address says only that the service answers, and which cl
   assert.equal(r.status, 200);
   assert.deepEqual(Object.keys(r.body).sort(), ['client', 'ok']);
   assert.equal(r.headers.get('x-vantage-build'), null);
+});
+
+test('the run book names the fields the health address answers with, when email needs attention and how often the bin is purged', async () => {
+  const guide = readFileSync(new URL('../../docs/operations.md', import.meta.url), 'utf8');
+  const fields = /`GET \/api\/health` returns `\{ ([^}]+) \}`/.exec(guide)?.[1].split(', ').sort();
+  assert.deepEqual(fields, Object.keys((await app.call('GET', '/api/health')).body).sort());
+
+  // One failed message among several sent, and a provider chosen without its key: the console warns about both.
+  const { db, config } = app.ctx;
+  const log = db.prepare("INSERT INTO email_log (id, to_address, kind, subject, status, created_at) VALUES (?, 'marine@example.mil', 'reset', 'Reset', ?, ?)");
+  const at = new Date().toISOString();
+  const email = (over: Partial<typeof app.ctx>) => healthReport({ ...app.ctx, ...over }).checks.find((c) => c.id === 'email')?.status;
+  for (const [id, status] of [['doc-1', 'sent'], ['doc-2', 'sent']]) log.run(id, status, at);
+  assert.equal(email({ mailer: { ...app.ctx.mailer, enabled: true } }), 'ok', 'two sent and none failed');
+  log.run('doc-3', 'failed', at);
+  assert.equal(email({ mailer: { ...app.ctx.mailer, enabled: true } }), 'warn');
+  assert.equal(email({ mailer: { ...app.ctx.mailer, enabled: false }, config: { ...config, email: { ...config.email, provider: 'resend' } } }), 'warn');
+  db.prepare("DELETE FROM email_log WHERE id LIKE 'doc-%'").run();
+  const row = /^\| Email in the last day \| ([^|]+) \|/m.exec(guide)?.[1] ?? '';
+  assert.match(row, /any message failed/);
+  assert.match(row, /a provider chosen without its key/);
+
+  const purge = scheduledJobs(app.ctx).find((j) => j.name === 'recycle_bin');
+  assert.equal(purge?.everyMs, 6 * 60 * 60_000);
+  assert.match(/^- Deleted records sit in a recycle bin[^\n]*/m.exec(guide)?.[0] ?? '', /every six hours/);
+});
+
+test('someone reporting a vulnerability is not sent to the health address for a version it does not give', () => {
+  const page = readFileSync(new URL('../../src/pages/public/TrustPages.tsx', import.meta.url), 'utf8');
+  const policy = readFileSync(new URL('../../SECURITY.md', import.meta.url), 'utf8');
+  for (const [name, text] of [['the Security page', page], ['SECURITY.md', policy]] as const) {
+    assert.match(text, /Include the version/, `${name} asks for the version`);
+    assert.doesNotMatch(text, /\/api\/health/, `${name} sends a reporter to an address that does not report the version`);
+  }
+});
+
+test('the Security page gives the shorter idle limit to everyone who holds a Vantage staff role, with the number in force', () => {
+  const page = readFileSync(new URL('../../src/pages/public/TrustPages.tsx', import.meta.url), 'utf8');
+  const line = /\['Sessions', '([^']*)'\]/.exec(page)?.[1] ?? '';
+  const { idleMinutes, operatorIdleMinutes } = app.ctx.config.sessions;
+  assert.ok(line.includes(`after ${idleMinutes} idle minutes`), line);
+  assert.ok(line.includes(`(${operatorIdleMinutes} for anyone who holds a Vantage staff role)`), line);
+});
+
+test('the operations guide gives the shorter idle limit to those who hold a Vantage staff role, not to everyone in a console', () => {
+  const guide = readFileSync(new URL('../../docs/operations.md', import.meta.url), 'utf8');
+  const line = guide.split('\n').find((l) => l.startsWith('- Sessions expire after')) ?? '';
+  const { idleMinutes, operatorIdleMinutes } = app.ctx.config.sessions;
+  assert.ok(line.includes(`after ${idleMinutes} minutes idle (${operatorIdleMinutes} for anyone who holds a Vantage staff role)`), line);
+});
+
+test('the MCEN first start looks for the profile in the log line, not at the health address that keeps it back', () => {
+  const guide = readFileSync(new URL('../../docs/deploy-mcen.md', import.meta.url), 'utf8');
+  const step = /## First start[^#]*?\n1\. ([\s\S]*?)\n2\. /.exec(guide)?.[1] ?? '';
+  assert.match(step, /profile=mcen/, 'the step says what to look for');
+  assert.doesNotMatch(step, /\/api\/health/, 'the step sends an installer to an address that does not report the profile');
+  const start = readFileSync(new URL('../../server/index.ts', import.meta.url), 'utf8');
+  assert.match(start, /profile=\$\{config\.deployment\.profile\} topology=\$\{config\.deployment\.topology\}/, 'the log line prints both');
 });
 
 test('email HTML cannot break out of an attribute', () => {

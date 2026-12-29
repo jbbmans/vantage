@@ -3,6 +3,7 @@ import { badRequest } from '../lib/errors.ts';
 import { measuresByWindow, type MeasureSource, type MeasureWindow } from './metrics.ts';
 import { PERMISSIONS, can, scopeFor, scopesFor, subtreeIds, unitTree, type Scope } from '../authz/scope.ts';
 import { canRead } from '../authz/records.ts';
+import { auditListedRecords } from './audit.ts';
 import { progress, totals, selectMeasures, moneyMetricId, quantityMetricId, durationMetricId, canonicalMetricId, type Direction, type Aggregation, type Measure } from '../../shared/metricEngine.ts';
 import type { GoalProgress } from '../../shared/types.ts';
 import type { GoalContributor } from '../../shared/api/records.ts';
@@ -140,14 +141,16 @@ function progressFrom(goal: GoalRow, measures: Measure[]): GoalProgress {
   });
   const filterText = Object.entries(filters).filter(([, v]) => v !== undefined).map(([k, v]) => `${k} is ${v ?? 'unset'}`).join(', ');
   const counted = (only?: string) => totals(only ? measures.filter((m) => m.metricId === only) : measures, { filters, from: opts.from, to: opts.to });
-  let mismatch = '';
+  let note = '';
   if (result.outcomes === 0 && metricId.startsWith('quantity:')) {
     const present = [...new Set(counted().filter((t) => t.kind === 'quantity').map((t) => t.unit))];
-    if (present.length) mismatch = ` Nothing was counted, because the work in this period is measured in ${present.join(', ')} rather than ${goal.unit_label || 'items'}.`;
+    if (present.length) note = ` Nothing was counted, because the work in this period is measured in ${present.join(', ')} rather than ${goal.unit_label || 'items'}.`;
   }
+  // Its figure is then the one it starts from, which no work was counted for.
+  if (!note && direction === 'decrease' && result.outcomes === 0 && target != null && !result.met) note = ' Nothing has counted yet, so it stands where it starts.';
   return {
     ...result,
-    basis: `Counted ${aggregation === 'sum' ? 'by adding' : `by taking the ${aggregation}`} ${who} ${period}${filterText ? `, where ${filterText}` : ''}.${mismatch}`,
+    basis: `Counted ${aggregation === 'sum' ? 'by adding' : `by taking the ${aggregation}`} ${who} ${period}${filterText ? `, where ${filterText}` : ''}.${note}`,
     auto: true, measuresEntries: false, metricId,
     // The figure of this metric alone is the one the totals of every metric hold for it.
     unit: counted(metricId)[0]?.unit ?? goal.unit_label,
@@ -200,9 +203,10 @@ export function withTypedProgress(ctx: AppContext, goals: GoalRow[]) {
 
 /**
  * The entries a goal counted, by title, date and amount. With a reader, only the entries that reader could open as
- * records: a goal they may see (one assigned in their unit, say) tells them its total, never its subject's entries.
+ * records: a goal they may see (one assigned in their unit, say) tells them its total, never its subject's entries. Other
+ * Marines' entries listed to them are a read of those Marines, logged as any list of records is.
  */
-export function goalContributors(ctx: AppContext, goal: GoalRow, reader?: { scope: Scope; userId: string }): GoalContributor[] {
+export function goalContributors(ctx: AppContext, goal: GoalRow, reader?: { scope: Scope; userId: string; ip?: string | null }): GoalContributor[] {
   const saved = goal.metric_id || legacyMetricId(goal);
   const metricId = saved ? canonicalMetricId(saved) : saved;
   if (!metricId) return [];
@@ -213,19 +217,23 @@ export function goalContributors(ctx: AppContext, goal: GoalRow, reader?: { scop
   // One lookup per table for the titles, not one per contributing entry.
   const ids = { activities: new Set<string>(), trainings: new Set<string>() };
   for (const m of chosen) { const [table, id] = m.outcomeId.split(':'); ids[table === 'trainings' ? 'trainings' : 'activities'].add(id); }
-  const sources = new Map<string, { title: string; date: string }>();
+  const sources = new Map<string, { title: string; date: string; user_id: string; unit_id: string | null }>();
   for (const [table, set] of Object.entries(ids)) {
     if (!set.size) continue;
     const found = ctx.db.prepare(`SELECT id, title, date, user_id, unit_id, visibility FROM ${table} WHERE id IN (SELECT value FROM json_each(?))`).all(JSON.stringify([...set])) as Array<{ id: string; title: string; date: string; user_id: string; unit_id: string | null; visibility: string }>;
     for (const row of found) if (!reader || canRead(reader.scope, reader.userId, row)) sources.set(`${table}:${row.id}`, row);
   }
   const rows = new Map<string, GoalContributor>();
+  const listed = { activities: new Set<{ user_id: string; unit_id: string | null }>(), trainings: new Set<{ user_id: string; unit_id: string | null }>() };
   for (const m of chosen) {
     const [table, id] = m.outcomeId.split(':');
-    const source = sources.get(`${table === 'trainings' ? 'trainings' : 'activities'}:${id}`);
+    const from = table === 'trainings' ? 'trainings' : 'activities';
+    const source = sources.get(`${from}:${id}`);
     if (reader && !source) continue;
-    rows.set(m.outcomeId, { table, id, date: source?.date || m.date, title: source?.title || '', value: m.value, unit: m.unit });
+    if (source) listed[from].add(source);
+    rows.set(m.outcomeId, { table, id, date: source?.date || m.date, title: source?.title || '', value: m.value, unit: m.unit, own: Boolean(reader && source?.user_id === reader.userId) });
   }
+  if (reader) for (const table of ['activities', 'trainings'] as const) auditListedRecords(ctx, reader.userId, table, [...listed[table]], reader.ip);
   return [...rows.values()].sort((a, b) => b.date.localeCompare(a.date));
 }
 

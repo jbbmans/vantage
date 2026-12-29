@@ -6,7 +6,9 @@ import { ConfirmDialog, Dialog } from '@/components/ui/Dialog';
 import { useToast } from '@/components/ui/toast';
 import { DateText } from '@/components/common';
 import { useCareer, caseKeys } from '@/lib/queries';
+import { usePending } from '@/lib/useAct';
 import * as api from '@/lib/api';
+import { readFailed } from '@/lib/loadState';
 import { CAREER_CATEGORIES, CAREER_CATEGORY_LABEL, CAREER_STATUSES } from '../../shared/record';
 import { humanize } from '@/lib/utils';
 import { QueryFailure } from '@/components/QueryFailure';
@@ -25,7 +27,7 @@ export default function CareerPlan() {
   const refresh = () => qc.invalidateQueries({ queryKey: caseKeys.career });
 
   if (career.isPending) return <div className="grid gap-4 lg:grid-cols-3"><Skeleton className="h-48" /><Skeleton className="h-48 lg:col-span-2" /></div>;
-  if (career.isError || !career.data) return <QueryFailure error={career.error} what="Your career plan" onRetry={() => career.refetch()} />;
+  if (readFailed(career) || !career.data) return <QueryFailure error={career.error} what="Your career plan" onRetry={() => career.refetch()} />;
   const data = career.data;
   const p = data.profile;
   const open = data.steps.filter((s) => s.status === 'planned' || s.status === 'in_progress');
@@ -70,8 +72,8 @@ export default function CareerPlan() {
         <p className="flex items-start gap-2 px-1 text-xs text-ink-3"><ShieldAlert className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden />Vantage does not decide eligibility, promotion, or certification requirements. Check the current order, MARADMIN, or issuing body before you rely on a step.</p>
       </div>
 
-      {editing && <StepDialog draft={editing} onClose={() => setEditing(null)} onSaved={() => { setEditing(null); refresh(); }} />}
-      {planOpen && <PlanDialog initial={data.plan} onClose={() => setPlanOpen(false)} onSaved={() => { setPlanOpen(false); refresh(); }} />}
+      {editing && <StepDialog draft={editing} onClose={() => setEditing(null)} onSaved={refresh} />}
+      {planOpen && <PlanDialog initial={data.plan} onClose={() => setPlanOpen(false)} onSaved={refresh} />}
       <ConfirmDialog open={Boolean(confirm)} onOpenChange={(o) => { if (!o) setConfirm(null); }} title="Remove this step?" body="It leaves your plan." confirmLabel="Remove" onConfirm={async () => {
         try { await api.deleteCareerStep(confirm!); refresh(); } catch (e) { toast.error(api.errorText(e)); }
       }} />
@@ -114,18 +116,17 @@ function StepRow({ step, onEdit, onDelete, onDone }: { step: CareerStep; onEdit:
 function StepDialog({ draft, onClose, onSaved }: { draft: StepDraft; onClose: () => void; onSaved: () => void }) {
   const toast = useToast();
   const [d, setD] = useState(draft);
-  const [busy, setBusy] = useState(false);
+  const [during, busy] = usePending();
   const set = (k: keyof StepDraft, v: string) => setD((p) => ({ ...p, [k]: v }));
-  const save = async () => {
-    setBusy(true);
+  const save = () => during(async (here) => {
     try {
       if (d.id) await api.updateCareerStep(d.id, d as unknown as Record<string, unknown>);
       else await api.createCareerStep(d as unknown as Record<string, unknown>);
       toast.success('Saved.');
       onSaved();
+      if (here()) onClose();
     } catch (e) { toast.error(api.errorText(e)); }
-    finally { setBusy(false); }
-  };
+  });
   return (
     <Dialog open onOpenChange={(o) => { if (!o) onClose(); }} title={d.id ? 'Edit step' : 'Add a next step'} size="md"
       footer={<><Button variant="ghost" onClick={onClose}>Cancel</Button><Button variant="primary" loading={busy} disabled={!d.title.trim()} onClick={save}>Save</Button></>}>
@@ -154,15 +155,13 @@ function PlanDialog({ initial, onClose, onSaved }: { initial: { military_goal: s
   const toast = useToast();
   const [military, setMilitary] = useState(initial?.military_goal || '');
   const [civilian, setCivilian] = useState(initial?.civilian_interests || '');
-  const [busy, setBusy] = useState(false);
+  const [during, busy] = usePending();
   return (
     <Dialog open onOpenChange={(o) => { if (!o) onClose(); }} title="What you are working toward" size="sm"
-      footer={<><Button variant="ghost" onClick={onClose}>Cancel</Button><Button variant="primary" loading={busy} onClick={async () => {
-        setBusy(true);
-        try { await api.saveCareerProfile({ military_goal: military, civilian_interests: civilian }); toast.success('Saved.'); onSaved(); }
+      footer={<><Button variant="ghost" onClick={onClose}>Cancel</Button><Button variant="primary" loading={busy} onClick={() => during(async (here) => {
+        try { await api.saveCareerProfile({ military_goal: military, civilian_interests: civilian }); toast.success('Saved.'); onSaved(); if (here()) onClose(); }
         catch (e) { toast.error(api.errorText(e)); }
-        finally { setBusy(false); }
-      }}>Save</Button></>}>
+      })}>Save</Button></>}>
       <div className="space-y-3">
         <Field label="Military goal"><Textarea rows={2} value={military} onChange={(e) => setMilitary(e.target.value)} placeholder="Pick up Corporal and qualify as a lead analyst" /></Field>
         <Field label="Civilian interests"><Textarea rows={2} value={civilian} onChange={(e) => setCivilian(e.target.value)} placeholder="Federal financial management" /></Field>

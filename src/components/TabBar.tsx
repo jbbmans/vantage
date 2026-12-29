@@ -4,6 +4,7 @@ import { BookOpenCheck, Briefcase, Gauge, Menu as MenuIcon, Plus, Users, type Lu
 import { groupFor } from '@/config/nav';
 import { cn } from '@/lib/utils';
 import { isTextEntry } from '@/lib/keyboard';
+import { useAfterPress } from '@/lib/press';
 
 /**
  * The phone's navigation, where a thumb reaches: Today, Work, a log button, Records (Personnel, for a leader), and everything else behind
@@ -15,16 +16,20 @@ export default function TabBar({ hidden, leads, onLog, onMore }: { hidden: boole
   const group = groupFor(pathname)?.id;
   const [typing, setTyping] = useState(false);
 
+  const afterPress = useAfterPress();
   useEffect(() => {
     // Only a field that takes text brings up the on-screen keyboard. A checkbox or a radio button does not, and the bar
     // stepping aside for one moved the page under it, then came back over whatever took focus next.
-    const on = (e: FocusEvent) => setTyping(isTextEntry(e.target));
+    // Where a press took the focus, the bar waits for the press, or it would come back over what is being pressed. A key
+    // has it back at once: what the focus lands on is then scrolled clear of it (keepFocusClear).
+    const settle = () => afterPress(() => setTyping(isTextEntry(document.activeElement)));
+    const on = (e: FocusEvent) => { if (isTextEntry(e.target)) setTyping(true); else settle(); };
     // Focus leaves one field for the next in a moment; read where it landed, not where it left.
-    const off = () => { window.setTimeout(() => setTyping(isTextEntry(document.activeElement)), 0); };
+    const off = () => { window.setTimeout(settle, 0); };
     window.addEventListener('focusin', on);
     window.addEventListener('focusout', off);
     return () => { window.removeEventListener('focusin', on); window.removeEventListener('focusout', off); };
-  }, []);
+  }, [afterPress]);
 
   // Toasts and the like sit above the bar while it is there (see --tabbar in index.css).
   const shown = !hidden && !typing;

@@ -63,16 +63,17 @@ function heldReason(lead: Fact, copy: Fact): string {
  * "Processed 22 MIPRs" never ties "for the G-8" to "for the G-4". Entries are read fullest first (then by date and
  * key), so the same record holds the same copies whatever order it comes in. Nothing moves from one copy to the other:
  * the lead's sentence says only what the lead says. Keeping (pinning) a held copy is the Marine's word that it was
- * separate work: it is not held, and it adds up again.
+ * separate work: it is not held, and it adds up again. Entries that go to a block of the FITREP worksheet are read
+ * against those of the same block, so the block lists each once; an entry held by a rule is no copy of anything.
  */
 export function markRepeats(read: Fact[], pins: ReadonlySet<string>): void {
-  const order = read.map((f, i) => ({ f, i })).filter(({ f }) => !f.held)
+  const order = read.map((f, i) => ({ f, i })).filter(({ f }) => !f.held || f.held.route)
     .sort((a, b) => fullness(b.f) - fullness(a.f) || String(a.f.date ?? '').localeCompare(String(b.f.date ?? '')) || (a.f.key < b.f.key ? -1 : a.f.key > b.f.key ? 1 : 0) || a.i - b.i);
   // sameWork needs the same verb and the same figures, so only entries that share them are compared: one pass, not
   // every entry against every other.
   const buckets = new Map<string, Fact[][]>();
   for (const { f } of order) {
-    const key = figuresOf(f);
+    const key = `${f.held?.route ?? ''}|${figuresOf(f)}`;
     const near = buckets.get(key) ?? [];
     const cluster = near.find((c) => c.every((m) => sameWork(m, f)));
     if (cluster) cluster.push(f);

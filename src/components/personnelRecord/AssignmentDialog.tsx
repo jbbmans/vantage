@@ -1,3 +1,4 @@
+import { useEffect, useRef } from 'react';
 import { AlertTriangle, Lock, Trash2 } from 'lucide-react';
 import { Button, Field, Input, Select } from '@/components/ui/primitives';
 import { Dialog, ConfirmDialog } from '@/components/ui/Dialog';
@@ -5,6 +6,7 @@ import { LeaveDialog, LostDraft, ResumedNote } from '@/components/FormDrafts';
 import type { AssignmentTarget } from '@/components/PersonnelRecord';
 import type { AssignmentDraftPayload } from '../../../shared/drafts';
 import { SupervisorPicker } from './SupervisorPicker';
+import { billetPlace } from './movedFields';
 import { useAssignmentDialog } from './useAssignmentDialog';
 
 /** One Marine's assignment in one unit. Only what changed is sent, so the history names only that. */
@@ -12,8 +14,11 @@ export function AssignmentDialog({ target, onClose, onSaved }: { target: Assignm
   const {
     toast, listId, billet, setBillet, setPicked, start, setStart, end, setEnd, supervisor, setSupervisor, checkedIn, setCheckedIn, reason, setReason, errors, busy,
     savedRef, lost, setLost, leaving, setLeaving, discarding, setDiscarding, inPlace, setInPlace, fill, options, matches, listed, resumed, blocked, close, askToClose,
-    saveDraft, discardDraft, save, drift,
+    saveDraft, discardDraft, save, drift, base, moved,
   } = useAssignmentDialog(target, onClose, onSaved);
+  // Save is at the foot of the form and this note at its head, which on a phone is off the screen.
+  const movedNote = useRef<HTMLDivElement | null>(null);
+  useEffect(() => { if (moved.length) movedNote.current?.scrollIntoView({ block: 'nearest' }); }, [moved]);
   return (
     <>
     <Dialog open={Boolean(target)} onOpenChange={(o) => { if (!o) askToClose(); }} size="md"
@@ -28,9 +33,15 @@ export function AssignmentDialog({ target, onClose, onSaved }: { target: Assignm
       </>}>
       {resumed && !lost && <ResumedNote blocked={target?.saved?.blocked} />}
       {resumed && drift.length > 0 && !lost && <p role="note" className="mb-3 flex items-start gap-2 rounded-md border border-warn/40 bg-warn/[.06] px-3 py-2 text-xs text-ink-2"><AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-warn" aria-hidden /><span>Since you saved this draft, someone changed their {listWords(drift)}. The form shows your draft; check it against their record before you save.</span></p>}
+      {moved.length > 0 && (
+        <div ref={movedNote} role="alert" className="mb-3 rounded-md border border-warn/40 bg-warn/[.06] px-3 py-2.5 text-sm text-ink-2">
+          <p>Someone changed this assignment after you opened it, so nothing was saved. Save again to put what you entered in its place, or cancel to leave it as it is.</p>
+          <ul className="mt-1.5 list-disc pl-5">{moved.map((m) => <li key={m.field}>{m.field}: their record now says {m.now}, and you entered {m.entered}.</li>)}</ul>
+        </div>
+      )}
       {inPlace && <div role="alert" className="mb-3 rounded-md border border-line bg-surface-2 px-3 py-2.5 text-sm text-ink-2"><p>This change is already in place: their record says what your draft says.</p><div className="mt-2 flex gap-2"><Button size="sm" onClick={discardDraft}>Discard the draft</Button><Button size="sm" variant="ghost" onClick={() => setInPlace(false)}>Keep it</Button></div></div>}
       {lost && <LostDraft lost={lost} busy={Boolean(busy)} addLabel="Save the change now" onAddNew={() => { savedRef.current = null; setLost(null); save(false); }} onSaveNew={() => { savedRef.current = null; setLost(null); saveDraft(); }}
-        onLoadNewer={(d) => { const p = d.payload as unknown as AssignmentDraftPayload; if (target) fill(target, p.changes, p.supervisor_label); savedRef.current = { id: d.id, version: d.version }; setLost(null); }}
+        onLoadNewer={(d) => { const p = d.payload as unknown as AssignmentDraftPayload; if (base) fill(base, p.changes, p.supervisor_label); savedRef.current = { id: d.id, version: d.version }; setLost(null); }}
         onKeepMine={(d) => { if (d && savedRef.current) savedRef.current = { id: d.id, version: d.version }; setLost(null); toast.info('Kept what you have here. Saving replaces the copy saved elsewhere.'); }} />}
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         <Field label="Billet" className="sm:col-span-2" error={errors.billet_id || errors.billet} hint={options.length ? 'Choose one from the unit’s billet list, or type a title that is not on it.' : 'This unit lists no billets yet; type a title.'}>
@@ -40,7 +51,7 @@ export function AssignmentDialog({ target, onClose, onSaved }: { target: Assignm
         {matches.length > 1 && listed && (
           <Field label="Which billet" className="sm:col-span-2" hint="Two billets on the list have this title">
             <Select aria-label="Which billet" value={listed.id} onValueChange={setPicked}
-              options={matches.map((b) => ({ value: b.id, label: `${b.title}${b.code ? ` (${b.code})` : ''} · ${b.unit_id ? `only ${target?.unitLabel}` : 'every unit'}` }))} />
+              options={matches.map((b) => ({ value: b.id, label: billetPlace(b, target?.unitLabel) }))} />
           </Field>
         )}
         <Field label="Assignment start" error={errors.assignment_start}><Input type="date" value={start} onChange={(e) => setStart(e.target.value)} /></Field>

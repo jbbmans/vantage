@@ -69,6 +69,8 @@ export const CATEGORY_PALETTE = ['#1f9d6a', '#d98b1f', '#7c5cf0', '#6b7a8f', '#1
 export const summableKeys = (cfg: MetricsConfig = DEFAULT_METRICS) => cfg.value_types.filter((d) => d.summable).map((d) => d.key);
 export const isSummable = (type: string | null | undefined, cfg: MetricsConfig = DEFAULT_METRICS) => !type || summableKeys(cfg).includes(type);
 export const valueType = (key: string | null | undefined, cfg: MetricsConfig = DEFAULT_METRICS) => cfg.value_types.find((d) => d.key === key) || null;
+/** A value type by its name, or by its key where the type was removed since; nothing where the entry has none. */
+export const valueTypeLabel = (key: string | null | undefined, cfg: MetricsConfig = DEFAULT_METRICS) => valueType(key, cfg)?.label || key || '';
 export const categoryNames = (cfg: MetricsConfig = DEFAULT_METRICS) => cfg.categories.map((c) => c.name);
 export function categoryColor(name: string | null | undefined, cfg: MetricsConfig = DEFAULT_METRICS): string {
   const hit = cfg.categories.find((c) => c.name === (name || 'Other'));
@@ -125,6 +127,12 @@ export type Visibility = (typeof VISIBILITIES)[number];
 export const REDACTED = '[redacted under retention schedule]';
 
 export const ACTIVITY_STATUS = ['completed', 'planned'] as const;
+/**
+ * Whether an activity is work done. A planned entry counts once it is done: every figure that adds finished work up,
+ * and everything written from it, leaves it out until then, while the lists show it. In SQL, `status <> 'planned'` (the
+ * column is never null). For activities only: courses and awards have statuses of their own.
+ */
+export const isDone = (a: { status?: unknown }) => a.status !== 'planned';
 export const WORK_STATUS = ['planned', 'active', 'waiting', 'completed'] as const;
 export const PRIORITIES = ['low', 'medium', 'high', 'critical'] as const;
 export const GOAL_TYPES = ['annual', 'quarterly', 'monthly', 'professional', 'developmental', 'performance'] as const;

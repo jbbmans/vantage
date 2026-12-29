@@ -85,9 +85,13 @@ test('a Lance Corporal sees the estimate, the reason for each line, a what-if th
   await whatIf.getByLabel('What if: PFT', { exact: true }).fill('300');
   await expect(result).toContainText('more than now');
   await expect(page.getByRole('button', { name: 'Save' })).toBeDisabled();
-  await whatIf.getByRole('button', { name: 'Start over' }).click();
+  // From the keyboard, so the result that takes focus shows it: with the outline every control has, and no ring beside it.
+  await whatIf.getByRole('button', { name: 'Start over' }).press('Enter');
   await expect(result).toHaveText(/Type a figure above/);
   await expect(result).toBeFocused();
+  await expect(result).toHaveCSS('outline-style', 'solid');
+  await expect(result).toHaveCSS('outline-width', '2px');
+  await expect(result).toHaveCSS('box-shadow', 'none');
 
   const scan = await new AxeBuilder({ page }).include('main').analyze();
   expect(scan.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(' ')).join(', ')}`)).toEqual([]);
@@ -110,4 +114,83 @@ test('a Lance Corporal sees the estimate, the reason for each line, a what-if th
   await expect(theirs).toContainText('From the figures the Marine entered');
   await expect(theirs.locator('.text-3xl')).toHaveText('657');
   await expect(theirs).toContainText('The score of record is the one on MOL.');
+});
+
+test('a save changes only the figures typed here, and a figure changed in another window stays as it was left there', async ({ page }) => {
+  await registerAs(page, unique('jepestwo'));
+  const save = (data: Record<string, unknown>) => page.request.put('/api/me/readiness', { headers: H, data });
+  const kept = async () => { const r = await (await page.request.get('/api/me/readiness')).json(); return [r.pft_score, r.cft_score, r.cmd_mos, r.degree]; };
+  expect((await save({ pft_score: 250, cft_score: 280, cmd_mos: 4, degree: 'associate' })).ok()).toBeTruthy();
+  await page.goto('/career/readiness');
+  const [pft, cft, button] = [page.getByLabel('PFT', { exact: true }), page.getByLabel('CFT', { exact: true }), page.getByRole('button', { name: 'Save' })];
+  await expect(cft).toHaveValue('280');
+  await pft.fill('261');
+
+  // The other window saves its own figure, and this page reads the figures again behind what is being typed.
+  expect((await save({ cft_score: 291 })).ok()).toBeTruthy();
+  const saveOf = () => page.waitForRequest((r) => r.method() === 'PUT' && new URL(r.url()).pathname === '/api/me/readiness');
+  let sent = saveOf();
+  await button.click();
+  expect((await sent).postDataJSON(), 'what this window never touched is not sent').toEqual({ pft_score: '261' });
+  await expect(page.getByText('Readiness saved.')).toBeVisible();
+  await expect(cft).toHaveValue('291');
+  await expect(button).toBeDisabled();
+  expect(await kept()).toEqual([261, 291, 4, 'associate']);
+
+  // A figure emptied here is cleared, and nothing else is.
+  await pft.fill('');
+  sent = saveOf();
+  await button.click();
+  expect((await sent).postDataJSON()).toEqual({ pft_score: null });
+  await expect(button).toBeDisabled();
+  expect(await kept()).toEqual([null, 291, 4, 'associate']);
+});
+
+test('figures that could not be read are said to be missing, and no empty form is offered in their place', async ({ page }) => {
+  await registerAs(page, unique('jepesdown'));
+  expect((await page.request.put('/api/me/readiness', { headers: H, data: { pft_score: 250, cft_score: 280 } })).ok()).toBeTruthy();
+  let down = true;
+  await page.route('**/api/me/readiness', (route) => (down ? route.fulfill({ status: 500, json: { error: 'Synthetic failure.', code: 'internal' } }) : route.continue()));
+  await page.goto('/career/readiness');
+  await expect(page.getByText('Your readiness figures could not load')).toBeVisible();
+  await expect(page.getByLabel('PFT', { exact: true }), 'an empty form saved would clear what was recorded').toHaveCount(0);
+  down = false;
+  await page.getByRole('button', { name: 'Try again' }).click();
+  await expect(page.getByLabel('PFT', { exact: true })).toHaveValue('250');
+});
+
+test('a refused figure is marked with the reason, and the mark goes once it is corrected and saved', async ({ page }) => {
+  await registerAs(page, unique('jepes'));
+  await page.goto('/career/readiness');
+  await expect(page.getByRole('heading', { level: 1, name: /JEPES readiness/ })).toBeVisible();
+  const figures = panel(page, 'Your figures');
+  const pft = figures.getByLabel('PFT', { exact: true });
+  const cft = figures.getByLabel('CFT', { exact: true });
+  const save = page.getByRole('button', { name: 'Save' });
+  // PFT and CFT share the limit, so the message alone does not say which of the two is wrong.
+  await pft.fill('3000');
+  await cft.fill('280');
+  await save.click();
+  await expect(pft).toBeFocused();
+  await expect(pft).toHaveAttribute('aria-invalid', 'true');
+  await expect(pft).toHaveAccessibleDescription(/Must be at most 300\.$/);
+  await expect(cft).not.toHaveAttribute('aria-invalid', 'true');
+  // Said once, beside the figure, and not again in a toast.
+  await expect(page.getByText('Must be at most 300.')).toHaveCount(1);
+
+  // The rifle figures are a part of their own, shown on both tracks.
+  const destroys = figures.getByLabel('Rifle destroys', { exact: true });
+  await pft.fill('285');
+  await destroys.fill('51');
+  await save.click();
+  await expect(destroys).toBeFocused();
+  await expect(destroys).toHaveAccessibleDescription(/Must be at most 50\.$/);
+  await expect(pft).not.toHaveAttribute('aria-invalid', 'true');
+
+  await destroys.fill('30');
+  await save.click();
+  await expect(page.getByText('Readiness saved.')).toBeVisible();
+  await expect(figures.locator('[aria-invalid="true"]')).toHaveCount(0);
+  await expect(figures.getByText(/Must be at most/)).toHaveCount(0);
+  await expect(pft).toHaveValue('285');
 });

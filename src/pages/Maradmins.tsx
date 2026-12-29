@@ -6,6 +6,7 @@ import { Dialog } from '@/components/ui/Dialog';
 import { useToast } from '@/components/ui/toast';
 import { AiAction, AiResult } from '@/components/AiPanel';
 import { DateText, PageShell, useParam } from '@/components/common';
+import { QueryFailure } from '@/components/QueryFailure';
 import { keys, useIdentity } from '@/lib/queries';
 import * as api from '@/lib/api';
 import { cn, todayIso } from '@/lib/utils';
@@ -47,7 +48,7 @@ export default function Maradmins({ embedded }: { embedded?: boolean } = {}) {
   const toast = useToast();
   const qc = useQueryClient();
   const { data: identity } = useIdentity();
-  const { data, isPending, refetch, isFetching } = useQuery({ queryKey: keys.maradmins, queryFn: () => api.maradmins(false), staleTime: 10 * 60_000 });
+  const { data, isPending, error, refetch, isFetching } = useQuery({ queryKey: keys.maradmins, queryFn: () => api.maradmins(false), staleTime: 10 * 60_000 });
   const [q, setQ] = useState('');
   const [tag, setTag] = useState('all');
   const [filter, setFilter] = useState<Filter>('all');
@@ -93,7 +94,9 @@ export default function Maradmins({ embedded }: { embedded?: boolean } = {}) {
         <Segmented label="Filter" value={filter} onChange={setFilter} options={[{ value: 'all', label: 'All' }, { value: 'you', label: `For you${yours ? ` (${yours})` : ''}` }, { value: 'unread', label: `Unread${unread ? ` (${unread})` : ''}` }, { value: 'saved', label: 'Saved' }]} />
       </div>
       {data?.sync?.error && <p className="mb-3 text-xs text-warn">Last sync failed: {data.sync.error}. Showing the cached list.</p>}
-      {isPending ? <div className="space-y-2">{[0, 1, 2, 3].map((i) => <Skeleton key={i} className="h-14" />)}</div> : list.length === 0 ? (
+      {/* The list holds the newest messages only; a notice about a saved one, or a search result, can name one older. */}
+      {open && !current && rows.length > 0 && <p role="status" className="mb-3 rounded-md bg-warn/10 px-3 py-2 text-sm text-ink">MARADMIN {open} is not in the list below, which holds the newest messages. Look for it on marines.mil.</p>}
+      {isPending ? <div className="space-y-2">{[0, 1, 2, 3].map((i) => <Skeleton key={i} className="h-14" />)}</div> : error && !data ? <QueryFailure error={error} what="The MARADMIN list" onRetry={() => refetch()} /> : list.length === 0 ? (
         <div className="card">
           <EmptyState icon={ScrollText} title={rows.length ? 'No messages match' : 'No messages cached yet'}
             description={!rows.length ? 'The first sync runs shortly after the feed is enabled.' : filter === 'you' ? (reader.grade || reader.mos ? 'None of the cached messages names your pay grade or your MOS.' : 'Add your rank and MOS in Settings, Profile, and messages that name them are marked for you.') : 'Try a different topic or clear the search.'} />

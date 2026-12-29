@@ -11,9 +11,11 @@ import { confirmSudoIfAsked, ensureSetup, joinUnit, loginAs, logout, registerAs,
 
 test.use({ contextOptions: { reducedMotion: 'reduce' } });
 test.beforeEach(async ({ request }) => { await ensureSetup(request); });
-// The first test failed 2 of 24 runs on code nobody changed (17 December audit, C3); the cause is not found yet. Until
-// it is, the tests here get one retry, so the flake cannot hold back a good deploy, while a second failure in a row
-// still fails the run. Every other spec runs once.
+// The first test failed 2 of 24 runs on code nobody changed (17 December audit, C3). One cause is found and fixed: after
+// a file was attached, a frame could come before the panel was drawn again, and focus was then placed by what the panel
+// showed before (focusOn in useAttachmentsPanel; the test below about a frame coming first makes that order happen every
+// time). The tests here keep their one retry until the first test has run long enough without failing to say that was
+// the only cause; a second failure in a row still fails the run. Every other spec runs once.
 test.describe.configure({ retries: 1 });
 
 const H = { 'x-vantage-client': '1' };
@@ -240,6 +242,41 @@ test('a Marine adds evidence to a training, says what it is, corrects it, and re
   await lead.context.close();
 });
 
+test('after a file is attached the keyboard is on Add evidence, even when a frame comes before the panel is drawn again', async ({ page }) => {
+  await registerAs(page, unique('evfr'));
+  const title = `Lance Corporal Seminar ${unique('t')}`;
+  await train(page, title, { visibility: 'private', unit_id: null });
+
+  await page.goto('/career/training');
+  await page.getByRole('row').filter({ hasText: title }).getByRole('button', { name: title }).click();
+  const dialog = page.getByRole('dialog', { name: title });
+  await dialog.getByRole('button', { name: 'Add evidence' }).click();
+  const form = dialog.getByRole('group', { name: 'Add evidence' });
+  await expect(form.getByRole('combobox', { name: 'What it is' })).toBeFocused();
+  await choose(page, form, 'Certificate');
+  await form.getByLabel('File', { exact: true }).setInputFiles({ name: 'seminar.pdf', mimeType: 'application/pdf', buffer: pdf('seminar') });
+
+  // The order a busy machine produces now and then, made to happen here every time: a frame that is asked for runs at
+  // once, before the page has drawn what the upload changed (a frame asked for from inside one waits its turn). The
+  // panel then still shows the form and no Add button, and this training has no other file whose Remove could take
+  // the keyboard meanwhile.
+  await page.evaluate(() => {
+    const frame = window.requestAnimationFrame.bind(window);
+    let inside = false;
+    window.requestAnimationFrame = (run) => {
+      if (inside) return frame(run);
+      queueMicrotask(() => { inside = true; try { run(performance.now()); } finally { inside = false; } });
+      return 0;
+    };
+  });
+  await form.getByLabel('Description').focus();
+  await page.keyboard.press('Enter');
+  await toast(page, 'Attached seminar.pdf.');
+  await expect(form).toHaveCount(0);
+  await expect(dialog.getByRole('listitem').filter({ hasText: 'seminar.pdf' })).toContainText('Certificate');
+  await expect(dialog.getByRole('button', { name: 'Add evidence' })).toBeFocused();
+});
+
 test('the training list shows 50 at a time, its tiles count every training, and a link opens one past the first page', async ({ page }) => {
   test.setTimeout(120_000);
   await registerAs(page, unique('tpage'));
@@ -314,11 +351,11 @@ test('whoever reads a unit’s shared records opens a Marine’s training eviden
   await registerAs(readerPage, readerName);
   await joinUnit(lead.page.request, readerPage.request);
   const them = await (await readerPage.request.get('/api/me')).json();
-  // Off the app while their sessions are reset, so nothing the open page does in answer reaches the new sign-in.
+  // Off the app while the role is given, so nothing the open page does in answer reaches the new sign-in.
   await readerPage.goto('about:blank');
   const granted = await lead.page.request.post(`/api/org/team/${them.user?.id ?? them.id}/roles`, { headers: H, data: { role_id: 'G8:fire-team-leader', unit_id: 'G8' } });
   expect(granted.ok(), await granted.text()).toBeTruthy();
-  // A grant resets their sessions, so the new authority is picked up at the next sign-in.
+  // A role given applies at once and they stay signed in; signing in afresh shows it holds there too.
   await logout(readerPage);
   await loginAs(readerPage, readerName);
 
@@ -392,6 +429,7 @@ test('whoever reads a unit’s shared records opens a Marine’s training eviden
   // The page behind has nothing to list, and the open training is not taken for one that was un-shared.
   const behind = lead.page.locator('li').filter({ hasText: `Sergeants Course ${tag}` });
   await expect(behind).toHaveCount(0);
+  await expect(lead.page.getByText('This Marine’s records could not load')).toBeVisible();
   await expect(open).toBeVisible();
   await expect(existing).toContainText('Completion certificate, verified against the roster');
   // The Marine takes the training back while the leader has it open. Read again when the leader comes back to the

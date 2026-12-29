@@ -1,10 +1,11 @@
 import { Panel, Skeleton } from '@/components/ui/primitives';
+import { readFailed } from '@/lib/loadState';
 import { useConfiguration } from './common';
 
 /** What Vantage decides for every Unit Instance, so a Unit Manager sees where their own settings stop. */
 export function EnterpriseControlsPanel({ orgId }: { orgId: string }) {
   const { data, error } = useConfiguration(orgId);
-  if (error) return null;
+  if (readFailed({ data, error })) return null;
   if (!data) return <Skeleton className="h-40" />;
   const e = data.enterprise;
   const onOff = (b: boolean) => (b ? 'On' : 'Off');
@@ -13,7 +14,7 @@ export function EnterpriseControlsPanel({ orgId }: { orgId: string }) {
     ['CAC sign-in', e.signIn.cacRequired ? 'Required' : onOff(e.signIn.cac)],
     ['Organization sign-in', onOff(e.signIn.organizationSignIn)],
     ['Passwords', e.signIn.passwords ? 'Accepted' : 'Not accepted'],
-    ['Idle sign-out', `${e.sessions.idleMinutes} min in the app, ${e.sessions.consoleIdleMinutes} min in the consoles`],
+    ['Idle sign-out', `${e.sessions.idleMinutes} min, ${e.sessions.staffIdleMinutes} min for Vantage staff`],
     ['Longest session', `${e.sessions.absoluteHours} hours`],
     ['Confirm again for sensitive changes', `every ${e.sessions.reconfirmMinutes} min`],
     ['Attachments', e.attachments.enabled ? `Up to ${e.attachments.maxMegabytes} MB, ${e.attachments.types} file types` : 'Off'],

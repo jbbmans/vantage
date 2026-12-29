@@ -85,6 +85,14 @@ export function lostSince(replaced: Db, restored: ChainPoint) {
   return { lost: { entries, since: restored.at, instances }, undone: { count: undoneCount, entries: undone } };
 }
 
+/**
+ * A restore, or an archive loaded into a fresh instance, leaves the mail queue behind, so nothing will send a message its
+ * log has as waiting for a retry, or settle it. Each is marked as not delivered, so somebody sends it again. The service
+ * may have delivered it after the backup was taken, so the reason says only what is known.
+ */
+export const settleDroppedMail = (db: Db) =>
+  db.prepare("UPDATE email_log SET status = 'failed', error = ? WHERE status = 'queued'").run('Not known to be delivered: a restore dropped it from the queue.').changes;
+
 // Lineage: the newest entry the service last saw, kept beside the database
 
 export interface Lineage { format: 'vantage-lineage/1'; database_id: string | null; seq: number | null; hash: string | null; count: number; schema: number; at: string }

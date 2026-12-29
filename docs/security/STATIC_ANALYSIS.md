@@ -33,7 +33,7 @@ Vantage counts requests in its own limiter (`server/auth/limiter.ts`), which Cod
 - **61 change something** (43 POST, 10 PUT, 8 DELETE). Every change made with a session passes `requireAuth`
   (`server/auth/middleware.ts`), which counts that person's changes, 300 in 15 minutes by default
   (`changesPer15Minutes`), and answers 429 past it. The routes reached before sign-in count by connection or by
-  account: sign-in, passkey and CAC sign-in, and first-run setup (`loginIp`, `loginUser`), the second factor (`mfaToken`, `mfaUser`),
+  account: sign-in, passkey and CAC sign-in, and first-run setup (`loginIp`), the second factor (`mfaToken`, `mfaUser`),
   registration and new demonstration workspaces (`registerIp`), and a forgotten password (`resetIp`, and `resetUser`
   at 3 an hour). Setting a password from a reset link or an invitation looks the link up first, so a link that is no
   good costs one indexed lookup and no hash. A good link is hashed once at a time and spent by the change.
@@ -108,7 +108,7 @@ and the write. Accepted.
 | `js/disabling-certificate-validation` | `server/index.ts:36` | In CAC direct mode the server asks for a card's certificate (`requestCert`) but does not end the connection when there is none or it is bad, so the person sees why. No certificate is trusted unless TLS accepted it: `server/auth/cac.ts:135` refuses any connection where `socket.authorized` is not true. By design. |
 | `js/missing-token-validation` | `server/app.ts:401` | Changes made with a session must carry the `x-vantage-client` header, which a page on another site cannot set without a CORS grant this server never gives, and the session cookie is `SameSite=Lax`. A sign-in route that takes a password or a code reads it only from a JSON body, which another site's page cannot send without the same grant. CAC sign-in reads the card itself, so a page elsewhere could at most sign a person in to their own account. Not a defect. |
 | `js/insufficient-password-hash` | `server/services/ai.ts:531` | Not a password: the first 10 hex characters of the AI key's SHA-256, shown to Vantage staff so they can tell which key is set. The key itself is never shown. Not a defect. |
-| `js/path-injection` | `server/services/auditSink.ts:92` | The path is the operator's CA file for the syslog connection (`VANTAGE_SYSLOG_CA`), read when the service starts. The request values CodeQL traced do not reach it. Not a defect. |
+| `js/path-injection` | `server/services/auditSink.ts:70` | The path is the operator's CA file for the syslog connection (`VANTAGE_AUDIT_SYSLOG_CA`), read when the service starts. The request values CodeQL traced do not reach it. Not a defect. |
 | `js/insecure-temporary-file` | `server/db/copies.ts:20` | The file is made in the temporary directory by `scripts/scale-check.ts`, a development script. The service never calls it that way. Not a defect in the service. |
 
 ## Not shipped: 18

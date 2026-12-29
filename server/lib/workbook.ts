@@ -6,7 +6,14 @@ export class WorkbookError extends Error {
   constructor(message: string) { super(message); this.name = 'WorkbookError'; }
 }
 
-export interface Sheet { name: string; rows: string[][]; truncated: boolean }
+export interface Sheet {
+  name: string;
+  rows: string[][];
+  /** Whether the sheet was cut: a value lies past the rows read, or it holds more cells than are read. */
+  truncated: boolean;
+  /** Whether what lies past the limits holds a value. Formatted, empty rows there set neither this nor `truncated`. */
+  valuesLeftOut: boolean;
+}
 export interface Workbook {
   sheets: Sheet[];
   notes: string[];
@@ -94,7 +101,18 @@ function serialToIso(serial: number): string | null {
   return Number.isNaN(d.getTime()) ? null : d.toISOString().slice(0, 10);
 }
 
+/** The day a workbook that counts from 1904 numbers 0 is the day one that counts from 1900 numbers 1,462. */
+const DAYS_TO_1904 = 1462;
+
 const BUILTIN_DATE_FORMATS = new Set([14, 15, 16, 17, 22, 27, 30, 36, 45, 46, 47, 50, 57]);
+
+/**
+ * The parts of a number format that hold letters without asking for a date: words in quotes, a character after a
+ * backslash, the character an underscore or an asterisk pads with, and a colour, currency, locale or condition in
+ * brackets, as in [Red] or [$USD]. A bracket holding only h, m or s counts elapsed time, so it is left in. An opening
+ * quote or bracket that never closes takes the rest, which keeps this to one pass over a long format.
+ */
+const FORMAT_LITERALS = /"[^"]*"?|\\.|[_*].|\[(?!(?:h+|m+|s+)\])[^\]]*\]?/gi;
 
 function dateStyles(stylesXml: string | undefined): Set<number> {
   const out = new Set<number>();
@@ -104,7 +122,7 @@ function dateStyles(stylesXml: string | undefined): Set<number> {
   for (const { attrs } of elements(stylesXml, 'numFmt')) {
     const id = attr(attrs, 'numFmtId');
     const code = decode(attr(attrs, 'formatCode') ?? '');
-    if (id && /^\d+$/.test(id) && /[dmyhs]/i.test(code.replace(/"[^"]*"/g, '')) && !/^[#0.,%\s]+$/.test(code)) customDateFormats.add(Number(id));
+    if (id && /^\d+$/.test(id) && /[dmyhs]/i.test(code.replace(FORMAT_LITERALS, '')) && !/^[#0.,%\s]+$/.test(code)) customDateFormats.add(Number(id));
   }
   const cellXfs = stylesXml.split('<cellXfs')[1]?.split('</cellXfs>')[0] || '';
   let index = 0;
@@ -116,52 +134,58 @@ function dateStyles(stylesXml: string | undefined): Set<number> {
   return out;
 }
 
-function parseSheet(xml: string, strings: string[], dateStyleIndexes: Set<number>, limits: Required<WorkbookLimits>, name: string): Sheet {
+function parseSheet(xml: string, strings: string[], dateStyleIndexes: Set<number>, from1904: boolean, limits: Required<WorkbookLimits>, name: string): Sheet {
   assertNoEntities(xml, name);
   const rows: string[][] = [];
   let cells = 0;
   let truncated = false;
+  let valuesLeftOut = false;
+
+  const valueOf = (attrs: string, body: string): string => {
+    const type = /\bt="([^"]+)"/.exec(attrs)?.[1] || 'n';
+    if (type === 'inlineStr') return textOf(body);
+    const v = elements(body, 'v').next().value?.body;
+    if (v == null) return '';
+    if (type === 's') return strings[Number(v)] ?? '';
+    if (type === 'b') return v === '1' ? 'TRUE' : 'FALSE';
+    if (type === 'e' || type === 'str') return decode(v);
+    const style = Number(/\bs="(\d+)"/.exec(attrs)?.[1] ?? -1);
+    const num = Number(v);
+    const asDate = dateStyleIndexes.has(style) && num > 0 ? serialToIso(from1904 ? num + DAYS_TO_1904 : num) : null;
+    return asDate ?? decode(v);
+  };
+  const holdsValue = (rowBody: string) => {
+    for (const { attrs, body } of elements(rowBody, 'c')) if (body && valueOf(attrs, body).trim()) return true;
+    return false;
+  };
 
   for (const rowMatch of elements(xml, 'row')) {
-    if (rows.length >= limits.maxRows) { truncated = true; break; }
     const declared = Number(/\br="(\d+)"/.exec(rowMatch.attrs)?.[1] ?? 0);
-    while (declared > 0 && rows.length < declared - 1 && rows.length < limits.maxRows) rows.push([]);
+    // A row past the limit is left out whole: added after the last one read, it would be taken for the row there. One
+    // that is only formatted leaves nothing out, so it does not mark the sheet as cut.
+    if (truncated || rows.length >= limits.maxRows || declared > limits.maxRows) {
+      if (!holdsValue(rowMatch.body)) continue;
+      truncated = true;
+      valuesLeftOut = true;
+      break;
+    }
+    while (declared > 0 && rows.length < declared - 1) rows.push([]);
     const row: string[] = [];
     for (const { attrs, body } of elements(rowMatch.body, 'c')) {
       const ref = /\br="([A-Z]+)\d+"/.exec(attrs)?.[1];
       const col = ref ? columnIndex(ref) : row.length;
       if (col < 0 || col >= limits.maxColumns) continue;
       cells += 1;
-      if (cells > limits.maxCells) { truncated = true; break; }
-
-      const type = /\bt="([^"]+)"/.exec(attrs)?.[1] || 'n';
-      const style = Number(/\bs="(\d+)"/.exec(attrs)?.[1] ?? -1);
-      let value: string;
-      if (type === 'inlineStr') {
-        value = textOf(body);
-      } else {
-        const v = elements(body, 'v').next().value?.body;
-        if (v == null) value = '';
-        else if (type === 's') value = strings[Number(v)] ?? '';
-        else if (type === 'b') value = v === '1' ? 'TRUE' : 'FALSE';
-        else if (type === 'e') value = decode(v);
-        else if (type === 'str') value = decode(v);
-        else {
-          const num = Number(v);
-          const asDate = dateStyleIndexes.has(style) ? serialToIso(num) : null;
-          value = asDate ?? decode(v);
-        }
-      }
+      if (cells > limits.maxCells) { truncated = true; valuesLeftOut = holdsValue(rowMatch.body); break; }
       while (row.length < col) row.push('');
-      row[col] = value;
+      row[col] = valueOf(attrs, body);
     }
     rows.push(row);
-    if (truncated) break;
   }
 
   // Trailing entirely-empty rows are formatting, not data.
   while (rows.length && rows[rows.length - 1].every((c) => !c)) rows.pop();
-  return { name, rows, truncated };
+  return { name, rows, truncated, valuesLeftOut };
 }
 
 /**
@@ -199,6 +223,8 @@ export function readWorkbook(buf: Buffer, limits: WorkbookLimits = {}): Workbook
 
   const strings = sharedStrings(text('xl/sharedStrings.xml') || '');
   const styleIndexes = dateStyles(text('xl/styles.xml'));
+  // Excel for Mac long saved workbooks that count their days from 1904, and Excel still offers it.
+  const from1904 = /^(?:1|true)$/.test(attr(elements(workbookXml, 'workbookPr').next().value?.attrs ?? '', 'date1904') ?? '');
 
   const sheets: Sheet[] = [];
   const sheetsXml = workbookXml.split('<sheets')[1]?.split('</sheets>')[0] ?? workbookXml;
@@ -211,7 +237,7 @@ export function readWorkbook(buf: Buffer, limits: WorkbookLimits = {}): Workbook
     const path = target ? (target.startsWith('/') ? target.slice(1) : `xl/${target.replace(/^\.\//, '')}`) : `xl/worksheets/sheet${sheets.length + 1}.xml`;
     const sheetXml = text(path);
     if (!sheetXml) { notes.push(`The sheet "${name}" could not be read from this workbook.`); continue; }
-    sheets.push(parseSheet(sheetXml, strings, styleIndexes, bounds, name));
+    sheets.push(parseSheet(sheetXml, strings, styleIndexes, from1904, bounds, name));
   }
   if (!sheets.length) throw new WorkbookError('This workbook has no readable sheet.');
   return { sheets, notes };

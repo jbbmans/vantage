@@ -8,7 +8,9 @@ import { Table, StatusBadge } from '@/components/common';
 import { QueryFailure } from '@/components/QueryFailure';
 import { keys, useMetrics } from '@/lib/queries';
 import * as api from '@/lib/api';
+import { readFailed } from '@/lib/loadState';
 import { formatDollars, formatNumber, NO_VALUE } from '../../shared/metrics';
+import { hasOutcome } from '../../shared/outcome';
 import type { Analysis, Kpi, LedgerRow } from '../../shared/analytics';
 import type { DrillRecord } from '../../shared/unitAnalytics';
 import type { Movement } from '../../shared/delta';
@@ -40,7 +42,7 @@ function analysisDrill(a: Analysis, t: DrillTarget, measure: Measure): DrillList
   const rows = a.appendix.filter((r) => inBar(r, t.visual.id, t.bucket.key, measure));
   const records: DrillRecord[] = rows.map((r, i) => ({
     id: r.id || `row-${i}`, kind: 'activity', title: r.title || 'Untitled entry', detail: [r.category, r.area].filter(Boolean).join(' · ') || null,
-    date: r.date, who: null, unit: null, status: r.result ? 'Has an outcome' : 'No outcome yet', value: money ? Number(r.value) || 0 : 1, to: r.id ? `/records/${r.id}` : null,
+    date: r.date, who: null, unit: null, status: hasOutcome(r.result) ? 'Has an outcome' : 'No outcome yet', value: money ? Number(r.value) || 0 : 1, to: r.id ? `/records/${r.id}` : null,
   }));
   return { count: records.length, value: records.reduce((n, r) => n + r.value, 0), format: money ? 'money' : 'number', noun: 'entry', records };
 }
@@ -61,7 +63,7 @@ export default function ReportAnalysis({ q, areaLabel, onDownload }: { q: Q; are
   const [measure, setMeasure] = useState<Measure>('entries');
   const [drill, setDrill] = useState<DrillTarget | null>(null);
   if (query.isPending) return <Skeleton className="h-96" />;
-  if (query.isError) return <QueryFailure error={query.error} onRetry={() => query.refetch()} what="The analysis" />;
+  if (readFailed(query) || !query.data) return <QueryFailure error={query.error} onRetry={() => query.refetch()} what="The analysis" />;
   const a = query.data;
   const ledger = a.appendix.slice(0, ledgerShown);
   const money = cfg.currency_label;

@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Dialog } from '@/components/ui/Dialog';
 import { Button, Skeleton } from '@/components/ui/primitives';
+import { PartFailed } from '@/components/Failed';
 import * as api from '@/lib/api';
 import { formatNumber } from '../../../shared/metrics';
 
@@ -36,7 +37,10 @@ export function ClearQueueDialog({ onClose, onConfirm }: { onClose: () => void; 
         <Button variant="danger" loading={busy} disabled={!p?.count} onClick={confirm}>{p?.count ? `Delete ${cases(p.count)}` : 'Delete them'}</Button>
       </>}>
       {preview.isPending ? <Skeleton className="h-20" /> : preview.isError ? (
-        <p role="alert" className="text-sm text-bad">The queue could not be counted, so nothing can be deleted yet. {api.errorText(preview.error)}</p>
+        <div className="space-y-2 text-sm">
+          <p className="text-ink-2">The queue could not be counted, so nothing can be deleted yet.</p>
+          <PartFailed error={preview.error} retry={() => void preview.refetch()} />
+        </div>
       ) : !p?.count ? (
         <p className="text-sm leading-relaxed text-ink-2">Nothing in the queue is yours to delete.{p?.kept ? ` ${cases(p.kept)} in it ${p.kept === 1 ? 'is' : 'are'} someone else’s to delete.` : ''}</p>
       ) : (

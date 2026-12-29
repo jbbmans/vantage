@@ -3,7 +3,10 @@ import assert from 'node:assert/strict';
 import { createServer, type Server } from 'node:http';
 import { createHash, generateKeyPairSync, randomBytes, sign, type KeyObject } from 'node:crypto';
 import { startApp, PASSWORD, type TestApp } from './helpers.ts';
+import { loadConfig, unusedOidcClient } from '../../server/config.ts';
 import { resetOidcCache, PENDING_PER_BROWSER } from '../../server/auth/oidc.ts';
+import { createSession } from '../../server/auth/sessions.ts';
+import { totpCode } from '../../server/auth/totp.ts';
 import { resetLimiters } from '../../server/auth/limiter.ts';
 
 /** A stand-in identity provider: discovery, keys, and a token endpoint that checks the PKCE verifier. */
@@ -183,6 +186,9 @@ test('a first sign-in found by its address takes the account alone: a password, 
     db.prepare("UPDATE users SET totp_enabled = 1, totp_secret = 'sealed' WHERE id = ?").run(planted.id);
     assert.equal((await app.call('POST', '/api/auth/forgot', { body: { identifier: 'mallory' } })).status, 200);
     assert.equal((await app.call('GET', '/api/me', { token: planted.token })).status, 200);
+    // A leader has invited the account to a unit. That is no way in to it: only whoever is signed in to it can accept.
+    const invited = await app.call('POST', '/api/org/units/G8/members/by-username', { token: op.token, body: { username: 'mallory', mode: 'invite' } });
+    assert.equal(invited.status, 201, JSON.stringify(invited.body));
 
     const sso = await signIn(app, idp, claimsFor(idp.issuer, { sub: 'subject-avery', email: 'jordan.avery@example.mil', email_verified: true, name: 'Jordan Avery' }));
     assert.equal(sso.callback!.status, 302);
@@ -195,7 +201,8 @@ test('a first sign-in found by its address takes the account alone: a password, 
     assert.equal(now.password_hash, '', 'its password is gone');
     assert.equal(now.totp_enabled, 0);
     assert.equal((db.prepare('SELECT COUNT(*) AS n FROM passkeys WHERE user_id = ?').get(planted.id) as { n: number }).n, 0);
-    assert.equal((db.prepare('SELECT COUNT(*) AS n FROM tokens WHERE user_id = ? AND used_at IS NULL').get(planted.id) as { n: number }).n, 0, 'no reset link left to use');
+    const unused = (db.prepare('SELECT kind FROM tokens WHERE user_id = ? AND used_at IS NULL').all(planted.id) as Array<{ kind: string }>).map((t) => t.kind);
+    assert.deepEqual(unused, ['invite'], 'no reset link left to use, and the invitation still waits for the person');
     resetLimiters();
     assert.equal((await app.login('mallory')).status, 401, 'whoever registered it no longer signs in with its password');
     assert.equal((await app.call('GET', '/api/me', { token: planted.token })).status, 401, 'and their session is over');
@@ -304,6 +311,28 @@ test('with roster provisioning, a Marine on the roster with no account gets one 
     assert.equal(waiting.callback!.headers.get('location'), '/login?sso_error=maintenance');
     assert.equal(app.ctx.db.prepare("SELECT 1 FROM users WHERE edipi = '1234567892'").get(), undefined);
     app.ctx.runtime.maintenance = false;
+    // An account is made, or tied to the provider's identity, with its audit entry or not at all. Left without one, the
+    // next sign-in would find the account already tied and the trail would never say how it came to be.
+    app.ctx.db.prepare("UPDATE users SET edipi = '1234567893' WHERE username = 'bolger'").run();
+    const refused = async (action: string, claims: Record<string, unknown>) => {
+      app.ctx.db.exec(`CREATE TEMP TRIGGER refuse_entry BEFORE INSERT ON audit_log WHEN NEW.action = '${action}' BEGIN SELECT RAISE(ABORT, 'synthetic write failure'); END`);
+      const answer = await signIn(app, idp, claimsFor(idp.issuer, claims));
+      app.ctx.db.exec('DROP TRIGGER refuse_entry');
+      return answer.callback!.status;
+    };
+    const entries = (action: string) => (app.ctx.db.prepare('SELECT COUNT(*) AS n FROM audit_log WHERE action = ?').get(action) as { n: number }).n;
+    const ana = { sub: 'ana', email: 'ana.rivera@example.mil', edipi: '1234567892' };
+    const made = entries('oidc_provisioned');
+    assert.equal(await refused('oidc_provisioned', ana), 500);
+    assert.equal(app.ctx.db.prepare("SELECT 1 FROM users WHERE edipi = '1234567892'").get(), undefined);
+    assert.equal((await signIn(app, idp, claimsFor(idp.issuer, ana))).callback!.headers.get('location'), '/');
+    assert.equal(entries('oidc_provisioned'), made + 1);
+    const evan = { edipi: '1234567893' };
+    assert.equal(await refused('oidc_linked', evan), 500);
+    assert.equal((app.ctx.db.prepare("SELECT oidc_subject FROM users WHERE username = 'bolger'").get() as { oidc_subject: string | null }).oidc_subject, null);
+    assert.equal((await app.login('bolger')).status, 200, 'and no other way in was ended');
+    assert.equal((await signIn(app, idp, claimsFor(idp.issuer, evan))).callback!.headers.get('location'), '/');
+    assert.equal(entries('oidc_linked'), 1);
   } finally { await app.close(); await idp.close(); }
 });
 
@@ -311,6 +340,20 @@ test('misconfiguration is refused at start', async () => {
   await assert.rejects(startApp({ VANTAGE_OIDC_ISSUER: 'https://login.example.com' }), /VANTAGE_OIDC_CLIENT_ID/);
   await assert.rejects(startApp({ VANTAGE_OIDC_ISSUER: 'http://idp.example.com', VANTAGE_OIDC_CLIENT_ID: 'x' }), /https/);
   await assert.rejects(startApp({ VANTAGE_OIDC_ISSUER: 'https://login.example.com', VANTAGE_OIDC_CLIENT_ID: 'x', VANTAGE_OIDC_LINK: 'edipi' }), /EDIPI_CLAIM/);
+});
+
+test('provider-only sign-in without a complete provider stops the start and says how to turn it off; a client ID alone is only said in the log', async () => {
+  // It used to start with the restriction dropped, and passwords accepted.
+  for (const half of [{}, { VANTAGE_OIDC_CLIENT_ID: 'x' }, { VANTAGE_OIDC_ISSUER: 'https://login.example.com' }] as Array<Record<string, string>>) {
+    const settings = { NODE_ENV: 'development', VANTAGE_OIDC_EXCLUSIVE: 'true', ...half };
+    assert.throws(() => loadConfig(settings), (e: Error) => ['VANTAGE_OIDC_ISSUER', 'VANTAGE_OIDC_CLIENT_ID', 'VANTAGE_OIDC_EXCLUSIVE=false'].every((name) => e.message.includes(name)), JSON.stringify(half));
+  }
+  const whole = loadConfig({ NODE_ENV: 'development', VANTAGE_OIDC_EXCLUSIVE: 'true', VANTAGE_OIDC_ISSUER: 'https://login.example.com', VANTAGE_OIDC_CLIENT_ID: 'x' }).oidc;
+  assert.deepEqual([whole.exclusive, unusedOidcClient(whole)], [true, null]);
+  const leftover = loadConfig({ NODE_ENV: 'development', VANTAGE_OIDC_EXCLUSIVE: 'false', VANTAGE_OIDC_CLIENT_ID: 'x' }).oidc;
+  assert.equal(leftover.enabled, false);
+  assert.match(unusedOidcClient(leftover)!, /^VANTAGE_OIDC_CLIENT_ID is set but VANTAGE_OIDC_ISSUER is not/);
+  assert.equal(unusedOidcClient(loadConfig({ NODE_ENV: 'development' }).oidc), null, 'nothing to say where neither is set');
 });
 
 // C03: an organization sign-in finishes only in the browser, and on the face, that began it (ADR-0035)
@@ -502,8 +545,9 @@ test('where the provider is the only way in, a passkey and a password confirm no
     const signed = await signIn(app, idp, claimsFor(idp.issuer));
     const cookie = cookieOf(signed.callback!);
     const call = (method: string, path: string, body?: unknown) => fetch(`${app.base}${path}`, { method, redirect: 'manual', headers: { cookie, 'x-vantage-client': 'web', 'content-type': 'application/json', ...canonicalHost(app) }, body: body ? JSON.stringify(body) : undefined });
-    const me = await (await call('GET', '/api/me')).json() as { session: { stepUp: string[]; sudoUntil: string | null } };
+    const me = await (await call('GET', '/api/me')).json() as { session: { stepUp: string[]; sudoUntil: string | null }; instance: { onlySignIn: string | null } };
     assert.deepEqual(me.session.stepUp, ['oidc'], 'the dialog offers the provider alone');
+    assert.equal(me.instance.onlySignIn, 'organization', 'Settings offers no other way in');
     assert.equal(me.session.sudoUntil, null);
     // The password the account was set up with confirms nothing here.
     const sudo = await call('POST', '/api/auth/sudo', { password: PASSWORD });
@@ -517,6 +561,16 @@ test('where the provider is the only way in, a passkey and a password confirm no
     assert.equal(fresh.callback!.headers.get('location'), '/settings');
     const after = await (await fetch(`${app.base}/api/me`, { headers: { cookie: cookieOf(fresh.callback!) } })).json() as { session: { sudoUntil: string | null } };
     assert.ok(after.session.sudoUntil, 'confirmed for the window');
+    // A staff role still needs a second factor on the account, and an authenticator app can still be set up for it.
+    app.ctx.db.prepare("INSERT INTO users (id, username, password_hash, first_name, last_name, created_at, updated_at) VALUES ('staff-1', 'avery', '', 'Jordan', 'Avery', '2026-10-01', '2026-10-01')").run();
+    const owner = app.ctx.db.prepare("SELECT id FROM users WHERE username = 'bolger'").get() as { id: string };
+    const as = (id: string) => createSession(app.ctx, id, { method: 'oidc', sudo: true }).token;
+    const [lead, person] = [as(owner.id), as('staff-1')];
+    const grant = () => app.call('POST', '/api/platform/staff', { token: lead, body: { user_id: 'staff-1', role: 'support' } });
+    assert.equal((await grant()).body.code, 'mfa_required');
+    const { secret } = (await app.call('POST', '/api/me/mfa/totp/start', { token: person })).body as { secret: string };
+    assert.equal((await app.call('POST', '/api/me/mfa/totp/confirm', { token: person, body: { code: totpCode(secret, Math.floor(Date.now() / 30000)) } })).status, 200);
+    assert.equal((await grant()).status, 201);
   } finally { await app.close(); await idp.close(); }
 });
 

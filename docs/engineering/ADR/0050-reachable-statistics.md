@@ -46,8 +46,9 @@ Read on `0dd559f`:
    route) and the Report library's `view_report`, `print_report` and `export_report` are written once for each unit
    read, with that unit; the member page writes `view_member` once for each unit it lists; and
    `/api/metrics/contributors`, which returns their records, writes `list_records` for each unit they came from, at most
-   once in five minutes per reader, Marine and unit, as every list of records does. The figures of `/api/metrics` stay
-   unaudited, as before: the page that shows them has written its `view_member`.
+   once in five minutes per reader, Marine and unit, as every list of records does. So does the same list opened from a
+   unit's figure or from a goal, for each Marine on it. The figures of `/api/metrics` stay unaudited, as before: the page
+   that shows them has written its `view_member`.
 5. **The answer names the set**: `units: [{ id, name, short_name }]` on `/api/reports` and `/api/reports/analysis`, whose
    `unit` now carries its id. The report PDF's unit line and the analysis PDF's cover list every unit read.
 6. **No composite score about another Marine.** For another Marine, `coverage.avgStrength` is null: the summary, the

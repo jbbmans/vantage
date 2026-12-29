@@ -29,7 +29,7 @@ export interface MemberRemoved {
 /** An invitation made: its link, and whether it was emailed (and why not, when it was meant to be). */
 export interface InviteCreated { ok: true; id: string; url: string; emailed: boolean; emailError?: string; expiresInDays: number }
 
-/** An invitation still open or used, as the unit's list shows it, with who sent it. */
+/** An invitation still open, used or revoked, as the unit's list shows it, with who sent it. */
 export interface InviteListed {
   id: string; email: string | null; payload: InvitePayload; expires_at: string; used_at: string | null; created_at: string;
   by_first: string | null; by_last: string | null;
@@ -81,8 +81,12 @@ export interface UnitDashboard {
   rolls_up: number;
   totals: {
     members: number; entries: number; contributors: number; dollars: number; reviewed: number; completeness: number;
+    /** Entries shared in the window that are planned and not yet done: in none of the other figures. */
+    planned: number;
     open_tasks: number; overdue_tasks: number; active_goals: number; goals_achieved: number; awards_in_progress: number;
-    counseling_due: number; avg_pft: number | null; avg_cft: number | null; readiness_reported: number;
+    counseling_due: number;
+    /** Counted from Marines whose records the reader may open (readiness_members of them); null when there are none. */
+    avg_pft: number | null; avg_cft: number | null; readiness_reported: number | null; readiness_members: number;
   };
   by_category: Array<{ category: string; entries: number; dollars: number }>;
   by_area: Array<{ area: string; entries: number }>;

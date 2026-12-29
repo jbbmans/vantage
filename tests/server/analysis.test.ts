@@ -2,6 +2,8 @@ import { test, after, before } from 'node:test';
 import assert from 'node:assert/strict';
 import { writeFileSync } from 'node:fs';
 import { startApp, type TestApp } from './helpers.ts';
+import { buildAnalysis } from '../../shared/analytics.ts';
+import { JEPES_CORE } from '../../shared/constants.ts';
 
 let app: TestApp;
 let op: { token: string; id: string; unitId: string };
@@ -68,4 +70,50 @@ test('the analysis compares the period with the prior one and breaks the record 
   if (process.env.VANTAGE_SAVE_PDF) writeFileSync(process.env.VANTAGE_SAVE_PDF, pdf.buffer!);
   const audit = app.ctx.db.prepare("SELECT detail FROM audit_log WHERE action = 'export_pdf' AND actor_id = ? ORDER BY seq DESC LIMIT 1").get(op.id) as { detail: string };
   assert.match(audit.detail, /^analysis;/);
+});
+
+test('a goal to bring a number down reads 0% in the analysis until something is logged toward it, and moves with what is', async () => {
+  const made = await app.call('POST', '/api/records/goals', { token: op.token, body: { title: 'Aged backlog under fifty', metric_id: 'quantity:aged item', direction: 'decrease', baseline_value: 100, target_value: 50, aggregation: 'latest', unit_label: 'aged items', period_start: '2026-07-01', period_end: '2026-09-30', status: 'active' } });
+  assert.equal(made.status, 201, JSON.stringify(made.body));
+  const item = async () => {
+    const res = await app.call('GET', '/api/reports/analysis?from=2026-07-01&to=2026-09-30', { token: op.token });
+    assert.equal(res.status, 200, JSON.stringify(res.body).slice(0, 300));
+    const g = res.body.goals.items.find((x: { title: string }) => x.title === 'Aged backlog under fifty');
+    return { current: g.current, target: g.target, pct: g.pct };
+  };
+  assert.deepEqual(await item(), { current: 100, target: 50, pct: 0 }, 'where it starts is not progress');
+  assert.equal((await app.call('POST', '/api/records/activities', { token: op.token, body: { title: 'Counted the aged backlog', date: '2026-08-20', quantity: 60, unit_label: 'aged items' } })).status, 201);
+  assert.deepEqual(await item(), { current: 60, target: 50, pct: 80 }, 'the share of the way down, as the goal card gives it');
+});
+
+test('the weekly rate of a period still running is over the days gone, and is the one rate the analysis gives', () => {
+  // Ten entries in the first fifteen days of a quarter of 92, against a quarter of 92 before it with 23.
+  const entry = (date: string, i: number) => ({ id: `${date}-${i}`, date, title: 'Reconciled ULOs', dollar_amount: 70, dollar_type: 'obligated' });
+  const activities = [
+    ...Array.from({ length: 10 }, (_, i) => entry(`2026-10-${String(i + 5).padStart(2, '0')}`, i)),
+    ...Array.from({ length: 23 }, (_, i) => entry(`2026-07-${String(i + 1).padStart(2, '0')}`, i)),
+  ];
+  const on = (today: string) => buildAnalysis({
+    activities, today, areas: JEPES_CORE, track: 'jepes',
+    period: { from: '2026-10-01', to: '2026-12-31', label: 'This quarter' }, prior: { from: '2026-07-01', to: '2026-09-30', label: 'Last quarter' },
+  });
+  const rate = (n: number, days: number) => Math.round((n / (days / 7)) * 100) / 100;
+
+  const running = on('2026-10-15');
+  assert.equal(running.runRate.entriesPerWeek, rate(10, 15), 'about 4.67 a week, not 0.76');
+  assert.equal(running.runRate.valuePerWeek, rate(700, 15));
+  assert.equal(running.runRate.weeks, 2.14, 'the weeks shown are the weeks divided by');
+  assert.equal(running.runRate.priorEntriesPerWeek, rate(23, 92), 'the period before ran its whole length');
+  assert.equal(running.runRate.projectedEntries, 67);
+  assert.equal(running.consistency.meanPerWeek, running.runRate.entriesPerWeek, 'the cadence gives the same mean');
+  assert.ok(running.takeaways.some((t) => t.text.includes('about 4.67 a week')), JSON.stringify(running.takeaways));
+
+  // A period begun a day or two ago is measured over one week, so a busy first day is not read as a week of them.
+  assert.deepEqual([on('2026-10-02').runRate.weeks, on('2026-10-02').runRate.entriesPerWeek], [1, 10]);
+  assert.equal(on('2026-09-20').runRate.weeks, 1, 'nor is one that has not begun');
+  // Once it is over, it is measured over its whole length.
+  for (const today of ['2026-12-31', '2027-02-01']) {
+    const over = on(today);
+    assert.deepEqual([over.runRate.weeks, over.runRate.entriesPerWeek, over.consistency.meanPerWeek], [13.14, rate(10, 92), rate(10, 92)], today);
+  }
 });

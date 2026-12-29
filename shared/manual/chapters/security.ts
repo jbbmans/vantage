@@ -36,7 +36,7 @@ export const SECURITY: ManualChapter = {
           when: 'You first sign in, a device is lost or shared, or you see a sign-in you do not recognize.',
           needs: ['Your password, and your authenticator app or a passkey to add.'],
           steps: [
-            { text: 'Turn on the authenticator app or add a passkey under **Settings → Security** (chapter 1), so a password alone never gets in.' },
+            { text: 'Turn on the authenticator app or add a passkey under **Settings → Security** (chapter 1), so a password alone never gets in. Skip this where the page names the only sign-in your deployment accepts.' },
             { text: 'Read **Signed-in devices** under **Settings → Security**. Select **Sign out** beside a device you do not recognize, or **Sign out others**.' },
             { text: 'If you cannot tell which device is which, select **Sign out** under **Sign out everywhere** in **Settings → Your data**, and change your password.' },
             { text: 'If your phone with the authenticator app is lost, ask Vantage support to reset your second factor, and set it up again.' },
@@ -84,7 +84,7 @@ export const SECURITY: ManualChapter = {
           steps: [
             { text: 'In the Unit Manager console, select **Vantage access** under Oversight.' },
             { text: 'Read who asks, why and for how long.' },
-            { text: 'Select **Approve**, or **Deny** with a reason.' },
+            { text: 'Select **Approve** or **Deny**. Add a **Note** for support to read if you like, then select **Approve** or **Deny** again.' },
             { text: 'To end access early, select **End now**.' },
           ],
           result: 'Approved access opens read-only and ends on its own at the time shown. A denied request ends there, and support is told and may ask again.',
@@ -92,7 +92,7 @@ export const SECURITY: ManualChapter = {
           troubleshooting: [
             { problem: 'Approve is not offered.', fix: 'Only a Lead Unit Manager approves Vantage access.' },
           ],
-          permissions: 'Lead Unit Managers decide. Records Officers and Unit Auditors see the history.',
+          permissions: 'Lead Unit Managers decide. Unit Managers, Records Officers and Unit Auditors see the requests and their history.',
         },
       ],
     },
@@ -100,7 +100,7 @@ export const SECURITY: ManualChapter = {
       id: 'retention',
       title: 'Retention and legal holds',
       paragraphs: [
-        'How long the work shared with your units is kept is set by your Unit Instance’s retention schedules, each naming the authority it follows. A schedule keeps a kind of record for a set number of days from the record’s own date, then reports it, makes it anonymous by keeping the counts and dropping the words, or destroys it. Each schedule is off until it is turned on. A legal hold suspends disposition for what it covers, whatever the schedules say, and always wins.',
+        'How long the work shared with your units is kept is set by your Unit Instance’s retention schedules, each naming the authority it follows. A schedule keeps a kind of record for a set number of days from the record’s own date, then reports it, makes it anonymous by keeping the counts and dropping the words, or destroys it. Each schedule is off until it is turned on. A legal hold suspends disposition for what it covers, whatever the schedules say, and always wins. A hold on one person keeps their own records and what they wrote on anyone else’s: a counseling they gave or amended, an award they recorded, and a duty they recorded or reviewed. It also keeps from being destroyed any record they commented on or added a file to.',
       ],
       workflows: [
         {
@@ -111,7 +111,7 @@ export const SECURITY: ManualChapter = {
           needs: ['The kind of record, how long to keep it, what to do after, and the authority, such as the records schedule and its item.'],
           steps: [
             { text: 'In the Unit Manager console, select **Retention** under Data.' },
-            { text: 'Select **Edit** beside the kind of record. Set **Keep for**, **Then** and the **Authority**, turn on **Enabled**, and select **Save schedule**.' },
+            { text: 'Select **Set** beside the kind of record, or **Edit** where it already has a schedule. Set **Keep for**, **Then** and the **Authority**, turn on **Enabled**, and select **Save schedule**.' },
             { text: 'Select **See what is eligible** and read what disposition would do now: what is eligible, what is held, and what it would act on.' },
             { text: 'Select **Run disposition**.' },
           ],
@@ -131,11 +131,11 @@ export const SECURITY: ManualChapter = {
           needs: ['What the hold covers, and the authority or matter it serves.'],
           steps: [
             { text: 'In the Unit Manager console, select **Retention** under Data, then **Place a hold**.' },
-            { text: 'Choose what it **Covers**: everything the Unit Instance holds, one kind of record, or one person. Give the reason and authority.' },
+            { text: 'Choose what it **Covers**: everything the Unit Instance holds, one kind of record, or one person, whom you find by name among the Unit Instance’s members and those who have left it. What somebody shared stays with the Unit Instance after they leave, and a hold keeps it. Give the reason and authority.' },
             { text: 'Select **Place the hold**.' },
-            { text: 'When the matter closes and you are told to, select **Release** beside the hold.' },
+            { text: 'When the matter closes and you are told to, select **Release** beside the hold, read what it covers, and select **Release** again.' },
           ],
-          result: 'The message **Hold placed.** appears. Nothing the hold covers is disposed of until it is released.',
+          result: 'The message **Hold placed.** appears, and the hold is listed with what it covers, by name where that is one person. Nothing the hold covers is disposed of until it is released.',
           mistakes: ['Releasing a hold on your own judgment. Release it only when whoever directed it says so.'],
           troubleshooting: [
             { problem: 'Place a hold is not offered.', fix: 'Placing holds takes the legal holds permission, which Lead Unit Managers and Records Officers hold.' },

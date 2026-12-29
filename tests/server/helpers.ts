@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { createServer, type Server } from 'node:http';
 import { createServer as createNetServer } from 'node:net';
 import { inflateSync } from 'node:zlib';
@@ -5,6 +6,7 @@ import { loadConfig } from '../../server/config.ts';
 import { createApp, createContext } from '../../server/app.ts';
 import type { AppContext } from '../../server/context.ts';
 import { resetLimiters } from '../../server/auth/limiter.ts';
+import { LEASE_KEY, tryAcquire } from '../../server/db/writerLease.ts';
 import { addMember } from '../../server/services/org.ts';
 import { zonedDay } from '../../server/lib/clock.ts';
 
@@ -19,6 +21,27 @@ export interface TestApp {
 }
 
 export const PASSWORD = 'cobalt-orbit-velvet-anchor-927';
+
+/** Leaves an import of this person's as a server running it has it, and says what state it is in when asked. */
+export function runningImport(db: AppContext['db'], userId: string): () => string {
+  const at = '2026-12-08T12:00:00.000Z';
+  db.prepare("INSERT INTO source_files (id, user_id, filename, content_type, kind, byte_size, sha256, content, created_at) VALUES ('file-1', ?, 'tracker.csv', 'text/csv', 'delimited', 1, 'x', x'61', ?)").run(userId, at);
+  db.prepare("INSERT INTO import_jobs (id, source_file_id, user_id, sheet_name, status, created_at, updated_at) VALUES ('job-1', 'file-1', ?, 'Sheet1', 'running', ?, ?)").run(userId, at, at);
+  return () => (db.prepare("SELECT status FROM import_jobs WHERE id = 'job-1'").get() as { status: string }).status;
+}
+
+/**
+ * Holds a database's writer lease as a running server does, for a test that then compares the database or the lease with
+ * what it was. A server's own lease is renewed every 20 seconds and lapses in 60, so on a slow machine it would change, or
+ * run out, while a script the test started is still going. This one is dated an hour ahead: it is live for the whole test
+ * with nothing to renew it, and a change to it is somebody else's.
+ */
+export function steadyLease(db: AppContext['db']): { id: string; release: () => void } {
+  const id = randomUUID();
+  const holder = tryAcquire(db, id, Date.now() + 3_600_000);
+  if (holder) throw new Error(`The lease is held already, by ${holder.id}.`);
+  return { id, release: () => { db.prepare('DELETE FROM meta WHERE key = ?').run(LEASE_KEY); } };
+}
 
 /**
  * A whole EDIPI in a text: ten digits standing on their own. A build id and a record's id are hex, and either may
@@ -38,6 +61,9 @@ export async function startApp(env: Record<string, string> = {}): Promise<TestAp
   const ctx = createContext(config);
   const app = createApp(ctx);
   const server = app.listen(0);
+  // A test that runs a script waits for it with this process held, and the app under test lives in this process. Past the
+  // five seconds a server keeps an idle connection, the next call went out on one it was closing and failed as "fetch failed".
+  server.keepAliveTimeout = 0;
   await new Promise<void>((r) => server.once('listening', () => r()));
   const base = `http://127.0.0.1:${(server.address() as { port: number }).port}`;
   resetLimiters();

@@ -960,11 +960,10 @@ test('an AI answer drawn from others’ records reaches only a reader still sign
  * A software authenticator: a 'none' attestation for a new P-256 key, answering the registration options Vantage gave,
  * as a browser on the application's own address would send it.
  */
-function softwareRegistration(on: TestApp, challenge: string) {
+function softwareRegistration(on: TestApp, challenge: string, credentialId = crypto.randomBytes(16)) {
   const { publicKey } = crypto.generateKeyPairSync('ec', { namedCurve: 'P-256' });
   const jwk = publicKey.export({ format: 'jwk' }) as { x: string; y: string };
   const cosePublicKey = isoCBOR.encode(new Map<number, number | Uint8Array>([[1, 2], [3, -7], [-1, 1], [-2, Buffer.from(jwk.x, 'base64url')], [-3, Buffer.from(jwk.y, 'base64url')]]));
-  const credentialId = crypto.randomBytes(16);
   const length = Buffer.alloc(2);
   length.writeUInt16BE(credentialId.length);
   const authData = Buffer.concat([
@@ -1023,5 +1022,19 @@ test('a passkey whose answer was being verified is added only to a session still
     assert.equal(moved.status, 403);
     assert.equal(moved.body.code, 'credentials_changed');
     assert.deepEqual({ passkeys: passkeys(), added: added() }, { passkeys: before.passkeys + 1, added: before.added + 1 }, 'no passkey was added, and none audited');
+
+    // One whose audit entry cannot be written is not added either: it would be a way in the trail does not name.
+    on.ctx.db.exec("CREATE TEMP TRIGGER refuse_entry BEFORE INSERT ON audit_log WHEN NEW.action = 'passkey_added' BEGIN SELECT RAISE(ABORT, 'synthetic write failure'); END");
+    assert.equal((await addWhileVerifying(() => {})).status, 500);
+    on.ctx.db.exec('DROP TRIGGER refuse_entry');
+    assert.equal(passkeys(), before.passkeys + 1);
+
+    // One already added is refused in words, never as the database's own.
+    const s = createSession(on.ctx, lane.id, { method: 'password', sudo: true });
+    const { challenge } = (await on.call('POST', '/api/me/passkeys/options', { token: s.token, body: {} })).body;
+    const twice = await on.call('POST', '/api/me/passkeys', { token: s.token, body: { response: softwareRegistration(on, challenge, Buffer.from(ok.body.passkey.id, 'base64url')), name: 'Laptop' } });
+    assert.equal(twice.status, 400, JSON.stringify(twice.body));
+    assert.equal(twice.body.error, 'That passkey is already added.');
+    assert.equal(passkeys(), before.passkeys + 1);
   } finally { subtle.digest = realDigest; await on.close(); }
 });

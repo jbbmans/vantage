@@ -1,7 +1,9 @@
 import { AlertTriangle, ArrowLeft, Check, Download, History, ShieldCheck } from 'lucide-react';
-import { PageHeader, Button, EmptyState, Skeleton } from '@/components/ui/primitives';
+import { PageHeader, Button, Skeleton } from '@/components/ui/primitives';
+import { PageFailure } from '@/components/QueryFailure';
 import { useParam } from '@/components/common';
 import { formatRange } from '@/lib/utils';
+import { REPORT_LIMITS } from '../../shared/api/misc';
 import { DraftList } from './reportStudio/DraftList';
 import { CitedEntry } from './reportStudio/CitedEntry';
 import { useEditor } from './reportStudio/useEditor';
@@ -13,7 +15,7 @@ import { RevisionHistory } from './reportStudio/RevisionHistory';
 export default function ReportStudio({ embedded }: { embedded?: boolean } = {}) {
   // The open report is in the address (?open=), so Drafts, a reload or a shared link reaches it (ADR-0030).
   const [openId, setOpenId] = useParam('open');
-  return openId ? <Editor id={openId} onBack={() => setOpenId('')} /> : <DraftList embedded={embedded} onOpen={setOpenId} />;
+  return openId ? <Editor key={openId} id={openId} onBack={() => setOpenId('')} /> : <DraftList embedded={embedded} onOpen={setOpenId} />;
 }
 
 function Editor({ id, onBack }: { id: string; onBack: () => void }) {
@@ -23,7 +25,7 @@ function Editor({ id, onBack }: { id: string; onBack: () => void }) {
   } = useEditor(id);
 
   if (query.isPending) return <div className="page space-y-3"><Skeleton className="h-10 w-64" /><Skeleton className="h-64" /></div>;
-  if (!draft) return <div className="page"><div className="card"><EmptyState title="Cannot open this report" action={<Button onClick={onBack}>Back</Button>} /></div></div>;
+  if (!draft) return <PageFailure error={query.error} onRetry={() => query.refetch()} what="This report" missing="Cannot open this report" back={<Button onClick={onBack}>Back</Button>} />;
 
   const mine = draft.user_id === identity?.user.id;
 
@@ -32,7 +34,7 @@ function Editor({ id, onBack }: { id: string; onBack: () => void }) {
       <button type="button" onClick={onBack} className="mb-3 inline-flex items-center gap-1 text-xs text-ink-3 hover:text-ink"><ArrowLeft className="h-3.5 w-3.5" />All reports</button>
       <PageHeader
         eyebrow={formatRange(draft.period_start, draft.period_end)}
-        title={<input aria-label="Report title" value={title} onChange={(e) => setTitle(e.target.value)} className="doc-title w-full bg-transparent outline-none focus-visible:ring-2 focus-visible:ring-accent" />}
+        title={<input aria-label="Report title" value={title} maxLength={REPORT_LIMITS.title} onChange={(e) => setTitle(e.target.value)} className="doc-title w-full bg-transparent" />}
         lede={draft.latest_revision ? `Saved through revision ${draft.latest_revision}.` : 'Not saved yet. Pick the records this report is built from, then save a revision.'}
       >
         <Button onClick={() => setHistory(true)}><History className="h-4 w-4" />History</Button>

@@ -4,7 +4,7 @@ import { Loader2, Search } from 'lucide-react';
 import * as api from '@/lib/api';
 import { discussionKey } from '@/lib/queries';
 import { cn } from '@/lib/utils';
-import { useFoldOnBlur } from '@/components/personPicker/useFoldOnBlur';
+import { useAfterPress } from '@/lib/press';
 import type { RequestKind, Speaker, SpeakersResponse } from '../../shared/workflowMessages';
 
 /** How long typing must pause before the people on a record are looked up. The lookup is rate limited. */
@@ -98,7 +98,10 @@ export function PersonPicker({ host, kind, search, label, hideLabel = false, hin
     return () => window.removeEventListener('keydown', onKey, true);
   }, []);
 
-  const onBlur = useFoldOnBlur(setOpen, setActive);
+  // A press that takes focus from the field, such as a dialog's Cancel, ends before the list folds away: folding it at once
+  // would shrink the dialog under the pointer.
+  const afterPress = useAfterPress();
+  const onBlur = () => afterPress(() => { setOpen(false); setActive(-1); });
 
   const choose = (p: Speaker) => {
     setOpen(false);
@@ -108,15 +111,22 @@ export function PersonPicker({ host, kind, search, label, hideLabel = false, hin
     onChoose(p);
   };
 
+  // Focus stays in the field, so the browser scrolls nothing by itself: an arrow key brings the person it moves to into
+  // view, in the list and on the page. Someone the pointer moves over is highlighted where they are, and the list stays put.
+  const move = (to: number) => {
+    setActive(to);
+    document.getElementById(optionId(rows[to]))?.scrollIntoView({ block: 'nearest' });
+  };
+
   const onKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
     if (e.key === 'ArrowDown') {
       e.preventDefault();
       if (!open) { setOpen(true); return; }
-      if (rows.length) setActive((a) => (a + 1) % rows.length);
+      if (rows.length) move((active + 1) % rows.length);
     } else if (e.key === 'ArrowUp') {
       e.preventDefault();
       if (!open) { setOpen(true); return; }
-      if (rows.length) setActive((a) => (a <= 0 ? rows.length - 1 : a - 1));
+      if (rows.length) move(active <= 0 ? rows.length - 1 : active - 1);
     } else if (e.key === 'Enter') {
       if (!open) return;
       const pick = active >= 0 ? rows[active] : rows.length === 1 && settled ? rows[0] : null;

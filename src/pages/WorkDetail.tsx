@@ -2,6 +2,7 @@ import { useNavigate, useParams, Link, Navigate } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { ArrowLeft, Lock, Users } from 'lucide-react';
 import { Button, Badge, Panel, EmptyState, Skeleton } from '@/components/ui/primitives';
+import { PageFailure } from '@/components/QueryFailure';
 import { DescriptionList, DateText, StatusBadge } from '@/components/common';
 import { Discussion } from '@/components/Comments';
 import { Attachments } from '@/components/Attachments';
@@ -9,16 +10,19 @@ import { ProjectWork } from '@/components/ProjectWork';
 import { can, keys, useIdentity, unitName, useOrg } from '@/lib/queries';
 import { PERMISSIONS } from '../../shared/permissions';
 import * as api from '@/lib/api';
+import { isWithdrawn, readFailed } from '@/lib/loadState';
 import { usePageTitle } from '@/lib/title';
+import { useModulesOff } from '@/lib/useNav';
 import type { BaseRecord, Goal, Project, Task } from '../../shared/types';
 
 /** A task, a project or a goal, by the fields this page reads: each kind has some of them. */
 type WorkRow = BaseRecord & Partial<Pick<Task & Project & Goal, 'title' | 'name' | 'description' | 'notes' | 'status' | 'priority' | 'due_date' | 'target_date' | 'start_date' | 'project_id'>>;
 
+/** Back goes to the kind's own page, or to `elsewhere` where the Unit Instance does not offer that page (ADR-0079). */
 const KINDS = {
   tasks: { label: 'Task', back: '/work/tasks', title: (r: WorkRow) => r.title },
-  projects: { label: 'Project', back: '/work/projects', title: (r: WorkRow) => r.name },
-  goals: { label: 'Goal', back: '/goals', title: (r: WorkRow) => r.title },
+  projects: { label: 'Project', back: '/work/projects', module: 'projects', elsewhere: '/work/tasks', title: (r: WorkRow) => r.name },
+  goals: { label: 'Goal', back: '/goals', module: 'goals', elsewhere: '/record/timeline', title: (r: WorkRow) => r.title },
 } as const;
 
 type Kind = keyof typeof KINDS;
@@ -31,7 +35,7 @@ export default function WorkDetail() {
   const { data: org } = useOrg();
   const valid = isKind(table);
 
-  const { data: row, isPending, error } = useQuery({
+  const { data: row, isPending, error, refetch } = useQuery({
     queryKey: keys.record(table as api.Store, id),
     queryFn: (): Promise<WorkRow> => api.getRecord(table as Kind, id),
     enabled: valid && Boolean(id),
@@ -39,10 +43,12 @@ export default function WorkDetail() {
   });
 
   const kind = valid ? KINDS[table] : null;
+  const off = useModulesOff();
+  const back = !kind ? '/work' : 'module' in kind && off.has(kind.module) ? kind.elsewhere : kind.back;
   const heading = row && kind ? kind.title(row) : '';
   // Each outcome names the page, in the tab and in its one h1: the work itself, or why there is none to show.
-  const missing = kind ? `That ${kind.label.toLowerCase()} is not available` : '';
-  const named = !valid ? 'Nothing to open here' : heading || (!isPending ? missing : '');
+  const what = kind ? `That ${kind.label.toLowerCase()}` : '', missing = `${what} is not available`;
+  const named = !valid ? 'Nothing to open here' : heading || (isPending ? '' : error && !isWithdrawn(error) ? `${what} could not load` : missing);
   usePageTitle(named && table !== 'activities' ? `${named} · Vantage` : null);
 
   if (table === 'activities') return <Navigate to={`/records/${id}`} replace />;
@@ -59,19 +65,8 @@ export default function WorkDetail() {
     );
   }
   if (isPending) return <div className="page space-y-3"><Skeleton className="h-8 w-40" /><Skeleton className="h-40" /><Skeleton className="h-48" /></div>;
-  if (error || !row) {
-    return (
-      <div className="page">
-        <h1 className="sr-only">{missing}</h1>
-        <div className="card">
-          <EmptyState
-            title={missing}
-            description={api.errorText(error) || 'It may have been deleted, or it belongs to somebody whose work you cannot see.'}
-            action={<Button onClick={() => navigate(kind!.back)}>Back</Button>}
-          />
-        </div>
-      </div>
-    );
+  if (readFailed({ data: row, error }) || !row) {
+    return <PageFailure error={error} onRetry={() => refetch()} what={what} missing={missing} why="It may have been deleted, or it belongs to somebody whose work you cannot see." back={<Button onClick={() => navigate(back)}>Back</Button>} />;
   }
 
   const steward = can(identity, PERMISSIONS.MANAGE_RECORDS, row.unit_id);
@@ -81,12 +76,12 @@ export default function WorkDetail() {
   return (
     <div className="page space-y-4">
       <div className="flex flex-wrap items-center gap-2">
-        <Button variant="ghost" size="sm" onClick={() => navigate(kind!.back)}><ArrowLeft className="h-4 w-4" />Back</Button>
+        <Button variant="ghost" size="sm" onClick={() => navigate(back)}><ArrowLeft className="h-4 w-4" />Back</Button>
         <Badge>{kind!.label}</Badge>
         {row.visibility === 'private'
           ? <Badge tone="neutral"><Lock className="h-3 w-3" />Private</Badge>
           : <Badge tone="neutral"><Users className="h-3 w-3" />{unitName(identity, row.unit_id, org) || 'Unit'}</Badge>}
-        {row.deleted_at && <Badge tone="bad">In the recycle bin</Badge>}
+        {row.deleted_at && <Badge tone="bad">Deleted</Badge>}
       </div>
 
       <div>

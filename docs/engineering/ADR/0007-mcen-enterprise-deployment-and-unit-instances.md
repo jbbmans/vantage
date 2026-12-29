@@ -181,6 +181,9 @@ is configured. Fonts and scripts are local.
 - An MCEN deployment cannot start with a public-internet dependency switched on by mistake. An
   operator sees every outbound connection in one place.
 - `/api/health` reports the profile. The startup line names profile and topology.
+  (Amended 2026-12-28: `/api/health` no longer reports the profile. It says only whether the service and its
+  database answer, and which client build to load. The profile is in the startup line and on the overview of the
+  Vantage Administrator console.)
 - **Still open, and not invented here.** The isolation model, storage backend, relay, hostnames,
   identity path, SIEM, deployment mechanism and approvals are listed in
   [INFRASTRUCTURE_QUESTIONS.md](../INFRASTRUCTURE_QUESTIONS.md), I-13 to I-22.

@@ -14,6 +14,8 @@ import type { AccountImport, AccountPlan, PlannedAccount } from '../../shared/ap
 import { isFireTeamLeaderBillet } from '../../shared/teamConsole.ts';
 
 export const MAX_ACCOUNT_ROWS = 500;
+/** How far down a workbook's sheet the roster is read. The limit is on people; blank and title rows only take room. */
+const MAX_SHEET_ROWS = 5_000;
 
 type Field = 'rank' | 'first_name' | 'last_name' | 'command' | 'team' | 'username' | 'email' | 'password' | 'role' | 'billet';
 
@@ -36,12 +38,14 @@ export interface RosterRow { line: number; values: Record<Field, string> }
 
 export function readRoster(buffer: Buffer, filename: string): RosterRow[] {
   let matrix: string[][];
+  let leftOut = false;
   const isWorkbook = /\.xlsx$/i.test(filename) || buffer.subarray(0, 2).toString('latin1') === 'PK';
   try {
     if (isWorkbook) {
-      const sheet = readWorkbook(buffer, { maxRows: MAX_ACCOUNT_ROWS + 20 }).sheets.find((s) => s.rows.some((r) => r.some((c) => key(c) === 'username')));
+      const sheet = readWorkbook(buffer, { maxRows: MAX_SHEET_ROWS }).sheets.find((s) => s.rows.some((r) => r.some((c) => key(c) === 'username')));
       if (!sheet) throw badRequest('No sheet in this workbook has a Username column.');
       matrix = sheet.rows;
+      leftOut = sheet.valuesLeftOut;
     } else {
       const text = buffer.toString('utf8');
       matrix = readDelimited(text, sniffDelimiter(text));
@@ -68,8 +72,10 @@ export function readRoster(buffer: Buffer, filename: string): RosterRow[] {
     for (const field of Object.keys(HEADERS) as Field[]) values[field] = column[field] < 0 ? '' : String(cells[column[field]] ?? '').trim();
     rows.push({ line: i + 1, values });
   }
-  if (!rows.length) throw badRequest('The roster has a header but no people under it.');
   if (rows.length > MAX_ACCOUNT_ROWS) throw badRequest(`Import at most ${MAX_ACCOUNT_ROWS} accounts at a time.`);
+  // Somebody the import never reached would get no account and no mention, so the whole file waits.
+  if (leftOut) throw badRequest(`The import reads the first ${MAX_SHEET_ROWS.toLocaleString('en-US')} rows of a sheet, and this one goes on past them. Remove the empty rows and anything that is not part of the roster, then import it again.`);
+  if (!rows.length) throw badRequest('The roster has a header but no people under it.');
   return rows;
 }
 
@@ -109,6 +115,10 @@ function rankFor(ctx: AppContext, value: string): string | null {
   return rows.find((r) => [r.id, r.abbr, r.name, r.grade].some((v) => key(v) === wanted))?.id ?? null;
 }
 
+/** A unit's own copy of one of the standard roles, unless the unit has deleted it. */
+const unitRole = (ctx: AppContext, unitId: string, roleKey: string) =>
+  ctx.db.prepare('SELECT id, name, permissions FROM roles WHERE id = ?').get(`${unitId}:${roleKey}`.slice(0, 120)) as { id: string; name: string; permissions: number } | undefined;
+
 export function planAccounts(ctx: AppContext, orgId: string, rows: RosterRow[]): AccountPlan {
   const rootId = rootOf(ctx, orgId);
   const seenUsers = new Set<string>();
@@ -134,20 +144,22 @@ export function planAccounts(ctx: AppContext, orgId: string, rows: RosterRow[]):
     seenUsers.add(username);
     if (!v.first_name || !v.last_name) problems.push('First and last name are both required.');
 
-    let email: string | null = v.email ? v.email.toLowerCase() : null;
+    // An account that exists is left as it is, so its row is told nothing about how an account would be made.
+    const exists = USERNAME.test(username) && Boolean(ctx.db.prepare('SELECT 1 FROM users WHERE username = ? COLLATE NOCASE').get(username));
+
+    let email: string | null = v.email && !exists ? v.email.toLowerCase() : null;
     if (email && !isPlainEmail(email)) { warnings.push('The email address is not valid, so the account is created without one.'); email = null; }
     if (email && (seenEmails.has(email) || ctx.db.prepare('SELECT 1 FROM users WHERE email = ? COLLATE NOCASE').get(email))) {
       warnings.push('That email already belongs to another account, so this one is created without it.');
       email = null;
     }
-    if (email) seenEmails.add(email);
 
     const rankId = rankFor(ctx, v.rank);
-    if (v.rank && !rankId) warnings.push(`“${v.rank}” is not a rank Vantage knows, so none is set.`);
+    if (v.rank && !rankId && !exists) warnings.push(`“${v.rank}” is not a rank Vantage knows, so none is set.`);
 
     const inferredLeader = !v.role && Boolean(v.team) && isFireTeamLeaderBillet(v.billet);
     const role = roleFor(inferredLeader ? 'Fire Team Leader' : v.role);
-    if (inferredLeader) warnings.push('Fire Team Leader role proposed from billet; the approved import grants it only in the named team, subject to normal authorization checks.');
+    if (inferredLeader && !exists) warnings.push('Fire Team Leader role proposed from billet; the approved import grants it only in the named team, subject to normal authorization checks.');
     if (isFireTeamLeaderBillet(v.billet) && (!v.team || !role || !['fire-team-leader', 'snco', 'sncoic'].includes(role.key))) warnings.push('Fire Team Leader billet requires a named team and a matching leadership role before team console access is available.');
     if (!role) problems.push(`“${v.role}” is not a role. Use one of: ${ROLE_TEMPLATE.filter((r) => !r.owner).map((r) => r.name).join(', ')}.`);
     else if (role.key === 'unit-leader') problems.push('Unit Leader goes with ownership of the unit and cannot be imported.');
@@ -159,16 +171,24 @@ export function planAccounts(ctx: AppContext, orgId: string, rows: RosterRow[]):
 
     const command = v.command || null;
     const team = v.team || null;
-    if (command) noteUnit(command, null);
-    if (team) noteUnit(team, command);
-    if (!command && !team) warnings.push('No unit is named, so the account joins the Unit Instance’s top unit.');
+    const status = problems.length ? 'error' : exists ? 'exists' : 'create';
+    // Only a row that makes an account takes its email address and makes the units it names.
+    if (status === 'create' && email) seenEmails.add(email);
+    if (status === 'create' && command) noteUnit(command, null);
+    if (status === 'create' && team) noteUnit(team, command);
+    if (!command && !team && !exists) warnings.push('No unit is named, so the account joins the Unit Instance’s top unit.');
+    // A unit keeps the roles it has: one deleted since is not put back, so the row says the account goes without it. A
+    // unit this import makes has them all.
+    const unitId = team ? units.get(unitKey(team, command))?.id : command ? units.get(unitKey(command, null))?.id : rootId;
+    if (status === 'create' && role && role.key !== 'marine' && unitId && !unitRole(ctx, unitId, role.key)) {
+      warnings.push(`${team || command || 'The Unit Instance’s top unit'} has no ${role.label} role, so the account is created without it.`);
+    }
 
-    const exists = USERNAME.test(username) && Boolean(ctx.db.prepare('SELECT 1 FROM users WHERE username = ? COLLATE NOCASE').get(username));
     accounts.push({
       line, username, name: `${v.last_name}, ${v.first_name}`.trim(), rank_id: rankId, email, command, team,
       role: role?.label || v.role, billet: v.billet || null,
-      status: problems.length ? 'error' : exists ? 'exists' : 'create',
-      problems, warnings: exists && !problems.length ? [...warnings, 'An account with this username already exists; it is left as it is. Review its team, billet and role separately.'] : warnings,
+      status,
+      problems, warnings: status === 'exists' ? [...warnings, 'An account with this username already exists; it is left as it is. Review its team, billet and role separately.'] : warnings,
       generated_password: !v.password,
     });
   }
@@ -211,6 +231,8 @@ export async function applyAccounts(ctx: AppContext, importer: SessionUser, orgI
    * now, or an error that stops the import with nothing written.
    */
   stillAllowed?: () => SessionUser;
+  /** Writes the import's own audit entry, kept with the accounts it made or neither is. */
+  recorded?: (result: AccountImport) => void;
 } = {}): Promise<AccountImport> {
   const byLine = new Map(rows.map((r) => [r.line, r.values]));
   const passwords = new Map<number, { username: string; password: string; given: boolean }>();
@@ -257,7 +279,7 @@ export async function applyAccounts(ctx: AppContext, importer: SessionUser, orgI
 
   let created = 0;
   const withheld: Array<{ username: string; role: string }> = [];
-  ctx.db.transaction(() => {
+  return ctx.db.transaction(() => {
     for (const a of plan.accounts) {
       if (a.status !== 'create') continue;
       const v = byLine.get(a.line)!;
@@ -271,20 +293,25 @@ export async function applyAccounts(ctx: AppContext, importer: SessionUser, orgI
       if (commandId) addMember(ctx, id, commandId, { invitedBy: actor.id, primary: true, billet: teamId ? null : a.billet, reason: 'account_import' });
       if (teamId) addMember(ctx, id, teamId, { invitedBy: actor.id, primary: !commandId, billet: a.billet, reason: 'account_import' });
       if (!commandId && !teamId) addMember(ctx, id, rootId, { invitedBy: actor.id, primary: true, billet: a.billet, reason: 'account_import' });
-      if (unitId) {
-        const role = roleFor(a.role);
-        const unitRole = role && role.key !== 'marine'
-          ? ctx.db.prepare('SELECT id, name, permissions FROM roles WHERE id = ?').get(`${unitId}:${role.key}`.slice(0, 120)) as { id: string; name: string; permissions: number } | undefined
-          : undefined;
+      // The trail names the role the account holds, and why it is not the one the roster asked for.
+      let given = a.role;
+      const wanted = roleFor(a.role);
+      if (wanted && wanted.key !== 'marine') {
+        const role = unitRole(ctx, unitId, wanted.key);
         // The importer created this account: a role that reads records waits until it signs in as its own (ADR-0013).
-        if (unitRole && mayCarryRole(ctx, actor.id, id, unitId, unitRole, actor.id, { ip, tell: false })) {
+        if (role && mayCarryRole(ctx, actor.id, id, unitId, role, actor.id, { ip, tell: false })) {
           ctx.db.prepare('INSERT OR IGNORE INTO member_roles (user_id, role_id, unit_id, granted_by, created_at) VALUES (?, ?, ?, ?, ?)')
-            .run(id, unitRole.id, unitId, actor.id, now());
-        } else if (unitRole) withheld.push({ username: a.username, role: unitRole.name });
+            .run(id, role.id, unitId, actor.id, now());
+        } else {
+          if (role) withheld.push({ username: a.username, role: role.name });
+          given = `Marine; ${role ? `${role.name} held back` : `the unit has no ${wanted.label} role`}`;
+        }
       }
-      audit(ctx, { actor_id: actor.id, action: 'account_imported', entity: 'user', entity_id: id, subject_id: id, unit_id: unitId, detail: `${a.username}; ${a.role}`, ip });
+      audit(ctx, { actor_id: actor.id, action: 'account_imported', entity: 'user', entity_id: id, subject_id: id, unit_id: unitId, detail: `${a.username}; ${given}`, ip });
       created += 1;
     }
-  })();
-  return { ...plan, created, generated, withheld };
+    const result: AccountImport = { ...plan, created, generated, withheld };
+    opts.recorded?.(result);
+    return result;
+  }).immediate();
 }

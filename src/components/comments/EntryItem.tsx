@@ -14,7 +14,7 @@ const STATE_TONE: Record<RequestState, Tone> = {
 };
 
 const authorName = (e: DiscussionEntry) =>
-  [e.author_rank, `${e.author_first_name} ${e.author_last_name}`.trim() || e.author_username].filter(Boolean).join(' ');
+  [e.author_rank, `${e.author_first_name} ${e.author_last_name}`.trim() || e.author_username || 'Someone'].filter(Boolean).join(' ');
 
 function When({ at }: { at: string }) {
   return <time dateTime={at} title={formatStamp(at)} className="fig text-2xs text-ink-3">{timeAgo(at)}</time>;

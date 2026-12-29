@@ -24,9 +24,9 @@ saying whether the live database passes the same check: if it does, the copy was
 disk; if it does not, the database itself is damaged and the last good backup is the way back. A live database at a
 newer schema than this build's is said to be one, for the build that runs it to back up. A trail that does not verify,
 including audit entries with no chain key or head to check them against and a trail that cannot be read through,
-does not remove a fresh copy: the copy holds
-exactly what the live database holds, so it is kept, the script warns, and the record says the trail is broken. Look
-at **Audit integrity** before relying on it, since a restore refuses such a trail. A sound copy gets its
+does not remove a fresh copy: the copy holds exactly what the live database holds, so it is kept, the script warns,
+and the record says the trail is broken. In the Vantage Administrator console look at **Overview → Audit chain** before
+relying on it, since a restore refuses such a trail. A sound copy gets its
 SHA-256 beside it as `<copy>.sha256`, in the form `sha256sum -c` reads, and the record keeps it; a download carries it
 as its `Content-Digest` header. Check any backup later, before moving it or before relying on it:
 
@@ -58,7 +58,7 @@ VANTAGE_DB=/data/vantage.db VANTAGE_SECRET=... node scripts/restore.ts DRILL --f
 
 The drill takes no lock and replaces nothing. It checks the backup as `--verify` does, with the trail required, copies
 it into a private scratch file beside the live database, applies every step a restore applies (secrets sealed again
-under the current secret, sign-ins and queued mail dropped, support approvals cancelled, the restore recorded), opens
+under the current secret, sign-ins and queued mail dropped, support and limit approvals cancelled, the restore recorded), opens
 the result with this build as the next start would (an older backup is upgraded, with its rows counted), checks it
 again under `VANTAGE_SECRET` alone, reads the live database to say what a restore would undo in each Unit Instance, and
 removes the scratch copy. It exits 0 when the backup restores. The live database records the drill and the running
@@ -72,13 +72,15 @@ the last twenty. Who ran each, as which account on the host, and the name a refu
 staff who hold the backups or read the audit trail; other staff see a path on the host in a drill's message by its file
 name alone.
 Drill the newest backup after each upgrade and at least monthly, and before any restore. The scratch copy needs as much
-free space beside the database as the backup's size. Ctrl-C stops a drill at once; one stopped so can leave its
+free space beside the database as the backup's size; a restore and its dry run need the live database's size as well. Ctrl-C stops a drill at once; one stopped so can leave its
 scratch copy (`.vantage-drill-<stamp>-<pid>.db`) beside the database, to delete.
 
 ## Restoring from a backup
 
 Restoring is done on the host, with the service stopped, by a Lead Vantage Administrator's authority, and it is
-audited (ADR-0014). `node scripts/restore.ts` is the only supported way.
+audited (ADR-0014). `node scripts/restore.ts` is the only supported way. Where the only shell on the database's disk is
+the running service's own, as on Render, restore into a new file beside it instead: see
+[Restoring a backup](deploy-render.md#restoring-a-backup) in the Render guide.
 
 1. **Drill the backup** with the service running, as above. With `--dry-run`, the restore command runs the same drill
    and also checks who authorized it, still with the service running:
@@ -95,15 +97,22 @@ audited (ADR-0014). `node scripts/restore.ts` is the only supported way.
    accounts, authority or holds; a damaged database it cannot read that from still restores. A dry run stopped for
    who authorized it, for another database's backup or for too little room is recorded and audited as refused, and
    tells no one the backup failed, since it never rehearsed it.
+   A restore needs free space beside the database for the backup's size and the live database's size together, since
+   it keeps a copy of what it replaces. The dry run asks for the same, so a shortage shows before the service is stopped.
 2. **Vantage Administrator console → Maintenance → Start maintenance**, with the reason (the change or incident
    record's number, I-35). Then stop the service.
 3. **Run it** without `--dry-run`. It refuses while anything holds the database open. It keeps the database it
    replaces as `vantage-before-restore-<stamp>.db` beside it, with its `.sha256` (Ctrl-C while that copy is drawn
    removes it and replaces nothing), signs everyone out, drops the backup's sign-in links
-   and queued mail, cancels support approvals waiting, and records the restore in the database it puts in place.
+   and queued mail (each message that was waiting reads as failed in the mail log, so it can be sent again), cancels
+   support and limit approvals waiting, and records the restore in the database it puts in place.
    A backup of another Vantage database is refused unless `--different-database` says so. A backup that names no
-   database is this one's only when this database's trail holds its newest entry with the same hash.
-4. **Start the service, then end maintenance.** At its start the service writes `database_restored` into the platform
+   database is this one's only when this database's trail holds its newest entry with the same hash. Maintenance that
+   is on here stays on in the restored database, with its reason, message and expected end; every other setting is the
+   backup's. A window that was scheduled ahead no longer opens the service at its planned end. When the database here
+   cannot be read there is nothing to carry over, so the service opens at its start unless the backup was taken during
+   maintenance: keep people away from it until step 4 is done.
+4. **Start the service, check it, then end maintenance.** At its start the service writes `database_restored` into the platform
    trail and every Unit Instance's, and tells Vantage staff, every Unit Instance's Lead Unit Managers and the
    administrator who authorized it. **Backup and restore → Restores** lists each restore, with the account, authority
    and hold changes it undid, for the people who made them to make again.
@@ -169,10 +178,16 @@ trail and its `.sha256`) without upgrading it, then put it back with this build'
 (a restore does not upgrade what it puts in place) and start the previous build.
 
 - `VANTAGE_UPGRADE_COPY_DIR`: where the copies go. Default: the database's own directory. Give it room for one more
-  database; a start with too little stops and says how much it needs.
+  database. A start with too little first removes this database's older copies there, only as many as the new copy
+  needs: first any that a stopped start left half written (it has no `.sha256`), then the oldest, never the newest
+  finished one and never one a failed start named. When that would not be enough it removes none, stops and says how
+  much it needs.
 - `VANTAGE_UPGRADE_COPIES_KEPT`: how many of each database's copies stay there, newest first (default 3, 1 to 20).
-  The copy just made always stays. Older ones the service made of the same database are removed; nothing else in the
-  directory is touched.
+  The copy just made always stays. Older ones the service made of the same database are removed once it has passed its
+  check, or before it when the disk is too short for it (above). One a stopped start left half written is not counted,
+  and goes with them. Nothing else in the directory is touched.
+
+These copies are for undoing an upgrade on this host. They do not replace the weekly backup off the host.
 
 ### Scheduled backups
 
@@ -181,21 +196,25 @@ beside the database (on Render, the service's disk), keeping three; set `VANTAGE
 or to `off` to stop them. It takes one when the newest copy there is a day old, looking each hour and from 15 minutes
 after each start. Each is taken by `scripts/backup.ts`, so it
 is checked, gets its `.sha256` and is recorded and audited as a backup taken by hand. A copy that fails its check is
-removed and the run shows as failed under Scheduled jobs in the console.
+removed and the run shows as failed under Scheduled jobs in the console. One cut off partway, by a stop of the service
+or by its 30-minute limit, is not counted as a copy: the next look takes another and removes what was left.
 
 - `VANTAGE_BACKUP_DIR`: where the copies go, named `vantage-scheduled-<UTC time>.db`, or `off`. Unset, a `backups`
-  folder beside the database in production outside MCEN, and nothing scheduled elsewhere. The disk then holds the
-  database and its copies, so leave room for as many copies as are kept: a copy is not taken when it would leave less
-  than a tenth of the disk (64 MB at least) free, and the run fails and says how much it needs.
+  folder beside the database in production outside MCEN, and nothing scheduled elsewhere. On Render, name a folder on
+  the service's disk, such as `/data/backups`: the service may write nowhere else. The disk then holds the
+  database and its copies, so leave room for one more copy than are kept: a copy is not taken when it would leave less
+  than a tenth of the disk (64 MB at least) free, or less than the copy before an upgrade needs when that goes to the
+  same disk, and the run fails and says how much it needs.
 - `VANTAGE_BACKUP_EVERY_HOURS`: how old the newest copy may get (default 24, 1 to 168).
 - `VANTAGE_BACKUPS_KEPT`: how many scheduled copies stay, newest first (default 7 in a directory you set, 3 in the
   default folder; 1 to 60). Older ones are removed
-  only after a new one passes its check. Other files in the directory are never touched.
+  only after a new one passes its check, or before it when there is no room for the new one, so lowering this number
+  makes room at the next run. Other files in the directory are never touched. The `.sha256` beside a copy is
+  written last and is how the service knows the copy is whole, so keep the two together: a scheduled copy left there
+  without its `.sha256` is taken for one that was cut off, and is removed.
 
 A copy on the same disk guards against a bad change or a damaged file, not against losing the disk. Move copies off
 the host as the data's classification allows.
-
-These copies are for undoing an upgrade on this host. They do not replace the weekly backup off the host.
 
 ## Each Unit Instance's operations
 
@@ -217,10 +236,50 @@ AI stays service-wide. Files already attached stay readable.
 
 ## Moving the service to another host
 
-1. **Vantage Administrator console → Backup and restore → Export the service.** One JSON file with everything: organizations and their roles, platform staff, accounts (password hashes, TOTP secrets, passkeys), units, roles, memberships, every record, attachments, notifications, Vantage access history, the audit trail.
-2. Stand up Vantage on the new host (Docker image, or `npm ci && npm run build && npm start`). Use the same `VANTAGE_PUBLIC_URL` (or `VANTAGE_SITE_URL`, `VANTAGE_APP_URL`, `VANTAGE_CONSOLE_URL` and `VANTAGE_ADMIN_URL`) and the same `VANTAGE_SECRET` (or the new secret with the old one as `VANTAGE_SECRET_PREVIOUS`, see [Changing the secret](#changing-the-secret)), otherwise TOTP secrets cannot be decrypted and the audit chain will not verify. Passkeys survive only if the hostname is unchanged.
-3. Complete setup on the new host with any throwaway account, then **Import** the JSON from the Vantage Administrator console. The import replaces everything, including that throwaway account, and resets every session.
-4. Point DNS at the new host.
+The service moves as one JSON file, the service archive: organizations and their roles, platform staff, accounts
+(password hashes, TOTP secrets, passkeys), units, roles, memberships, every record, attachments, notifications, Vantage
+access history and the audit trail. Take the steps in this order. A service with an address for each part answers only
+under the names it is given, so the new host is set up under an address of its own before DNS points to it.
+
+Before you start: the import takes a file of at most 512 MB. **Backup and restore → Service archive** and the import's
+refusal say so, and attachments take about a third more room in the file than in the database. A larger service moves
+as a backup instead (below).
+
+1. **On the old host, Vantage Administrator console → Maintenance → Start maintenance**, by hand and not scheduled
+   ahead, so nobody saves work there that the file would miss.
+2. **Set `VANTAGE_BROWSER_BACKUPS=true` on the old host and restart it.** The archive is downloaded through the browser,
+   which is off unless this is set. Maintenance stays on through the restart.
+3. **Backup and restore → Export the service.** Check the size of the file you saved against the 512 MB. It holds every
+   password hash and sealed secret, so keep it where the data classification allows and delete it once the move is done.
+4. **Remove `VANTAGE_BROWSER_BACKUPS` from the old host and restart it.** Leave the old service running, in maintenance.
+5. **Start Vantage on the new host with only its own temporary address**, an HTTPS one (Docker image, or
+   `npm ci && npm run build && npm start`): `VANTAGE_PUBLIC_URL` set to it, or `VANTAGE_APP_URL` under `mcen`, and
+   the other address settings and `VANTAGE_RP_ID` left unset. Set:
+   - the same `VANTAGE_SECRET` (or the new secret with the old one as `VANTAGE_SECRET_PREVIOUS`, see
+     [Changing the secret](#changing-the-secret)), otherwise TOTP secrets cannot be decrypted and the audit chain will
+     not verify;
+   - `VANTAGE_SELF_REGISTRATION` as it was on the old host. Outside MCEN, a host that does not set it lets anyone who
+     reaches it create an account until the import brings the old service's saved settings;
+   - the old host's other settings, without `VANTAGE_BROWSER_BACKUPS`.
+6. **Complete setup** at the temporary address with any throwaway account, then **Backup and restore → Choose export to
+   import** and **Import and replace**. The import replaces everything, including that throwaway account, and resets
+   every session. The maintenance from step 1 comes with the file, so the new service stays closed. Add no passkey while
+   the temporary address is in use: a passkey belongs to the address it was made at. Those that came with the file work
+   again after the next step, if the final address is the one they were made at; until then, sign in with an
+   authenticator app.
+7. **Set the final addresses on the new host and restart it:** `VANTAGE_PUBLIC_URL`, or `VANTAGE_SITE_URL`,
+   `VANTAGE_APP_URL`, `VANTAGE_CONSOLE_URL`, `VANTAGE_ADMIN_URL` and `VANTAGE_RP_ID`, as the old host had them.
+8. **Point DNS at the new host.**
+9. **Check it at the final address:** sign in, open a record and an attachment, and look at **Audit chain** on
+   the console's Overview and at **Operations**. If it is not right, point DNS back; the old service still holds
+   everything up to step 1.
+10. **End maintenance** on the new host, then stop the old one.
+
+**A service whose archive is over 512 MB** moves as a backup. In place of steps 2 to 4, take one on the old host with
+`node scripts/backup.ts` once maintenance is on, and carry it and its `.sha256` across. In place of step 6, before the
+new host's first start and with no file yet at its `VANTAGE_DB`, put the backup there with `node scripts/restore.ts
+REPLACE-DATABASE` ([Restoring from a backup](#restoring-from-a-backup), step 3). There is no setup to complete, and
+maintenance comes with it. Drill the backup on the old host first, and rehearse the move with a throwaway host.
 
 ## Changing the secret
 
@@ -233,6 +292,10 @@ because it may have been exposed:
    many values it changed. The audit chain and case histories keep verifying: they are signed with the chain key,
    which does not change.
 3. Remove `VANTAGE_SECRET_PREVIOUS` and restart.
+
+A production start refuses the placeholder in `.env.example` and the development secret as `VANTAGE_SECRET`, since both
+are published. A service that already ran with one of them changes it by the same steps: the published value goes in
+`VANTAGE_SECRET_PREVIOUS`, which still takes it.
 
 Started with a secret that opens nothing in the database, Vantage refuses to start and says which variable to set.
 Exports taken before the change still import while `VANTAGE_SECRET_PREVIOUS` holds the old value.
@@ -253,13 +316,24 @@ who has the whole server has both. What catches them is a copy they do not contr
 
 - `VANTAGE_AUDIT_SYSLOG=tls://siem.example.mil:6514` (or `tcp://`, `udp://`) sends every audit record, as it is
   committed, to a syslog collector in RFC 5424 format (facility 13, log audit; octet-counted framing on TCP and TLS).
-  `VANTAGE_AUDIT_SYSLOG_CA` names a CA bundle for a collector whose certificate is not in the system store.
-  To a `tcp://` or `tls://` collector nothing is dropped: the audit table is the queue. A cursor marks the last record
+  `VANTAGE_AUDIT_SYSLOG_CA` names a CA bundle for a `tls://` collector whose certificate is not in the system store.
+  Where that file cannot be read, the start is refused and names the setting. A collector that is down never stops a
+  start.
+  To a `tcp://` or `tls://` collector no waiting record is dropped: the audit table is the queue. A cursor marks the last record
   the connection kept, so an outage of any length is caught up in order when the collector returns, and a restart
   resumes where the last process stopped. Syslog has no acknowledgement, so a record counts as sent only once its
-  write was flushed and the connection then stayed up for a second; anything short of that is sent again. Delivery is
-  at least once, and the collector tells a repeat by the record's `id`. The console's **queued** figure is what the
-  collector has not yet confirmed. `udp://` is best effort and keeps no cursor.
+  write was flushed and the connection then stayed up for a second; anything short of that is sent again. When a
+  connection ends in an error, what was counted in the last 20 minutes is sent again too, because a network path can go
+  dead without a word and Linux takes about 16 minutes to notice. So a record can arrive more than once, and the
+  collector tells a repeat by its `id`. Records can still be missing at the collector, though never from the audit
+  table, if Vantage is stopped or restarted while the path is silently dead, if the path goes dead that way twice in a
+  row, if the host is set to wait longer than that, if a collector goes away after it had stopped reading for longer
+  than that, or if something between the two takes records, does not pass them on and then closes the connection in
+  the ordinary way. After a network fault, compare the collector's copy with the
+  audit trail. The console's **waiting** figure is what the
+  collector has not yet confirmed, and Operations needs attention once the oldest of it has waited more than five
+  minutes: the collector is away, has stopped reading, or is still catching up after an outage. Nothing is lost by the
+  wait. `udp://` is best effort and keeps no cursor.
 - `VANTAGE_AUDIT_STDOUT=true` writes each record to standard output as one JSON line, for a platform that already
   ships container logs somewhere you keep.
 
@@ -285,7 +359,7 @@ The roster holds names, email addresses and passwords. Keep it out of the reposi
 
 ## Starting over
 
-`scripts/start-over.ts` erases every account, unit and record, creates the Lead Vantage Administrator account and its first unit, and optionally imports a roster, in one run. It first saves a copy of the database beside it (`/data/vantage-before-start-over-<time>.db`). It empties the tables in place, so the running server carries on without a restart, and everyone who was signed in is signed out.
+`scripts/start-over.ts` erases every account, unit and record, creates the Lead Vantage Administrator account and its first unit, and optionally imports a roster, in one run. It first saves a copy of the database beside it (`/data/vantage-before-start-over-<time>.db`). It empties the tables in place, so the running server carries on without a restart, and everyone who was signed in is signed out. Run it from the build the server is running: a newer one is refused with nothing changed, because it would upgrade the database under that server. Deploy the new build first, or stop the server.
 
 On Render, open the `vantage` service → **Shell**:
 
@@ -302,12 +376,12 @@ rm /tmp/roster.csv
 
 The new account is `vantage.admin` (`--admin` to change it), named Vantage Admin (`--first`, `--last`): a Lead Vantage Administrator, and Lead Unit Manager and leader of the first Unit Instance. Name the unit what the roster calls its command, so the import files people under it. Nothing is erased if the password is too weak, the arguments are wrong, or the roster cannot be read. Once the new setup is confirmed, delete the backup: `rm /data/vantage-before-start-over-*.db`.
 
-Without a shell, the same result takes three steps: `VANTAGE_FACTORY_RESET=1 node scripts/factory-reset.ts ERASE-EVERYTHING` and **Manual Deploy → Restart service**; first-run setup on the site, which asks for the **Deployment setup token** (Render → Environment → `VANTAGE_SETUP_TOKEN`); then **Import accounts** as above.
+To start again from first-run setup instead, in the same **Shell**: run `VANTAGE_FACTORY_RESET=1 node scripts/factory-reset.ts ERASE-EVERYTHING`, then **Manual Deploy → Restart service**. First-run setup on the site asks for the **Deployment setup token** (Render → Environment → `VANTAGE_SETUP_TOKEN`); then **Import accounts** as above. This one deletes the database file and keeps no copy, so take a backup first if anything in it may be wanted. Both ways need a shell: `VANTAGE_FACTORY_RESET` set in Environment does nothing by itself.
 
 ## Recovering access
 
 - **A Unit Instance with no Lead Unit Manager left** (moved, separated, locked out): **Vantage Administrator console → Unit Instances → Name Lead Unit Manager** names one, only for a Unit Instance with none, and never the Vantage Administrator doing it (ADR-0010). Someone not yet a member is seated in its top unit. A Unit Instance that has Lead Unit Managers names its own. A Lead Unit Manager who has left every unit of the instance, or been separated by the roster feed, no longer counts.
-- **Every Lead Vantage Administrator locked out:** `VANTAGE_RECOVERY=1 node scripts/recover-operator.ts <username>` on the server makes that account a Lead Vantage Administrator again, active and with any lock lifted, by the way this instance signs people in. Where passwords are accepted it clears the authenticator and prints a temporary password. Where a CAC is the only way in it sets no password: the account signs in with its card, and `--edipi <ten digits>` links one if none is linked. Where the organization's provider is the only way in it sets no password either: the account signs in there, and `--email <address>` or `--edipi <ten digits>` gives the provider something to find it by. On Render use `render ssh vantage` then `cd /app && VANTAGE_RECOVERY=1 node scripts/recover-operator.ts <username>`. Sessions for that user are reset; with a temporary password, sign in and set a new one.
+- **Every Lead Vantage Administrator locked out:** `VANTAGE_RECOVERY=1 node scripts/recover-operator.ts <username>` on the server makes that account a Lead Vantage Administrator again, active and with any lock lifted, by the way this instance signs people in. Where passwords are accepted it removes the authenticator, recovery codes and passkeys and prints a temporary password. Where a CAC is the only way in it sets no password: the account signs in with its card, and `--edipi <ten digits>` links one if none is linked. Where the organization's provider is the only way in it sets no password either: the account signs in there, and `--email <address>` or `--edipi <ten digits>` gives the provider something to find it by. On Render use `render ssh vantage` then `cd /app && VANTAGE_RECOVERY=1 node scripts/recover-operator.ts <username>`. Sessions for that user are reset, and a password reset link sent before the recovery stops working; with a temporary password, sign in and set a new one. In a shell that does not carry the service's settings, give them on the command as well, `VANTAGE_DB=/data/vantage.db` among them: where there is no database at that path the script says so and makes none. It runs beside the server and leaves the imports and messages under way alone. A build newer than the running server is refused with nothing changed: deploy it first, or stop the server.
 
 - **Vantage staff and second factors:** anyone holding a staff role signs in with TOTP, a passkey, a CAC or the identity provider; a password alone is refused (`second_factor_required`), and staff cannot remove their last factor. The start-up log names any staff account that has none. After `recover-operator.ts`, or support's **Reset 2FA** then **Temp password**, the temporary password signs in once so the person can change it and add a factor. `VANTAGE_STAFF_SECOND_FACTOR=false` turns the rule off; use it only to recover, then remove it.
 
@@ -398,6 +472,11 @@ took, what it did, and whether it is late or failing. **History** opens its save
 on the database: when, on its schedule or by hand (and by whom, for staff who read the trail), how long, and the result
 or why it failed. Each job keeps its newest 50 runs, and its failures and runs by hand from the last 30 days.
 
+A job that runs every six hours or less often (the purge, both anchors, the event and source prunes, and the expiries of
+drafts, notices and team messages) goes by its last saved run: the service looks a minute after a start and each hour,
+and runs it once that long has passed. So it keeps its schedule on a service that is restarted or released every day,
+catches up after a stop, and is called late by that run and not by the last start.
+
 **Run now** (`platform.maintenance`) runs a job once in this process, as its schedule would, and is audited as
 `job_run`. It answers within ten seconds, or says the run goes on and puts it in the history when it ends. It is refused
 while the job runs, and for upkeep during maintenance. The jobs that remove something kept (the purge, the prunes and
@@ -438,7 +517,7 @@ change, and each setting's **History** lists its own.
 
 ## Vantage access to an organization
 
-Staff never see inside an organization by holding a platform role. **Vantage Administrator console → Organizations → Ask for access** (or Vantage access) names the reason and the length (four hours by default, never more than a day). Its Lead Unit Managers approve or deny it in **Unit Manager console → Vantage access**; a Unit Instance can instead choose to be told rather than asked. Access is read-only, covers its units and the work shared with them (never member detail or private entries), ends on its own or when a Lead Unit Manager ends it, and every step is in both the organization's audit trail and the platform's. A request nobody answers lapses after a day.
+Staff never see inside an organization by holding a platform role. **Vantage Administrator console → Unit Instances → Ask for access** (or Vantage access) names the reason and the length (four hours by default, never more than a day). Its Lead Unit Managers approve or deny it in **Unit Manager console → Vantage access**; a Unit Instance can instead choose to be told rather than asked. Access is read-only, covers its units and the work shared with them (never member detail or private entries), ends on its own or when a Lead Unit Manager ends it, and every step is in both the organization's audit trail and the platform's. A request nobody answers lapses after a day.
 
 ## Upgrading from Vantage 4
 
@@ -446,7 +525,7 @@ Staff never see inside an organization by holding a platform role. **Vantage Adm
 
 ## Health
 
-`GET /api/health` returns `{ ok, version, build, client, uptime, maintenance, mode, profile }` and exercises the database. Render polls it; a failing deploy never goes live. It says only whether the service answers.
+`GET /api/health` returns `{ ok, client }`, the client being the built client's hash, and exercises the database. Render polls it; a failing deploy never goes live. It says only whether the service answers.
 
 **Vantage Administrator console → Operations** is the full report, for staff (ADR-0011). Each check is OK, needs attention or failing, and the Overview shows the worst of them:
 
@@ -455,21 +534,21 @@ Staff never see inside an organization by holding a platform role. **Vantage Adm
 | Database size against `VANTAGE_MAX_DB_BYTES`: every page, what is still in the write-ahead log and free pages included | 80% | 100% (new records, uploads and attachments pause) |
 | Free disk where the database lives | under 15% | under 5% |
 | Schema against this build | the database is newer than the build | the database is older |
-| Audit trail | forwarding off on MCEN, or dropping entries | the chain does not verify |
+| Audit trail | forwarding off on MCEN, not connected, dropping entries, or an entry waiting more than five minutes to be sent | the chain does not verify |
 | Backups | older than `VANTAGE_BACKUP_MAX_AGE_HOURS`, or none | |
-| Email in the last day | more failed than sent, or mail queued over six hours | |
+| Email in the last day | any message failed, mail queued over six hours, or a provider chosen without its key (`RESEND_API_KEY` or `SMTP_URL`) | |
 | Scheduled jobs | none running, overdue, or failing | |
 | Database upkeep | the last run stopped, or none for twice `VANTAGE_DB_UPKEEP_HOURS` | the integrity check found damage |
 | Sign-in | a CRL within 48 hours of its next update, a CA expired or within 30 days of expiry, revocation checking off, staff with no second factor | no CRL, an unreadable one, or one past its next update; every CA expired |
 | Maintenance | on, or past its expected end | |
 | Unit Instances | an active one with no Lead Unit Manager | |
 
-The same page shows the build and when each build first served this database, every migration this build carries with when it ran and under which version, the last 20 backups and the scheduled jobs (runs, failures, the last error). Job tracking lives in the process and starts empty on each start.
+The same page shows the build and when each build first served this database, and the scheduled jobs (runs, failures, the last error). The counts of runs and failures live in the process and start empty on each start; the saved runs stay (**Jobs**). **Database → Schema and migrations** lists every migration this build carries with when it ran and under which version, and **Database → Backups and drills** the last ten backups.
 
 **Sign-in health** lists each revocation list with its issuer and next update, each trusted CA with its expiry, organization sign-in (with **Check the provider**, which reads the discovery document and keys fresh and is audited), the lockout policy, second-factor coverage and the last day's sign-ins and refusals. All of it is counts and dates; nobody is named.
 
 ## Retention
 
-- Deleted records sit in a recycle bin for 30 days, then purge nightly.
-- Sessions expire after 15 minutes idle (10 for Vantage staff and the consoles) and 12 hours absolute (`VANTAGE_IDLE_MINUTES`, `VANTAGE_STAFF_IDLE_MINUTES`, whose old name `VANTAGE_OPERATOR_IDLE_MINUTES` is read only when it is not set, `VANTAGE_SESSION_HOURS`). Background polls do not count as activity.
+- Deleted records sit in a recycle bin for 30 days, then are purged by a job that runs every six hours.
+- Sessions expire after 15 minutes idle (10 for anyone who holds a Vantage staff role) and 12 hours absolute (`VANTAGE_IDLE_MINUTES`, `VANTAGE_STAFF_IDLE_MINUTES`, whose old name `VANTAGE_OPERATOR_IDLE_MINUTES` is read only when it is not set, `VANTAGE_SESSION_HOURS`). Background polls do not count as activity.
 - The audit log is append-only and never purged.

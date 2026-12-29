@@ -5,6 +5,7 @@ import { dollarSumRule } from '../../../shared/constants';
 import { useMetrics } from '@/lib/queries';
 import { useNav } from '@/lib/useNav';
 import { HELP, type Answer } from '@/config/help';
+import { placeName } from '@/config/nav';
 import { VIDEOS, videosByTopic, type VideoSlot } from '@/config/videos';
 import VideoSlotCard from '@/components/VideoSlot';
 import { cn } from '@/lib/utils';
@@ -76,7 +77,7 @@ function TheIdea() {
   return (
     <Panel title="The idea">
       <div className="prose-tight space-y-2 text-sm leading-relaxed text-ink-2">
-        <p>Every evaluation you will ever get is written from whatever is in front of the writer at the time. Vantage keeps the evidence: dated, quantified accomplishments with an outcome. When a JEPES or FITREP comes due, <Link to="/reports" className="link">Reports</Link> turns them into a narrative and a bullet package, and a PDF you can hand over.</p>
+        <p>Every evaluation you will ever get is written from whatever is in front of the writer at the time. Vantage keeps the evidence: dated, quantified accomplishments with an outcome. When a JEPES or FITREP comes due, <Link to="/reports/analysis" className="link">{placeName('/reports/analysis')}</Link> turns them into a narrative and a bullet package, with a PDF you can hand over, and <Link to="/reports" className="link">{placeName('/reports')}</Link> builds a report from the records it cites.</p>
         <p>Write entries the way you would say them out loud: <em>“Reconciled 30 ULOs totaling $1,118.38 in DAI yesterday.”</em> Press <Kbd>N</Kbd> anywhere and Vantage pulls out the date, the quantity, the dollars, and a likely evaluation area. You confirm and save. On a phone with no signal, entries queue and sync later.</p>
         <p><strong className="text-ink">{cfg.currency_label}, typed.</strong> {dollarSumRule(cfg)}</p>
       </div>

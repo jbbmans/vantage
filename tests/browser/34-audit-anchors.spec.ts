@@ -63,6 +63,25 @@ test('the audit trail page shows the chain’s head and last anchor, and checks 
   expect(rows[1].detail).toContain('the entry matches');
 });
 
+test('an anchor check marks the field that is wrong, and goes to it', async ({ page }) => {
+  await loginAs(page, OPERATOR.username);
+  await openTrail(page);
+  const form = page.getByRole('form', { name: 'Check a kept anchor' });
+  const entry = form.getByLabel('Entry number'); const hash = form.getByLabel('Entry hash');
+  await hash.fill('a'.repeat(64));
+  await form.getByRole('button', { name: 'Check anchor' }).click();
+  await expect(form.getByRole('alert')).toHaveText('Enter the entry number the anchor names.');
+  await expect(entry).toHaveAttribute('aria-invalid', 'true');
+  await expect(entry).toBeFocused();
+  await expect(hash).not.toHaveAttribute('aria-invalid', 'true');
+
+  // Both wrong: each says its own, and the first is where the keyboard goes.
+  await hash.fill('not-a-hash');
+  await form.getByRole('button', { name: 'Check anchor' }).click();
+  await expect(form.getByRole('alert')).toHaveText(['Enter the entry number the anchor names.', 'Enter the 64-character hash the anchor names.']);
+  await expect(entry).toBeFocused();
+});
+
 /**
  * A Marine in G-8 whose readiness the signed-in operator opened `reads` times: each open is an entry about them, in
  * G-8's access log and in their own.

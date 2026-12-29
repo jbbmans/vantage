@@ -5,16 +5,21 @@ import type { AppContext, SessionUser } from '../context.ts';
 import { HttpError, badRequest, conflict, notFound, unauthorized } from '../lib/errors.ts';
 import { sessionStands } from '../auth/sessions.ts';
 import { newId, now } from '../lib/ids.ts';
+import { isCardUsername } from '../lib/people.ts';
+import { zonedDateOf } from '../lib/clock.ts';
+import { zoneOf } from '../lib/zone.ts';
 import { sha256 } from '../lib/crypto.ts';
 import { readZip, ZipError } from '../lib/zip.ts';
 import { readWorkbook, WorkbookError } from '../lib/workbook.ts';
 import { orgOfUnit, scopeFor, type Scope } from '../authz/scope.ts';
 import { canEdit, canPlace, canPlaceOwnDuty, readsUnfinalized, unfinalized, type RecordRow } from '../authz/records.ts';
-import { TABLES, activityFingerprint, assertRestorable, capacityProblem, createRecord, getRecord, updateRecord } from './records.ts';
+import { TABLES, activityFingerprint, assertRestorable, capacityProblem, createRecord, finishedImport, getRecord, updateRecord } from './records.ts';
+import { earlierIds, movedTo } from './recordMoves.ts';
 import { saveCareerStep } from './record.ts';
 import { inspectAttachment } from './attachments.ts';
 import { cleanDescription, isAttachable, isEvidenceKind, takesEvidenceKind, type EvidenceKind } from '../../shared/attachments.ts';
 import { filesChanged, sameClaims } from './duties.ts';
+import { closeRequests } from './comments.ts';
 import { MalwareRejected, scanUpload } from './scanner.ts';
 import { featureOn } from './instanceFlags.ts';
 import { sourcedFieldsFor } from './personnel.ts';
@@ -38,6 +43,7 @@ import {
 } from '../../shared/recordTransfer.ts';
 import { limitOf } from './limits.ts';
 import { formatFileSize } from '../../shared/attachments.ts';
+import { REDACTED } from '../../shared/constants.ts';
 import type { Ok } from '../../shared/api/common.ts';
 import type { RecordImportOrigin } from '../../shared/api/records.ts';
 
@@ -98,7 +104,7 @@ export const importPlanSchema = z.object({
 }).strict();
 /** The commit carries the plan as last shown, and what the review said it would do, so a change in between stops it. */
 export const importCommitSchema = importPlanSchema.extend({
-  expected: z.object({ new: z.number().int().min(0), update: z.number().int().min(0) }).optional(),
+  expected: z.object({ new: z.number().int().min(0), update: z.number().int().min(0), stamp: z.string().max(60).optional() }).optional(),
 }).strict();
 export type ImportPlan = z.infer<typeof importPlanSchema> & { scanned?: Record<string, string> };
 
@@ -129,15 +135,20 @@ interface SheetInfo { name: string; headers: string[]; rows: Array<Record<string
 interface Source {
   kind: SourceKind;
   exported: ImportReview['exported'];
+  /** The account a Vantage file says it is of, by its id here. */
+  owner?: string;
   notes: string[];
   candidates: Candidate[];
   sheets: SheetInfo[];
-  profile: { user?: Row; readiness?: Row; career?: Row; prefs?: Row } | null;
+  /** `unread`: why a spreadsheet's cell was not read, by field. The field then holds the cell's own text, to be shown and never written. */
+  profile: { user?: Row; readiness?: Row; career?: Row; prefs?: Row; unread?: Record<string, string> } | null;
   attachments: AttachmentIn[];
   notImported: ImportReview['notImported'];
 }
 
 const str = (v: unknown) => (v == null ? '' : String(v));
+/** The first and last name an account's row holds. */
+const nameIn = (row: Row | null): string | null => `${str(row?.first_name)} ${str(row?.last_name)}`.trim() || null;
 
 /** What kind of file this is, refusing an infrastructure backup and the other data exports before anything is read. */
 function detect(content: Buffer): { kind: SourceKind; json?: Row; files?: Map<string, Buffer> } {
@@ -217,7 +228,9 @@ function fromVantage(doc: Row, files: Map<string, Buffer> | null, kind: SourceKi
       const record = ownFields(table, raw);
       let author: string | null = null;
       if (table === 'counselings' && raw.counselor_id && str(raw.counselor_id) !== owner) {
-        author = str(raw.counselor_label || raw.counselor_name) || 'Another Marine';
+        // An anonymized counseling carries the retention notice where its counselor's name was: that names nobody.
+        const named = str(raw.counselor_label || raw.counselor_name);
+        author = named && named !== REDACTED ? named : 'Another Marine';
         if (!record.counselor_name) record.counselor_name = author;
       }
       if (table === 'awards' && raw.recorded_by && str(raw.recorded_by) !== owner) {
@@ -280,8 +293,8 @@ function fromVantage(doc: Row, files: Map<string, Buffer> | null, kind: SourceKi
     if (careerProfile) profile.career = { military_goal: careerProfile.military_goal ?? null, civilian_interests: careerProfile.civilian_interests ?? null };
   }
   return {
-    kind, notes, candidates, sheets: [], profile, attachments, notImported,
-    exported: { username: str(profileDoc?.username ?? ownerDoc?.username) || null, exported_at: str(doc.exported_at) || null, display_name: str((doc.instance as Row | undefined)?.display_name) || null },
+    kind, notes, candidates, sheets: [], profile, attachments, notImported, owner: str(profileDoc?.id ?? ownerDoc?.id),
+    exported: { username: str(profileDoc?.username ?? ownerDoc?.username) || null, name: nameIn(profileDoc ?? ownerDoc), exported_at: str(doc.exported_at) || null, display_name: str((doc.instance as Row | undefined)?.display_name) || null },
   };
 }
 
@@ -384,10 +397,15 @@ function fromSpreadsheet(content: Buffer, kind: 'csv' | 'xlsx', filename: string
       const row = rows[0] ?? {};
       const userMap = guessColumns(PROFILE_COLUMNS, headers);
       const readinessMap = guessColumns(READINESS_COLUMNS, headers);
-      const user: Row = {}; const readiness: Row = {};
-      for (const c of PROFILE_COLUMNS) { const v = userMap[c.key] ? row[userMap[c.key]]?.trim() : ''; if (v) user[c.key] = c.key === 'rank_id' ? v : readCell(c, v).value; }
-      for (const c of READINESS_COLUMNS) { const v = readinessMap[c.key] ? row[readinessMap[c.key]]?.trim() : ''; if (v) readiness[c.key] = readCell(c, v).value; }
-      profile = { user, readiness };
+      const user: Row = {}; const readiness: Row = {}; const unread: Record<string, string> = {};
+      const take = (into: Row, c: typeof PROFILE_COLUMNS[number], v: string) => {
+        const read = readCell(c, v);
+        if (read.error) unread[c.key] = read.error;
+        into[c.key] = read.error ? v : read.value;
+      };
+      for (const c of PROFILE_COLUMNS) { const v = userMap[c.key] ? row[userMap[c.key]]?.trim() : ''; if (v) take(user, c, v); }
+      for (const c of READINESS_COLUMNS) { const v = readinessMap[c.key] ? row[readinessMap[c.key]]?.trim() : ''; if (v) take(readiness, c, v); }
+      profile = { user, readiness, unread };
       return;
     }
     const typeHeader = headers.find(isRecordTypeHeader);
@@ -532,12 +550,22 @@ function runImport(ctx: AppContext, user: SessionUser, importId: string, source:
     if (c.problem && !fixed) { push('problem', { reason: c.problem, fieldErrors: c.fieldErrors, include: false, toggle: false }); continue; }
 
     // Already here: a Vantage export's record is never overwritten; a spreadsheet's Vantage ID updates the person's own.
-    const mine = c.sourceId ? ownRecord(ctx, as, c.sourceId, user.id) : null;
-    if (mine) {
-      const ref = { table: as, id: String(mine.id), title: titleOf(as, mine) };
-      if (as === 'projects') projectIds.set(c.sourceId!, String(mine.id));
-      if (mine.deleted_at) { push('present', { reason: 'It is in your recycle bin here. Restore it from there.', include: false, toggle: false, duplicateOf: ref }); continue; }
-      if (c.vantage) { push('present', { reason: 'Already in Vantage. An import never overwrites a record that is here.', include: false, toggle: false, duplicateOf: ref }); continue; }
+    const here = c.sourceId ? recordHere(ctx, c.from, as, c.sourceId, user.id) : null;
+    if (here) {
+      const mine = here.row;
+      const ref = { table: here.table, id: String(mine.id), title: titleOf(here.table, mine) };
+      // Only a live project takes what the file holds under it. Under one deleted here it comes in without a project.
+      if (here.table === 'projects' && !mine.deleted_at) projectIds.set(c.sourceId!, String(mine.id));
+      // What is here is not coming in, so there is nothing to import it as: an entry moves from its own page.
+      base.suggestion = null;
+      const present = (reason: string, extra: Partial<ImportReviewRow> = {}) => push('present', { reason, include: false, toggle: false, duplicateOf: ref, ...extra });
+      if (mine.deleted_at) {
+        // A career step has no restore. Every other type has one, which the review offers on the row.
+        present(here.table === 'career_steps' ? 'You deleted it here, so it is not brought in again.' : 'It was deleted here, so it is not brought in again. Restore brings it back.', { deleted: true });
+        continue;
+      }
+      if (here.table !== as) { present(`Already in Vantage, under ${TABLE_LABELS[here.table].many}. This row does not change it.`); continue; }
+      if (c.vantage) { present('Already in Vantage. An import never overwrites a record that is here.'); continue; }
       if (choice.include === false) { push('excluded', { reason: 'You left it out.', duplicateOf: ref }); continue; }
       // What the reader filled in for a new record (a course's type from its title) never overwrites what this one holds.
       const said = as === c.from && c.inferred?.length ? Object.fromEntries(Object.entries(record).filter(([k]) => !c.inferred!.includes(k))) : record;
@@ -568,17 +596,20 @@ function runImport(ctx: AppContext, user: SessionUser, importId: string, source:
       const typed = withDutyType(ctx, record, place(ctx, scope, as, record, placementMode).unitId);
       if (typed.problem) { push('problem', { reason: typed.problem, fieldErrors: { duty_type: typed.problem }, include: false, toggle: false }); continue; }
     }
-    const before = c.sourceId ? importedBefore(ctx, user.id, as, c.sourceId) : null;
+    const before = c.sourceId ? importedBefore(ctx, user.id, as, c) : null;
     const fingerprint = as === 'activities' ? (c.fingerprint && as === c.from ? importedWorkFingerprint(user.id, c.fingerprint) : activityFingerprint(user.id, record as never)) : null;
     const key = as === 'activities' ? fingerprint! : contentKey(as, record);
     const twin = seenKeys.get(`${as}:${key}`);
-    const same = before ?? twins(as, key);
+    const same: { table?: ImportTable; id: string; title: string } | null = before ?? twins(as, key);
     if (twin || same) {
-      if (as === 'projects' && same && c.sourceId) projectIds.set(c.sourceId, same.id);
-      const reason = twin ? `The same as ${twin} in this file.` : before ? `Imported before, on ${before.at.slice(0, 10)}.` : 'The same is already in Vantage.';
+      // An earlier import may have read the project as something else: then there is no project here to file under.
+      if (same && c.sourceId && (same.table ?? as) === 'projects') projectIds.set(c.sourceId, same.id);
+      const reason = twin ? `The same as ${twin} in this file.`
+        : before ? `Imported before, on ${zonedDateOf(zoneOf(ctx, user), before.at)}.${before.table === as ? '' : ` It is under ${TABLE_LABELS[before.table].many} now.`}` : 'The same is already in Vantage.';
       // An activity the account already holds can never go in twice; another record type may, when its owner says so.
+      // Nor is it offered as another type, which would be that second copy.
       if (as === 'activities' || twin || choice.include !== true) {
-        push('duplicate', { reason, include: false, toggle: as !== 'activities' && !twin, duplicateOf: same ? { table: as, id: same.id, title: same.title } : null });
+        push('duplicate', { reason, include: false, toggle: as !== 'activities' && !twin, suggestion: null, duplicateOf: same ? { table: same.table ?? as, id: same.id, title: same.title } : null });
         continue;
       }
     }
@@ -686,11 +717,32 @@ function ownRecord(ctx: AppContext, table: ImportTable, id: string, userId: stri
   return unfinalized(asRecord) && !readsUnfinalized(userId, asRecord) ? null : row;
 }
 
-function importedBefore(ctx: AppContext, userId: string, table: ImportTable, sourceId: string): { id: string; title: string; at: string } | null {
-  const hits = ctx.db.prepare(`SELECT record_id, created_at AS at FROM record_import_origins WHERE user_id = ? AND record_table = ? AND source_id = ? AND action = 'created' ORDER BY created_at DESC`).all(userId, table, sourceId) as Array<{ record_id: string; at: string }>;
+/**
+ * The person's own record a row's id names: of the type the row goes in as, of the type the file has it under, or where
+ * it has moved since the file was made (ADR-0015).
+ */
+function recordHere(ctx: AppContext, from: ImportTable, as: ImportTable, id: string, userId: string): { table: ImportTable; row: Row } | null {
+  for (const table of new Set([as, from])) {
+    const row = ownRecord(ctx, table, id, userId);
+    if (row) return { table, row };
+  }
+  const moved = movedTo(ctx, from, id);
+  const row = moved && ownRecord(ctx, moved.table, moved.id, userId);
+  return row ? { table: moved.table, row } : null;
+}
+
+/**
+ * The live record an earlier import made of this row, wherever it has moved since. A Vantage export's row is found
+ * whatever type it was read as then; an id a spreadsheet gives is one sheet's own, so it is looked for under that type.
+ */
+function importedBefore(ctx: AppContext, userId: string, as: ImportTable, c: Candidate): { table: ImportTable; id: string; title: string; at: string } | null {
+  const types = c.vantage ? [...IMPORT_TABLES] : [as];
+  const hits = ctx.db.prepare(`SELECT record_table, record_id, created_at AS at FROM record_import_origins WHERE user_id = ? AND record_table IN (${types.map(() => '?').join(',')}) AND source_id = ? AND action = 'created' ORDER BY created_at DESC`)
+    .all(userId, ...types, c.sourceId) as Array<{ record_table: ImportTable; record_id: string; at: string }>;
   for (const h of hits) {
-    const live = ctx.db.prepare(`SELECT * FROM ${table} WHERE id = ? AND deleted_at IS NULL`).get(h.record_id) as Row | undefined;
-    if (live) return { id: h.record_id, title: titleOf(table, live), at: h.at };
+    const now: { table: ImportTable; id: string } = movedTo(ctx, h.record_table, h.record_id) ?? { table: h.record_table, id: h.record_id };
+    const live = ctx.db.prepare(`SELECT * FROM ${now.table} WHERE id = ? AND deleted_at IS NULL`).get(now.id) as Row | undefined;
+    if (live) return { ...now, title: titleOf(now.table, live), at: h.at };
   }
   return null;
 }
@@ -720,8 +772,8 @@ const importedWorkFingerprint = (userId: string, fingerprint: string) => `work:i
 function nearDuplicates(ctx: AppContext, userId: string, candidates: Candidate[]): Map<string, string> {
   const out = new Map<string, string>();
   if (!candidates.length) return out;
-  const existing = ctx.db.prepare('SELECT id, title, date, dollar_amount, quantity FROM activities WHERE user_id = ? AND deleted_at IS NULL').all(userId) as Array<{ id: string; title: string; date: string | null; dollar_amount: number | null; quantity: number | null }>;
-  const incoming = candidates.map((c) => ({ ...(c.record as { title?: string; date?: string; quantity?: number; dollar_amount?: number }), ref: c.ref }));
+  const existing = ctx.db.prepare('SELECT id, title, date, start_time, dollar_amount, quantity FROM activities WHERE user_id = ? AND deleted_at IS NULL').all(userId) as Array<{ id: string; title: string; date: string | null; start_time: string | null; dollar_amount: number | null; quantity: number | null }>;
+  const incoming = candidates.map((c) => ({ ...(c.record as { title?: string; date?: string; start_time?: string | null; quantity?: number; dollar_amount?: number }), ref: c.ref }));
   for (const n of screenImport(incoming, existing).near) out.set(n.row.ref, str(n.match.title));
   return out;
 }
@@ -803,6 +855,9 @@ const savepoint = <T>(ctx: AppContext, fn: () => T): T => ctx.db.transaction(fn)
 const editRefusal = (scope: Scope, user: SessionUser, current: Row) => (canEdit(scope, user.id, current as unknown as RecordRow) ? null
   : current.frozen_at ? 'That record is frozen because you left its unit.' : 'That record is not yours to edit.');
 
+/** An entry's links, to tell whether a file changes them: a label left empty is no label, as the file writes it. */
+const linksText = (links: unknown) => JSON.stringify((Array.isArray(links) ? links as Array<{ label?: string | null; url?: string | null }> : []).map((l) => [l.label || null, l.url || null]));
+
 /** A spreadsheet row with the Vantage ID of the person's own record: an update, of the columns the file has. */
 function updateOne(ctx: AppContext, user: SessionUser, scope: Scope, table: ImportTable, current: Row, record: Row, mode: 'keep' | 'private', reqKey: object, ip: string | undefined, state: RunState, c: Candidate): { outcome: RowOutcome; extra: Partial<ImportReviewRow> } {
   const changes: Row = {};
@@ -814,7 +869,8 @@ function updateOne(ctx: AppContext, user: SessionUser, scope: Scope, table: Impo
     // A duty's conditions are its claims: the order a sheet lists them in, and the weekend and overnight its times give,
     // say nothing new (ADR-0023 §3).
     const same = table === 'duties' && k === 'conditions' ? sameClaims(v, was)
-      : k === 'evidence_links' || k === 'filters' || k === 'conditions' ? JSON.stringify(v ?? []) === JSON.stringify(was ?? []) : (v ?? null) === (was ?? null) || (k === 'ongoing' && Boolean(v) === Boolean(was));
+      : k === 'evidence_links' ? linksText(v) === linksText(was)
+      : k === 'filters' || k === 'conditions' ? JSON.stringify(v ?? []) === JSON.stringify(was ?? []) : (v ?? null) === (was ?? null) || (k === 'ongoing' && Boolean(v) === Boolean(was));
     if (!same) changes[k] = v;
   }
   if (mode === 'keep' && table !== 'career_steps') {
@@ -872,7 +928,7 @@ function attachFiles(ctx: AppContext, user: SessionUser, scope: Scope, source: S
     // A record already here takes the files it does not have yet: the same record, or the one an earlier import of it
     // made (a JSON restore first, its ZIP after), or the same thing the person already has.
     const row = byRef.get(c.ref);
-    if ((row?.outcome === 'present' || row?.outcome === 'duplicate') && row.duplicateOf && !/recycle bin/.test(row.reason ?? '')) targets.set(`${c.from}:${c.sourceId}`, { table: row.duplicateOf.table, id: row.duplicateOf.id });
+    if ((row?.outcome === 'present' || row?.outcome === 'duplicate') && row.duplicateOf && !row.deleted) targets.set(`${c.from}:${c.sourceId}`, { table: row.duplicateOf.table, id: row.duplicateOf.id });
   }
   const problem = (name: string, reason: string) => attachments.problems.push({ name, reason });
   // The database keeps its recovery headroom, as an upload does (server/routes/records.ts): files stop at the threshold.
@@ -949,13 +1005,13 @@ function profileChanges(ctx: AppContext, user: SessionUser, source: Source, plan
       if (!rank) { decide(k, profileSchema.shape.rank_id, current[k], incoming, 'Not a rank Vantage knows.'); continue; }
       incoming = rank.id;
     }
-    const value = decide(k, profileSchema.shape[k], current[k], incoming, sourced.has(k) ? 'Set by the personnel feed, not by a file.' : undefined);
+    const value = decide(k, profileSchema.shape[k], current[k], incoming, sourced.has(k) ? 'Set by the personnel feed, not by a file.' : source.profile.unread?.[k]);
     if (value !== undefined) userSet[k] = value;
   }
   const readinessSet: Row = {};
   for (const [k, v] of Object.entries(source.profile.readiness ?? {})) {
     // Only the fields readiness has: a file names its own keys, and "constructor" is not one of them.
-    const value = decide(k, Object.hasOwn(readinessSchema.shape, k) ? (readinessSchema.shape as Record<string, z.ZodType>)[k] : undefined, readiness[k], v);
+    const value = decide(k, Object.hasOwn(readinessSchema.shape, k) ? (readinessSchema.shape as Record<string, z.ZodType>)[k] : undefined, readiness[k], v, source.profile.unread?.[k]);
     if (value !== undefined) readinessSet[k] = value;
   }
   // An ARQ's class follows from the destroys and drill types it will keep (MCO 3574.2M), whatever the file's class said.
@@ -1044,23 +1100,34 @@ function reviewOf(row: ImportRow, source: Source | null, state: RunState | null,
   };
 }
 
+/** The review an import waiting was last given, which its person may or may not have been shown. */
+const storedReview = (row: ImportRow): ImportReview | null => (row.review ? JSON.parse(row.review) as ImportReview : null);
+
+/** Whose file it says it is, by its username, or by name where that is a card's number: a file of some records leaves it out. */
 function withOwnerNote(ctx: AppContext, user: SessionUser, source: Source): Source {
-  const from = source.exported?.username;
-  if (from && from.toLowerCase() !== String((ctx.db.prepare('SELECT username FROM users WHERE id = ?').get(user.id) as { username: string } | undefined)?.username ?? '').toLowerCase()) {
-    source.notes.push(`This export is of the account “${from}”, not yours. What it holds comes in as your own records.`);
+  const { username, name } = source.exported ?? {};
+  const reader = ctx.db.prepare('SELECT username, first_name, last_name FROM users WHERE id = ?').get(user.id) as { username: string; first_name: string; last_name: string };
+  const [theirs, mine] = username ? [username, reader.username] : [name ?? '', nameIn(reader) ?? ''];
+  if (source.owner !== user.id && theirs && theirs.toLowerCase() !== mine.toLowerCase()) {
+    source.notes.push(`This export is of the account “${username && !isCardUsername(username) ? username : name || 'made from a CAC'}”, not yours. What it holds comes in as your own records.`);
   }
   return source;
 }
 
-function reviewStaged(ctx: AppContext, user: SessionUser, row: ImportRow, reqKey: object): ImportReview {
+/**
+ * The import run and rolled back, to say what it would do. `keep` stores that as the review the person was shown, which
+ * the import is held to (commitImport): only for an answer the page puts on screen. Each one stored has a stamp of its own,
+ * so one whose answer was lost on the way is not taken for the one on screen.
+ */
+function reviewStaged(ctx: AppContext, user: SessionUser, row: ImportRow, reqKey: object, keep = true): ImportReview {
   const plan = planOf(row);
   const source = withOwnerNote(ctx, user, readSource(row.content!, row.filename ?? '', plan));
   let state: RunState | null = null;
   try {
     ctx.db.transaction(() => { state = runImport(ctx, user, row.id, source, plan, true, reqKey); throw ROLLBACK; })();
   } catch (e) { if (e !== ROLLBACK) throw e; }
-  const review = reviewOf(row, source, state, plan);
-  ctx.db.prepare('UPDATE record_imports SET review = ?, updated_at = ? WHERE id = ?').run(JSON.stringify(review), now(), row.id);
+  const review: ImportReview = { ...reviewOf(row, source, state, plan), stamp: keep ? newId() : storedReview(row)?.stamp };
+  if (keep) ctx.db.prepare('UPDATE record_imports SET review = ?, updated_at = ? WHERE id = ?').run(JSON.stringify(review), now(), row.id);
   return review;
 }
 
@@ -1100,17 +1167,18 @@ export async function stageImport(ctx: AppContext, user: SessionUser, input: { b
   if (!sessionStands(ctx, input.sessionId, user.id)) throw unauthorized();
   const at = now();
   ctx.db.transaction(() => {
-    ctx.db.prepare("UPDATE record_imports SET status = 'cancelled', content = NULL, review = NULL, updated_at = ? WHERE user_id = ? AND status = 'staged'").run(at, user.id);
+    ctx.db.prepare("UPDATE record_imports SET status = 'cancelled', content = NULL, plan = '{}', review = NULL, updated_at = ? WHERE user_id = ? AND status = 'staged'").run(at, user.id);
     ctx.db.prepare('INSERT INTO record_imports (id, user_id, status, source_kind, filename, size_bytes, sha256, content, plan, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
       .run(id, user.id, 'staged', found.kind, filename, buffer.length, sha256(buffer), buffer, JSON.stringify({ scanned }), at, at);
-  })();
-  audit(ctx, { actor_id: user.id, action: 'record_import_staged', entity: 'record_imports', entity_id: id, detail: `${filename} (${found.kind}, ${buffer.length} bytes)`, ip });
+    audit(ctx, { actor_id: user.id, action: 'record_import_staged', entity: 'record_imports', entity_id: id, detail: `${filename} (${found.kind}, ${buffer.length} bytes)`, ip });
+  }).immediate();
   return reviewStaged(ctx, user, importRow(ctx, user.id, id), reqKey);
 }
 
+/** One import as it stands. Reading one still waiting stores nothing, so an edit since the review still stops the import. */
 export function getImport(ctx: AppContext, user: SessionUser, id: string, reqKey: object): ImportReview {
   const row = importRow(ctx, user.id, id);
-  if (row.status === 'staged' && row.content) return reviewStaged(ctx, user, row, reqKey);
+  if (row.status === 'staged' && row.content) return reviewStaged(ctx, user, row, reqKey, false);
   if (row.review) {
     try { return { ...(JSON.parse(row.review) as ImportReview), status: row.status, committed_at: row.committed_at, undone_at: row.undone_at, results: resultsOf(row) }; } catch { /* below */ }
   }
@@ -1140,6 +1208,9 @@ export function commitImport(ctx: AppContext, user: SessionUser, id: string, bod
   return ctx.db.transaction(() => {
     const claimed = ctx.db.prepare("UPDATE record_imports SET status = 'imported', updated_at = ? WHERE id = ? AND status = 'staged'").run(now(), row.id);
     if (!claimed.changes) throw conflict('That import is no longer waiting to be imported.', 'import_closed');
+    // A review was made since the one on the page, and its answer never got there: what it found has not been seen.
+    const stored = storedReview(row);
+    if (expected?.stamp && stored?.stamp !== expected.stamp) throw conflict('Nothing was imported: this page shows an earlier review than the last one made. Review it again.', 'import_changed');
     const state = runImport(ctx, user, row.id, source, plan, false, reqKey, ip);
     const made = { new: state.rows.filter((r) => r.outcome === 'new').length, update: state.rows.filter((r) => r.outcome === 'update').length };
     // What the person confirmed is what goes in: if the account changed since the review, nothing does.
@@ -1147,7 +1218,6 @@ export function commitImport(ctx: AppContext, user: SessionUser, id: string, bod
       throw conflict(`Nothing was imported: the import would now add ${made.new} and update ${made.update}, not the ${expected.new} and ${expected.update} you reviewed. Review it again.`, 'import_changed');
     }
     // Nor if a record it updates was edited after the review: the update would write over what was saved since.
-    const stored = row.review ? JSON.parse(row.review) as ImportReview : null;
     const reviewed = new Map((stored?.rows ?? []).filter((r) => r.outcome === 'update').map((r) => [r.ref, r.duplicateOf?.version]));
     const edited = state.rows.find((r) => r.outcome === 'update' && reviewed.get(r.ref) !== r.duplicateOf?.version);
     if (edited) throw conflict(`Nothing was imported: “${edited.title}” changed after you reviewed the import. Review it again.`, 'import_changed');
@@ -1160,30 +1230,40 @@ export function commitImport(ctx: AppContext, user: SessionUser, id: string, bod
     for (const o of state.origins) origin.run(newId(), row.id, user.id, o.table, o.id, o.action, o.sourceId?.slice(0, 200) ?? null, o.ref?.slice(0, 200) ?? null, o.author?.slice(0, 160) ?? null, o.before ? JSON.stringify(o.before) : null, o.versionAfter, at);
     const results = JSON.stringify(state.results);
     const out = reviewOf({ ...row, status: 'imported', committed_at: at, results }, source, state, plan);
-    // The file's bytes go now; what it did stays, for the results page and the undo.
-    const kept = { ...out, rows: out.rows.map((r) => ({ ...r, fields: {} })) };
+    // The file's bytes go now; what it did stays, for the undo and the list of imports. What any one row said goes with
+    // them: the records say it now, and a schedule that later takes a record's words would find a second copy here. This
+    // answer still carries the rows, for the page that says how it went.
+    const kept = finishedImport(out, plan);
     ctx.db.prepare('UPDATE record_imports SET content = NULL, plan = ?, review = ?, results = ?, committed_at = ?, updated_at = ? WHERE id = ?')
-      .run(JSON.stringify(plan), JSON.stringify(kept), results, at, at, row.id);
+      .run(kept.plan, kept.review, results, at, at, row.id);
     const created = Object.entries(state.results.created).map(([t, n]) => `${n} ${t}`).join(', ') || 'nothing';
     const updated = Object.entries(state.results.updated).map(([t, n]) => `${n} ${t}`).join(', ');
     audit(ctx, { actor_id: user.id, action: 'record_import_committed', entity: 'record_imports', entity_id: row.id, detail: `${row.filename ?? 'file'} (${row.source_kind}): created ${created}${updated ? `; updated ${updated}` : ''}; ${state.results.attachments} files; profile ${state.results.profile.join(', ') || 'unchanged'}; ${state.results.skipped} rows not imported`.slice(0, 1000), ip });
-    return kept;
+    return { ...out, rows: out.rows.map((r) => ({ ...r, fields: {} })) };
   })();
 }
 
 /**
- * Undo an import: what it created goes to the recycle bin, what it updated is put back, the files it added come off, the
- * profile fields it set go back. Only where nothing has changed since: a record edited after the import is kept as it is.
+ * Undo an import: what it created goes to the recycle bin with its files on it, what it updated is put back, the files
+ * it added to records that stay come off, the profile fields it set go back. Only where nothing has changed since: a
+ * record edited after the import is kept as it is.
  */
 export function undoImport(ctx: AppContext, user: SessionUser, id: string, ip?: string): ImportReview {
   const row = importRow(ctx, user.id, id);
   if (row.status !== 'imported') throw conflict('Only an import that went in can be undone, and only once.', 'import_not_undoable');
   const origins = ctx.db.prepare('SELECT * FROM record_import_origins WHERE import_id = ? AND user_id = ? ORDER BY rowid DESC').all(row.id, user.id) as Array<{ record_table: string; record_id: string; action: string; before: string | null; version_after: number | null }>;
-  let removed = 0; let restored = 0; let kept = 0;
+  let removed = 0; let restored = 0; let kept = 0; let files = 0;
   const scope = scopeFor(ctx, user, {});
   // Duties this undo took a file off: each removal moved its duty's version on by one (filesChanged), which is the
   // undo's own doing and not a change somebody made since the import. Files come off before their records are looked at.
   const movedOn = new Map<string, number>();
+  // Only what nobody changed since, and what its owner may still change: a record frozen when they left its unit stays.
+  const asImported = (o: typeof origins[number], current: Row | undefined): current is Row => {
+    const leftAt = Number(o.version_after) + (o.record_table === 'duties' ? movedOn.get(o.record_id) ?? 0 : 0);
+    return current?.user_id === user.id && Number(current.version) === leftAt
+      && (o.record_table === 'career_steps' || canEdit(scope, user.id, current as unknown as RecordRow));
+  };
+  const made = new Map(origins.filter((o) => o.action === 'created').map((o) => [`${o.record_table}:${o.record_id}`, o]));
   ctx.db.transaction(() => {
     const at = now();
     for (const o of origins) {
@@ -1194,8 +1274,11 @@ export function undoImport(ctx: AppContext, user: SessionUser, id: string, ip?: 
         if (!file) continue;
         const host = isAttachable(file.record_table) ? getRecord(ctx, file.record_table as RecordTable, file.record_id) : undefined;
         if (!host || !canEdit(scope, user.id, host)) { kept += 1; continue; }
+        // On a record this undo takes away, the file goes and comes back with it, as with any deleted record.
+        const own = made.get(`${file.record_table}:${file.record_id}`);
+        if (own && asImported(own, host as unknown as Row)) continue;
         const off = ctx.db.prepare('UPDATE attachments SET deleted_at = ? WHERE id = ? AND deleted_at IS NULL').run(at, o.record_id).changes;
-        removed += off;
+        files += off;
         if (off) {
           filesChanged(ctx, file.record_table, file.record_id);
           if (file.record_table === 'duties') movedOn.set(file.record_id, (movedOn.get(file.record_id) ?? 0) + 1);
@@ -1220,13 +1303,12 @@ export function undoImport(ctx: AppContext, user: SessionUser, id: string, ip?: 
       }
       if (!isImportTable(o.record_table)) continue;
       const current = ctx.db.prepare(`SELECT * FROM ${o.record_table} WHERE id = ?`).get(o.record_id) as Row | undefined;
-      // Only what nobody changed since, and what its owner may still change: a record frozen when they left its unit stays.
-      const leftAt = Number(o.version_after) + (o.record_table === 'duties' ? movedOn.get(o.record_id) ?? 0 : 0);
-      if (!current || current.user_id !== user.id || Number(current.version) !== leftAt) { kept += 1; continue; }
-      if (o.record_table !== 'career_steps' && !canEdit(scope, user.id, current as unknown as RecordRow)) { kept += 1; continue; }
+      if (!asImported(o, current)) { kept += 1; continue; }
       if (o.action === 'created') {
         if (current.deleted_at) continue;
         ctx.db.prepare(`UPDATE ${o.record_table} SET deleted_at = ?, updated_at = ? WHERE id = ?`).run(at, at, o.record_id);
+        // As a delete does: nobody can answer a request on a record in the bin, and restoring the record opens it again.
+        if (o.record_table !== 'career_steps') closeRequests(ctx, o.record_table, o.record_id, user.id);
         removed += 1;
       } else if (o.action === 'updated') {
         // A record destroyed or anonymized since has no snapshot left (forgetImportSnapshots): it stays as it is.
@@ -1244,18 +1326,18 @@ export function undoImport(ctx: AppContext, user: SessionUser, id: string, ip?: 
         } catch (e) { if (!isRefusal(e)) throw e; kept += 1; }
       }
     }
-    const results: ImportResults = { ...(resultsOf(row) ?? { created: {}, updated: {}, attachments: 0, profile: [], skipped: 0 }), undone: { removed, restored, kept } };
+    const results: ImportResults = { ...(resultsOf(row) ?? { created: {}, updated: {}, attachments: 0, profile: [], skipped: 0 }), undone: { removed, restored, kept, ...(files ? { files } : {}) } };
     ctx.db.prepare("UPDATE record_imports SET status = 'undone', undone_at = ?, results = ?, updated_at = ? WHERE id = ?").run(at, JSON.stringify(results), at, row.id);
-    audit(ctx, { actor_id: user.id, action: 'record_import_undone', entity: 'record_imports', entity_id: row.id, detail: `${row.filename ?? 'file'}: ${removed} removed to the recycle bin, ${restored} put back, ${kept} kept because they changed since`, ip });
+    audit(ctx, { actor_id: user.id, action: 'record_import_undone', entity: 'record_imports', entity_id: row.id, detail: `${row.filename ?? 'file'}: ${removed} removed to the recycle bin,${files ? ` ${files} files taken off,` : ''} ${restored} put back, ${kept} kept because they changed since`, ip });
   })();
   return getImport(ctx, user, row.id, {});
 }
 
-/** Cancel an import not yet made: its file goes. */
+/** Cancel an import not yet made: its file goes, and what the person chose and typed on its review. */
 export function cancelImport(ctx: AppContext, user: SessionUser, id: string, ip?: string): Ok {
   const row = importRow(ctx, user.id, id);
   if (row.status !== 'staged') throw conflict('That import is no longer waiting.', 'import_closed');
-  ctx.db.prepare("UPDATE record_imports SET status = 'cancelled', content = NULL, review = NULL, updated_at = ? WHERE id = ? AND status = 'staged'").run(now(), row.id);
+  ctx.db.prepare("UPDATE record_imports SET status = 'cancelled', content = NULL, plan = '{}', review = NULL, updated_at = ? WHERE id = ? AND status = 'staged'").run(now(), row.id);
   audit(ctx, { actor_id: user.id, action: 'record_import_cancelled', entity: 'record_imports', entity_id: row.id, detail: row.filename ?? undefined, ip });
   return { ok: true };
 }
@@ -1265,16 +1347,19 @@ export function listImports(ctx: AppContext, user: SessionUser) {
     .map((r) => ({ id: r.id, status: r.status, source: r.source_kind, filename: r.filename, size_bytes: r.size_bytes, created_at: r.created_at, committed_at: r.committed_at, undone_at: r.undone_at, results: resultsOf(r) }));
 }
 
-/** The files of imports left waiting past their time go; the rows stay. Run by the maintenance loop. */
+/** The files of imports left waiting past their time go, with what was chosen on their review; the rows stay. Run by the maintenance loop. */
 export function pruneStagedImports(ctx: AppContext): number {
   const cutoff = new Date(Date.now() - ctx.config.recordImports.stagedHours * 3_600_000).toISOString();
-  return ctx.db.prepare("UPDATE record_imports SET status = 'expired', content = NULL, review = NULL, updated_at = ? WHERE status = 'staged' AND updated_at < ?").run(now(), cutoff).changes;
+  return ctx.db.prepare("UPDATE record_imports SET status = 'expired', content = NULL, plan = '{}', review = NULL, updated_at = ? WHERE status = 'staged' AND updated_at < ?").run(now(), cutoff).changes;
 }
 
-/** Where a record came from, for its page: when it was imported, and who the file says wrote it. */
+/** Where a record came from, for its page: when it was imported, and who the file says wrote it. It still did once it moved. */
 export function importedFrom(ctx: AppContext, table: string, id: string, viewerId: string): RecordImportOrigin | null {
-  const hit = ctx.db.prepare(`SELECT o.created_at AS at, o.author, o.user_id, i.filename FROM record_import_origins o JOIN record_imports i ON i.id = o.import_id
-    WHERE o.record_table = ? AND o.record_id = ? AND o.action = 'created' ORDER BY o.created_at DESC LIMIT 1`).get(table, id) as { at: string; author: string | null; user_id: string; filename: string | null } | undefined;
+  const origin = ctx.db.prepare(`SELECT o.created_at AS at, o.author, o.user_id, i.filename FROM record_import_origins o JOIN record_imports i ON i.id = o.import_id
+    WHERE o.record_table = ? AND o.record_id = ? AND o.action = 'created' ORDER BY o.created_at DESC LIMIT 1`);
+  const found = (at: { table: string; id: string }) => origin.get(at.table, at.id) as { at: string; author: string | null; user_id: string; filename: string | null } | undefined;
+  let hit = found({ table, id });
+  if (!hit) for (const was of earlierIds(ctx, table, id)) if ((hit = found(was))) break;
   if (!hit) return null;
   // The file's name is its importer's; anyone else who may read the record sees only that it was imported, and by whose word.
   return { at: hit.at, author: hit.author, filename: hit.user_id === viewerId ? hit.filename : null };

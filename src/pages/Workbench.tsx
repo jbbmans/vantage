@@ -10,12 +10,13 @@ import BulkWorkDialog from '@/components/BulkWorkDialog';
 import { useItemThreadCount, useItemThreads, useThreadChoices, invalidateCorrespondence } from '@/lib/queries';
 import { ITEM_THREADS_SHOWN, THREADS_COUNTED } from '../../shared/api/correspondence';
 import * as api from '@/lib/api';
+import { readFailed } from '@/lib/loadState';
 import { formatNumber } from '../../shared/metrics';
 import { cn } from '@/lib/utils';
 import { track } from '@/lib/telemetry';
-import { DEFAULT_QUERY, WINDOW_OVERSCAN, type Query } from './workbench/queue';
+import { DEFAULT_QUERY, WINDOW_OVERSCAN, needsFilterRow, type Query } from './workbench/queue';
 import { useQueueQuery, useQueueRows } from './workbench/useQueue';
-import { QueueFilters, QueueToolbar, SelectionBar, WhoseWork } from './workbench/QueueControls';
+import { QueueFilters, QueueToolbar, SelectionBar, SelectionCount, WhoseWork } from './workbench/QueueControls';
 import { QueueCards } from './workbench/QueueCards';
 import { QueryFailure } from '@/components/QueryFailure';
 import { QueuePager } from './workbench/QueuePager';
@@ -33,7 +34,7 @@ export default function Workbench({ embedded }: { embedded?: boolean } = {}) {
     showFilters, setShowFilters, keysOn, wide, list, views, rows, total, held,
   } = queue;
   const {
-    selected, setSelected, setCursorAt, scroller, head, prevPage, nextPage, paging, setPaging, scrollTop, setScrollTop, viewportHeight, cursor, refresh, sortBy,
+    selected, setSelected, setCursorAt, scroller, head, emptyCard, prevPage, nextPage, paging, setPaging, scrollTop, setScrollTop, viewportHeight, cursor, refresh, sortBy,
     toggleSelected, copySelection, claim, release, done, canClaim, canResolve, busyIds, canDelete, remove, removeMany, onRowsKey, canAssign, assign,
   } = useQueueRows(queue);
   // Deleting: one row, the selection, or every case in the queue, each restorable from Deleted for 30 days.
@@ -44,6 +45,7 @@ export default function Workbench({ embedded }: { embedded?: boolean } = {}) {
   const stale = list.isPlaceholderData || search !== query.q;
   const tools = { identity, claim, release, done, canClaim, canResolve, canDelete, remove, busyIds, canAssign, assign, preview: setPreviewId, stale };
   const filtered = Boolean(query.q || query.state || query.claimed || query.unit_id || query.overdue || query.procedure || !query.active);
+  const emptyTitle = filtered ? 'Nothing matches this view' : 'No active work';
   const canClear = !filtered && !stale && !list.isError && !selected.size && rows.some((row) => canDelete(row));
 
   const { rowHeight, compact, setCompact } = queue;
@@ -56,6 +58,8 @@ export default function Workbench({ embedded }: { embedded?: boolean } = {}) {
     const next = { ...DEFAULT_QUERY, ...config } as Query;
     setQuery(next);
     setSearch(next.q);
+    // What the pills cannot say is on shows only in the Filter row. The row opens for it, and never closes on anyone.
+    if (needsFilterRow(next)) setShowFilters(true);
   };
   // A view stays selected only while the queue still shows it; once anything changes, picking it again reapplies it.
   const showing = (config: Record<string, unknown>) => {
@@ -117,6 +121,7 @@ export default function Workbench({ embedded }: { embedded?: boolean } = {}) {
 
       {showFilters && <QueueFilters query={query} setQuery={setQuery} identity={identity} setSearch={setSearch} setActiveViewId={setActiveViewId} />}
 
+      <SelectionCount count={selected.size} />
       {!stale && !list.isError && selected.size > 0 && (
         <SelectionBar selected={selected} rows={rows} setBulkItems={setBulkItems} setBulkOpen={setBulkOpen} copySelection={copySelection} canAssign={canAssign} assign={assign}
           setSelected={setSelected} onDelete={rows.some((row) => selected.has(row.id) && canDelete(row)) ? () => removeMany([...selected]) : undefined} />
@@ -127,10 +132,10 @@ export default function Workbench({ embedded }: { embedded?: boolean } = {}) {
       ) : list.isError ? (
         <QueryFailure what="The queue" error={list.error} onRetry={() => list.refetch()} />
       ) : rows.length === 0 ? (
-        <div className="card">
+        <div ref={emptyCard} tabIndex={-1} role="group" aria-label={emptyTitle} className="card outline-none">
           <EmptyState
             icon={Inbox}
-            title={filtered ? 'Nothing matches this view' : 'No active work'}
+            title={emptyTitle}
             description={filtered ? 'Clear the filters, or widen them.' : 'Choose Done to find closed documents, or import your spreadsheet to add work.'}
             action={filtered
               ? <Button onClick={() => { setQuery(DEFAULT_QUERY); setSearch(''); setActiveViewId(null); }}>Clear the filters</Button>
@@ -241,7 +246,7 @@ export function ThreadsForItem({ itemId }: { itemId: string }) {
           ) : <p className="text-sm text-ink-3">{query ? 'No other thread matches that subject.' : 'No other threads to link. Start one under Correspondence.'}</p>}
         </div>
       )}
-      {linked.data?.length ? (
+      {linked.isPending ? <Skeleton className="h-8" /> : readFailed(linked) ? <QueryFailure error={linked.error} onRetry={() => linked.refetch()} what="Linked email" className="py-2" /> : (linked.data?.length ? (
         <>
           <ul className="space-y-1 text-sm">
             {linked.data.map((t) => (
@@ -258,7 +263,7 @@ export function ThreadsForItem({ itemId }: { itemId: string }) {
             <p role="status" className="mt-2 text-xs text-ink-3">Showing the first {formatNumber(shown)} linked threads, earliest follow-up first.{linkedCount.isError ? ' How many there are in all could not be counted.' : ''}</p>
           )}
         </>
-      ) : <p className="text-sm text-ink-3">No email is linked to this row yet.</p>}
+      ) : <p className="text-sm text-ink-3">No email is linked to this row yet.</p>)}
     </div>
   );
 }

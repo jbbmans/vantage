@@ -7,10 +7,14 @@ import { useToast } from '@/components/ui/toast';
 import { Table } from '@/components/common';
 import { withSudo } from '@/components/SudoDialog';
 import * as api from '@/lib/api';
+import { readFailed } from '@/lib/loadState';
+import { useNextPage } from '@/lib/nextPage';
 import { formatStamp, timeAgo } from '@/lib/utils';
 import { formatLimit, limitSpec } from '../../shared/limits';
 import { PERIOD_OPTIONS } from '../../shared/metrics';
+import { MENU_GROUPS, MODULE_IDS, moduleLabel, readMenuOrder, readModuleChoices, readModulesOff } from '../../shared/modules';
 import { mayRestore } from '../../shared/settingsRegistry';
+import { DEFAULT_TODAY_LAYOUT, TODAY_PANELS, readTodayLayout, sameLayout } from '../../shared/todayLayout';
 import type { SettingChange, SettingHistoryPage, SettingScope } from '../../shared/settings';
 
 /**
@@ -35,12 +39,38 @@ const PERIODS = new Map<string, string>(PERIOD_OPTIONS.map((p) => [p.value, p.la
 interface MetricsShape { currency_label?: string; currency_symbol?: string; value_types?: Array<{ key?: string; label?: string }>; categories?: Array<{ name?: string; color?: string }>; unit_suggestions?: string[] }
 const metricsOf = (v: unknown): MetricsShape | null => (isRecord(v) ? v as MetricsShape : null);
 
+/**
+ * The modules, the menu's order, Today's layout and a mark in the words of their own pages. Each is kept as ids, or as
+ * nothing at all where what is above it applies, and both are said. Undefined for any other setting.
+ */
+function describeArrangement(setting: string, value: unknown): string | undefined {
+  if (setting === 'modules') {
+    const choices = readModuleChoices(value);
+    return MODULE_IDS.filter((id) => choices[id] !== undefined).map((id) => `${moduleLabel(id)}: ${choices[id] ? 'On' : 'Off'}`).join('; ') || 'Every module follows the service';
+  }
+  if (setting === 'modulesOff') {
+    const off = readModulesOff(value);
+    return off.length ? `Off: ${off.map(moduleLabel).join(', ')}` : 'Every module on';
+  }
+  if (setting === 'menuOrder') return readMenuOrder(value)?.map((id) => MENU_GROUPS.find((g) => g.id === id)?.label ?? id).join(', ') ?? 'Vantage’s order';
+  if (setting === 'todayLayout') {
+    const layout = readTodayLayout(value);
+    if (!layout) return 'No layout chosen here';
+    const shown = layout.hidden.length ? `Hidden: ${TODAY_PANELS.filter((p) => layout.hidden.includes(p.id)).map((p) => p.label).join(', ')}` : 'Every panel shown';
+    return sameLayout({ hidden: [], order: layout.order }, DEFAULT_TODAY_LAYOUT) ? shown : `${shown}; in its own order`;
+  }
+  if (setting === 'mark') return value ? 'A mark' : 'No mark';
+  return undefined;
+}
+
 /** A value as a person reads it: "On", "10 MB", "“Drill weekend”, from 05 Dec 26 0800 until withdrawn". */
 export function describeValue(setting: string, value: unknown): string {
   if (setting.startsWith('limits.')) {
     const spec = limitSpec(setting.slice('limits.'.length));
     return typeof value === 'number' && spec ? formatLimit(spec.unit, value) : 'The deployment’s value';
   }
+  const arranged = describeArrangement(setting, value);
+  if (arranged !== undefined) return arranged;
   if (value === null || value === undefined) return setting === 'announcement' || setting === 'scheduledMaintenance' ? 'None' : 'Not set';
   if (setting === 'announcement' && isRecord(value)) {
     return `“${String(value.message ?? '')}”, from ${stamp(value.startsAt)} ${value.endsAt ? `to ${stamp(value.endsAt)}` : 'until withdrawn'}`;
@@ -124,8 +154,13 @@ export function HistoryTable({ label, queryKey, load, restore, showSetting = tru
     getNextPageParam: (last: SettingHistoryPage) => last.next,
     retry: false,
   });
+  // Two histories on one page can hold the same change, so each names its rows by itself.
+  const own = useId();
+  const changeRow = (id: number) => `${own}change-${id}`;
+  const showOlder = useNextPage(q, (p) => p.changes, changeRow);
   if (q.isPending) return <Skeleton className="h-20" />;
-  if (q.error) return <p className="text-sm text-bad">{api.errorText(q.error)} <Button size="xs" onClick={() => q.refetch()}>Retry</Button></p>;
+  // What was read stays when a later page, or a read of it all again, cannot be had.
+  if (readFailed(q) || !q.data) return <p className="text-sm text-bad">{api.errorText(q.error)} <Button size="xs" onClick={() => q.refetch()}>Retry</Button></p>;
   const changes = q.data.pages.flatMap((p) => p.changes);
   if (!changes.length) return <p className="text-sm text-ink-3">No changes recorded yet.</p>;
   const restorable = (c: SettingChange) => Boolean(restore && !c.itemId && mayRestore(restore.scope, c.setting, restore.holds));
@@ -151,7 +186,7 @@ export function HistoryTable({ label, queryKey, load, restore, showSetting = tru
         {changes.map((c) => {
           const detail = c.setting === 'metrics' ? metricsChanges(c.before, c.after) : [];
           return (
-            <tr key={c.id}>
+            <tr key={c.id} id={changeRow(c.id)} tabIndex={-1}>
               <td className="fig text-xs text-ink-3"><time dateTime={c.at}>{formatStamp(c.at)}</time></td>
               <td className="text-xs text-ink">{who(c)}{c.approvedBy && <span className="block text-2xs text-ink-3">approved by {c.approvedBy}</span>}</td>
               {showSetting && <td className="text-xs text-ink">{c.label}</td>}
@@ -172,7 +207,8 @@ export function HistoryTable({ label, queryKey, load, restore, showSetting = tru
           );
         })}
       </Table>
-      {q.hasNextPage && <Button size="sm" className="mt-2" loading={q.isFetchingNextPage} onClick={() => q.fetchNextPage()}>Show older changes</Button>}
+      {q.isFetchNextPageError && <p className="mt-2 text-sm text-bad" role="alert">Older changes could not load. {api.errorText(q.error)}</p>}
+      {q.hasNextPage && <Button size="sm" className="mt-2" loading={q.isFetchingNextPage} onClick={showOlder}>{q.isFetchNextPageError ? 'Try again' : 'Show older changes'}</Button>}
       <ConfirmDialog open={Boolean(asking)} onOpenChange={(o) => { if (!o) setAsking(null); }} title="Put back an earlier value" confirmLabel="Put back" danger={false} loading={busy}
         onConfirm={putBack}
         body={asking && (

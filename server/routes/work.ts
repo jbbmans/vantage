@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import express from 'express';
 import { z } from 'zod';
-import { wrap, parse, clientIp } from '../lib/http.ts';
+import { wrap, wrapOutsideTransaction, parse, clientIp } from '../lib/http.ts';
 import { forbidden, notFound } from '../lib/errors.ts';
 import { requireAuth } from '../auth/middleware.ts';
 import { scopeFor } from '../authz/scope.ts';
@@ -12,14 +12,12 @@ import {
   MAPPABLE_FIELDS, type ImportPlan,
 } from '../services/intake.ts';
 import {
-  listItems, itemDetail, claimItem, releaseItem, createItem, updateItem, recordAction,
+  listItems, itemDetail, claimItem, releaseItem, createItem, updateItem, moveItemStage, recordAction,
   listViews, saveView, deleteView, getItem, readable, WORK_STATES, ACTION_KINDS,
   deleteItems, deleteAllItems, restoreItem, restoreItems, listDeleted, clearQueuePreview, readableItem,
 } from '../services/work.ts';
 
-/** The most cases one delete names; clearing the whole queue asks for all instead. */
-const BULK_DELETE_LIMIT = 1000;
-import { recordEntry, changeStage, handOff, calculate, applyProcedure, handoffCandidates } from '../services/cases.ts';
+import { recordEntry, handOff, calculate, applyProcedure, handoffCandidates } from '../services/cases.ts';
 import { validateExample, withdrawExample } from '../services/caseGuidance.ts';
 import { diagnosisFor } from '../services/caseDiagnosis.ts';
 import { feedbackState, recordFeedback } from '../services/diagnosisFeedback.ts';
@@ -30,16 +28,17 @@ import { teamWorkload, parseWindow } from '../services/record.ts';
 import { PROCEDURES, PROCEDURE_LIST, PROCEDURE_VERSIONS, suggestProcedure } from '../../shared/procedures.ts';
 import { SIMPLE_STAGES, STAGES } from '../../shared/caseModel.ts';
 import { zoneOf } from '../lib/zone.ts';
-import { isoDate } from '../../shared/schemas.ts';
+import { isoDate, text } from '../../shared/schemas.ts';
+import { ACTION_LIMITS } from '../../shared/api/work.ts';
 import { parseBulkWork, previewBulkWork, runBulkWork, bulkHandoffCandidates } from '../services/bulkWork.ts';
-import { BULK_WORK_LIMIT } from '../../shared/bulkWork.ts';
+import { BULK_DELETE_LIMIT, BULK_WORK_LIMIT } from '../../shared/bulkWork.ts';
 import { limitOf } from '../services/limits.ts';
 import type { BulkWorkResponse, HandoffCandidate } from '../../shared/bulkWork.ts';
 import type { WorkItemDetail, WorkItemRow, WorkItemView, WorkloadResponse } from '../../shared/caseView.ts';
 import type { GuidanceRecord } from '../../shared/caseGuidance.ts';
 import { uploadNameFromHeader } from '../services/attachments.ts';
 import type {
-  CaseEntryResult, ClearQueuePreview, DeletedWorkEntry, DeleteWorkResult, RestoreWorkResult, ImportJobResult, ImportJobRow, PreviewResult, ProcedureListEntry, ProcedureSuggestion, ProcedureVersions, SourceFileListed,
+  CaseEntryResult, ClearQueuePreview, DeletedWork, DeleteWorkResult, RestoreWorkResult, ImportJobResult, ImportJobRow, PreviewResult, ProcedureListEntry, ProcedureSuggestion, ProcedureVersions, SourceFileListed,
   SourceFileRow, SourceInspection, WorkActionResult, WorkEventRow, WorkItemList, WorkView, WorkViewRow,
 } from '../../shared/api/work.ts';
 import type { Discussion } from '../../shared/workflowMessages.ts';
@@ -50,7 +49,8 @@ workRouter.use(requireAuth);
 workRouter.post('/bulk/preview', wrap((req, res) => {
   res.json(previewBulkWork(req.ctx, req.user, scopeFor(req.ctx, req.user, req), parseBulkWork(req.body)) satisfies BulkWorkResponse);
 }));
-workRouter.post('/bulk', wrap((req, res) => {
+// Each case is a change of its own: one that a server error stops keeps the cases before it (ADR-0031), and a retry does the rest.
+workRouter.post('/bulk', wrapOutsideTransaction((req, res) => {
   res.json(runBulkWork(req.ctx, req.user, scopeFor(req.ctx, req.user, req), parseBulkWork(req.body), req.get('idempotency-key') || '') satisfies BulkWorkResponse);
 }));
 workRouter.post('/bulk/candidates', wrap((req, res) => {
@@ -69,8 +69,9 @@ workRouter.post('/sources', uploadBody, wrap(async (req, res) => {
   const buffer = Buffer.isBuffer(req.body) ? req.body : Buffer.alloc(0);
   const row = await uploadSource(req.ctx, req.user, scope, scannerFor({ clamd: req.ctx.config.intake.clamd, command: req.ctx.config.intake.scannerCommand }), {
     filename, contentType: String(req.get('content-type') || 'application/octet-stream'), buffer, unitId, visibility,
-  }, req.sessionId);
-  audit(req.ctx, { actor_id: req.user.id, action: 'upload_source', entity: 'source_files', entity_id: row.id, unit_id: row.unit_id, detail: `${row.filename} (${buffer.length} bytes, scan ${row.scan_status})`, ip: clientIp(req) });
+  }, req.sessionId, (kept) => {
+    audit(req.ctx, { actor_id: req.user.id, action: 'upload_source', entity: 'source_files', entity_id: kept.id, unit_id: kept.unit_id, detail: `${kept.filename} (${buffer.length} bytes, scan ${kept.scan_status})`, ip: clientIp(req) });
+  });
   res.status(201).json(row satisfies SourceFileRow);
 }));
 
@@ -167,8 +168,8 @@ const optionalDay = isoDate.or(z.literal('')).nullable().optional();
 
 const createSchema = z.object({
   unit_id: z.string().max(64).nullable().optional(),
-  title: z.string().max(300),
-  reference: z.string().max(200).nullable().optional(),
+  title: text(300),
+  reference: text(200).nullable().optional(),
   due_date: optionalDay,
   project_id: z.string().max(64).nullable().optional(),
   visibility: z.enum(['private', 'unit']).optional(),
@@ -260,7 +261,7 @@ workRouter.post('/items/:id/restore', wrap((req, res) => {
 
 workRouter.get('/deleted', wrap((req, res) => {
   const scope = scopeFor(req.ctx, req.user, req);
-  res.json({ items: listDeleted(req.ctx, req.user, scope) } satisfies { items: DeletedWorkEntry[] });
+  res.json(listDeleted(req.ctx, req.user, scope) satisfies DeletedWork);
 }));
 
 // What "delete every case in the queue" would take, for the question that is asked before it does.
@@ -272,8 +273,8 @@ workRouter.get('/clearable', wrap((req, res) => {
 const patchSchema = z.object({
   state: z.enum(WORK_STATES).optional(),
   acknowledge_source_change: z.boolean().optional(),
-  title: z.string().max(300).optional(),
-  reference: z.string().max(200).nullable().optional(),
+  title: text(300).optional(),
+  reference: text(200).nullable().optional(),
   due_date: optionalDay,
   project_id: z.string().max(64).nullable().optional(),
   version: z.coerce.number().int().optional(),
@@ -290,10 +291,10 @@ workRouter.patch('/items/:id', wrap((req, res) => {
 
 const actionSchema = z.object({
   kind: z.enum(ACTION_KINDS).default('worked'),
-  note: z.string().max(5000).nullable().optional(),
+  note: text(ACTION_LIMITS.note).nullable().optional(),
   occurred_at: optionalDay,
   quantity: z.coerce.number().nullable().optional(),
-  unit_label: z.string().max(60).nullable().optional(),
+  unit_label: text(ACTION_LIMITS.unit_label).nullable().optional(),
   dollar_amount: z.coerce.number().nullable().optional(),
   dollar_type: z.string().max(60).nullable().optional(),
   draft_record: z.boolean().default(false),
@@ -354,7 +355,7 @@ workRouter.post('/items/:id/entries', wrap((req, res) => {
 workRouter.post('/items/:id/stage', wrap((req, res) => {
   const scope = scopeFor(req.ctx, req.user, req);
   readableItem(req.ctx, req.user, scope, String(req.params.id));
-  res.json(changeStage(req.ctx, req.user, scope, String(req.params.id), req.body) satisfies WorkItemRow);
+  res.json(moveItemStage(req.ctx, req.user, scope, String(req.params.id), req.body) satisfies WorkItemRow);
 }));
 
 workRouter.get('/items/:id/handoff-candidates', wrap((req, res) => {
@@ -387,7 +388,7 @@ workRouter.get('/views', wrap((req, res) => {
 
 const viewSchema = z.object({
   id: z.string().max(64).nullable().optional(),
-  name: z.string().max(80),
+  name: text(80),
   unit_id: z.string().max(64).nullable().optional(),
   shared: z.boolean().optional(),
   config: z.unknown().optional(),

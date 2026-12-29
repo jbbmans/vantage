@@ -54,3 +54,159 @@ test('reading it yourself first hides the reading until you commit to one, then 
   await expect(reading.getByRole('status')).toContainText('Your read matches the reference: UDOU');
   await expect(figures).toContainText('You have read 2 balances on this device and matched the reference on 1.');
 });
+
+test('a figure that cannot be read is refused at its own field, and gives no reading and no document until it is corrected', async ({ page, request }) => {
+  await ensureSetup(request);
+  await loginAs(page, OPERATOR.username);
+  await page.goto('/reference?tab=diagnose');
+  const figures = page.locator('section[aria-label="The figures"]');
+  const reading = page.locator('section[aria-label="The reading"]');
+  const obligation = figures.getByLabel('Obligation', { exact: true });
+  await figures.getByLabel('Commitment', { exact: true }).fill('50,000.00');
+  await obligation.fill('50,000.00');
+  await figures.getByLabel('Delivered', { exact: true }).fill('30,000.00');
+  await figures.getByLabel('Paid', { exact: true }).fill('30,000.00');
+  const reference = `M67854-26-RC-${Date.now().toString().slice(-5)}`;
+  await page.getByLabel('Document number').fill(reference);
+
+  // Read as not shown, this figure would leave the whole commitment open and name another condition.
+  await obligation.fill('50,000.005');
+  await expect(obligation).toHaveAttribute('aria-invalid', 'true');
+  await expect(obligation).toHaveAccessibleDescription(/Use at most two decimal places\./);
+  await expect(figures.getByRole('alert'), 'said once, at the field').toHaveText(['Use at most two decimal places.']);
+  await expect(reading).toContainText('Correct Obligation to see the reading.');
+  await expect(reading).not.toContainText('OCMT');
+  await expect(page.getByRole('button', { name: /Open the document/ })).toHaveCount(0);
+  // Nor is it something to read for yourself: that reading would count.
+  const first = figures.getByRole('switch', { name: /Read it yourself first/ });
+  await first.click();
+  await expect(reading.getByText('Your read first')).toHaveCount(0);
+  await first.click();
+
+  await obligation.fill('50,000.00');
+  await expect(obligation).not.toHaveAttribute('aria-invalid', 'true');
+  await expect(reading).toContainText('UDOU');
+  await expect(page.getByLabel('Document number'), 'what was typed for the document is kept').toHaveValue(reference);
+  await page.getByRole('button', { name: /Open the document/ }).click();
+  await expect(page).toHaveURL(/\/work\/items\//);
+  const detail = await (await page.request.get(`/api/work/items/${page.url().split('/').pop()}`)).json();
+  const recorded = detail.case.events.filter((e: { body: { field?: string } }) => e.body.field === 'obligation_amount');
+  expect(recorded.map((e: { body: { display: string } }) => e.body.display)).toEqual(['$50,000.00']);
+});
+
+test('a document that was made but not finished is opened, saying what was not recorded, and is never made twice', async ({ page, request }) => {
+  await ensureSetup(request);
+  await loginAs(page, OPERATOR.username);
+  const begin = async (reference: string) => {
+    await page.goto('/reference?tab=diagnose');
+    const figures = page.locator('section[aria-label="The figures"]');
+    await figures.getByLabel('Commitment', { exact: true }).fill('50,000.00');
+    await figures.getByLabel('Obligation', { exact: true }).fill('50,000.00');
+    await figures.getByLabel('Delivered', { exact: true }).fill('30,000.00');
+    await figures.getByLabel('Paid', { exact: true }).fill('30,000.00');
+    await page.getByLabel('Document number').fill(reference);
+    await page.getByRole('button', { name: /Open the document/ }).click();
+  };
+  const made = async (reference: string) => (await (await page.request.get(`/api/work/items?q=${reference}`)).json()).items.length;
+  const notice = page.locator('[data-toasts]').getByRole('alert');
+  const refusal = { status: 502, json: { error: 'The server is busy.' } };
+  const stamp = Date.now().toString().slice(-5);
+
+  // The document itself is refused: nothing was made, and the form stays as it was typed.
+  await page.route('**/api/work/items', (route) => (route.request().method() === 'POST' ? route.fulfill(refusal) : route.continue()));
+  await begin(`M67854-26-RC-1${stamp}`);
+  await expect(notice).toContainText('The server is busy.');
+  await expect(page).toHaveURL(/\/reference/);
+  await expect(page.getByLabel('Document number')).toHaveValue(`M67854-26-RC-1${stamp}`);
+  await expect(page.getByRole('button', { name: /Open the document/ })).toBeEnabled();
+  await page.unroute('**/api/work/items');
+
+  // The third figure is refused: two were recorded, two were not.
+  let entries = 0;
+  await page.route('**/api/work/items/*/entries', (route) => (++entries === 3 ? route.fulfill(refusal) : route.continue()));
+  await begin(`M67854-26-RC-2${stamp}`);
+  await expect(page).toHaveURL(/\/work\/items\//);
+  await expect(notice).toHaveText(/The document is open and in your hands, but these were not recorded: Delivered and Paid\. The server is busy\./);
+  expect(await made(`M67854-26-RC-2${stamp}`)).toBe(1);
+  await page.unroute('**/api/work/items/*/entries');
+
+  // Its procedure is refused: it is held, with no steps and no figures.
+  await page.route('**/api/work/items/*/procedure', (route) => route.fulfill(refusal));
+  await begin(`M67854-26-RC-3${stamp}`);
+  await expect(page).toHaveURL(/\/work\/items\//);
+  await expect(notice).toContainText('The document is open and in your hands, but its procedure and figures were not recorded. The server is busy.');
+  expect(await made(`M67854-26-RC-3${stamp}`)).toBe(1);
+  await page.unroute('**/api/work/items/*/procedure');
+
+  // The claim is refused: nobody holds it either.
+  await page.route('**/api/work/items/*/claim', (route) => route.fulfill(refusal));
+  await begin(`M67854-26-RC-4${stamp}`);
+  await expect(page).toHaveURL(/\/work\/items\//);
+  await expect(notice).toContainText('The document is open, but you have not claimed it, and its procedure and figures were not recorded. The server is busy.');
+  await expect(page.getByRole('button', { name: 'Claim', exact: true })).toBeVisible();
+  expect(await made(`M67854-26-RC-4${stamp}`)).toBe(1);
+});
+
+test('each Not shown box says which figure it is for, in the diagnoser and on the document', async ({ page, request }) => {
+  await ensureSetup(request);
+  await loginAs(page, OPERATOR.username);
+  const each = async () => {
+    for (const figure of ['Commitment', 'Obligation', 'Delivered', 'Paid']) {
+      await expect(page.getByRole('checkbox', { name: `Not shown (${figure})`, exact: true })).toHaveCount(1);
+    }
+  };
+  await page.goto('/reference?tab=diagnose');
+  await expect(page.locator('section[aria-label="The figures"]')).toBeVisible();
+  await each();
+
+  const post = async (path: string, data: object) => {
+    const res = await page.request.post(`/api/work/items${path}`, { headers: { 'x-vantage-client': '1' }, data });
+    expect(res.ok(), await res.text()).toBeTruthy();
+    return res.json();
+  };
+  const item = await post('', { visibility: 'private', title: 'Four figures to read', reference: `M67854-26-RC-5${Date.now().toString().slice(-5)}` });
+  await post(`/${item.id}/procedure`, { key: 'udou_research' });
+  await post(`/${item.id}/claim`, {});
+  await page.goto(`/work/items/${item.id}`);
+  await expect(page.getByLabel('Commitment', { exact: true })).toBeVisible();
+  await each();
+});
+
+test('showing the reference’s reading puts focus on the verdict, and nothing glides when motion is reduced', async ({ page, request }) => {
+  await ensureSetup(request);
+  await loginAs(page, OPERATOR.username);
+  await page.addInitScript(() => {
+    const seen: Array<string | undefined> = [];
+    Object.assign(window, { scrolled: seen });
+    const real = Element.prototype.scrollIntoView;
+    Element.prototype.scrollIntoView = function (this: Element, arg?: boolean | ScrollIntoViewOptions) {
+      seen.push(typeof arg === 'object' ? arg.behavior : undefined);
+      real.call(this, arg);
+    };
+  });
+  const scrolled = () => page.evaluate(() => (window as unknown as { scrolled: string[] }).scrolled);
+  const reveal = async () => {
+    await page.goto('/reference?tab=diagnose');
+    const figures = page.locator('section[aria-label="The figures"]');
+    const first = figures.getByRole('switch', { name: /Read it yourself first/ });
+    if (await first.getAttribute('aria-checked') === 'false') await first.click();
+    await figures.getByRole('button', { name: 'Example 1', exact: true }).click();
+    const reading = page.locator('section[aria-label="The reading"]');
+    await reading.getByRole('button', { name: 'OCMT' }).click();
+    await reading.getByRole('button', { name: /Show the reference/ }).press('Enter');
+    const focused = page.locator(':focus');
+    await expect(focused).toContainText('the reference');
+    await expect(focused.getByRole('status')).toBeInViewport();
+  };
+
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await reveal();
+  expect(await scrolled()).toEqual(['auto']);
+  await page.goto('/reference?tab=abnormal#umt');
+  await expect(page.locator('#umt')).toBeInViewport();
+  await expect.poll(scrolled).toEqual(['auto']);
+
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await reveal();
+  expect(await scrolled(), 'everyone else keeps the motion').toEqual(['smooth']);
+});

@@ -1502,7 +1502,7 @@
           "test": "an outage longer than any queue loses no audit record: the table is the queue, and what waits is sent in order when the collector is back"
         }
       ],
-      "note": "Verified with the test, then fixed. Syslog has no acknowledgement, so delivery is at least once; UDP stays best effort."
+      "note": "Verified with the test, then fixed. Syslog has no acknowledgement, so a record may arrive more than once, and docs/operations.md lists the cases in which one handed to a dead network path can still be missed; UDP stays best effort."
     },
     {
       "id": "c15-live-database-world-readable",
@@ -2794,7 +2794,7 @@
       "title": "Whether Microsoft 365 mailbox connections are wanted on MCEN",
       "owner": "The product owner, with MCEN",
       "source": "I-22 (docs/engineering/INFRASTRUCTURE_QUESTIONS.md); ADR-0081",
-      "note": "Until it is answered, they stay unwired, and Correspondence works without them."
+      "note": "Until it is answered, they stay off, and Correspondence works without them."
     }
   ],
   "checks": [

@@ -10,7 +10,7 @@ import { orgOfUnit, sameInstance, scopeFor } from '../authz/scope.ts';
 import { assertFileableProject, canPlace, canPlaceOwnDuty, recordedByOther, type RecordRow } from '../authz/records.ts';
 import { TABLES, activityFingerprint, assertCarriesNothingAcross, assertFilesMayFollow, checkTimeframe, getRecord, mayLeaveInstance, readableRecord } from './records.ts';
 import { holdState, type HoldState } from './holds.ts';
-import { assertDutyWords, dutyColumns, dutyCandidates } from './duties.ts';
+import { assertDutyOnce, assertDutyWords, dutyColumns, dutyCandidates } from './duties.ts';
 import { audit, privateEntry } from './audit.ts';
 import { parse } from '../lib/http.ts';
 import { badRequest, conflict, forbidden, notFound } from '../lib/errors.ts';
@@ -207,6 +207,27 @@ function lineageOf(ctx: AppContext, table: LineageTable, id: string): LineageRow
   return [...found.values()].sort((a, b) => b.at.localeCompare(a.at) || b.seq - a.seq);
 }
 
+/**
+ * Where the entry that once had this id is now, if it has moved since (ADR-0015): what its newest move or undo left it as,
+ * standing or in the bin.
+ */
+export function movedTo(ctx: AppContext, table: string, id: string): { table: LineageTable; id: string } | null {
+  const last = isLineageTable(table) ? lineageOf(ctx, table, id)[0] : undefined;
+  return last && (last.to_table !== table || last.to_id !== id) ? { table: last.to_table, id: last.to_id } : null;
+}
+
+/**
+ * The ids an entry had before its moves, newest first, for what is kept under the id it had then. None once a retention
+ * schedule has anonymized it: what a legal hold keeps of it from before is not read back.
+ */
+export function earlierIds(ctx: AppContext, table: string, id: string): Array<{ table: LineageTable; id: string }> {
+  const moves = isLineageTable(table) ? lineageOf(ctx, table, id) : [];
+  if (moves.some((l) => l.kept_for_hold_at)) return [];
+  const had = new Map(moves.flatMap((l) => [{ table: l.to_table, id: l.to_id }, { table: l.from_table, id: l.from_id }]).map((e) => [`${e.table}:${e.id}`, e]));
+  had.delete(`${table}:${id}`);
+  return [...had.values()];
+}
+
 /** Puts back the entry this one was moved from, exactly as it was, with the files and comments it has gathered since. */
 export function undoMove(ctx: AppContext, user: SessionUser, table: RecordTable, id: string, reqKey: object, ip?: string): MoveUndone {
   const current = inLineage(table);
@@ -332,6 +353,7 @@ function moveToDuty(ctx: AppContext, user: SessionUser, id: string, input: z.inf
   checkTimeframe('duties', data);
   assertDutyWords(data);
   const derived = dutyColumns(ctx, { ...data, unit_id: unitId }, { typeChanged: true });
+  assertDutyOnce(ctx, scope, user.id, { ...data, user_id: row.user_id });
   const at = now();
   const toId = newId();
   const created: Record<string, unknown> = { id: toId, user_id: row.user_id, unit_id: unitId, visibility: 'unit', created_at: row.created_at, updated_at: at, recorded_by: user.id, submitted_at: at, approval_status: 'pending' };

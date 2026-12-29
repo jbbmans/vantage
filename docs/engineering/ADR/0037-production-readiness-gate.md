@@ -69,7 +69,8 @@ code before its fix. The defects, and the rules they now hold to:
   own sign-in addresses only, never those of people who acted on them.
 - **The service archive** (`POST /api/platform/import`) is refused when it comes from a newer build, holds no audit
   trail, or holds one that does not verify, and is taken only by a fresh instance (one account, one Unit Instance, no
-  records). An archive sealed under another secret is refused before anything is replaced.
+  records and no work: nothing in the queue, no file, draft, contact or thread, fitness report or career step). An
+  archive sealed under another secret is refused before anything is replaced.
 - **Recovery and keys.** The audit log's append-only triggers are put in place on every start, including for a
   database copied without them. A restore across a secret change seals the stored secrets again, and the rotation is
   in the trail, whether a start or the restore made it. A browser backup that fails before it leaves takes its copy with

@@ -81,7 +81,7 @@ function Elsewhere({ href, label }: { href: string; label: string }) {
 
 /**
  * The Unit Manager console and the Vantage Administrator console are apps of their own. A link into either from inside the application (a
- * notification's /console/access, the menu's /admin, an old /operator) leaves the application for it.
+ * notification's /console/G8/access, the menu's /admin, an old /operator) leaves the application for it.
  */
 function ToConsole() {
   const { pathname, search } = useLocation();
@@ -194,7 +194,8 @@ function AppRoutes() {
   const signedOut = !hasSession() || (identity.isError && (identity.error as { status?: number })?.status === 401);
   const publicStandalone = isPublicRoute(location.pathname);
   const accessMode = useAccessMode(signedOut && !publicStandalone);
-  const identityBroken = identity.isError && (identity.error as { status?: number })?.status !== 401;
+  // Only a missing identity shows Sign in: one failed read of it again leaves the page as it is, with what was typed on it.
+  const identityBroken = identity.isError && !identity.data && (identity.error as { status?: number })?.status !== 401;
   if (!publicStandalone && !signedOut && identity.isPending) return <AppLoader />;
 
   const serverError = identity.isError && (identity.error as { status?: number })?.status !== 401 ? (identity.error as Error).message : null;

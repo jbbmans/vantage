@@ -1,7 +1,8 @@
 import { Plus, X } from 'lucide-react';
 import { Button, Textarea, Panel } from '@/components/ui/primitives';
 import { AiAction, AiResult } from '@/components/AiPanel';
-import { sectionPrompt } from './sections';
+import { REPORT_LIMITS } from '../../../shared/api/misc';
+import { sectionPrompt, sectionTooLong } from './sections';
 import type { EditorState } from './useEditor';
 
 export function SectionList({ identity, clock, sections, setSections, chosen, citedFacts, sectionAi, setSectionAi }:
@@ -14,11 +15,13 @@ export function SectionList({ identity, clock, sections, setSections, chosen, ci
           title={
             <span className="flex items-baseline gap-3">
               <span className="fig shrink-0 text-md font-semibold text-ink-3">{String(index + 1).padStart(2, '0')}</span>
+              {/* The panel's heading cuts off what is drawn past its edge, so the focus outline is drawn inside the box. */}
               <input
                 aria-label={`Section ${index + 1} heading`}
                 value={section.heading}
+                maxLength={REPORT_LIMITS.heading}
                 onChange={(e) => setSections((prev) => prev.map((s, i) => (i === index ? { ...s, heading: e.target.value } : s)))}
-                className="w-full bg-transparent text-xl font-semibold text-ink outline-none focus-visible:ring-2 focus-visible:ring-accent"
+                className="w-full bg-transparent px-1 text-xl font-semibold text-ink focus-visible:-outline-offset-2"
               />
             </span>
           }
@@ -43,10 +46,14 @@ export function SectionList({ identity, clock, sections, setSections, chosen, ci
             className="doc-body border-0 bg-transparent px-0 py-0 focus:shadow-none"
             rows={Math.max(4, Math.ceil(section.body.length / 90))}
             value={section.body}
+            aria-describedby={`section-${index}-length`}
+            aria-invalid={sectionTooLong(section) ? true : undefined}
             onChange={(e) => { clock.current.beat(); setSections((prev) => prev.map((s, i) => (i === index ? { ...s, body: e.target.value } : s))); }}
             placeholder={sectionPrompt(section.heading)}
           />
-          <p className="mt-1 text-2xs text-ink-3">{section.body.length.toLocaleString()} characters</p>
+          {/* Counted rather than cut: a box that stopped at the limit would drop the end of a long paste without a word. */}
+          <p id={`section-${index}-length`} className="mt-1 text-2xs text-ink-3">{section.body.length.toLocaleString()} of {REPORT_LIMITS.body.toLocaleString()} characters</p>
+          {sectionTooLong(section) && <p className="mt-1 text-xs leading-snug text-bad" role="alert">{sectionTooLong(section)}</p>}
           {sectionAi[index] && (
             <div className="mt-3 space-y-2">
               <AiResult output={sectionAi[index].output} meta={sectionAi[index].meta} primaryKey="draft" />

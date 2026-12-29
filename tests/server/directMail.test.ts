@@ -234,6 +234,19 @@ test('an address its own mail server refuses is said to be the trouble, in words
   } finally { mx.reply('250 OK'); }
 });
 
+test('a confirmation the receiver asked to try later is not kept past the hour its link works', async () => {
+  mx.reply('451 4.7.1 greylisted, try again later');
+  try {
+    const change = await app.call('POST', '/api/me/email/verify', { token: op.token, body: { email: 'slow.server@example.test' } });
+    assert.equal(change.status, 200, JSON.stringify(change.body));
+    const queued = app.ctx.db.prepare("SELECT id, expires_at FROM email_queue WHERE kind = 'email_change'").get() as { id: string; expires_at: string };
+    const link = app.ctx.db.prepare("SELECT expires_at FROM tokens WHERE kind = 'email_change' AND user_id = ? ORDER BY expires_at DESC LIMIT 1").get(op.id) as { expires_at: string };
+    const past = Date.parse(queued.expires_at) - Date.parse(link.expires_at);
+    app.ctx.db.prepare('DELETE FROM email_queue WHERE id = ?').run(queued.id);
+    assert.ok(past <= 0, `the queued copy outlives its link by ${Math.round(past / 1000)} seconds`);
+  } finally { mx.reply('250 OK'); }
+});
+
 test('expired queued mail is never delivered even when the receiver recovers', async () => {
   mx.reply('451 4.7.1 try later');
   const result = await app.ctx.mailer.send({ to: 'expired@example.test', subject: 'Expired reset', text: 'link', html: '<p>link</p>', kind: 'reset' });

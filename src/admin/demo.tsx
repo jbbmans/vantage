@@ -2,15 +2,17 @@ import { useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { Copy, Plus, RotateCcw, UserPlus, X } from 'lucide-react';
 import { Button, EmptyState, Field, Input, NumberInput, Panel, Select, Skeleton } from '@/components/ui/primitives';
+import { Failed } from '@/components/Failed';
 import { ConfirmDialog } from '@/components/ui/Dialog';
 import { useToast } from '@/components/ui/toast';
 import { Table } from '@/components/common';
 import * as api from '@/lib/api';
+import { readFailed } from '@/lib/loadState';
 import { LINKS } from '@/lib/links';
 import { copyToClipboard, formatStamp, timeAgo } from '@/lib/utils';
 import { DEMO_ACCESS, DEMO_DEFAULT_DAYS, DEMO_MAX_DAYS, DEMO_MAX_PEOPLE, type DemoAccess, type DemoInstance, type DemoPeopleAdded } from '../../shared/demoInstances';
 import { useAdmin } from './useAdmin';
-import { useAct } from './accounts/useAct';
+import { useAct } from '@/lib/useAct';
 
 /**
  * Demonstration instances (ADR-0076): a Unit Instance of invented people, work and records, and the people a Vantage
@@ -24,11 +26,18 @@ const day = (iso: string | null) => (iso ? formatStamp(iso).split(' ').slice(0, 
 
 export function Demonstration() {
   const { data, isPending, error, refetch } = useAdmin(KEY, api.platformDemoInstances);
+  // Sign-in details are shown once, so they are kept here until Done, by instance. A fresh copy is another instance with
+  // the same people, whose passwords still hold: what is still to hand over goes to it.
+  const [issued, setIssued] = useState<Record<string, DemoPeopleAdded | null>>({});
   if (isPending) return <Skeleton className="h-64" />;
-  if (error || !data) return <div className="card"><EmptyState title="Could not load" description={api.errorText(error)} action={<Button onClick={() => void refetch()}>Try again</Button>} /></div>;
+  if (readFailed({ data, error }) || !data) return <div className="card"><EmptyState title="Could not load" description={api.errorText(error)} action={<Button onClick={() => void refetch()}>Try again</Button>} /></div>;
   return (
     <div className="space-y-4">
-      {data.instances.length ? data.instances.map((i) => <Instance key={i.orgId} instance={i} />) : <MakeInstance />}
+      {data.instances.length ? data.instances.map((i) => (
+        <Instance key={i.orgId} instance={i} issued={issued[i.orgId] ?? null}
+          onIssued={(change) => setIssued((was) => ({ ...was, [i.orgId]: change(was[i.orgId] ?? null) }))}
+          onCopied={(copy) => setIssued(({ [i.orgId]: still, ...rest }) => ({ ...rest, [copy]: still ?? null }))} />
+      )) : <MakeInstance />}
     </div>
   );
 }
@@ -55,19 +64,34 @@ function MakeInstance() {
   );
 }
 
-function Instance({ instance }: { instance: DemoInstance }) {
+/**
+ * The details still to hand over, with those of the people just added: a second add leaves the first one's on the page.
+ * One line a person; adding someone again makes no new password, so the one already shown stays.
+ */
+const withEarlier = (was: DemoPeopleAdded | null, now: DemoPeopleAdded): DemoPeopleAdded => {
+  const people = new Map((was?.added ?? []).map((a) => [a.userId, a]));
+  for (const a of now.added) people.set(a.userId, { ...a, password: a.password ?? people.get(a.userId)?.password ?? null });
+  return { ...now, added: [...people.values()] };
+};
+
+function Instance({ instance, issued, onIssued, onCopied }: {
+  instance: DemoInstance;
+  issued: DemoPeopleAdded | null;
+  onIssued: (change: (was: DemoPeopleAdded | null) => DemoPeopleAdded | null) => void;
+  /** Told which instance took this one's place. */
+  onCopied: (orgId: string) => void;
+}) {
   const act = useAct();
   const refresh = useRefresh();
-  const [issued, setIssued] = useState<DemoPeopleAdded | null>(null);
   const [ending, setEnding] = useState<{ userId: string; name: string } | null>(null);
   const [refreshing, setRefreshing] = useState(false);
   const [activity, setActivity] = useState(false);
   return (
     <>
       <Panel title={instance.name} subtitle={`Invented people, work and records, walled off from every other Unit Instance. ${instance.invented} invented people; made ${day(instance.createdAt)}${instance.createdBy ? ` by ${instance.createdBy}` : ''}.`}>
-        <AddPeople orgId={instance.orgId} onAdded={(r) => { setIssued(r); refresh(); }} />
+        <AddPeople orgId={instance.orgId} onAdded={(r) => { onIssued((was) => withEarlier(was, r)); refresh(); }} />
       </Panel>
-      {issued && <SignInDetails issued={issued} onDone={() => setIssued(null)} />}
+      {issued && <SignInDetails issued={issued} onDone={() => onIssued(() => null)} />}
       <Panel title="People" subtitle="Each sees this demonstration and nothing else through it, until the date shown. Their account stays theirs when access ends.">
         {!instance.people.length ? <p className="text-sm text-ink-3">Nobody yet. Add people above.</p> : (
           <div className="-mx-4 -mt-1">
@@ -98,7 +122,7 @@ function Instance({ instance }: { instance: DemoInstance }) {
         onConfirm={async () => { if (ending) await act('Access ended.', () => api.platformEndDemoAccess(instance.orgId, ending.userId), refresh); }} />
       <ConfirmDialog open={refreshing} onOpenChange={setRefreshing} title="Start a fresh copy?" confirmLabel="Fresh copy" danger={false}
         body={`A new demonstration from the invented data takes this one’s place, with ${instance.people.length === 1 ? 'the one person' : `the ${instance.people.length} people`} in it. This one is archived with everything done in it; nothing is deleted.`}
-        onConfirm={async () => { await act('A fresh copy is ready.', () => api.platformFreshDemoCopy(instance.orgId), refresh); }} />
+        onConfirm={async () => { const copy = await act('A fresh copy is ready.', () => api.platformFreshDemoCopy(instance.orgId), refresh); if (copy) onCopied(copy.orgId); }} />
     </>
   );
 }
@@ -167,7 +191,7 @@ function SignInDetails({ issued, onDone }: { issued: DemoPeopleAdded; onDone: ()
               <span className="block text-ink-2">Username <span className="font-mono">{a.username}</span></span>
               <span className="block text-ink-2">{a.password ? <>Temporary password <span className="font-mono">{a.password}</span></> : 'Signs in with their own password; they were told they were added.'}</span>
             </span>
-            <Button size="sm" variant="default" aria-label={`Copy the sign-in details for ${a.name}`} onClick={async () => { if (await copyToClipboard(text(a))) toast.success('Copied.'); }}><Copy className="h-4 w-4" aria-hidden />Copy</Button>
+            <Button size="sm" variant="default" aria-label={`Copy the sign-in details for ${a.name}`} onClick={async () => { if (await copyToClipboard(text(a))) toast.success('Copied.'); else toast.error('Could not copy.'); }}><Copy className="h-4 w-4" aria-hidden />Copy</Button>
           </li>
         ))}
       </ul>
@@ -177,8 +201,9 @@ function SignInDetails({ issued, onDone }: { issued: DemoPeopleAdded; onDone: ()
 }
 
 function Activity({ orgId }: { orgId: string }) {
-  const { data, isPending } = useAdmin(`${KEY}:${orgId}:activity`, () => api.platformDemoActivity(orgId));
-  if (isPending || !data) return <Skeleton className="mt-3 h-32" />;
+  const { data, isPending, error, refetch } = useAdmin(`${KEY}:${orgId}:activity`, () => api.platformDemoActivity(orgId));
+  if (isPending) return <Skeleton className="mt-3 h-32" />;
+  if (!data) return <Failed error={error} retry={() => refetch()} />;
   return (
     <div className="-mx-4 mt-3">
       <Table label="Activity in the last 14 days" showCaption minWidth={360} head={<><th scope="col">Day</th><th scope="col" className="w-28 text-right">Actions</th><th scope="col" className="w-28 text-right">Sign-ins</th></>}>

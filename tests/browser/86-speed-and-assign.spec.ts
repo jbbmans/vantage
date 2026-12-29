@@ -2,7 +2,7 @@ import { existsSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { gzipSync } from 'node:zlib';
 import { expect, test, type Browser, type Page } from '@playwright/test';
-import { confirmSudoIfAsked, ensureSetup, joinUnit, loginAs, OPERATOR, PASSWORD, registerAs, unique } from './fixtures';
+import { clearLongAgo, confirmSudoIfAsked, dueLongAgo, ensureSetup, joinUnit, loginAs, OPERATOR, PASSWORD, registerAs, unique } from './fixtures';
 
 /**
  * What the section asked for on 2026-12-17: pages that do not make a slow computer wait, and work and roles handed out
@@ -21,6 +21,7 @@ const gzippedSize = (name: string) => {
   return existsSync(`${file}.gz`) ? statSync(`${file}.gz`).size : gzipSync(readFileSync(file), { level: 9 }).length;
 };
 test.beforeEach(async ({ page, request }) => { await ensureSetup(request); await loginAs(page, OPERATOR.username); });
+test.afterEach(clearLongAgo);
 
 /** A Marine registered on their own, who joined G8 with a join code from the leader signed in on `page`. */
 async function enrolledMarine(page: Page, browser: Browser, last: string) {
@@ -81,6 +82,25 @@ test('a leader assigns a case from its row: the name under Held by, then a perso
   await page.getByRole('menuitem', { name: 'Back to the queue' }).click();
   await expect(row.getByRole('button', { name: `Held by Nobody. Assign ${reference}` })).toBeVisible();
   expect((await caseOf(page, item.id)).item.claimed_by).toBeNull();
+  // Read while they held it, the names left that Marine out. Nobody holds it now, so they are offered again.
+  await holder.click();
+  await expect(page.getByRole('menuitem', { name: new RegExp(last) })).toBeVisible();
+});
+
+test('a row whose names could not be read asks for them again when its menu is opened again', async ({ page, browser }) => {
+  const last = `Alder${unique('')}`;
+  await enrolledMarine(page, browser, last);
+  const reference = unique('ROW-AGAIN-');
+  await makeCase(page, reference);
+  await queueFor(page, reference, 1);
+  await page.route('**/api/work/bulk/candidates', (route) => route.fulfill({ status: 503, contentType: 'application/json', body: JSON.stringify({ error: 'The list of people is not available.' }) }), { times: 1 });
+  const holder = page.getByRole('row').filter({ hasText: reference }).getByRole('button', { name: `Held by Nobody. Assign ${reference}` });
+  await holder.click();
+  await expect(page.getByRole('menu').getByRole('alert')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('menu')).toHaveCount(0);
+  await holder.click();
+  await expect(page.getByRole('menuitem', { name: new RegExp(last) })).toBeVisible();
 });
 
 test('the selection is assigned from the bar above the queue in two clicks', async ({ page, browser }) => {
@@ -161,6 +181,26 @@ test('Today opens on Start here, and each choice does what it says', async ({ pa
   await expect(start.getByRole('link', { name: /^Hand out work/ })).toHaveAttribute('href', '/work/queue');
   await start.getByRole('button', { name: /^Log what you did/ }).click();
   await expect(page.getByRole('dialog', { name: 'Log activity' })).toBeVisible();
+});
+
+test('coming back to Today does not read the section’s workload again, and claiming a document still does', async ({ page }) => {
+  // Each read of a section's workload is written to the unit's audit trail, so a change of tab must not ask for another.
+  const reference = unique('RETURN-');
+  await dueLongAgo(page, { title: 'Synthetic return check', reference, due_date: '2001-01-01' });
+  await page.clock.install();
+  let asked = 0;
+  page.on('request', (r) => { if (new URL(r.url()).pathname === '/api/work/workload') asked += 1; });
+  await page.goto('/');
+  await expect(page.getByRole('link', { name: 'Full workload' })).toBeVisible();
+  expect(asked, 'read once on opening').toBe(1);
+
+  await page.clock.fastForward(45_000);
+  await page.evaluate(() => window.dispatchEvent(new Event('visibilitychange')));
+  await page.waitForTimeout(500);
+  expect(asked, 'no second read on coming back').toBe(1);
+
+  await page.getByRole('button', { name: `Claim ${reference}`, exact: true }).click();
+  await expect.poll(() => asked, { message: 'the leader’s own change reads it again' }).toBe(2);
 });
 
 test('a page is drawn where it stands: nothing in it fades or slides in, and nothing is blurred behind a dialog', async ({ page }) => {

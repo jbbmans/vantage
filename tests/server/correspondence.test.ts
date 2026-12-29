@@ -59,6 +59,51 @@ test('a reply, a document and a resolution are three different facts, each with 
   assert.equal(done.body.response_at.slice(0, 10), day(-5));
 });
 
+test('recording what went out moves a draft to Sent and out of Drafts, and a message received does not', async () => {
+  const say = async (id: string, direction: 'outbound' | 'inbound') => assert.equal((await app.call('POST', `/api/correspondence/threads/${id}/messages`, { token: op.token, body: { direction, body_text: 'Please send the receiving report.' } })).status, 201);
+  const stateOf = async (id: string) => (await app.call('GET', `/api/correspondence/threads/${id}`, { token: op.token })).body.thread.state;
+  const listed = async (id: string) => (await app.call('GET', '/api/drafts', { token: op.token })).body.items.some((d: { id: string }) => d.id === id);
+  const moves = (id: string) => app.ctx.db.prepare("SELECT actor_id, detail FROM audit_log WHERE action = 'thread_state' AND entity_id = ? ORDER BY seq").all(id).map((r) => ({ ...(r as object) }));
+  const events = () => (app.ctx.db.prepare("SELECT COUNT(*) AS n FROM product_events WHERE name = 'correspondence.state_changed'").get() as { n: number }).n;
+
+  const t = await thread(op.token);
+  assert.equal(await listed(t.id), true, 'written, not sent');
+  const before = events();
+  await say(t.id, 'outbound');
+  assert.equal(await stateOf(t.id), 'sent');
+  assert.equal(await listed(t.id), false, 'it went out, so it is no longer a draft');
+  assert.deepEqual(moves(t.id), [{ actor_id: op.id, detail: 'sent' }], 'on the trail as pressing Sent is');
+  assert.equal(events(), before + 1);
+
+  // A later message moves nothing: only a draft has something to leave.
+  await move(op.token, t.id, 'awaiting_reply');
+  await say(t.id, 'outbound');
+  assert.equal(await stateOf(t.id), 'awaiting_reply');
+
+  const received = await thread(op.token);
+  await say(received.id, 'inbound');
+  assert.equal(await stateOf(received.id), 'draft', 'nothing of theirs went out');
+  assert.deepEqual(moves(received.id), []);
+});
+
+test('a saved message that went out moves a draft to Sent as recording it by hand does', async () => {
+  const add = async (id: string, direction: 'outbound' | 'inbound') => {
+    const raw = Buffer.from(['From: a.bolger@example.mil', 'To: vendor@example.com', `Message-ID: <${id}-${direction}@example.mil>`, 'Subject: Receiving report', 'Date: Tue, 01 Dec 2026 12:00:00 +0000', '', 'Please send it.'].join('\r\n'));
+    const res = await app.call('POST', '/api/correspondence/messages/import', { token: op.token, raw, headers: { 'content-type': 'message/rfc822', 'x-thread-id': id, 'x-direction': direction } });
+    assert.equal(res.status, 201, JSON.stringify(res.body));
+    return res.body.thread.state;
+  };
+  const moves = (id: string) => (app.ctx.db.prepare("SELECT actor_id, detail FROM audit_log WHERE action = 'thread_state' AND entity_id = ? ORDER BY seq").all(id) as object[]).map((r) => ({ ...r }));
+
+  const sent = await thread(op.token);
+  assert.equal(await add(sent.id, 'outbound'), 'sent');
+  assert.deepEqual(moves(sent.id), [{ actor_id: op.id, detail: 'sent' }], 'on the trail as pressing Sent is');
+
+  const received = await thread(op.token);
+  assert.equal(await add(received.id, 'inbound'), 'draft', 'nothing of theirs went out');
+  assert.deepEqual(moves(received.id), []);
+});
+
 test('a supporting document cannot arrive before anything was sent', async () => {
   const t = await thread(op.token);
   const res = await move(op.token, t.id, 'ksd_received');
@@ -146,6 +191,32 @@ test('linking the same work twice adds one link, not two', async () => {
   assert.equal(detail.body.links.length, 1);
 });
 
+test('a contact field or a subject that is too long is refused by name, in a plain sentence', async () => {
+  const limits = { name: 200, email: 255, organization: 200, role: 120, phone: 60, notes: 4000 };
+  const contact = { name: 'Dana Rowe', email: 'dana.rowe@dfas.mil', visibility: 'unit', unit_id: 'G8' };
+  const saved = await app.call('POST', '/api/correspondence/contacts', { token: op.token, body: { ...contact, phone: '5'.repeat(60) } });
+  assert.equal(saved.status, 201, JSON.stringify(saved.body));
+  for (const [field, max] of Object.entries(limits)) {
+    const body = { ...contact, [field]: 'x'.repeat(max + 1) };
+    for (const [method, path] of [['POST', '/api/correspondence/contacts'], ['PUT', `/api/correspondence/contacts/${saved.body.id}`]] as const) {
+      const res = await app.call(method, path, { token: op.token, body });
+      assert.equal(res.status, 400);
+      assert.deepEqual(res.body.fieldErrors, { [field]: `Too long (limit ${max} characters).` });
+    }
+  }
+  const subject = await app.call('POST', '/api/correspondence/threads', { token: op.token, body: { subject: 'x'.repeat(501), unit_id: 'G8', visibility: 'unit' } });
+  assert.equal(subject.status, 400);
+  assert.deepEqual(subject.body.fieldErrors, { subject: 'Too long (limit 500 characters).' });
+  assert.equal((await thread(op.token, { subject: 'x'.repeat(500) })).subject.length, 500);
+
+  // The record of what was sent, and the address a mailbox is added under, are refused in the same words.
+  const { id } = await thread(op.token);
+  const message = await app.call('POST', `/api/correspondence/threads/${id}/messages`, { token: op.token, body: { body_text: 'x'.repeat(100_001) } });
+  assert.deepEqual([message.status, message.body.fieldErrors], [400, { body_text: 'Too long (limit 100000 characters).' }]);
+  const mailbox = await app.call('POST', '/api/correspondence/connectors', { token: op.token, body: { cloud: 'usgovdod', account_label: 'x'.repeat(201) } });
+  assert.deepEqual([mailbox.status, mailbox.body.fieldErrors], [400, { account_label: 'Too long (limit 200 characters).' }]);
+});
+
 test('a saved email imports into a thread and is sanitized before it is stored', async () => {
   const message = eml([
     'Message-ID: <import-1@vendor.example>',
@@ -221,6 +292,15 @@ test('a member can read shared correspondence but not move someone else’s thre
   const moved = await move(peer.token, t.id, 'resolved');
   assert.equal(moved.status, 403);
   assert.match(moved.body.error, /owns this thread/i);
+});
+
+test('a thread says whether its reader may change it: its owner and a leader who manages records may, a member may not', async () => {
+  const canEdit = async (token: string, id: string) => (await app.call('GET', `/api/correspondence/threads/${id}`, { token })).body.can_edit;
+  const theirs = await thread(peer.token);
+  assert.equal(await canEdit(peer.token, theirs.id), true, 'its owner');
+  assert.equal(await canEdit(op.token, theirs.id), true, 'a leader who manages the unit’s records');
+  const shared = await thread(op.token);
+  assert.equal(await canEdit(peer.token, shared.id), false, 'a member who only reads it');
 });
 
 test('a mailbox connector must state which Microsoft cloud it is in', async () => {
@@ -386,7 +466,30 @@ test('a mailbox too big for one sync picks up where the last one stopped, and an
     const after = fresh.ctx.db.prepare('SELECT delta_token FROM connectors WHERE id = ?').get(connectorId) as { delta_token: string | null };
     assert.equal(after.delta_token, null, 'an expired place used to be retried, and refused, at every sync');
 
-    fresh.ctx.db.prepare("UPDATE connectors SET status = 'connected' WHERE id = ?").run(connectorId);
+    // The failed mailbox syncs again as it is, from the start, and is connected once it has. So it is after a page that
+    // carries no link to go on from.
+    const standing = () => ({ ...(fresh.ctx.db.prepare('SELECT status, last_error FROM connectors WHERE id = ?').get(connectorId) as object) });
+    assert.deepEqual(standing(), { status: 'error', last_error: 'gone' });
+    const third = await syncMailbox(fresh.ctx, user, connectorId, async (url) => { asked.push(url); return { value: [msg('p1'), msg('p3')], '@odata.deltaLink': `${base}?$deltatoken=again` }; }, { visibility: 'private' });
+    assert.equal(asked[2], base);
+    assert.deepEqual({ stored: third.stored, skipped: third.skipped }, { stored: 1, skipped: 1 });
+    assert.deepEqual(standing(), { status: 'connected', last_error: null });
+    // One that stops after storing a page says what it stored, as one that finishes does; one that stored nothing has nothing to say.
+    const said: Array<{ stored: number; finished: boolean }> = [];
+    const recorded = (r: { stored: number }, finished: boolean) => { said.push({ stored: r.stored, finished }); };
+    await assert.rejects(syncMailbox(fresh.ctx, user, connectorId, async () => { throw new Error('away'); }, { visibility: 'private', recorded }));
+    assert.deepEqual(standing(), { status: 'error', last_error: 'away' });
+    const pages = [{ value: [msg('p4')], '@odata.nextLink': `${base}?$skiptoken=3` }];
+    await assert.rejects(syncMailbox(fresh.ctx, user, connectorId, async () => pages.shift() ?? Promise.reject(new Error('away')), { visibility: 'private', recorded }));
+    assert.deepEqual(said, [{ stored: 1, finished: false }]);
+    // Its entry cannot be written either: the mailbox still says what stopped it, and lets go of a place Microsoft no longer knows.
+    const more = [{ value: [msg('p5')], '@odata.nextLink': `${base}?$skiptoken=4` }];
+    await assert.rejects(syncMailbox(fresh.ctx, user, connectorId, async () => more.shift() ?? Promise.reject(Object.assign(new Error('gone'), { restart: true })),
+      { visibility: 'private', recorded: () => { throw new Error('no entry'); } }), /no entry/);
+    assert.deepEqual(standing(), { status: 'error', last_error: 'gone' });
+    await syncMailbox(fresh.ctx, user, connectorId, async () => ({ value: [] }), { visibility: 'private' });
+    assert.deepEqual(standing(), { status: 'connected', last_error: null });
+
     const elsewhere = await fresh.call('POST', `/api/correspondence/connectors/${connectorId}/sync`, { token: owner.token, body: { visibility: 'unit', unit_id: 'SOMEONE-ELSES-UNIT' } });
     assert.equal(elsewhere.status, 403, 'synced mail could be filed as shared correspondence of a unit the Marine is not in');
   } finally { await fresh.close(); }

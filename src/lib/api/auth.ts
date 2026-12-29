@@ -2,7 +2,7 @@ import type { ForgotPassword, InviteClaimed, InviteStatus, PasskeyOptions, Passw
 import type { Ok } from '../../../shared/api/common';
 import { clearDrafts } from '../drafts.ts';
 import { outbox } from '../outbox.ts';
-import { ApiError, api, hasSignedInMarker, markSignedIn, markSignedOut } from './client.ts';
+import { ApiError, api, hasSignedInMarker, markSignedIn, markSignedOut, tellOtherTabs } from './client.ts';
 import { finishPendingSignOut, signOut, signOutIsPending, type SignOutParts } from '../signOut.ts';
 
 export const setupStatus = () => api.get<SetupStatus>('/auth/setup');
@@ -18,7 +18,7 @@ const browserStore = (): SignOutParts['store'] => { try { return window.localSto
 const signOutParts = (): SignOutParts => ({
   // A session the server no longer knows is a session ended.
   endSession: async () => { try { await api.post<Ok>('/auth/logout'); } catch (e) { if (!(e instanceof ApiError && e.status === 401)) throw e; } },
-  clearBrowser: () => { clearDrafts(); markSignedOut(); },
+  clearBrowser: () => { clearDrafts(); markSignedOut(); tellOtherTabs(); },
   clearQueue: () => outbox.clear(),
   store: browserStore(),
   signedInAgain: hasSignedInMarker,

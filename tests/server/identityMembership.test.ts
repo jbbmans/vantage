@@ -5,6 +5,8 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import Database from 'better-sqlite3';
 import { startApp, enroll, PASSWORD, type TestApp } from './helpers.ts';
+import { createSession } from '../../server/auth/sessions.ts';
+import { totpCode } from '../../server/auth/totp.ts';
 import { loadConfig } from '../../server/config.ts';
 import { openDatabase } from '../../server/db/index.ts';
 import { addMember } from '../../server/services/org.ts';
@@ -204,6 +206,26 @@ test('an invitation is accepted only by the account holding its address, once, a
   assert.equal(app.ctx.db.prepare("SELECT 1 FROM unit_members WHERE user_id = ? AND unit_id = 'BUDGET'").get(rivera.id), undefined, 'and nothing was half-done');
 });
 
+test('an invitation to a unit archived since it was sent opens no account and is not spent', async () => {
+  assert.equal((await post(op.token, '/api/org/units', { name: 'G8 Fiscal 2', short_name: 'FISCAL2', parent_id: 'G8' })).status, 201);
+  const sent = await post(op.token, '/api/org/units/FISCAL2/invites', { email: 'moss@example.mil' });
+  const link = tokenOf(sent.body.url);
+  const shown = async () => (await app.call('GET', `/api/auth/invite?token=${encodeURIComponent(link)}`)).body;
+  assert.equal((await shown()).unit, 'FISCAL2');
+  assert.equal((await app.call('DELETE', '/api/org/units/FISCAL2', { token: op.token })).status, 200);
+
+  assert.deepEqual(await shown(), { valid: false });
+  const accept = (extra = {}) => app.call('POST', '/api/auth/invite/accept', { body: { token: link, username: 'moss', password: PASSWORD, first_name: 'Moss', last_name: 'Marine', ...extra } });
+  const refused = await accept();
+  assert.deepEqual([refused.status, refused.body.error], [400, 'The unit in that invitation no longer exists. Ask your leader for a new one.']);
+  assert.equal(app.ctx.db.prepare("SELECT 1 FROM users WHERE username = 'moss'").get(), undefined, 'no account that belongs to no unit');
+  assert.equal((app.ctx.db.prepare('SELECT used_at FROM tokens WHERE id = ?').get(sent.body.id) as { used_at: string | null }).used_at, null);
+
+  // An invitation that names no unit never promised one, and still opens an account.
+  app.ctx.db.prepare("UPDATE tokens SET payload = '{}' WHERE id = ?").run(sent.body.id);
+  assert.equal((await accept()).status, 200);
+});
+
 test('an EDIPI proven by the person’s own card is their sign-in key: no Unit Instance moves it, Vantage support corrects it on the record', async () => {
   const link = (token: string, userId: string, edipi: string | null) => post(token, '/api/orgs/G8/personnel/link', { user_id: userId, edipi });
   assert.equal((await link(op.token, g8marine.id, '1112223334')).status, 200);
@@ -347,6 +369,7 @@ test('a linked card confirms a sensitive change in place of a password; somebody
   const off = await startApp();
   try {
     const owner = await off.setupOperator();
+    assert.equal((await off.call('GET', '/api/me', { token: owner.token })).body.instance.onlySignIn, null, 'any way in is accepted');
     assert.equal((await off.call('POST', '/api/auth/cac/step-up', { token: owner.token, headers: asProxy(CARD) })).status, 404, 'absent unless the instance turns cards on');
   } finally { await off.close(); }
 });
@@ -356,6 +379,7 @@ test('where only a card signs in, every password path is closed: reset, invitati
   try {
     const owner = await cac.setupOperator();
     cac.ctx.db.prepare("UPDATE users SET edipi = '1234567890' WHERE id = ?").run(owner.id);
+    assert.equal((await cac.call('GET', '/api/me', { token: owner.token })).body.instance.onlySignIn, 'cac', 'Settings offers no other way in');
     const refused = async (path: string, body: unknown, token?: string) => {
       const res = await cac.call('POST', path, { body, token });
       assert.deepEqual([res.status, res.body?.code], [403, 'cac_required'], path);
@@ -373,6 +397,19 @@ test('where only a card signs in, every password path is closed: reset, invitati
     await refused('/api/auth/passkey/options', { username: 'bolger' });
     await refused('/api/auth/passkey/verify', { key: 'k', response: {} });
     assert.equal(signInMethods(cac.ctx.config).passkey, false);
+    // A staff role still needs a second factor on the account, and Settings still sets an authenticator app up for it.
+    cac.ctx.db.prepare("INSERT INTO users (id, username, password_hash, first_name, last_name, created_at, updated_at) VALUES ('staff-1', 'reyes', '', 'Ana', 'Reyes', '2026-10-01', '2026-10-01')").run();
+    const { token } = createSession(cac.ctx, 'staff-1', { method: 'cac', sudo: true });
+    const grant = () => cac.call('POST', '/api/platform/staff', { token: owner.token, body: { user_id: 'staff-1', role: 'support' } });
+    assert.deepEqual([(await grant()).body.code, (await cac.call('POST', '/api/me/passkeys/options', { token })).body.code], ['mfa_required', 'cac_required']);
+    const { secret } = (await cac.call('POST', '/api/me/mfa/totp/start', { token })).body as { secret: string };
+    assert.equal((await cac.call('POST', '/api/me/mfa/totp/confirm', { token, body: { code: totpCode(secret, Math.floor(Date.now() / 30000)) } })).status, 200);
+    assert.equal((await grant()).status, 201);
+    // The console's page of settings says the same of this mode, and of the organization's own sign-in.
+    const { environment } = (await cac.call('GET', '/api/platform/flags', { token: owner.token })).body as { environment: Array<{ key: string; on: boolean; hint: string }> };
+    const said = (key: string) => { const f = environment.find((e) => e.key === key)!; return [f.on, f.hint]; };
+    assert.deepEqual(said('cacExclusive'), [true, 'Passwords and passkeys are off; people sign in with their card.']);
+    assert.deepEqual(said('oidcExclusive'), [false, 'Passwords and passkeys are off; people sign in through the organization’s identity provider.']);
   } finally { await cac.close(); }
 });
 

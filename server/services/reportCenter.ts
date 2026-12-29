@@ -17,12 +17,12 @@
 
 // The parts live in reportCenter/, one concern to a file. These are the names other modules use.
 
-export { words, personName, namesOf } from './reportCenter/helpers.ts';
+export { LIMIT_WORDS, SCAN_READ, scanned, words, personName, namesOf } from './reportCenter/helpers.ts';
 export { resolveTarget } from './reportCenter/target.ts';
 export type { ReportTarget, Period } from './reportCenter/target.ts';
 export { addMonths, standing, requirementStandings } from './reportCenter/standings.ts';
 export type { Requirement, TrainingRow, StandingPerson, RequirementStanding } from './reportCenter/standings.ts';
-export { CASE_AGE_BANDS, CLOSED_CASE_SQL, readCases, casesOf, caseDay, isClosed, procedureLabel, ageOf, amountOf } from './reportCenter/caseReads.ts';
+export { CASE_AGE_BANDS, CLOSED_CASE_SQL, readCases, caseDay, isClosed, procedureLabel, ageOf, amountOf } from './reportCenter/caseReads.ts';
 export type { CaseRow, CaseOptions } from './reportCenter/caseReads.ts';
 export { buildReportDocument } from './reportCenter/document.ts';
 export { runReport, reportExport, cutTables, renderFile } from './reportCenter/run.ts';

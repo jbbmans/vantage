@@ -1,10 +1,14 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import Database from 'better-sqlite3';
 import { spawn } from 'node:child_process';
 import { mkdtempSync, readdirSync, writeFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { startApp, PASSWORD } from './helpers.ts';
+import { metaGet } from '../../server/db/index.ts';
+import { LEASE_KEY } from '../../server/db/writerLease.ts';
+import { verifyAuditChain } from '../../server/services/audit.ts';
+import { startApp, runningImport, steadyLease, PASSWORD } from './helpers.ts';
 
 const ADMIN_PASSWORD = 'harbor-quartz-lantern-4471';
 const ROSTER = [
@@ -78,6 +82,32 @@ test('starting over from the shell erases everything in place, then creates the 
     assert.deepEqual(triggers, ['audit_log_no_delete', 'audit_log_no_update']);
     assert.throws(() => app.ctx.db.prepare('DELETE FROM audit_log').run(), /audit_append_only/);
     assert.equal((app.ctx.db.prepare("SELECT category FROM audit_log WHERE action = 'accounts_imported'").get() as { category: string }).category, 'enterprise', 'an import from the shell is the service’s own');
+  } finally {
+    await app.close();
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('starting over beside a running server keeps a copy of the work as it was, and leaves the server its lease', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'vantage-start-over-'));
+  const db = join(dir, 'vantage.db');
+  const app = await startApp({ VANTAGE_DB: db });
+  try {
+    const op = await app.setupOperator();
+    runningImport(app.ctx.db, op.id);
+    const lease = steadyLease(app.ctx.db);
+    const held = metaGet(app.ctx.db, LEASE_KEY);
+    const done = await run(dir, db, ['ERASE-EVERYTHING', '--unit', 'Test Command', '--short', 'TESTCMD'], { VANTAGE_START_OVER: '1', VANTAGE_ADMIN_PASSWORD: ADMIN_PASSWORD });
+    assert.equal(done.status, 0, done.stderr);
+    const kept = readdirSync(dir).find((f) => /^vantage-before-start-over-.*\.db$/.test(f))!;
+    const copy = new Database(join(dir, kept), { readonly: true });
+    try {
+      assert.equal((copy.prepare("SELECT status FROM import_jobs WHERE id = 'job-1'").get() as { status: string }).status, 'running', 'the import was running when the copy was taken');
+    } finally { copy.close(); }
+    assert.equal(metaGet(app.ctx.db, LEASE_KEY), held, 'the server keeps its lease');
+    assert.equal((await app.login('vantage.admin', ADMIN_PASSWORD)).status, 200, 'the server carries on with the new account');
+    assert.equal(verifyAuditChain(app.ctx).ok, true, 'the new trail is one chain, the server’s entries after the script’s');
+    lease.release();
   } finally {
     await app.close();
     rmSync(dir, { recursive: true, force: true });

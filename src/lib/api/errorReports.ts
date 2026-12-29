@@ -1,5 +1,5 @@
 import type {
-  ComparisonResult, Drill, DrillGroup, DrillResult, ErrorReportChoices, ErrorReportPreview, ErrorReportsOverview, FiledSnapshot, FilingPlan, LastLayout, SeriesHistory, SnapshotSummary,
+  ComparisonResult, Drill, DrillGroup, DrillResult, ErrorReportChoices, ErrorReportPreview, ErrorReportsOverview, FiledSnapshot, FilingPlan, LastLayout, RefusedRows, SeriesHistory, SnapshotSummary,
 } from '../../../shared/errorReports';
 import { api, qs } from './client.ts';
 
@@ -11,6 +11,7 @@ export const errorReportChoices = (unitId: string) => api.get<ErrorReportChoices
 export const errorReportLayout = (unitId: string, typeId: string) => api.get<LastLayout>(`/error-reports/layout?${qs({ unit_id: unitId, type_id: typeId })}`);
 export const previewErrorReport = (plan: FilingPlan) => api.post<ErrorReportPreview>('/error-reports/preview', plan);
 export const fileErrorReport = (plan: FilingPlan) => api.post<FiledSnapshot>('/error-reports/snapshots', plan);
+export const errorReportRefused = (id: string) => api.get<RefusedRows>(`/error-reports/snapshots/${encodeURIComponent(id)}/refused`);
 export const withdrawErrorReport = (id: string, reason: string) => api.post<SnapshotSummary>(`/error-reports/snapshots/${encodeURIComponent(id)}/withdraw`, { reason });
 export const errorComparison = (q: ErrorComparisonQuery) => api.get<ComparisonResult | SeriesHistory>(`/error-reports/series?${qs({ ...q })}`);
 export const errorDrill = (q: ErrorComparisonQuery & { drill: Drill; group?: DrillGroup; value?: string; offset?: number; limit?: number }) => api.get<DrillResult>(`/error-reports/rows?${qs({ ...q })}`);

@@ -12,9 +12,8 @@ type Palette = Record<string, Rgb>;
 function tokens(body: string): Palette {
   return Object.fromEntries([...body.matchAll(/--([\w-]+):\s*(\d+) (\d+) (\d+)/g)].map((m) => [m[1], [+m[2], +m[3], +m[4]] as Rgb]));
 }
-// A rule may name more selectors after this one (the dark tokens also serve what stands on the navy frame, `.on-navy`).
 function rule(selector: RegExp): Palette {
-  const m = CSS.match(new RegExp(`^\\s*${selector.source}(?:\\s*,[^{]*)?\\s*\\{([^}]*)\\}`, 'm'));
+  const m = CSS.match(new RegExp(`^\\s*${selector.source}\\s*\\{([^}]*)\\}`, 'm'));
   assert.ok(m, `index.css has a rule for ${selector.source}`);
   return tokens(m[1]);
 }
@@ -54,6 +53,70 @@ for (const theme of ['light', 'dark'] as const) {
     }
   });
 }
+
+for (const theme of ['light', 'dark'] as const) {
+  test(`good, bad and info read at 4.5:1 as text and as badges on every ${theme} palette`, () => {
+    for (const { id, palette, grounds: under } of grounds(theme)) {
+      for (const tone of ['good', 'bad', 'info']) {
+        const rgb = palette[tone];
+        assert.ok(rgb, `${theme} ${id} has a ${tone} colour`);
+        for (const ground of under) {
+          const text = contrast(rgb, ground.rgb);
+          // As with warn: a Badge is its tone on a tenth of it, over whatever it stands on.
+          const badge = contrast(rgb, over(rgb, ground.rgb, 0.1));
+          assert.ok(text >= 4.5, `${theme} ${id}: ${tone} on ${ground.name} is ${text.toFixed(2)}:1`);
+          assert.ok(badge >= 4.5, `${theme} ${id}: a ${tone} badge on ${ground.name} is ${badge.toFixed(2)}:1`);
+        }
+      }
+    }
+  });
+}
+
+for (const theme of ['light', 'dark'] as const) {
+  test(`the edge of a field and an off switch reads at 3:1 on every ${theme} palette`, () => {
+    for (const { id, palette, grounds: under } of grounds(theme)) {
+      assert.ok(palette.control, `${theme} ${id} has a colour for the edge of a control`);
+      for (const { name, rgb } of under) {
+        const edge = contrast(palette.control, rgb);
+        assert.ok(edge >= 3, `${theme} ${id}: a control's edge on ${name} is ${edge.toFixed(2)}:1`);
+      }
+      // Under the pointer the edge takes the muted text's colour, which stands further out.
+      const [rest, hover] = [contrast(palette.control, palette.surface), contrast(palette['ink-3'], palette.surface)];
+      assert.ok(hover > rest, `${theme} ${id}: a field under the pointer (${hover.toFixed(2)}:1) stands out more than one at rest (${rest.toFixed(2)}:1)`);
+    }
+  });
+}
+
+test('mail and the public page use the application’s light green', () => {
+  const good = `#${rule(/:root, \[data-theme='light'\]/).good.map((c) => c.toString(16).padStart(2, '0')).join('')}`.toUpperCase();
+  const mail = readFileSync(new URL('../../server/services/mailLayout.ts', import.meta.url), 'utf8');
+  const site = readFileSync(new URL('../../src/pages/PublicSite.css', import.meta.url), 'utf8');
+  assert.equal(mail.match(/good: '(#[0-9A-F]{6})'/)?.[1], good);
+  assert.equal(site.match(/--t-green: (#[0-9A-F]{6});/)?.[1], good);
+});
+
+test('the Accessibility page gives the contrast figures the palette generator holds and every palette meets', () => {
+  const page = readFileSync(new URL('../../src/pages/public/TrustPages.tsx', import.meta.url), 'utf8');
+  const generator = readFileSync(new URL('../../scripts/palettes.mjs', import.meta.url), 'utf8');
+  const body = Number(page.match(/body text ([\d.]+):1 or better/)?.[1]);
+  const muted = Number(page.match(/muted text at least ([\d.]+):1 on every surface/)?.[1]);
+  // The body figure holds for the surfaces the sentence names beside it, and for every surface when it names none.
+  const named = /body text [\d.]+:1 or better on the page and on cards,/.test(page) ? ['canvas', 'surface'] : ['canvas', 'surface', 'surface-2', 'surface-3'];
+  assert.equal(body, Number(generator.match(/need\(n\.ink, n\.surface, ([\d.]+),/)?.[1]), 'body text: the page and the generator name one figure');
+  assert.equal(muted, Number(generator.match(/need\(n\['ink-3'\], n\[f\], ([\d.]+),/)?.[1]), 'muted text: the page and the generator name one figure, for every surface');
+  for (const theme of ['light', 'dark'] as const) {
+    for (const { id, palette } of grounds(theme)) {
+      for (const name of named) {
+        const ink = contrast(palette.ink, palette[name]);
+        assert.ok(ink >= body, `${theme} ${id}: body text on ${name} is ${ink.toFixed(2)}:1`);
+      }
+      for (const name of ['canvas', 'surface', 'surface-2', 'surface-3']) {
+        const quiet = contrast(palette['ink-3'], palette[name]);
+        assert.ok(quiet >= muted, `${theme} ${id}: muted text on ${name} is ${quiet.toFixed(2)}:1`);
+      }
+    }
+  }
+});
 
 test('every page starts in the accent Settings shows as the default', () => {
   for (const page of ['index.html', 'console.html', 'admin.html']) {

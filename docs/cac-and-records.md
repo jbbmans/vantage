@@ -142,7 +142,7 @@ password and MFA), and is sent back already signed in. Vantage never sees their 
 | `VANTAGE_OIDC_EDIPI_CLAIM` | The claim that carries the EDIPI. Required with `VANTAGE_OIDC_LINK=edipi`. |
 | `VANTAGE_OIDC_TRUST_EMAIL` | Treat the provider's address as verified even without `email_verified`. On by default for Entra ID, whose tenant controls its users' addresses. |
 | `VANTAGE_OIDC_AUTO_PROVISION` | Create the account on first sign-in for someone the personnel roster lists as active (needs the EDIPI claim). |
-| `VANTAGE_OIDC_EXCLUSIVE` | Turn every other way in off: password sign-in, self-registration, password resets, account creation from an invitation, passkey sign-in and the password step-up. A sensitive change is confirmed through the provider, which is asked to authenticate the person again (`max_age=0`). A linked CAC still confirms where cards are enabled. |
+| `VANTAGE_OIDC_EXCLUSIVE` | Turn every other way in off: password sign-in, self-registration, password resets, account creation from an invitation, passkey sign-in and the password step-up. A sensitive change is confirmed through the provider, which is asked to authenticate the person again (`max_age=0`). A linked CAC still confirms where cards are enabled. Needs `VANTAGE_OIDC_ISSUER` and `VANTAGE_OIDC_CLIENT_ID`: with either missing the start is refused, so the restriction is never dropped without a word. |
 
 Register these redirect URIs with the provider, one for each face that people sign in on:
 `https://<app host>/api/auth/oidc/callback` and, for each console with a host of its own,
@@ -180,12 +180,17 @@ Each organization loads its own: **Unit Manager console → Personnel feed** tak
 required; other columns are matched by the names personnel systems usually export (`Grade`, `PMOS`,
 `RUC`, and so on).
 
-- **Planning is always offered before applying**, and the plan shows every field that would change.
+- **Planning always comes before applying.** The plan shows every field that would change and names everyone who would
+  be separated, and an extract changed since its plan is planned again before it can be applied.
 - **A sync never destroys.** Somebody who leaves the roster is marked separated and their account is
   deactivated. The record survives, because it still has to be answerable to them and to a records
   request.
 - **A mass separation stops and asks.** An extract that would separate more than 20% of the roster is
   held back, because a truncated or wrongly-filtered file looks exactly like a command emptying.
+- **A row that cannot be read separates nobody.** The plan gives the row's line and holds the person it is about, found
+  by the EDIPI on the row or, where that is what could not be read, by the name, for somebody to look at.
+- **A status word Vantage does not know changes nobody's standing**, and the plan quotes it. A word containing `sep`,
+  `disch`, `inactive` or `loss` means the person left; `Active`, or an empty cell, means they serve.
 - **Fields the feed owns stop being self-editable**, refused server-side rather than hidden in the
   client.
 - **Every changed field is audited** with its before and after, so a person whose rank changed under

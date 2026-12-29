@@ -1,15 +1,18 @@
 import { useEffect, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { CheckCircle2, ExternalLink, History, PenLine, Send, Undo2, Stamp } from 'lucide-react';
-import { Badge, Button, EmptyState, Field, Input, Select, Skeleton, Textarea } from '@/components/ui/primitives';
+import { Badge, Button, EmptyState, Field, Input, Select, Skeleton, Textarea, useRefusal } from '@/components/ui/primitives';
+import { PartFailed } from '@/components/Failed';
 import { ConfirmDialog, Dialog } from '@/components/ui/Dialog';
 import { useToast } from '@/components/ui/toast';
 import RecordDialog, { missing, type SaveAction } from '@/components/RecordDialog';
 import VisibilityPicker from '@/components/VisibilityPicker';
 import { recordDownloads, type DownloadChoice } from '@/components/DownloadMenu';
 import { onText } from '@/components/common';
+import { LeaveDialog, useAskToClose } from '@/components/FormDrafts';
 import { useCounselingRevisions, useCounselingStep } from '@/lib/queries';
 import * as api from '@/lib/api';
+import { readFailed } from '@/lib/loadState';
 import { formatStamp, humanize, isoDay, todayIso } from '@/lib/utils';
 import { COUNSELING_TYPES } from '../../shared/constants';
 import { formatDate } from '../../shared/metrics';
@@ -177,18 +180,23 @@ export function AmendDialog({ row, open, onOpenChange, onAmended }: { row: Couns
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [problem, setProblem] = useState<string | null>(null);
   const sending = useRef(false);
+  // A refusal moves focus to the field it marks, whose message says it; one no field here shows is said below the form.
+  const form = useRef<HTMLFormElement | null>(null);
+  const refuse = useRefusal(form, setProblem);
+  const refused = (fieldErrors: Record<string, string>, text: string) => { setErrors(fieldErrors); refuse(text); };
   useEffect(() => { if (open && row) { setDraft(counselingDraft(row)); setReason(''); setErrors({}); setProblem(null); } }, [open, row]);
+  const was = row ? counselingDraft(row) : null;
+  const changed = was && draft ? COUNSELING_CONTENT.filter((f) => f !== 'counselor_name' && (draft[f] || '') !== (was[f] || '')) : [];
+  const closing = useAskToClose({ changed: changed.length > 0 || reason.trim() !== '', saving: step.isPending, onClose: () => onOpenChange(false) });
   if (!row || !draft) return null;
   const set = (k: keyof CounselingDraft, v: unknown) => { setDraft((d) => (d ? { ...d, [k]: v } : d)); setErrors((e) => { if (!e[k]) return e; const n = { ...e }; delete n[k]; return n; }); };
-  const was = counselingDraft(row);
-  const changed = COUNSELING_CONTENT.filter((f) => f !== 'counselor_name' && (draft[f] || '') !== (was[f] || ''));
   const submit = async () => {
     if (sending.current) return;
     // A field's own error says what is wrong with it; the line below the form says what is wrong with the whole.
     setProblem(null);
     if (!changed.length) { setErrors({}); setProblem('Nothing in the counseling changed. Change what needs amending, then say why.'); return; }
-    if (!draft.summary.trim()) { setErrors({ summary: 'A summary is required.' }); return; }
-    if (!reason.trim()) { setErrors({ reason: 'Say why the counseling is amended.' }); return; }
+    if (!draft.summary.trim()) { refused({ summary: 'A summary is required.' }, 'A summary is required.'); return; }
+    if (!reason.trim()) { refused({ reason: 'Say why the counseling is amended.' }, 'Say why the counseling is amended.'); return; }
     const body = Object.fromEntries(changed.map((f) => [f, draft[f] || null])) as Partial<Record<CounselingField, string | null>>;
     sending.current = true;
     try {
@@ -197,16 +205,15 @@ export function AmendDialog({ row, open, onOpenChange, onAmended }: { row: Couns
       onAmended?.(saved);
       onOpenChange(false);
     } catch (e: any) {
-      const fields = e?.fieldErrors || {};
-      setErrors(fields);
-      setProblem(e?.status === 409 && e?.code === 'stale' ? 'This counseling changed since you opened it. Close this, open it again and amend the newest text.' : Object.keys(fields).length ? null : api.errorText(e));
+      refused(e?.fieldErrors || {}, e?.status === 409 && e?.code === 'stale' ? 'This counseling changed since you opened it. Close this, open it again and amend the newest text.' : api.errorText(e));
     } finally { sending.current = false; }
   };
   const left = COUNSELING_LIMITS.reason - reason.length;
   return (
-    <Dialog open={open} onOpenChange={onOpenChange} title="Amend counseling" description={`${counselingTypeLabel(row.type)}${row.date ? ` of ${formatDate(row.date, 'd MMMM yyyy')}` : ''}, revision ${row.revision}`} size="lg"
-      footer={<><Button variant="ghost" onClick={() => onOpenChange(false)} disabled={step.isPending}>Cancel</Button><Button variant="primary" onClick={submit} loading={step.isPending}>Amend</Button></>}>
-      <form className="space-y-3" onSubmit={(e) => { e.preventDefault(); void submit(); }}>
+    <>
+    <Dialog open={open} onOpenChange={(o) => { if (!o) closing.ask(); }} title="Amend counseling" description={`${counselingTypeLabel(row.type)}${row.date ? ` of ${formatDate(row.date, 'd MMMM yyyy')}` : ''}, revision ${row.revision}`} size="lg"
+      footer={<><Button variant="ghost" onClick={closing.ask} disabled={step.isPending}>Cancel</Button><Button variant="primary" onClick={submit} loading={step.isPending}>Amend</Button></>}>
+      <form ref={form} className="space-y-3" onSubmit={(e) => { e.preventDefault(); void submit(); }}>
         <p className="text-xs leading-relaxed text-ink-3">What it says now is kept as revision {row.revision}, and stays readable in its history. The Marine is told, and acknowledges the amended text again.</p>
         <CounselingFields d={draft} set={set} errors={errors} leader />
         <Field label="Why it is amended" required error={errors.reason} hint={left < 100 ? `${left} characters left` : 'the Marine reads this'}>
@@ -217,17 +224,19 @@ export function AmendDialog({ row, open, onOpenChange, onAmended }: { row: Couns
         <button type="submit" className="hidden" aria-hidden />
       </form>
     </Dialog>
+    <LeaveDialog {...closing.leave} noun="counseling" existing />
+    </>
   );
 }
 
 export function CounselingHistory({ row, className }: { row: Counseling; className?: string }) {
   const amended = row.stage === 'final' && row.revision > 1;
-  const { data, isPending, error } = useCounselingRevisions(row.id, amended);
+  const { data, isPending, error, refetch } = useCounselingRevisions(row.id, amended);
   if (!amended) return null;
   return (
     <section aria-labelledby={`history-${row.id}`} className={className}>
       <h3 id={`history-${row.id}`} className="eyebrow mb-1.5 flex items-center gap-1.5"><History className="h-3.5 w-3.5" aria-hidden />Amendment history</h3>
-      {isPending ? <Skeleton className="h-12" /> : error || !data ? <p className="text-xs text-ink-3">{api.errorText(error)}</p> : (
+      {isPending ? <Skeleton className="h-12" /> : readFailed({ data, error }) || !data ? <PartFailed error={error} retry={() => refetch()} /> : (
         <ol className="divide-y divide-line rounded-md border border-line">
           <li className="px-3 py-2 text-xs text-ink-2">Revision {data.revision} is what it says now.</li>
           {data.revisions.map((r) => (
@@ -357,10 +366,10 @@ export function CounselingWorksheet({ doc, variant = 'screen', onAddEdipi }: { d
 }
 
 export function CounselingPreview({ row }: { row: Counseling }) {
-  const { data, error, isPending } = useWorksheet(row.id, row.version);
+  const { data, error, isPending, refetch } = useWorksheet(row.id, row.version);
   const [adding, setAdding] = useState(false);
   if (isPending) return <div aria-busy="true"><Skeleton className="h-64" /></div>;
-  if (error || !data) return <EmptyState title="Could not prepare the worksheet" description={api.errorText(error)} />;
+  if (readFailed({ data, error }) || !data) return <EmptyState title="Could not prepare the worksheet" description={api.errorText(error)} action={<Button size="sm" onClick={() => refetch()}>Try again</Button>} />;
   // The reader's own EDIPI box is empty: they type it here, and it saves to their profile (ADR-0033).
   const missing = data.edipi.yours !== null && !data.edipi[data.edipi.yours];
   return (

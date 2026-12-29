@@ -1,5 +1,6 @@
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { startApp, enroll, type TestApp } from './helpers.ts';
 import { PROCEDURES, PROCEDURE_VERSIONS, UMT_2WAY, UMT_2WAY_V010, progress, suggestProcedure, procedureFor, FORMULAS, resolutionChecks, closeoutExcess, type CaseEvent } from '../../shared/procedures.ts';
 import { OBLIGATION_PROCEDURES } from '../../shared/obligationProcedures.ts';
@@ -173,6 +174,18 @@ test('a DOU cause cannot be chosen before the payment evidence is reviewed', asy
   assert.equal((await entry(avery.token, id, { kind: 'decision', decision: 'dou_cause', choice: 'payment_pending', rationale: 'Internal checks clean; payment scheduled.' })).status, 201);
 });
 
+test('a quantity is a count: an amount is refused on it, alone or beside the count', async () => {
+  const id = await caseUnder('invoice_hold');
+  for (const body of [{ amount: '30' }, { amount: '30', value_text: '30' }]) {
+    const r = await entry(avery.token, id, { kind: 'observation', field: 'quantity_billed', ...body });
+    assert.equal(r.status, 400, JSON.stringify(r.body));
+    assert.equal(r.body.error, 'Quantity billed is a count, not an amount.');
+  }
+  const counted = await entry(avery.token, id, { kind: 'observation', field: 'quantity_billed', value_text: '30', text: 'Line 0003 of the invoice.' });
+  assert.equal(counted.status, 201, JSON.stringify(counted.body));
+  assert.equal(JSON.parse(counted.body.event.body).display, '30');
+});
+
 test('a UMT billed above its PO line: shortfall calculated, award change gated on a validated bill, NON-1081 before clearing', async () => {
   const id = await caseUnder('umt_four_stage', 'UMT: Billed AMT is greater than PO line AMT');
   await entry(avery.token, id, { kind: 'observation', field: 'error_text', value_text: 'Billed AMT is greater than PO line AMT', step: 'identify' });
@@ -324,6 +337,59 @@ test('an import can apply procedures by condition, seed the figures, and a revis
   assert.ok(d.case.events.some((e: any) => e.body.field === 'ksd_receipt' && !e.superseded), 'research a person recorded is untouched');
   assert.equal(d.case.latest_calculation.stale, true, 'the calculation built on the old figure is stale');
   assert.ok(d.item.source_changed_at, 'the holder is told the source changed');
+});
+
+test('the figure columns of a sheet are read as its Amount column is, and a figure that cannot be read is said beside its row', async () => {
+  const sheet = (...rows: string[]) => ['Document,Condition,Commitment,Obligation,Delivered,Paid', ...rows].join('\n');
+  const upload = async (text: string) => {
+    const made = await app.call('POST', '/api/work/sources', { token: op.token, raw: Buffer.from(text), headers: { 'content-type': 'text/csv', 'x-filename': 'figures.csv', 'x-unit-id': 'G8', 'x-visibility': 'unit' } });
+    assert.equal(made.status, 201, JSON.stringify(made.body));
+    return made.body.id as string;
+  };
+  const plan = (sourceId: string, procedure: string | null) => ({
+    source_file_id: sourceId, sheet_name: 'figures.csv', header_row: 1, key_columns: ['Document'], unit_id: 'G8', visibility: 'unit', procedure,
+    mapping: { Document: 'reference', Condition: 'title', Commitment: 'commitment', Obligation: 'obligation', Delivered: 'delivered', Paid: 'paid' },
+  });
+  const warned = (rejections: Array<{ source_row: number; value?: string; field_warning?: boolean; reason: string }>) => rejections.map((r) => [r.source_row, r.value, r.field_warning]);
+
+  // The procedure is chosen here, not read from the figures: a negative obligation is one the balance reader refuses.
+  const line = 'FIG-1,Balance to research,"12,34","1,234.56-",1118.3800000000001,-';
+  const job = await post(op.token, '/api/work/imports', plan(await upload(sheet(line)), 'udou_research'));
+  assert.equal(job.status, 201, JSON.stringify(job.body));
+  const item = (await app.call('GET', '/api/work/items?q=FIG-1', { token: op.token })).body.items[0];
+  const figures = async (field: string) => (await detail(op.token, item.id)).case.events.filter((e: any) => e.kind === 'observation' && e.body.field === field);
+  assert.deepEqual((await figures('commitment_amount')).map((e: any) => e.body.amount_cents), [], '12,34 is not guessed to be $1,234.00');
+  assert.deepEqual((await figures('obligation_amount')).map((e: any) => e.body.amount_cents), [-123_456], 'a minus may follow the figure');
+  assert.deepEqual((await figures('delivered_amount')).map((e: any) => e.body.amount_cents), [111_838], 'the noise of a formula is the cent it stands for');
+  assert.deepEqual((await figures('paid_amount')).map((e: any) => e.body.not_shown), [true]);
+  const said = JSON.parse(job.body.rejections);
+  assert.deepEqual(warned(said), [[2, '12,34', true]], 'the row says so once, and a dash is a figure not shown, not one unread');
+  assert.match(said[0].reason, /commas in this figure are not thousands separators.*Commitment column/);
+
+  // Corrected to something that cannot be read, the cell takes nothing off the case, and the person importing is told so.
+  const again = await post(op.token, '/api/work/imports', plan(await upload(sheet(line.replace('1118.3800000000001', '1118.385'))), 'udou_research'));
+  assert.equal(again.body.updated_rows, 1, JSON.stringify(again.body));
+  const reread = JSON.parse(again.body.rejections);
+  assert.deepEqual(warned(reread), [[2, '12,34', true], [2, '1118.385', true]]);
+  assert.match(reread[1].reason, /more than two decimal places.*Delivered column, and one already recorded in the document’s history stays\.$/);
+  assert.deepEqual((await figures('delivered_amount')).map((e: any) => [e.body.amount_cents, e.superseded]), [[111_838, false]]);
+
+  // With no procedure nothing is recorded in the history: the document is read from its row, which the reimport replaces.
+  const bare = 'FIG-3,Balance to research,100.00,-,40.00,-';
+  assert.equal((await post(op.token, '/api/work/imports', plan(await upload(sheet(bare)), null))).status, 201);
+  const loose = (await app.call('GET', '/api/work/items?q=FIG-3', { token: op.token })).body.items[0];
+  const says = async () => (await detail(op.token, loose.id)).case.diagnosis.sections.flatMap((s: any) => s.statements.map((x: any) => x.text)) as string[];
+  assert.ok((await says()).includes('Delivered: $40.00.'));
+  assert.equal((await post(op.token, '/api/work/imports', plan(await upload(sheet(bare.replace('40.00', '"4,0"'))), null))).body.updated_rows, 1);
+  const after = await says();
+  assert.ok(!after.some((t) => /^Delivered: \$/.test(t)), 'the figure of the earlier row is gone, and none is guessed');
+  assert.ok(after.some((t) => /^Delivered.*: could not be read from the sheet\.$/.test(t)), after.join('\n'));
+  assert.ok(after.some((t) => /^Paid.*: not shown on the report\.$/.test(t)), 'a dash is still a figure not shown');
+
+  // What the preview reads in a row is what the import reads.
+  const preview = await post(op.token, '/api/work/imports/preview', plan(await upload(sheet('FIG-2,Line seven,1118.3800000000001,1118.3800000000001,-,-')), 'auto'));
+  assert.deepEqual(preview.body.procedures, { udou_research: 1 });
+  assert.deepEqual(preview.body.readings.map((r: any) => [r.issue, r.how]), [['udou', 'figures']]);
 });
 
 test('a procedure is suggested from the work’s own words', async () => {
@@ -533,4 +599,31 @@ test('the closeout arithmetic stops for review when more was paid than obligated
   assert.equal(unread.inputs[0].not_shown, true, 'a commitment not shown is named as such');
   const nothing = closeoutExcess([]);
   assert.deepEqual(nothing, { ok: false, missing: ['obligation', 'amount paid'] });
+});
+
+test('where the public page calls the 2-Way UMT validated, it says by whom and what that is not', () => {
+  const tour = readFileSync(new URL('../../src/pages/public/ScreensTour.tsx', import.meta.url), 'utf8');
+  const said = [...tour.matchAll(/"([^"]*\bvalidated\b[^"]*)"/g)].map((m) => m[1]);
+  assert.equal(said.length, 1);
+  assert.match(said[0], /product owner/);
+  assert.match(said[0], /not an approved command SOP/);
+});
+
+test('the README and the product decision give the 2-Way UMT its version and standing, and the README counts the procedures', () => {
+  const read = (path: string) => readFileSync(new URL(`../../${path}`, import.meta.url), 'utf8');
+  const readme = read('README.md').split('\n').find((l) => l.startsWith('- **FMRA procedures**'));
+  const decision = read('docs/product/PRODUCT_DECISIONS.md').split(/^## /m).find((d) => d.startsWith('PD-007'))?.replace(/\s+/g, ' ');
+  assert.ok(readme && decision);
+  assert.equal(UMT_2WAY.authority, 'validated_sme_workflow');
+  for (const [where, text] of [['README.md', readme], ['PD-007', decision]]) {
+    assert.ok(text.includes(`v${UMT_2WAY.version}`), `${where} names version ${UMT_2WAY.version}: ${text}`);
+    assert.match(text, /validated SME workflow/, where);
+    assert.match(text, /one serving Financial Management Resource Analyst/, `${where} says who validated it`);
+    assert.match(text, /not an approved command SOP/, `${where} keeps the procedure's limitation`);
+  }
+  const count = (list: unknown[]) => ['zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve', 'thirteen'][list.length];
+  const every = Object.values(PROCEDURES);
+  assert.ok(readme.includes(`${count(every)} guided procedures`), readme);
+  assert.ok(readme.includes(`${count(every.filter((p) => p.authority === 'training_reference'))} from the FMRAC training reference`), readme);
+  assert.ok(readme.includes(`${count(OBLIGATION_PROCEDURES)} for what is left of an obligation`), readme);
 });

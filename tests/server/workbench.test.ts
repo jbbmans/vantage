@@ -63,6 +63,35 @@ test('claiming is decided by the server: the second person to reach a row is tol
   await app.call('POST', `/api/work/items/${ulo1.id}/release`, { token: alex.token, body: {} });
 });
 
+test('two people who read the same row and both pick it up: the second is told who has it, or that it is closed', async () => {
+  // Both read this version; only the first claim still matches it.
+  const claimed = await app.call('POST', `/api/work/items/${ulo1.id}/claim`, { token: alex.token, body: { version: ulo1.version } });
+  assert.equal(claimed.status, 200, JSON.stringify(claimed.body));
+  const second = await app.call('POST', `/api/work/items/${ulo1.id}/claim`, { token: bree.token, body: { version: ulo1.version } });
+  assert.equal(second.status, 409, JSON.stringify(second.body));
+  assert.match(second.body.error, /^Alex .*already picked this up\.$/i);
+  // Somebody who cannot open the row learns nothing about who holds it.
+  const outside = await app.call('POST', `/api/work/items/${ulo1.id}/claim`, { token: outsider.token, body: { version: ulo1.version } });
+  assert.equal(outside.status, 403, JSON.stringify(outside.body));
+  assert.doesNotMatch(outside.body.error, /Alex/i);
+
+  // Let go again, the row is free but has changed since: a claim on the old version is still refused.
+  await app.call('POST', `/api/work/items/${ulo1.id}/release`, { token: alex.token, body: {} });
+  const stale = await app.call('POST', `/api/work/items/${ulo1.id}/claim`, { token: bree.token, body: { version: ulo1.version } });
+  assert.equal(stale.status, 409, JSON.stringify(stale.body));
+  assert.match(stale.body.error, /changed while you were looking at it/i);
+
+  const made = await app.call('POST', '/api/work/items', { token: op.token, body: { unit_id: 'G8', title: 'Synthetic row closed before a claim' } });
+  assert.equal(made.status, 201, JSON.stringify(made.body));
+  const closed = await app.call('PATCH', `/api/work/items/${made.body.id}`, { token: op.token, body: { state: 'not_applicable', version: made.body.version } });
+  assert.equal(closed.status, 200, JSON.stringify(closed.body));
+  const late = await app.call('POST', `/api/work/items/${made.body.id}/claim`, { token: bree.token, body: { version: made.body.version } });
+  assert.equal(late.status, 409, JSON.stringify(late.body));
+  assert.equal(late.body.error, 'This work is already closed.');
+  // The tests below count the seeded rows alone.
+  await app.call('POST', '/api/work/items/delete', { token: op.token, body: { ids: [made.body.id] } });
+});
+
 test('a stale version is refused rather than overwriting what changed', async () => {
   const before = await byKey(op.token, 'ULO-2');
   const claimed = await app.call('POST', `/api/work/items/${before.id}/claim`, { token: alex.token, body: { version: before.version } });
@@ -130,6 +159,49 @@ test('a recorded action can draft the personal record of the work, once', async 
     assert.equal(records.body.length, 1);
     assert.equal(records.body[0].result, body.note);
   } finally { await fresh.close(); }
+});
+
+test('a note longer than an entry takes is refused while it is to go into the record too, and kept whole without it', async () => {
+  const made = await app.call('POST', '/api/work/items', { token: op.token, body: { unit_id: 'G8', title: 'Synthetic row with a long note' } });
+  assert.equal(made.status, 201, JSON.stringify(made.body));
+  const path = `/api/work/items/${made.body.id}`;
+  await app.call('POST', `${path}/claim`, { token: alex.token, body: {} });
+  const act = (note: string, draft_record: boolean, key: string) =>
+    app.call('POST', `${path}/actions`, { token: alex.token, body: { kind: 'worked', note, draft_record }, headers: { 'idempotency-key': key } });
+  const recorded = async () => app.ctx.db.prepare('SELECT a.note, r.result FROM work_actions a LEFT JOIN activities r ON r.id = a.activity_id WHERE a.work_item_id = ? ORDER BY a.rowid').all(made.body.id);
+
+  const long = `${'Called the vendor again. '.repeat(95)}Balance released.`;
+  assert.ok(long.length > 2000 && long.length < 5000);
+  const refused = await act(long, true, 'long-note');
+  assert.equal(refused.status, 400, JSON.stringify(refused.body));
+  assert.equal(refused.body.fieldErrors.note, 'Your own record takes 2,000 characters at most. Shorten what happened, or untick “Also add this to my own record” to keep all of it on the document.');
+  assert.deepEqual(await recorded(), [], 'nothing was recorded, on the document or in the record');
+
+  // The same request with the box unticked goes through, whole; so does a note exactly as long as the entry takes.
+  assert.equal((await act(long, false, 'long-note')).status, 201);
+  const full = 'n'.repeat(2000);
+  assert.equal((await act(full, true, 'full-note')).status, 201);
+  assert.deepEqual(await recorded(), [{ note: long, result: null }, { note: full, result: full }]);
+  // The tests below count the seeded rows alone.
+  await app.call('POST', '/api/work/items/delete', { token: op.token, body: { ids: [made.body.id] } });
+});
+
+test('what is typed past its limit is refused in plain words, naming the limit', async () => {
+  const past = (max: number) => 'x'.repeat(max + 1);
+  const tooLong = (max: number) => `Too long (limit ${max} characters).`;
+  for (const [path, body, errors] of [
+    [`/api/work/items/${ulo1.id}/actions`, { kind: 'worked', unit_label: past(60), note: past(5000) }, { unit_label: tooLong(60), note: tooLong(5000) }],
+    ['/api/work/items', { unit_id: 'G8', title: past(300), reference: past(200) }, { title: tooLong(300), reference: tooLong(200) }],
+    ['/api/work/views', { name: past(80) }, { name: tooLong(80) }],
+    ['/api/org/units/G8/invites', { first_name: past(80), last_name: past(80), billet: past(80) }, { first_name: tooLong(80), last_name: tooLong(80), billet: tooLong(80) }],
+    ['/api/org/roles', { unit_id: 'G8', name: past(60), description: past(300), position: 1, permissions: 0 }, { name: tooLong(60), description: tooLong(300) }],
+    ['/api/support/tickets', { subject: past(200), body: past(8000) }, { subject: tooLong(200), body: tooLong(8000) }],
+    // Trimmed as it is read, so it is counted without the spaces around it.
+    ['/api/org/units/G8/message', { subject: past(120), body: 'Synthetic message.' }, { subject: 'Keep it under 120 characters.' }],
+  ] as const) {
+    const refused = await app.call('POST', path, { token: op.token, body });
+    assert.deepEqual([refused.status, refused.body.fieldErrors], [400, errors], `${path} ${JSON.stringify(refused.body)}`);
+  }
 });
 
 test('an unlabelled value is refused, because an amount with no type cannot be counted', async () => {

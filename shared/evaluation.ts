@@ -2,6 +2,7 @@ import { JEPES_CORE } from './constants.ts';
 import { readEntry, type EntryInput } from './writer/facts.ts';
 import { ATTRIBUTE_PROMPTS, FITREP_NAMES, type Attribute } from './writer/attributes.ts';
 import { missingText, strengthOf, STRENGTH_MAX } from './writer/strength.ts';
+import { markRepeats } from './writer/repeats.ts';
 import { inPeriod as covers } from './timeframe.ts';
 
 import { FITREP_AREA_KEYS, FITREP_SECTIONS, TRACKS, mapAreaToTrack, type Track } from './evaluationTracks.ts';
@@ -61,7 +62,7 @@ export interface AttributeEvidence {
 
 export interface SectionEvidence {
   key: string; title: string; section: string;
-  /** Entries in the period tagged to the section by the Marine. */
+  /** Entries in the period tagged to the section by the Marine, work logged twice counted once. */
   tagged: number;
   /** Entries in the period that speak to any of the section's attributes. */
   entries: number;
@@ -89,17 +90,23 @@ export function inPeriod<T extends { date?: string | null; end_date?: string | n
  * period that the narrative writer (shared/writer/attributes.ts) reads as speaking to the attribute, each graded by the
  * writer's own five strength points, so Readiness, the badge and the Section C draft agree. Strong takes two entries
  * at four or five points, Some one, Thin has entries below four, None has none. An entry held back from the input (an
- * award for an earlier period, say) counts for none.
+ * award for an earlier period, say) counts for none, and work logged twice counts once, by the draft's own rule.
  */
 export function fitrepEvidence(activities: EvalActivity[] = [], window: { from?: string | null; to?: string | null } = {}): SectionEvidence[] {
   const cfg = narrativeConfig('fitrep');
   const period = inPeriod(activities, window);
-  const read = period.map((a) => ({ a, f: readEntry({ ...a, eval_area: mapAreaToTrack(a.eval_area, 'fitrep') }, { names: cfg.names, areas: cfg.areas, track: 'fitrep' }) }))
-    // Routed to another block of the worksheet (PME, community involvement) is still evidence.
-    .filter(({ f }) => !f.held || f.held.route)
+  const facts = period.map((a) => ({ a, f: readEntry({ ...a, eval_area: mapAreaToTrack(a.eval_area, 'fitrep') }, { names: cfg.names, areas: cfg.areas, track: 'fitrep' }) }));
+  // Routed to another block of the worksheet (PME, community involvement) is still evidence, not held by a rule.
+  const evidence = ({ f }: { f: ReturnType<typeof readEntry> }) => !f.held || Boolean(f.held.route);
+  const ruled = new Set(facts.filter((x) => !evidence(x)).map(({ f }) => f));
+  markRepeats(facts.map(({ f }) => f), new Set());
+  // Work logged twice is one entry in every count here.
+  const once = facts.filter((x) => evidence(x) || ruled.has(x.f));
+  const read = facts
+    .filter(evidence)
     .map((x) => ({ ...x, s: strengthOf(x.f) }));
   return FITREP_SECTIONS.map((section) => {
-    const tagged = period.filter((a) => mapAreaToTrack(a.eval_area, 'fitrep') === section.key).length;
+    const tagged = once.filter(({ a }) => mapAreaToTrack(a.eval_area, 'fitrep') === section.key).length;
     const attributes = section.attributes.map((attr): AttributeEvidence => {
       const hits = read.filter(({ f }) => f.attributes.includes(attr)).sort((x, y) => y.s.points - x.s.points);
       const strong = hits.filter((h) => h.s.points >= STRONG_ENTRY).length;
@@ -128,6 +135,8 @@ export interface Recommendation {
   change?: Record<string, unknown>;
 }
 const rec = (o: Partial<Recommendation> & { id: string; title: string; detail: string; priority: number }): Recommendation => ({ effort: 'medium', category: 'FITREP', kind: 'heuristic', ...o });
+
+const SECTION_A_SCORES = 'Section A, item 8 carries your PFT and CFT scores. MCO 1610.7B attaches no point value to them, but a low score is one more thing the rest of the report has to carry. That is coaching, not a policy rule.';
 
 export function recommendFitrep(profile: Record<string, unknown> = {}, activityStats: { total?: number; withOutcome?: number } = {}, opts: { evidence?: SectionEvidence[]; daysToEnd?: number | null } = {}): Recommendation[] {
   const out: Recommendation[] = [];
@@ -196,9 +205,12 @@ export function recommendFitrep(profile: Record<string, unknown> = {}, activityS
   const scored = (v: unknown) => v != null && String(v).trim() !== '';
   if (scored(profile.pft_score) && pft < 250) {
     out.push(rec({ id: 'fitness', title: `PFT ${pft} prints in Section A of the report`,
-      detail: 'Section A, item 8 carries your PFT and CFT scores. MCO 1610.7B attaches no point value to them, but a low score is one more thing the rest of the report has to carry. That is coaching, not a policy rule.', effort: 'high', priority: 76 }));
+      detail: SECTION_A_SCORES, effort: 'high', priority: 76 }));
   } else if (scored(profile.cft_score) && cft < 250) {
-    out.push(rec({ id: 'fitness-cft', title: `CFT ${cft} is the weaker of your two recorded scores`, detail: 'Same coaching logic as the PFT. Sprint work and course rehearsal move it fastest.', effort: 'medium', priority: 74 }));
+    // With no PFT entered there is one score, and nothing to call it the weaker of.
+    const both = scored(profile.pft_score);
+    out.push(rec({ id: 'fitness-cft', title: both ? `CFT ${cft} is the weaker of your two recorded scores` : `CFT ${cft} prints in Section A of the report`,
+      detail: `${both ? 'Same coaching logic as the PFT.' : SECTION_A_SCORES} Sprint work and course rehearsal move it fastest.`, effort: 'medium', priority: 74 }));
   }
   out.push(rec({ id: 'brief-rs', title: 'Book fifteen minutes with your RS before drafting starts',
     detail: 'The mark that matters is relative to every Marine your RS has ever reported on. The highest-leverage thing you control is what is in front of them when they write: your quantified input, early.', effort: 'trivial', priority: 70 }));

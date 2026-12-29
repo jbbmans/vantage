@@ -58,7 +58,8 @@ export type ScoringPolicyStatus = 'in_force' | 'scheduled' | 'superseded' | 'wit
 export interface DutyForScoring { duty_type_id: string; hours: number; days: number; conditions: readonly ScoringCondition[] }
 export interface PointsResult { rule: ScoringRule | null; base: number; factor: number; applied: ScoringCondition[]; points: number }
 
-const round2 = (n: number) => Math.round(n * 100) / 100;
+/** To two places, a half upward. Cleared at six places once scaled, so 0.5 × 2.01 (held as 1.00499…) is 1.01, as money rounds. */
+const round2 = (n: number) => Math.round(Number((n * 100).toFixed(6))) / 100;
 /**
  * A figure shown in the arithmetic, kept as it was used: six places clear a binary fraction's stray digits without
  * rounding away a multiplier such as 1.875 (register: multiplier-display-rounded).

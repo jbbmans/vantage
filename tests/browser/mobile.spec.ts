@@ -1,6 +1,6 @@
 import { test, expect, type Page } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
-import { ensureSetup, confirmSudoIfAsked, loginAs, OPERATOR } from './fixtures';
+import { ensureSetup, confirmSudoIfAsked, loginAs, OPERATOR, unique, pressAndHold } from './fixtures';
 
 const serious = (violations: Array<{ impact?: string | null; id: string; nodes: unknown[] }>) => violations.filter((v) => v.impact === 'serious' || v.impact === 'critical').map((v) => `${v.id} (${v.nodes.length})`);
 const axe = async (page: Page) => serious((await new AxeBuilder({ page }).exclude('[data-radix-popper-content-wrapper]').analyze()).violations);
@@ -87,4 +87,101 @@ test('KB-07: on a phone the first Tab is the skip link, wherever the page’s st
   await expect(active).toBeVisible();
   const box = await active.boundingBox();
   expect(box && box.x >= -1 && box.x + box.width <= (page.viewportSize()?.width ?? 0) + 1, 'the page you are on is in view').toBe(true);
+});
+
+test('a control at the foot of the screen takes the tap that follows a search, though the tab bar comes back there', async ({ page, request }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await ensureSetup(request);
+  await loginAs(page, OPERATOR.username);
+  const tag = unique('FOOT').toUpperCase();
+  const made = await page.request.post('/api/work/items', { headers: { 'x-vantage-client': '1' }, data: { unit_id: 'G8', title: 'Synthetic tap check', reference: tag } });
+  expect(made.ok(), await made.text()).toBeTruthy();
+  await page.goto('/work/queue');
+  const search = page.getByLabel('Search the queue');
+  await search.fill(tag);
+  await expect(page.getByText('1 document in this view.')).toBeVisible();
+  const bar = page.getByRole('navigation', { name: 'Quick navigation' });
+  const tick = page.getByRole('list', { name: 'Work queue cards' }).getByRole('checkbox');
+  // The bar steps aside for the on-screen keyboard. Someone who has put the keyboard away is still in the field.
+  for (const press of ['a finger', 'a mouse'] as const) {
+    await search.focus();
+    await expect(bar).toBeHidden();
+    // A screen that ends just under the control, which then stands where the bar does when it is there.
+    const at = (await tick.boundingBox())!;
+    await page.setViewportSize({ width: page.viewportSize()!.width, height: Math.ceil(at.y + at.height + 12) });
+    const [x, y] = [at.x + at.width / 2, at.y + at.height / 2];
+    await expect.poll(() => tick.evaluate((el, [px, py]) => document.elementFromPoint(px, py) === el, [x, y])).toBe(true);
+    const before = await tick.isChecked();
+    if (press === 'a finger') await page.touchscreen.tap(x, y);
+    else await pressAndHold(page, tick);
+    await expect(bar, 'the bar is back once the press is over').toBeVisible();
+    expect(await tick.isChecked(), `what ${press} pressed was pressed`).toBe(!before);
+  }
+});
+
+test('a queue card says what the row says: the procedure, what a document reads as, and that its source changed', async ({ page, request }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await ensureSetup(request);
+  await loginAs(page, OPERATOR.username);
+  const H = { 'x-vantage-client': '1' };
+  const tag = unique('CARD').toUpperCase();
+  const bringIn = async (paid: string) => {
+    const csv = [
+      'Document,Description,Method,Commitment,Obligation,Delivered,Paid',
+      `${tag}-1,Balance on a GCSS-MC buy,GCSS-MC,"50,000.00","50,000.00","30,000.00","${paid}"`,
+      `${tag}-2,Short payment on a purchase order,,,,,`,
+    ].join('\n');
+    const source = await page.request.post('/api/work/sources', { headers: { ...H, 'content-type': 'text/csv', 'x-filename': 'cards.csv', 'x-unit-id': 'G8', 'x-visibility': 'unit' }, data: csv });
+    expect(source.ok(), await source.text()).toBeTruthy();
+    const job = await page.request.post('/api/work/imports', { headers: H, data: {
+      source_file_id: (await source.json()).id, sheet_name: 'cards.csv', header_row: 1, key_columns: ['Document'], unit_id: 'G8', visibility: 'unit',
+      mapping: { Document: 'reference', Description: 'title', Method: 'purchase_method', Commitment: 'commitment', Obligation: 'obligation', Delivered: 'delivered', Paid: 'paid' },
+    } });
+    expect(job.ok(), await job.text()).toBeTruthy();
+  };
+  await bringIn('30,000.00');
+  const { items } = await (await page.request.get(`/api/work/items?q=${tag}`)).json() as { items: Array<{ id: string; reference: string; version: number }> };
+  const [first, second] = [1, 2].map((n) => items.find((item) => item.reference === `${tag}-${n}`)!);
+  // The first is held when its sheet comes in again with another figure; the second follows a procedure.
+  for (const [path, data] of [[`${first.id}/claim`, { version: first.version }], [`${second.id}/procedure`, { key: 'umt_2way_po_qty' }]] as const) {
+    const res = await page.request.post(`/api/work/items/${path}`, { headers: H, data });
+    expect(res.ok(), await res.text()).toBeTruthy();
+  }
+  await bringIn('25,000.00');
+
+  await page.goto('/work/queue');
+  await page.getByLabel('Search the queue').fill(tag);
+  const cards = page.getByRole('list', { name: 'Work queue cards' }).getByRole('listitem');
+  await expect(cards).toHaveCount(2);
+  const changed = cards.filter({ hasText: `${tag}-1` });
+  const procedure = cards.filter({ hasText: `${tag}-2` });
+  await expect(changed).toContainText('Source changed');
+  await expect(changed).toContainText('Reads as UDOU');
+  await expect(procedure).toContainText('2-Way UMT');
+  await expect(procedure).not.toContainText('Source changed');
+
+  // The tags wrap inside the card on the narrowest phone, and read on the tint of a ticked one.
+  await page.setViewportSize({ width: 320, height: 720 });
+  for (const card of [changed, procedure]) await card.getByRole('checkbox').check();
+  await noSidewaysScroll(page, 'the queue’s cards');
+  expect(await axe(page)).toEqual([]);
+});
+
+test('on a phone, Correct is drawn beside a value in a case’s history before the row is touched', async ({ page, request }) => {
+  await ensureSetup(request);
+  await loginAs(page, OPERATOR.username);
+  const sent = async (path: string, data: Record<string, unknown>) => {
+    const res = await page.request.post(`/api/work/items${path}`, { headers: { 'x-vantage-client': '1' }, data });
+    expect(res.ok(), `${path}: ${await res.text()}`).toBeTruthy();
+    return res.json();
+  };
+  const { id } = await sent('', { unit_id: 'G8', title: 'Synthetic value to correct', reference: unique('COR-') });
+  await sent(`/${id}/claim`, {});
+  await sent(`/${id}/entries`, { kind: 'observation', field: 'other', label: 'Award read', amount: '910.00', system: 'DAI' });
+  await page.goto(`/work/items/${id}`);
+  const correct = page.getByRole('listitem').filter({ hasText: '$910.00' }).getByRole('button', { name: 'Correct', exact: true });
+  await expect(correct).toHaveCSS('opacity', '1');
+  await noSidewaysScroll(page, 'a case with a value to correct');
+  await correct.click();
+  await expect(page.getByRole('dialog', { name: 'Correct: Award read' })).toBeVisible();
 });

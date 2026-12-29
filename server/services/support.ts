@@ -3,6 +3,7 @@ import type { Scope } from '../authz/scope.ts';
 import { PERMISSIONS, orgOfUnit, unitsWith, scopeFor } from '../authz/scope.ts';
 import { badRequest, conflict, forbidden, notFound } from '../lib/errors.ts';
 import { newId, now } from '../lib/ids.ts';
+import { chosenUsername } from '../lib/people.ts';
 import { audit } from './audit.ts';
 import { notify } from './notifications.ts';
 import { ancestorIds } from './org.ts';
@@ -112,7 +113,7 @@ export function ticketDetail(ctx: AppContext, user: SessionUser, scope: Scope, i
   const staff = worksTicket(user, scope, row);
 
   const messages = ctx.db.prepare(
-    `SELECT m.id, m.author_id, m.body, m.internal, m.created_at, u.username AS author_username, u.first_name, u.last_name
+    `SELECT m.id, m.author_id, m.body, m.internal, m.created_at, ${chosenUsername('u')} AS author_username, u.first_name, u.last_name
        FROM support_messages m LEFT JOIN users u ON u.id = m.author_id
       WHERE m.ticket_id = ? ${staff ? '' : 'AND m.internal = 0'} ORDER BY m.created_at`
   ).all(id) as SupportMessage[];

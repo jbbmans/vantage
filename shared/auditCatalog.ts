@@ -27,7 +27,7 @@ export const isAuditCategory = (value: unknown): value is AuditCategory => (AUDI
 export const AUDIT_ACTION_FAMILIES = {
   /** server/routes/auth.ts openSession: the action each way of signing in names (finishSignIn and the OIDC return). */
   sign_in: ['login', 'setup', 'register', 'password_reset_login', 'invite_login', 'demo_start', 'demo_persona'],
-  /** server/services/access.ts record: each step of a Vantage support access request, written to both trails. */
+  /** server/services/accessEnding.ts recordAccess: each step of a Vantage support access request, written to both trails. */
   vantage_access: [
     'vantage_access_requested', 'vantage_access_started', 'vantage_access_approved', 'vantage_access_denied',
     'vantage_access_revoked', 'vantage_access_withdrawn', 'vantage_access_ended', 'vantage_access_expired', 'vantage_access_lapsed',

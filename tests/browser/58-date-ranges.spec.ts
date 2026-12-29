@@ -1,6 +1,6 @@
 import { test, expect, type Locator, type Page } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
-import { ensureSetup, loginAs, OPERATOR } from './fixtures';
+import { ensureSetup, loginAs, OPERATOR, pressAndHold, unique } from './fixtures';
 
 /**
  * Custom dates on every Period choice (ADR-0038): Records, Analysis, the Report library, Duty and Today's outcomes each
@@ -338,6 +338,48 @@ test('custom dates are chosen and set by keyboard alone', async ({ page }) => {
   await expect(to).toHaveValue(TO);
   await expect(days.getByRole('alert')).toHaveCount(0);
   await expect(page).toHaveURL(IN_URL);
+});
+
+test('a pause halfway through the year keeps the digits typed, and the fields still follow the address', async ({ page }) => {
+  await page.goto('/record/activities?period=custom&from=2026-03-11&to=2026-03-20');
+  const from = page.getByLabel('From', { exact: true });
+  await expect(from).toHaveValue('2026-03-11');
+  // The month and the day make a whole day with the year already there, so the page asks for it while the year is typed.
+  const read = page.waitForResponse((r) => r.url().includes(`from=${FROM}`));
+  await from.focus();
+  await page.keyboard.type('010520');
+  await read;
+  await page.waitForLoadState('networkidle');
+  await expect(from).toHaveValue('0020-01-05');
+  await page.keyboard.type('26');
+  await expect(from).toHaveValue(FROM);
+  await expect(page).toHaveURL(new RegExp(`from=${FROM}&to=2026-03-20`));
+
+  // Back, Forward or a link: days the picker did not hand on itself are the ones to show.
+  await page.evaluate(() => {
+    window.history.pushState(null, '', '/record/activities?period=custom&from=2026-02-02&to=2026-03-20');
+    window.dispatchEvent(new PopStateEvent('popstate'));
+  });
+  await expect(from).toHaveValue('2026-02-02');
+});
+
+test('a press on what stands below the dates lands, though leaving a wrong range moves the page', async ({ page }) => {
+  const title = unique('Synthetic press check ');
+  const made = await page.request.post('/api/records/activities', { headers: { 'x-vantage-client': '1' }, data: { title, date: FROM } });
+  expect(made.ok(), await made.text()).toBeTruthy();
+  await page.goto(`/record/activities?period=custom&from=${FROM}&to=${TO}`);
+  const entry = page.getByRole('link', { name: title });
+  await expect(entry).toBeVisible();
+  const before = (await entry.boundingBox())!.y;
+  await page.getByLabel('To', { exact: true }).fill('2026-01-01');
+  // What is wrong is said once the field is left, a line that moves the list down.
+  await page.getByLabel('To', { exact: true }).blur();
+  await expect(page.getByRole('alert').filter({ hasText: 'On or after the first day.' })).toBeVisible();
+  expect((await entry.boundingBox())!.y).toBeGreaterThan(before);
+  await page.getByLabel('To', { exact: true }).fill('2026-01-02');
+  await expect(page.getByRole('alert').filter({ hasText: 'On or after the first day.' })).toHaveCount(0);
+  await pressAndHold(page, entry);
+  await expect(page).toHaveURL(/\/records\/[^/]+$/);
 });
 
 const TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'];

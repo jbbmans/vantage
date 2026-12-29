@@ -114,6 +114,8 @@ test('a changed row updates in place and keeps the claim on it', async () => {
 
     const revised = CSV.replace('1118.38', '2236.76');
     const source2 = await fresh.call('POST', '/api/work/sources', { token: owner.token, raw: Buffer.from(revised), headers: H('work-v2.csv', 'text/csv') });
+    const preview = await fresh.call('POST', '/api/work/imports/preview', { token: owner.token, body: { ...plan, source_file_id: source2.body.id, sheet_name: 'work-v2.csv' } });
+    assert.deepEqual(preview.body.will_update.map((r: any) => r.changes), [['amount']], 'picking the document up is not a change the sheet made');
     const job = await fresh.call('POST', '/api/work/imports', { token: owner.token, body: { ...plan, source_file_id: source2.body.id, sheet_name: 'work-v2.csv' } });
     assert.equal(job.body.updated_rows, 1);
     assert.equal(job.body.unchanged_rows, 2);
@@ -123,6 +125,50 @@ test('a changed row updates in place and keeps the claim on it', async () => {
     assert.equal(after.body.item.amount, 2236.76);
     assert.equal(after.body.item.claimed_by, owner.id, 'a reimport describes the work, not who is doing it');
     assert.ok(after.body.item.source_changed_at, 'the person holding it is told the source moved under them');
+    const changesIn = (events: any[]) => events.filter((e) => e.kind === 'source_revised').at(-1).body.changes.map((c: any) => [c.field, c.from, c.to]);
+    assert.deepEqual(changesIn(after.body.case.events), [['amount', '1118.38', '2236.76'], ['Amount', '1118.38', '2236.76']], 'the history holds what the sheet changed and nothing else');
+
+    // A Status the sheet did change is kept under its own column: it does not move the case, so it is not a change of state.
+    const closed = revised.replace('deobligated,Open', 'deobligated,Closed');
+    const source3 = await fresh.call('POST', '/api/work/sources', { token: owner.token, raw: Buffer.from(closed), headers: H('work-v3.csv', 'text/csv') });
+    const previewed = await fresh.call('POST', '/api/work/imports/preview', { token: owner.token, body: { ...plan, source_file_id: source3.body.id, sheet_name: 'work-v3.csv' } });
+    assert.deepEqual(previewed.body.will_update.map((r: any) => r.changes), [['Status']], 'the preview names the column that changed');
+    const third = await fresh.call('POST', '/api/work/imports', { token: owner.token, body: { ...plan, source_file_id: source3.body.id, sheet_name: 'work-v3.csv' } });
+    assert.equal(third.body.updated_rows, 1);
+    const last = await fresh.call('GET', `/api/work/items/${target.id}`, { token: owner.token });
+    assert.deepEqual(changesIn(last.body.case.events), [['Status', 'Open', 'Closed']]);
+    assert.equal(last.body.item.state, 'in_progress');
+  } finally { await fresh.close(); }
+});
+
+test('a reimport of the same values, read another way or with its columns moved, changes nothing and tells nobody the source changed', async () => {
+  const fresh = await startApp();
+  try {
+    const owner = await fresh.setupOperator();
+    const bring = async (csv: string, status: string) => {
+      const source = await fresh.call('POST', '/api/work/sources', { token: owner.token, raw: Buffer.from(csv), headers: H('work.csv', 'text/csv') });
+      const plan = { ...PLAN, mapping: { ...PLAN.mapping, Status: status }, source_file_id: source.body.id, sheet_name: 'work.csv' };
+      const job = await fresh.call('POST', '/api/work/imports', { token: owner.token, body: plan });
+      assert.equal(job.status, 201, JSON.stringify(job.body));
+      return [job.body.inserted_rows, job.body.updated_rows, job.body.unchanged_rows];
+    };
+    assert.deepEqual(await bring(CSV, 'keep'), [3, 0, 0]);
+    const target = (await fresh.call('GET', '/api/work/items', { token: owner.token })).body.items.find((i: any) => i.natural_key === 'ULO-0265');
+    const claimed = await fresh.call('POST', `/api/work/items/${target.id}/claim`, { token: owner.token, body: { version: target.version } });
+    assert.equal(claimed.status, 200, JSON.stringify(claimed.body));
+    const held = (await fresh.call('GET', `/api/work/items/${target.id}`, { token: owner.token })).body;
+
+    const same = async (why: string) => {
+      const now = (await fresh.call('GET', `/api/work/items/${target.id}`, { token: owner.token })).body;
+      assert.equal(now.item.source_changed_at, null, why);
+      assert.equal(now.item.version, held.item.version, why);
+      assert.equal(now.case.events.length, held.case.events.length, why);
+    };
+    assert.deepEqual(await bring(CSV, 'state'), [0, 0, 3], 'the same file with Status read as the state');
+    await same('nothing on the sheet changed');
+    const moved = CSV.split('\n').map((line) => { const [document, description, ...rest] = line.split(','); return [description, document, ...rest].join(','); }).join('\n');
+    assert.deepEqual(await bring(moved, 'keep'), [0, 0, 3], 'the same rows with two columns the other way round');
+    await same('only the order of the columns changed');
   } finally { await fresh.close(); }
 });
 
@@ -325,6 +371,21 @@ test('queue stage totals include waiting and N/A, and pasted amounts stay inside
   assert.equal(match.total, 1);
   assert.equal(match.items[0].reference, 'QS-3451-A');
   assert.equal((await list(amount, outsider.token)).total, 0);
+});
+
+test('a document a sheet knows by two columns is found by the number the queue shows for it', async () => {
+  const { job } = await importCsv(op.token, [
+    'Document,Line,Description', 'N0012,1,Match the receipt', 'N0012,2,Match the invoice', 'N0013,1,Another document',
+  ].join('\n'), { key_columns: ['Document', 'Line'], mapping: { Document: 'keep', Line: 'keep', Description: 'title' } }, 'two-columns.csv');
+  assert.equal(job.status, 201, JSON.stringify(job.body));
+  const find = async (q: string) => (await app.call('GET', `/api/work/items?q=${encodeURIComponent(q)}`, { token: op.token })).body.items.map((i: { title: string }) => i.title).sort();
+  // As the queue, the case and the import preview print it, and as Copy puts it on the clipboard.
+  assert.deepEqual(await find('N0012 / 1'), ['Match the receipt']);
+  assert.deepEqual(await find('n0012 /'), ['Match the invoice', 'Match the receipt'], 'part of it is enough');
+  assert.deepEqual(await find('N0012'), ['Match the invoice', 'Match the receipt']);
+  const all = await app.call('GET', `/api/search?q=${encodeURIComponent('N0012 / 1')}`, { token: op.token });
+  assert.equal(all.status, 200, JSON.stringify(all.body));
+  assert.match(JSON.stringify(all.body), /Match the receipt/, 'the search over everything finds it too');
 });
 
 test('duplicate source headings stop import and bad field values are warnings on retained rows', async () => {

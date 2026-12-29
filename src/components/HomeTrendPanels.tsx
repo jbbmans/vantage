@@ -103,7 +103,8 @@ export function ActivityTile({ queryKey, read, link }: { queryKey: readonly unkn
           {feed.data.items.map((i) => (
             <li key={i.seq} className="py-1.5 text-sm first:pt-0 last:pb-0">
               <p className="flex flex-wrap items-baseline justify-between gap-x-3"><span className="font-medium text-ink">{humanize(i.action)}{i.times > 1 && <span className="fig font-normal text-ink-3"> · {i.times}{i.times_more ? ' or more' : ''} times</span>}</span><time className="fig text-xs text-ink-3" dateTime={i.at} title={i.at}>{timeAgo(i.at)}</time></p>
-              <p className="text-xs text-ink-2">{i.actor ?? 'The service'}{i.detail ? <span className="text-ink-3"> · {i.detail}</span> : null}</p>
+              {/* A detail can hold a hash of 64 characters with no space in it, which would push a phone's page sideways. */}
+              <p className="text-xs text-ink-2 [overflow-wrap:anywhere]">{i.actor ?? 'The service'}{i.detail ? <span className="text-ink-3"> · {i.detail}</span> : null}</p>
             </li>
           ))}
         </ul>

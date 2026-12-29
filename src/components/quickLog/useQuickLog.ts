@@ -1,12 +1,14 @@
 import { useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { captureTimer, track as trackEvent } from '@/lib/telemetry';
-import { format } from 'date-fns';
+import { calendarNow } from '@/lib/calendar';
+import { format } from 'date-fns/format';
 import { useRefusal } from '@/components/ui/primitives';
 import { useToast } from '@/components/ui/toast';
 import { parseQuickLog, primaryQuantity } from '../../../shared/quickLog';
 import { EVAL_AREAS, categoryNames, valueType } from '../../../shared/constants';
-import { movedFields } from '../../../shared/recordKinds';
+import { countsHours, movedFields } from '../../../shared/recordKinds';
+import { typedNumber } from '../../../shared/typedNumber';
 import { mapAreaToTrack } from '../../../shared/evaluationTracks';
 import { useCreateRecord, useDeleteRecord, useIdentity, usePrefs, useTrack, useMetrics } from '@/lib/queries';
 import { draftKey, readDraft, writeDraft } from '@/lib/drafts';
@@ -17,6 +19,17 @@ import { placeName } from '@/config/nav';
 
 export const offlineNote = (to: 'awards' | 'trainings') => `You are offline, and only activities wait to sync. Keep it as an activity, or save it as ${to === 'awards' ? 'an award' : 'training'} once you are back online.`;
 export const UNTITLED = 'Give the entry a title before saving.';
+
+/** What an entry closed before it was saved leaves for the next opening: the sentence, and what was corrected in it. */
+interface Unsaved { text: string; overrides: Record<string, unknown>; kept: boolean; aiUsed: boolean }
+/** The fields under the fold, which opens with the dialog when one of them was filled in. */
+const FOLDED = ['organization', 'system', 'notes', 'visibility'];
+
+/** A tab open since before corrections were kept holds the sentence alone. */
+function readUnsaved(key: string): Partial<Unsaved> {
+  const draft = readDraft<string | Partial<Unsaved>>(key);
+  return typeof draft === 'string' ? { text: draft } : draft ?? {};
+}
 
 /**
  * Opened by N or from the command palette, Log activity has no button of its own to give focus back to, and the Dialog's
@@ -51,7 +64,7 @@ export function useQuickLog(open: boolean, onOpenChange: (o: boolean) => void, i
   const createAward = useCreateRecord('awards');
   const createTraining = useCreateRecord('trainings');
   const { pending } = useContext(OutboxContext);
-  const [text, setText] = useState(initialText);
+  const [text, setWords] = useState(initialText);
   const [expanded, setExpanded] = useState(false);
   const [saving, setSaving] = useState(false);
   const [overrides, setOverrides] = useState<Record<string, unknown>>({});
@@ -65,22 +78,32 @@ export function useQuickLog(open: boolean, onOpenChange: (o: boolean) => void, i
   const refuse = useRefusal(body, toast.error);
   useFocusLogButtonAfter(open);
   useEffect(() => {
-    if (open) { capture.current = captureTimer('quick_log'); setAiUsed(false); setUntitled(false); }
+    if (open) { capture.current = captureTimer('quick_log'); setUntitled(false); }
     return () => { capture.current?.abandoned('closed_immediately'); capture.current = null; };
   }, [open]);
   const key = draftKey(identity?.user.id, 'quicklog');
 
   useEffect(() => {
     if (!open) return;
-    setText(initialText || readDraft<string>(key) || '');
-    setOverrides({});
-    setKept(false);
-    setExpanded(Boolean(prefs.quickLogExpanded));
+    // A sentence from Search is a new one: nothing corrected in the last belongs to it.
+    const unsaved: Partial<Unsaved> = initialText ? { text: initialText } : readUnsaved(key);
+    const corrected = unsaved.overrides ?? {};
+    setWords(unsaved.text ?? '');
+    setOverrides(corrected);
+    setKept(Boolean(unsaved.kept));
+    setAiUsed(Boolean(unsaved.aiUsed));
+    setExpanded(Boolean(prefs.quickLogExpanded) || FOLDED.some((field) => field in corrected));
   }, [open, initialText, key, prefs.quickLogExpanded]);
-  useEffect(() => { if (open) writeDraft(key, text.trim() ? text : null); }, [text, open, key]);
+  useEffect(() => { if (open) writeDraft(key, text.trim() ? { text, overrides, kept, aiUsed } satisfies Unsaved : null); }, [text, overrides, kept, aiUsed, open, key]);
+  // Corrections belong to the sentence they were made to. With it cleared they go too, and never reach the next one.
+  const setText = (words: string) => {
+    setWords(words);
+    if (!words.trim()) { setOverrides({}); setKept(false); setAiUsed(false); }
+  };
 
   const cfg = useMetrics();
-  const parsed = useMemo(() => (text.trim() ? parseQuickLog(text) : null), [text]);
+  // Today, yesterday and an entry with no day written are read on the calendar the person chose, not the device's.
+  const parsed = useMemo(() => (text.trim() ? parseQuickLog(text, calendarNow()) : null), [text]);
   const fallbackType = cfg.value_types.find((d) => d.summable)?.key || cfg.value_types[0]?.key || null;
   const record = useMemo(() => {
     if (!parsed) return null;
@@ -97,17 +120,17 @@ export function useQuickLog(open: boolean, onOpenChange: (o: boolean) => void, i
   const set = (k: string) => (v: unknown) => setOverrides((o) => ({ ...o, [k]: v }));
   const setEvent = (k: string) => (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => set(k)(e.target.value);
 
-  const payload = () => record && ({
-    ...record,
-    quantity: record.quantity != null && record.quantity !== '' ? Number(record.quantity) : null,
-    dollar_amount: record.dollar_amount != null && record.dollar_amount !== '' ? Number(String(record.dollar_amount).replace(/[$,]/g, '')) : null,
-  });
+  // A figure that cannot be read is said at its field, and stops a save that would keep it.
+  const quantity = typedNumber(record?.quantity);
+  const dollars = typedNumber(record?.dollar_amount);
+  const payload = () => record && ({ ...record, quantity: quantity.ok ? quantity.value : null, dollar_amount: dollars.ok ? dollars.value : null });
 
   const save = async () => {
-    if (!record?.title?.trim()) {
+    const refusal = record?.title?.trim() ? quantity.error ?? dollars.error : UNTITLED;
+    if (!record || refusal) {
       capture.current?.abandoned('validation_blocked', { fields_filled: record ? Object.values(record).filter(Boolean).length : 0, had_measure: false });
       capture.current = captureTimer('quick_log');
-      setUntitled(true); refuse(UNTITLED);
+      setUntitled(refusal === UNTITLED); refuse(refusal ?? UNTITLED);
       return;
     }
     setSaving(true);
@@ -144,6 +167,8 @@ export function useQuickLog(open: boolean, onOpenChange: (o: boolean) => void, i
   // outbox, so these are saved while the connection is up, or kept as an activity.
   const saveAs = async (to: 'awards' | 'trainings') => {
     if (!record?.title?.trim()) { setUntitled(true); refuse(UNTITLED); return; }
+    // An award keeps neither figure, and a course only its hours, so nothing else stops it.
+    if (to === 'trainings' && countsHours(record.unit_label) && quantity.error) { refuse(quantity.error); return; }
     if (!navigator.onLine) { toast.info(offlineNote(to)); return; }
     setSaving(true);
     const body = payload()!;
@@ -181,6 +206,6 @@ export function useQuickLog(open: boolean, onOpenChange: (o: boolean) => void, i
   };
   return {
     pending, saving, save, body, untitled, input, text, setText, setUntitled, saveAs, kept, setKept, parsed, applyAi, record, setEvent, set, cfg, track,
-    expanded, setExpanded, setOverrides,
+    expanded, setExpanded, setOverrides, quantity, dollars,
   };
 }

@@ -33,6 +33,3 @@ export function remaining(iso: string | null | undefined, now = Date.now()): str
 
 /** A date input's value as the end of that day, local time, for "until" grants. */
 export const endOfDay = (day: string) => (day ? new Date(`${day}T23:59:00`).toISOString() : null);
-
-/** Tomorrow as a date input's value: the earliest end a time-bound grant may have. */
-export const tomorrowKey = () => new Date(Date.now() + 86_400_000).toISOString().slice(0, 10);

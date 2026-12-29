@@ -1,7 +1,8 @@
-import { test, before, after } from 'node:test';
+import { test, before, after, mock } from 'node:test';
 import assert from 'node:assert/strict';
 import { createServer, type Server } from 'node:http';
 import { createHash } from 'node:crypto';
+import { readFileSync } from 'node:fs';
 import { startApp, type TestApp } from './helpers.ts';
 import { loadConfig } from '../../server/config.ts';
 import { encryptSecret } from '../../server/lib/crypto.ts';
@@ -12,6 +13,13 @@ let ms: { url: string; close: () => void; seen: Array<{ method: string; path: st
 let challenge = '';
 /** When set, the next delta page waits for it: Microsoft answering slowly while access changes in Vantage. */
 let holdDelta: { reached: () => void; release: Promise<void> } | null = null;
+/** When set, the next answer from the token endpoint waits for it, in the same way. */
+let holdToken: { reached: () => void; release: Promise<void> } | null = null;
+/** When set, the next answer from that endpoint is this status, once: an outage at Microsoft, or a place that expired. */
+let deltaFailsOnce: number | null = null;
+/** When set, the next delta page fails in this way instead, once: no answer at all, a cut line, or an answer that is not a page. */
+let deltaBreaksOnce: 'silent' | 'cut' | 'not a page' | 'nothing' | null = null;
+let tokenFailsOnce: { status: number; body: unknown } | null = null;
 let app: TestApp;
 let op: { token: string; id: string };
 let peer: { token: string; id: string };
@@ -39,6 +47,15 @@ function microsoft(): Promise<typeof ms> {
           return json(200, { access_token: code === 'other' ? 'at-other' : 'at-1', refresh_token: 'rt-1', expires_in: 3600, scope, id_token: `x.${tid}.y` });
         }
         if (form!.get('grant_type') === 'refresh_token') {
+          const failure = tokenFailsOnce;
+          tokenFailsOnce = null;
+          if (failure) return json(failure.status, failure.body);
+          const hold = holdToken;
+          holdToken = null;
+          if (hold) {
+            hold.reached();
+            return void hold.release.then(() => json(200, { access_token: 'at-2', refresh_token: 'rt-2', expires_in: 3600, scope: 'https://graph.microsoft.us/Mail.Read' }));
+          }
           if (form!.get('refresh_token') === 'revoked') return json(400, { error: 'invalid_grant', error_description: 'AADSTS50173: The provided grant has expired due to it being revoked.' });
           return json(200, { access_token: 'at-2', refresh_token: 'rt-2', expires_in: 3600, scope: 'https://graph.microsoft.us/Mail.Read' });
         }
@@ -50,9 +67,17 @@ function microsoft(): Promise<typeof ms> {
       }
       if (path.startsWith('/v1.0/me/messages/delta')) {
         if (!['Bearer at-1', 'Bearer at-2'].includes(String(req.headers.authorization))) return json(401, {});
+        const failure = deltaFailsOnce;
+        deltaFailsOnce = null;
+        const broken = deltaBreaksOnce;
+        deltaBreaksOnce = null;
+        if (broken === 'silent') return;
+        if (broken === 'nothing') return json(200, null);
+        if (broken === 'cut') return void req.socket.destroy();
+        if (broken === 'not a page') { res.writeHead(200, { 'content-type': 'text/html' }); return void res.end('<p>Words from the other service.</p>'); }
         const hold = holdDelta;
         holdDelta = null;
-        const answer = () => json(200, {
+        const answer = () => failure ? json(failure, { error: { message: 'Words from the other service.' } }) : json(200, {
           value: [{ id: `m-${seen.length}`, conversationId: 'conv-1', subject: 'MIPR acceptance', receivedDateTime: '2026-09-20T12:00:00Z', from: { emailAddress: { address: 'rco@example.mil' } }, body: { contentType: 'text', content: 'Signed 448-2 attached.' } }],
           '@odata.deltaLink': `${ms.url}/v1.0/me/messages/delta?token=next`,
         });
@@ -139,6 +164,29 @@ test('only the person who started a sign-in can finish it, once', async () => {
   const view = (await app.call('GET', '/api/correspondence/connectors', { token: op.token })).body.connectors.find((c: any) => c.id === connector.id);
   assert.equal(view.account_address, 'analyst@example.mil');
   assert.equal('access_token_enc' in view, false, 'the public view never carries a token');
+});
+
+test('a mailbox is connected, and moved on by a sync, with its audit entry or not at all', async () => {
+  const refuse = (action: string) => app.ctx.db.exec(`CREATE TEMP TRIGGER refuse_entry BEFORE INSERT ON audit_log WHEN NEW.action = '${action}' BEGIN SELECT RAISE(ABORT, 'synthetic write failure'); END`);
+  const allow = () => app.ctx.db.exec('DROP TRIGGER refuse_entry');
+  const standing = (id: string) => app.ctx.db.prepare('SELECT status, access_token_enc AS token, delta_token AS place FROM connectors WHERE id = ?').get(id) as { status: string; token: string | null; place: string | null };
+
+  const first = await begin('analyst@example.mil');
+  refuse('authorize_connector');
+  assert.match((await callback(op.token, { code: 'good', state: first.state })).location, /mailbox=failed/);
+  allow();
+  assert.notEqual(standing(first.connector.id).status, 'connected', 'the page says it failed, and it did');
+  assert.equal(standing(first.connector.id).token, null);
+
+  const { connector, state } = await begin('analyst@example.mil');
+  await callback(op.token, { code: 'good', state });
+  const sync = () => post(op.token, `/api/correspondence/connectors/${connector.id}/sync`, { visibility: 'private' });
+  refuse('sync_mailbox');
+  assert.equal((await sync()).status, 500);
+  allow();
+  assert.equal(standing(connector.id).place, null, 'the mailbox keeps the place it had, so the next sync reads the page again');
+  assert.equal((await sync()).status, 200);
+  assert.ok(standing(connector.id).place);
 });
 
 test('a different account, or a grant broader than read, connects nothing', async () => {
@@ -240,11 +288,13 @@ test('a sync stores nothing from a page Microsoft answers after the session ende
 
   // The person disconnects the mailbox, or removes it, while Microsoft answers: the page is not stored, and the
   // mailbox stays disconnected (or gone) rather than being marked connected again by the sync that was running.
-  for (const end of ['disconnect', 'remove'] as const) {
+  // Microsoft failing at that moment changes nothing: it is not said that Vantage kept a sign-in it no longer has.
+  for (const [end, failure] of [['disconnect', null], ['remove', null], ['disconnect', 503], ['remove', 503]] as const) {
     const other = await begin('analyst@example.mil');
     await callback(op.token, { code: 'good', state: other.state });
     const storedFor = () => (app.ctx.db.prepare('SELECT COUNT(*) AS n FROM threads WHERE connector_id = ?').get(other.connector.id) as { n: number }).n;
     const audits = (app.ctx.db.prepare("SELECT COUNT(*) AS n FROM audit_log WHERE action = 'sync_mailbox' AND entity_id = ?").get(other.connector.id) as { n: number }).n;
+    deltaFailsOnce = failure;
     const ended = await heldSync(op.token, { visibility: 'private' }, () => (end === 'disconnect'
       ? post(op.token, `/api/correspondence/connectors/${other.connector.id}/disconnect`)
       : app.call('DELETE', `/api/correspondence/connectors/${other.connector.id}`, { token: op.token })), other.connector.id);
@@ -256,6 +306,170 @@ test('a sync stores nothing from a page Microsoft answers after the session ende
     else assert.equal(row, undefined);
     assert.equal((app.ctx.db.prepare("SELECT COUNT(*) AS n FROM audit_log WHERE action = 'sync_mailbox' AND entity_id = ?").get(other.connector.id) as { n: number }).n, audits);
   }
+});
+
+test('a sync Microsoft could not answer can be tried again with the stored sign-in, and a success clears the failure', async () => {
+  const { connector, state } = await begin('analyst@example.mil');
+  await callback(op.token, { code: 'good', state });
+  const sync = () => post(op.token, `/api/correspondence/connectors/${connector.id}/sync`, { visibility: 'private' });
+  const row = () => app.ctx.db.prepare('SELECT status, last_error, delta_token, access_token_enc, refresh_token_enc FROM connectors WHERE id = ?').get(connector.id) as Record<string, string | null>;
+  const signIns = () => ms.seen.filter((s) => s.form?.get('grant_type') === 'authorization_code').length;
+  const deltaCalls = () => ms.seen.filter((s) => s.path.startsWith('/v1.0/me/messages/delta'));
+  const signedIn = signIns();
+  assert.equal((await sync()).status, 200);
+
+  for (const status of [503, 410]) {
+    deltaFailsOnce = status;
+    const failed = await sync();
+    assert.notEqual(failed.status, 200, `${status}: the failure is reported`);
+    const after = row();
+    assert.equal(after.status, 'error');
+    assert.ok(after.last_error, `${status}: the mailbox says why`);
+    assert.ok(after.access_token_enc && after.refresh_token_enc, `${status}: the sign-in is kept`);
+
+    const again = await sync();
+    assert.equal(again.status, 200, `${status}: ${JSON.stringify(again.body)}`);
+    assert.equal(row().status, 'connected');
+    assert.equal(row().last_error, null);
+    assert.equal(deltaCalls().at(-1)!.path, status === 410 ? '/v1.0/me/messages/delta' : '/v1.0/me/messages/delta?token=next', `${status}: read from the right place`);
+  }
+  assert.equal(signIns(), signedIn, 'no new sign-in at Microsoft was needed');
+
+  // A failed mailbox disconnected while its next sync waits on Microsoft stays disconnected, as a connected one does.
+  deltaFailsOnce = 503;
+  await sync();
+  let reached!: () => void;
+  const there = new Promise<void>((r) => { reached = r; });
+  let release!: () => void;
+  holdDelta = { reached, release: new Promise<void>((r) => { release = r; }) };
+  const pending = sync();
+  await there;
+  assert.equal((await post(op.token, `/api/correspondence/connectors/${connector.id}/disconnect`)).status, 200);
+  release();
+  assert.equal((await pending).body.code, 'connector_not_authorized');
+  assert.deepEqual({ ...row() }, { status: 'disconnected', last_error: null, delta_token: null, access_token_enc: null, refresh_token_enc: null });
+  const refused = await sync();
+  assert.equal(refused.status, 409);
+  assert.equal(refused.body.code, 'connector_not_authorized');
+});
+
+test('a sync that fails at Microsoft says so to the person who pressed Sync, and is not counted as a failure of Vantage', async () => {
+  const { connector, state } = await begin('analyst@example.mil');
+  await callback(op.token, { code: 'good', state });
+  const sync = () => post(op.token, `/api/correspondence/connectors/${connector.id}/sync`, { visibility: 'private' });
+  const failedRequests = () => (app.ctx.db.prepare("SELECT COUNT(*) AS n FROM product_events WHERE name = 'reliability.request_failed'").get() as { n: number }).n;
+  const recorded = () => (app.ctx.db.prepare('SELECT last_error FROM connectors WHERE id = ?').get(connector.id) as { last_error: string | null }).last_error;
+  const counted = failedRequests();
+
+  // The twenty seconds a sync waits for a page pass at once here; every other timer keeps its time.
+  const realTimeout = globalThis.setTimeout;
+  const timers = mock.method(globalThis, 'setTimeout', ((fn: () => void, ms?: number) => realTimeout(fn, ms === 20_000 ? 200 : ms)) as typeof setTimeout);
+  try {
+    for (const [arrange, says, onTheMailbox] of [
+      [() => { deltaFailsOnce = 503; }, 'Microsoft answered with an error (503), so the sync did not finish. Vantage kept the sign-in, so you can sync again.', 'Microsoft Graph answered 503.'],
+      [() => { deltaFailsOnce = 410; }, 'Microsoft no longer recognises where the last sync stopped. Sync again to read the mailbox from the start.', 'Microsoft Graph no longer recognises where the last sync stopped. The next sync reads the mailbox again from the start.'],
+      [() => { deltaBreaksOnce = 'silent'; }, 'Microsoft did not answer in time, so the sync did not finish. Vantage kept the sign-in, so you can sync again.', null],
+      [() => { deltaBreaksOnce = 'cut'; }, 'Microsoft could not be reached, so the sync did not finish. Vantage kept the sign-in, so you can sync again.', null],
+      [() => { deltaBreaksOnce = 'not a page'; }, 'Microsoft’s answer could not be read, so the sync did not finish. Vantage kept the sign-in, so you can sync again.', null],
+      [() => { deltaBreaksOnce = 'nothing'; }, 'Microsoft’s answer could not be read, so the sync did not finish. Vantage kept the sign-in, so you can sync again.', null],
+    ] as Array<[() => void, string, string | null]>) {
+      arrange();
+      const failed = await sync();
+      assert.deepEqual({ status: failed.status, body: failed.body }, { status: 409, body: { error: says, code: 'connector_unreachable' } });
+      if (onTheMailbox) assert.equal(recorded(), onTheMailbox, 'the mailbox keeps the reason as it was recorded');
+      else assert.ok(recorded(), 'the mailbox says why');
+      assert.equal((await sync()).status, 200, 'and the next sync works');
+    }
+    // A page that sends the sync on to another host is refused: the sign-in goes to Microsoft and nowhere else. The
+    // place that led there is let go, or every sync after it would stop at the same address.
+    app.ctx.db.prepare('UPDATE connectors SET delta_token = ? WHERE id = ?').run('https://elsewhere.example/v1.0/me/messages/delta', connector.id);
+    const elsewhere = await sync();
+    assert.deepEqual({ status: elsewhere.status, body: elsewhere.body },
+      { status: 409, body: { error: 'Microsoft sent the sync on to an address this mailbox is not read from, so it stopped there. Sync again to read the mailbox from the start.', code: 'connector_unreachable' } });
+    assert.equal(ms.seen.some((r) => r.path.includes('elsewhere')), false);
+    assert.equal((await sync()).status, 200, 'and the next sync reads the mailbox from the start');
+    assert.equal(failedRequests(), counted, 'none of them is a failed request of the service');
+  } finally { timers.mock.restore(); }
+
+  // A fault of our own is still one: here the database refuses the message Microsoft sent.
+  app.ctx.db.exec("CREATE TEMP TRIGGER message_refused BEFORE INSERT ON main.thread_messages BEGIN SELECT RAISE(ABORT, 'not stored'); END");
+  try {
+    const ours = await sync();
+    assert.equal(ours.status, 500);
+    assert.equal(ours.body.code, 'server_error');
+    assert.equal(failedRequests(), counted + 1);
+  } finally { app.ctx.db.exec('DROP TRIGGER temp.message_refused'); }
+});
+
+test('a sign-in Microsoft could not renew for the moment is kept, and one it refuses is not', async () => {
+  const { connector, state } = await begin('analyst@example.mil');
+  await callback(op.token, { code: 'good', state });
+  const sync = () => post(op.token, `/api/correspondence/connectors/${connector.id}/sync`, { visibility: 'private' });
+  const row = () => app.ctx.db.prepare('SELECT status, access_token_enc, refresh_token_enc FROM connectors WHERE id = ?').get(connector.id) as Record<string, string | null>;
+  const runOut = () => app.ctx.db.prepare('UPDATE connectors SET token_expires_at = ? WHERE id = ?').run(new Date(Date.now() - 1000).toISOString(), connector.id);
+
+  // The last is an outage whose body happens to name a refusal: the status decides.
+  for (const failure of [
+    { status: 503, body: { error: 'temporarily_unavailable' } },
+    { status: 429, body: {} },
+    { status: 401, body: { error: 'invalid_client', error_description: 'AADSTS7000222: The provided client secret keys are expired.' } },
+    { status: 500, body: { error: 'invalid_grant' } },
+  ]) {
+    runOut();
+    const before = { ...row() };
+    tokenFailsOnce = failure;
+    const failed = await sync();
+    assert.equal(failed.status, 409, `${failure.status}: ${JSON.stringify(failed.body)}`);
+    assert.equal(failed.body.code, 'connector_unreachable', `${failure.status}`);
+    assert.deepEqual({ ...row() }, before, `${failure.status}: the sign-in is kept`);
+    const again = await sync();
+    assert.equal(again.status, 200, `${failure.status}: ${JSON.stringify(again.body)}`);
+  }
+
+  // Disconnected while the renewal waits on Microsoft: the renewed sign-in is not stored on it.
+  runOut();
+  let reached!: () => void;
+  const there = new Promise<void>((r) => { reached = r; });
+  let release!: () => void;
+  holdToken = { reached, release: new Promise<void>((r) => { release = r; }) };
+  const pending = sync();
+  await there;
+  assert.equal((await post(op.token, `/api/correspondence/connectors/${connector.id}/disconnect`)).status, 200);
+  release();
+  assert.notEqual((await pending).status, 200);
+  assert.deepEqual({ ...row() }, { status: 'disconnected', access_token_enc: null, refresh_token_enc: null });
+
+  // A failed mailbox whose sign-in Microsoft then refuses asks for a new one.
+  const other = await begin('analyst@example.mil');
+  await callback(op.token, { code: 'good', state: other.state });
+  app.ctx.db.prepare("UPDATE connectors SET status = 'error', token_expires_at = ?, refresh_token_enc = ? WHERE id = ?")
+    .run(new Date(Date.now() - 1000).toISOString(), encryptSecret(app.ctx.config.secret, 'revoked'), other.connector.id);
+  const refused = await post(op.token, `/api/correspondence/connectors/${other.connector.id}/sync`, {});
+  assert.equal(refused.body.code, 'connector_reauthorize', JSON.stringify(refused.body));
+  assert.deepEqual({ ...(app.ctx.db.prepare('SELECT status, access_token_enc, refresh_token_enc FROM connectors WHERE id = ?').get(other.connector.id) as object) },
+    { status: 'needs_authorization', access_token_enc: null, refresh_token_enc: null });
+});
+
+test('a sync while the instance is without its Microsoft settings keeps the stored sign-in, and works once they are back', async () => {
+  const { connector, state } = await begin('analyst@example.mil');
+  await callback(op.token, { code: 'good', state });
+  app.ctx.db.prepare('UPDATE connectors SET token_expires_at = ? WHERE id = ?').run(new Date(Date.now() - 1000).toISOString(), connector.id);
+  const sync = () => post(op.token, `/api/correspondence/connectors/${connector.id}/sync`, {});
+  const row = () => app.ctx.db.prepare('SELECT status, refresh_token_enc FROM connectors WHERE id = ?').get(connector.id) as { status: string; refresh_token_enc: string | null };
+  const { m365 } = app.ctx.config;
+  const held = row();
+  const asked = ms.seen.length;
+  m365.clientId = '';
+  try {
+    const refused = await sync();
+    assert.equal(refused.status, 409);
+    assert.equal(refused.body.code, 'mailbox_unconfigured');
+    assert.match(refused.body.error, /not set up on this instance/, 'the settings are named, not the person’s sign-in');
+    assert.deepEqual({ ...row() }, { ...held }, 'nothing said the sign-in had ended');
+    assert.equal(row().status, 'connected');
+    assert.equal(ms.seen.length, asked, 'Microsoft was not asked');
+  } finally { m365.clientId = CLIENT_ID; }
+  assert.equal((await sync()).status, 200, 'the sign-in kept is the one the next sync renews');
 });
 
 test('disconnecting destroys the tokens at once and says where to withdraw consent', async () => {
@@ -276,4 +490,12 @@ test('the stand-in endpoint is refused outside the test suite, and a bad registr
   assert.throws(() => loadConfig({ ...base, VANTAGE_M365_CLIENT_ID: 'not-a-guid', VANTAGE_M365_CLIENT_SECRET: 'x' }), /GUID/);
   assert.throws(() => loadConfig({ ...base, VANTAGE_M365_CLIENT_ID: CLIENT_ID }), /CLIENT_SECRET is required/);
   assert.throws(() => loadConfig({ ...base, VANTAGE_ACCESS_MODE: 'demo', VANTAGE_M365_CLIENT_ID: CLIENT_ID, VANTAGE_M365_CLIENT_SECRET: 'x' }), /reads no mailboxes/);
+});
+
+test('the documents describe the mailbox sign-in this build has, and say that it is off until it is set up', () => {
+  for (const path of ['docs/security.md', 'docs/security/ASVS.md', 'docs/product/FEATURE_AUDIT.md']) {
+    const doc = readFileSync(new URL(`../../${path}`, import.meta.url), 'utf8').replace(/\s+/g, ' ');
+    assert.ok(!doc.includes('not wired'), `${path} says the sign-in is not there`);
+    assert.ok(/off unless [^.;]*`VANTAGE_M365_CLIENT_ID`/.test(doc), `${path} says what turns it on`);
+  }
 });

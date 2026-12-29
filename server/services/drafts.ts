@@ -256,9 +256,13 @@ export function updateFormDraft(ctx: AppContext, user: SessionUser, scope: Scope
   return readFormDraft(ctx, user, scope, id);
 }
 
-/** Discarded, it is gone from its author's drafts: there is no recycle bin for a form nobody sent. */
-export function discardFormDraft(ctx: AppContext, user: SessionUser, id: string, ip?: string) {
+/**
+ * Discarded, it is gone from its author's drafts: there is no recycle bin for a form nobody sent. So a form that says
+ * which version it read does not discard a newer one its author never saw there; a list, which reads none, names none.
+ */
+export function discardFormDraft(ctx: AppContext, user: SessionUser, scope: Scope, id: string, version: number | null, ip?: string) {
   const row = rowOf(ctx, user.id, id);
+  if (version !== null && row.version !== version) throw conflict('This draft was saved in another window since you opened it. Read that version before discarding it.', 'draft_changed', { current: shaped(ctx, scope, row) });
   removeDraft(ctx, row);
   audit(ctx, { actor_id: user.id, action: 'discard_draft', entity: 'form_drafts', entity_id: id, detail: row.kind, ip });
 }
@@ -293,10 +297,17 @@ export function draftParam(query: unknown): DraftRef | null {
   const v = isObject(query) ? query.draft : undefined;
   if (v === undefined || v === '') return null;
   if (typeof v !== 'string' || v.length > 64) throw badRequest('Name one draft.');
+  return { id: v, version: versionIn(query) };
+}
+
+function versionIn(query: unknown): number {
   const version = Number(isObject(query) ? query.draft_version : NaN);
   if (!Number.isInteger(version) || version < 1) throw badRequest('Say which version of the draft this is.', { code: 'draft_version' });
-  return { id: v, version };
+  return version;
 }
+
+/** The version of the draft a discard was asked from (`?draft_version=<n>`), or null where the page asking read none. */
+export const discardVersion = (query: unknown): number | null => (isObject(query) && query.draft_version !== undefined ? versionIn(query) : null);
 
 export const SOURCE_LIMIT = 200;
 const UNSENT = " AND NOT EXISTS (SELECT 1 FROM thread_messages m WHERE m.thread_id = t.id AND m.direction = 'inbound')";
@@ -325,7 +336,7 @@ export function listAllDrafts(ctx: AppContext, user: SessionUser, scope: Scope):
       : own ? `/career/awards?draft=${r.id}`
       : `/team/${r.subject_id}?draft=${r.id}`;
     items.push({
-      key: `form:${r.id}`, id: r.id, source: 'form', kind: r.kind, title: r.title, about: r.subject_label, subject_id: r.subject_id, place: own ? KIND_PLACE[r.kind] : 'Their page on Team',
+      key: `form:${r.id}`, id: r.id, source: 'form', kind: r.kind, title: r.title, about: r.subject_label, subject_id: r.subject_id, place: own ? KIND_PLACE[r.kind] : 'Their page in Personnel',
       href, readers: 'Only you', updated_at: r.updated_at, kept_until: keptUntil(r.updated_at), ...standing(ctx, scope, r), discardable: true, waiting: true,
     });
   }
@@ -357,7 +368,7 @@ export function listAllDrafts(ctx: AppContext, user: SessionUser, scope: Scope):
     const about = r.subject_id !== user.id ? names.get(r.subject_id) || 'the Marine' : null;
     const readers = [about ? `${about} can open it` : null, r.visibility === 'unit' && r.unit_id ? 'your unit can open it' : null].filter(Boolean).join(', and ');
     items.push({
-      key: `report:${r.id}`, id: r.id, source: 'report', kind: 'report', title: `${r.title} (${r.latest_revision ? `revision ${r.latest_revision}` : 'not saved yet'})`, about, subject_id: about ? r.subject_id : null, place: 'Report packages', href: `/reports?open=${r.id}`,
+      key: `report:${r.id}`, id: r.id, source: 'report', kind: 'report', title: `${r.title} (${r.latest_revision ? `revision ${r.latest_revision}` : 'not saved yet'})`, about, subject_id: about ? r.subject_id : null, place: 'Write a JEPES or FITREP report', href: `/reports?open=${r.id}`,
       readers: readers ? readers.charAt(0).toUpperCase() + readers.slice(1) : 'Only you', updated_at: r.updated_at, kept_until: null, can_submit: true, blocked: null, discardable: false,
       waiting: r.updated_at >= active,
     });

@@ -1,6 +1,8 @@
 import { PenLine, UserRound } from 'lucide-react';
 import { Button, Badge, EmptyState, Skeleton } from '@/components/ui/primitives';
+import { QueryFailure } from '@/components/QueryFailure';
 import { can, useIdentity, useContacts } from '@/lib/queries';
+import { readFailed } from '@/lib/loadState';
 import type * as api from '@/lib/api';
 import { PERMISSIONS } from '../../../shared/permissions';
 
@@ -10,6 +12,7 @@ export function Contacts({ onNew, onEdit }: { onNew: () => void; onEdit: (contac
   // The same rule the server applies: the person who added it, or, for a shared contact, whoever manages records in its unit.
   const editable = (c: api.ContactRow) => c.owner_id === identity?.user.id || (c.visibility === 'unit' && Boolean(c.unit_id) && can(identity, PERMISSIONS.MANAGE_RECORDS, c.unit_id));
   if (contacts.isPending) return <div className="space-y-2">{[0, 1].map((i) => <Skeleton key={i} className="h-14" />)}</div>;
+  if (readFailed(contacts)) return <QueryFailure error={contacts.error} what="Contacts" onRetry={() => contacts.refetch()} />;
   if (!contacts.data?.length) {
     return <div className="card"><EmptyState icon={UserRound} title="No contacts yet" description="The people you correspond with, so a thread has somebody on the other end." action={<Button variant="primary" onClick={onNew}><UserRound className="h-4 w-4" />New contact</Button>} /></div>;
   }

@@ -62,7 +62,8 @@ Read on `575d8bf`:
    counts, as ADR-0018 reads a period, so ongoing work begun before it counts; an undated entry counts; a period end
    on or before the last report is the last one's, so the period runs on and the page says to set the coming one's),
    each attribute's entries are graded by the writer's own five strength points: Strong with two entries at 4 or 5,
-   Some with one, Thin with entries all below 4, None with none. Each names its strongest entry and what it lacks. The
+   Some with one, Thin with entries all below 4, None with none. Work logged twice counts once, by the rule that
+   holds the copy back from the Section C draft (`markRepeats`). Each names its strongest entry and what it lacks. The
    coaching reads it ("N attributes rest on thin evidence"), and counts entries and outcomes over the same period.
 6. **The pages.** Readiness (FITREP) shows the reports with their standing and working, an MBS-style count by third,
    the coming report, evidence strength and the method's sources. The leader's member page shows the shared reports.

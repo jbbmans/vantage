@@ -1,5 +1,5 @@
-import { aggregateMetrics, activitiesInRange, previousRange, delta, formatDTG, dayKey, type MetricSource } from './metrics.ts';
-import { JEPES_CORE, DEFAULT_METRICS, categoryNames, type MetricsConfig } from './constants.ts';
+import { aggregateMetrics, activitiesInRange, previousRange, delta, formatDTG, formatDollarsExact, dayKey, type MetricSource } from './metrics.ts';
+import { JEPES_CORE, DEFAULT_METRICS, categoryNames, isDone, type MetricsConfig } from './constants.ts';
 import { areaAmong } from './evaluationTracks.ts';
 import type { DateRange } from './types.ts';
 import { inPeriod as covers } from './timeframe.ts';
@@ -11,7 +11,7 @@ export function movement(current: number, prior: number): Movement {
   return { current, prior, diff, pct: delta(current, prior), direction: diff > 0 ? 'up' : diff < 0 ? 'down' : 'flat', isNew: prior === 0 && current > 0, lapsed: current === 0 && prior > 0 };
 }
 
-type Dated = MetricSource & { date?: string | null };
+type Dated = MetricSource & { date?: string | null; status?: string | null };
 
 export interface Comparison {
   range: DateRange; prior: DateRange; label: { current: string; prior: string };
@@ -33,8 +33,9 @@ export function comparePeriods(
   const areas = extras.areas || JEPES_CORE;
   const cfg = extras.metrics || DEFAULT_METRICS;
   const prior = previousRange(range);
-  // Each entry under its area's name in this track, so a Sgt's "MOS / Mission Accomplishment" counts as Mission Accomplishment.
-  const onTrack = activities.map((x) => ({ ...x, eval_area: areaAmong(x.eval_area, areas) }));
+  // Work done, and not work planned; each entry under its area's name in this track, so a Sgt's "MOS / Mission
+  // Accomplishment" counts as Mission Accomplishment.
+  const onTrack = activities.filter(isDone).map((x) => ({ ...x, eval_area: areaAmong(x.eval_area, areas) }));
   const now = activitiesInRange(onTrack, range);
   const before = activitiesInRange(onTrack, prior);
   const a = aggregateMetrics(now, cfg);
@@ -51,11 +52,11 @@ export function comparePeriods(
   const byArea = areas.map((area) => ({ area, ...movement(a.byArea[area]?.count || 0, b.byArea[area]?.count || 0), dollars: movement(a.byArea[area]?.dollars || 0, b.byArea[area]?.dollars || 0) }));
   const byCategory = [...new Set([...categoryNames(cfg), ...Object.keys(a.byCategory), ...Object.keys(b.byCategory)])].map((cat) => ({ category: cat as string, ...movement(a.byCategory[cat]?.count || 0, b.byCategory[cat]?.count || 0) }))
     .filter((row) => row.current || row.prior).sort((x, y) => Math.abs(y.diff) - Math.abs(x.diff));
-  const unitKeys = new Set([...a.byUnit.map((u) => u.unit), ...b.byUnit.map((u) => u.unit)]);
-  const byUnit = [...unitKeys].map((unit) => {
-    const cur = a.byUnit.find((u) => u.unit === unit)?.total || 0;
-    const pre = b.byUnit.find((u) => u.unit === unit)?.total || 0;
-    return { unit, ...movement(cur, pre) };
+  const unitKeys = new Set([...a.byUnit.map((u) => u.key), ...b.byUnit.map((u) => u.key)]);
+  const byUnit = [...unitKeys].map((key) => {
+    const cur = a.byUnit.find((u) => u.key === key);
+    const pre = b.byUnit.find((u) => u.key === key);
+    return { unit: (cur || pre)!.unit, ...movement(cur?.total || 0, pre?.total || 0) };
   }).sort((x, y) => y.current - x.current);
 
   const notes: string[] = [];
@@ -69,7 +70,8 @@ export function comparePeriods(
   const priorRate = before.length ? Math.round((headline.withOutcome.prior / before.length) * 100) : 0;
   if (now.length >= 3) notes.push(`${outcomeRate}% of entries carry a stated outcome, against ${priorRate}% last period. Entries without one do not survive a follow-up question.`);
 
-  const inRange = (value: unknown, r: DateRange) => { if (!value) return false; const d = new Date(String(value)); return !Number.isNaN(d.getTime()) && d >= r.start && d <= r.end; };
+  // By the day written: read as an instant, a day is midnight UTC, which is the evening before on a US clock.
+  const inRange = (value: unknown, r: DateRange) => { const d = value ? String(value).slice(0, 10) : ''; return d !== '' && d >= dayKey(r.start) && d <= dayKey(r.end); };
   const countIn = (list: Array<{ date?: string | null }> = [], r: DateRange) => list.filter((x) => inRange(x.date, r)).length;
   // Training is in a period when any day of it is, as activities are (ADR-0018); an award by its date.
   const sumIn = (list: Array<{ date?: string | null; end_date?: string | null; ongoing?: number | boolean | null; hours?: number | null }> = [], r: DateRange) =>
@@ -92,7 +94,7 @@ export function comparisonToText(cmp: Comparison, header = ''): string {
   const lines: string[] = [];
   if (header) lines.push(header.toUpperCase(), '='.repeat(header.length), '');
   lines.push(`CURRENT   ${cmp.label.current}`, `PRIOR     ${cmp.label.prior}`, '');
-  const usd = (v: number) => `$${Number(v).toLocaleString('en-US', { maximumFractionDigits: 2 })}`;
+  const money = (v: number) => formatDollarsExact(v);
   const row = (label: string, m: Movement, fmt: (v: number) => string = (v) => String(v)) => {
     const sign = m.diff > 0 ? '+' : '';
     const pct = m.pct == null ? 'n/a' : `${m.pct > 0 ? '+' : ''}${m.pct}%`;
@@ -100,13 +102,13 @@ export function comparisonToText(cmp: Comparison, header = ''): string {
   };
   lines.push('HEADLINE', '-'.repeat(8));
   row('Entries logged', cmp.headline.activities);
-  row('Dollar impact', cmp.headline.dollars, usd);
+  row('Dollar impact', cmp.headline.dollars, money);
   row('Units processed', cmp.headline.quantity);
   row('Entries with outcome', cmp.headline.withOutcome);
   lines.push('');
   if (cmp.byDollarType.length) {
     lines.push('DOLLARS BY TYPE', '-'.repeat(15));
-    for (const d of cmp.byDollarType) row(d.label + (d.summable ? '' : ' (excluded)'), d, usd);
+    for (const d of cmp.byDollarType) row(d.label + (d.summable ? '' : ' (excluded)'), d, money);
     lines.push('');
   }
   lines.push('AREA BALANCE', '-'.repeat(12));

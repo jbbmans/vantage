@@ -7,7 +7,7 @@ export const USERS: ManualChapter = {
   number: 14,
   title: 'Managing users',
   readers: ['snco', 'unitOwner', 'administrator', 'leader'],
-  summary: 'How people come into Vantage and a unit, how leaders and Unit Managers keep the roster right, and how sign-in trouble is fixed: invitations, join codes, enrolling and moving Marines, importing accounts, the personnel feed, Unit Instance roles, and help from a Vantage Administrator.',
+  summary: 'How people come into Vantage and a unit, how leaders and Unit Managers keep the roster right, and how sign-in trouble is fixed: invitations, join codes, enrolling and moving Marines, importing accounts, the personnel feed, Unit Instance roles, and help from Vantage staff.',
   sections: [
     {
       id: 'accounts',
@@ -61,9 +61,9 @@ export const USERS: ManualChapter = {
           when: 'A formation, a class or a working party joins the unit together, and you can see who is in the room.',
           needs: ['The role they arrive with, how many may use the code, and how long it works.'],
           steps: [
-            { text: 'Open **Administration → Invitations** and select **Create join code**.' },
+            { text: 'Open **Administration → Invitations**, or **Invitations** in the Unit Manager console with the **Unit** chosen, and find **Join code for** and the unit’s name.' },
             { text: 'Choose the **Role on arrival**, set the **Uses** (blank for no limit) and how long it **Works for**, and add a **Note** saying who it is for.' },
-            { text: 'Create it, then select **Copy code** at once. Vantage does not show it again.' },
+            { text: 'Select **Create join code**, which makes the code at once, then **Copy code**. Vantage does not show it again.' },
             { text: 'Give the code to the group. Each person signs in and enters it under **Settings → Profile**, in **Join with a code**.' },
             { text: 'When everyone has joined, select **Revoke**.' },
           ],
@@ -92,7 +92,7 @@ export const USERS: ManualChapter = {
           needs: ['The new billet, supervisor or dates.'],
           steps: [
             { text: 'Open **Personnel → Roster** and find the Marine.' },
-            { text: 'Select **Change** beside the Marine, and set the billet, dates, supervisor and check-in day.' },
+            { text: 'Select the change button beside the Marine, which shows a pen, and set the billet, dates, supervisor and check-in day.' },
             { text: 'Select **Save**, or **Save draft** to keep the change to yourself without applying it.' },
             { text: 'To change several Marines at once, select the box beside each, choose **Change all**, pick one change, and select **Preview**. It applies only if every one of them can be changed.' },
           ],
@@ -114,8 +114,8 @@ export const USERS: ManualChapter = {
             { text: 'For anyone else with an account, type their username under **Anyone else, by username**. Choose **Send an invitation**, which waits in their notices until they accept it, or **Add them now** if they are already in your Unit Instance. Either way they are told who did it.' },
             { text: 'To move, select the move button beside the Marine, which shows two arrows. Pick the **New team**, and decide whether to **Take their shared entries with them**. Select **Move**.' },
           ],
-          result: 'The Marine is in the new unit or team at once, without signing in again. Their roles move with them where the new team has the same role and you may grant it.',
-          mistakes: ['Moving a Marine without telling them their claimed work was released. Open work they claimed on the old team goes back to its queue.'],
+          result: 'The Marine is in the new unit or team at once. Enrolling or adding them leaves them signed in. A move signs them out, and they see the new team when they sign in again. Their roles move with them where the new team has the same role and you may grant it. A role given until a date keeps that date.',
+          mistakes: ['Moving a Marine without telling them their claimed work was released. Open work they claimed on the old team goes back to its queue.', 'Leaving the new assignment without dates. The assignment start and end stay with the old team, so set them again in the new one.'],
           troubleshooting: [
             { problem: 'Nobody you lead matches.', fix: 'Enrolling is for Marines you already lead in another unit you manage. Use **Anyone else, by username** for everyone else.' },
             { problem: 'Vantage says the account is not in this Unit Instance and cannot be added directly.', fix: 'Adding skips the person’s consent, so it only reaches people already in your Unit Instance. Choose **Send an invitation** instead; they join when they accept it.' },
@@ -177,7 +177,7 @@ export const USERS: ManualChapter = {
           needs: ['An active member, the role, and an end date if the role is acting or covers leave.'],
           steps: [
             { text: 'In the Unit Manager console, select **People**, then **Grant a role**.' },
-            { text: 'Choose the **Person** and the **Role**. Set **Until** for an acting billet or a leave period, and add a **Note**.' },
+            { text: 'Choose the **Person** and the **Role**. Set **Until** for an acting billet or a leave period.' },
             { text: 'Select **Grant**. To end a role, select **Remove** beside it.' },
           ],
           result: 'The person is told, and holds the role from their next sign-in. A Unit Instance role runs the Unit Instance; it never reads Marines’ records.',
@@ -214,14 +214,16 @@ export const USERS: ManualChapter = {
           needs: ['The roster extract, as comma-separated values (CSV), tab-separated text or JavaScript Object Notation (JSON), with an EDIPI column.'],
           steps: [
             { text: 'In the Unit Manager console, select **Personnel feed** under Data.' },
-            { text: 'Under **Load a roster extract**, name the **Source** and paste or choose the **Extract**.' },
-            { text: 'Select **See what would change**, and read the changed records, the rows that could not be read, and the ones held for a person to look at.' },
-            { text: 'Only if the extract is the whole Unit Instance, tick that it is, so people missing from it are separated. Select **Apply this roster**.' },
+            { text: 'Under **Load a roster extract**, name the **Source** and paste the **Extract**. It must list the whole Unit Instance.' },
+            { text: 'Select **See what would change**. Read the names under **Would be separated**, the changed records, the rows that could not be read, and the ones held for a person to look at.' },
+            { text: 'Select **Apply this roster**. Everyone on the roster whom the extract leaves out is separated: they leave their units, and an account that belongs to no other Unit Instance is turned off.' },
+            { text: 'Where that would be more than a fifth of the roster, Vantage holds them back and asks. Select **The extract really is the whole Unit Instance: separate them** only if it is.' },
           ],
           result: 'The message **Roster applied.** appears. Names, ranks and EAS dates are current, and the accounts the feed maintains show their rank and unit read-only to their owners.',
-          mistakes: ['Ticking the whole-Unit-Instance box for a partial extract. Everyone missing from it would be separated; leave it unticked unless the extract is complete.'],
+          mistakes: ['Applying an extract of one section. Everyone it leaves out is separated, so read the names under **Would be separated** first.'],
           troubleshooting: [
-            { problem: 'Rows could not be read.', fix: 'Each row needs an EDIPI; other columns are matched by common header names. Correct the extract and load it again.' },
+            { problem: 'Rows could not be read.', fix: 'Each row needs an EDIPI, a last name and a first name; other columns are matched by common header names. Nothing about the people on those rows was changed. Correct the extract and load it again.' },
+            { problem: 'Someone was separated who still serves here.', fix: 'Load an extract that lists them as active. Their units, their roles and the account the separation turned off come back.' },
           ],
           permissions: 'Lead Unit Managers and Unit Managers whose roles carry Personnel feed.',
         },
@@ -229,9 +231,9 @@ export const USERS: ManualChapter = {
     },
     {
       id: 'administrator-help',
-      title: 'Sign-in help from a Vantage Administrator',
+      title: 'Sign-in help from Vantage staff',
       paragraphs: [
-        'A Vantage Administrator helps anyone on Vantage sign in, from **Accounts** in the Vantage Administrator console: unlocking an account, issuing a temporary password, resetting a second factor, sending a sign-in link, ending sessions, or correcting the EDIPI a card signs in with. Each action asks for the reason, such as the help ticket, and is written to the platform audit trail.',
+        'Vantage Administrators and Vantage Support help anyone on Vantage sign in, from **Accounts** in the Vantage Administrator console: unlocking an account, issuing a temporary password, resetting a second factor, sending a sign-in link, ending sessions, or correcting the EDIPI a card signs in with. Every action is written to the platform audit trail. Where the person holds authority, a temporary password, a second-factor reset or a CAC change waits for a second member of Vantage staff to approve it.',
       ],
       workflows: [
         {
@@ -239,19 +241,20 @@ export const USERS: ManualChapter = {
           title: 'Help a person sign in again',
           purpose: 'Restore a person’s access after a lockout, a lost device or a wrong EDIPI.',
           when: 'A help request reaches Vantage support, and the person’s identity has been confirmed.',
-          needs: ['The person’s username, name, email or EDIPI, and the reason, such as the ticket number and how identity was confirmed.'],
+          needs: ['The person’s username, name, email or EDIPI.', 'For a CAC change, or a change that waits for approval, the reason: the ticket number and how identity was confirmed.'],
           steps: [
             { text: 'In the Vantage Administrator console, select **Accounts** and search for the person.' },
             { text: 'Choose the action: **Unlock**, **Temp password**, **Reset 2FA** to clear their second factor, **Email sign-in**, **Sign out**, or **CAC link** to correct their EDIPI.' },
-            { text: 'Give the reason and select **Carry out**.' },
+            { text: 'Read the confirmation and select its button: **Unlock**, **Set password**, **Reset**, **Send** or **Sign out**. **CAC link** asks for the **EDIPI** and **Why**; select **Save**.' },
+            { text: 'Where the person holds authority, a temporary password, a second-factor reset or a CAC change needs a second member of Vantage staff. Say **Why**, select **Ask for approval**, and once they approve, select **Carry out** under **Approvals**.' },
             { text: 'For a temporary password, copy it at once and give it to the person by a channel you trust. It is shown once, and they choose their own at sign-in.' },
           ],
-          result: 'The person can sign in again. The action and its reason are in the platform audit trail.',
+          result: 'The person can sign in again. The action is in the platform audit trail, with its reason where one was asked.',
           mistakes: ['Changing an EDIPI that is not wrong. A changed EDIPI signs the person out everywhere and makes them prove the new one with their card.'],
           troubleshooting: [
             { problem: 'The person’s Unit Manager could fix it.', fix: 'Unlocks, sign-outs and EDIPI entries inside a Unit Instance are also done by its Unit Managers in the Unit Manager console.' },
           ],
-          permissions: 'Vantage Administrators.',
+          permissions: 'Lead Vantage Administrators, Vantage Administrators and Vantage Support. Only a Lead Vantage Administrator changes the sign-in of another member of Vantage staff.',
         },
       ],
     },

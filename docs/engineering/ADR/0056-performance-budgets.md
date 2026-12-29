@@ -36,10 +36,10 @@ and exits 1 when one is over; `tests/server/perfBudgets.test.ts` runs the same i
 there makes 40 accounts, not 500: its stall budget is the held loop, not the import's length, and its statement budget,
 set for 500 rows, comes down by the 32 statements each row adds, so 40 rows are held to exactly what they run (1,413).
 
-Statement budgets are exact ceilings. Time and stall budgets leave room for a slower machine. Every scenario fails on
-`30835d3` and passes now: one handoff by its statements alone (the old code took 14 ms, inside the time budget, but
-ran 2,120 statements), every other by its time or held loop as well. Bundle budgets are today's sizes, rounded up to the
-kilobyte; a later change lowers them.
+Statement budgets are exact ceilings. Time and stall budgets leave room for a slower machine. Every scenario in the
+first table fails on `30835d3` and passes now: one handoff by its statements alone (the old code took 14 ms, inside the
+time budget, but ran 2,120 statements), every other by its time or held loop as well. Bundle budgets are today's sizes,
+rounded up to the kilobyte; a later change lowers them.
 
 | Scenario | Before | Now | Budget |
 |---|---|---|---|
@@ -50,6 +50,31 @@ kilobyte; a later change lowers them.
 | Account import, 500 rows at 600,000 iterations | loop held for the whole import (40 rows 3.1 s) | 16,133 statements, longest hold 75 ms | 16,133 statements (32 a row), 1,000 ms held |
 | Password change at 600,000 iterations | 85 ms held | 2 ms held | 40 ms held |
 
+Added since, for the reads people use most:
+
+| Scenario | Before | Now | Budget |
+|---|---|---|---|
+| Team workload, unit of 300, 5,000 open documents | 2,453 statements, 391 ms | 28 statements, 128 ms | 28 statements, 300 ms |
+| Queue page, 200 rows of 5,000 | not measured before | 15 statements, 198 ms | 15 statements, 500 ms |
+| Clear queue, 20,000 documents | not measured before | 216,175 statements, longest hold 1.3 to 1.9 s | 216,175 statements (10.8 a row), 4,000 ms held |
+| Sheet import, 19,999 rows with a procedure and four figures each | not measured before | 739,995 statements, longest hold 9.0 to 12.1 s | 739,995 statements (37 a row), 25,000 ms held |
+
+Clearing a queue deletes every document, and writes each one to the audit trail, in one transaction, so everyone else
+waits until it is done: about a tenth of a second for each thousand documents. That is longer than the second an account
+import is held to. It stands as it is until the owner decides otherwise, because splitting it would lose two things: the
+deletion happens whole or not at all, and each holder gets one notice for it. The budget keeps the wait from growing
+unseen.
+
+The sheet import was first measured on 2026-12-28, on a 4-core Intel Xeon at 2.10 GHz with Node 22.24.0 and an in-memory
+database, while other work kept every core busy: five imports held the loop between 9.0 and 12.1 s, of which about 8 s was
+the import's own processor time. 19,999 rows is the largest sheet an import reads, because its limit of 20,000 counts the
+heading row. A row under a procedure with four figures runs 37 statements. Without a procedure a row runs 7, and the same
+sheet held the loop for 2.5 s. One to two seconds of either is reading, checking and diagnosing the rows before anything
+is written. The rest is one transaction, which is what keeps a failed import from leaving half a sheet, so everyone else
+waits until it is done. Whether a wait that long is acceptable is the owner's decision, and the import writes as it did.
+The suite imports 300 rows and holds them to their statements (11,132). At that size the time budget says nothing, so the
+held loop is checked at the full size by `node scripts/perf.ts sheet-import`.
+
 ### 2. Handoff candidates
 
 `handoffCandidatesFor` reads each unit's roster once and builds every scope on it at once with `scopesFor`, which is
@@ -57,8 +82,9 @@ parity-tested against `scopeFor`. The bulk list reads the selected cases in one 
 still decided case by case, by the same `readable` and `mayClaim`. The roster's order now names every key: rank, last
 name, first name, then the order people joined the unit. The old statement sorted by rank and last name only, so people
 who shared both came in whatever order the plan gave (the order their accounts were made once the database had
-statistics, the order they joined before); they now go by first name. The bulk list sorts by full name, as before, so
-there only people with the very same name could change places.
+statistics, the order they joined before); they now go by first name. The bulk list was sorted by full name, which is by
+first name, and this change first left it so. It has since taken the roster's own keys as well, across every unit in the
+selection, so a leader finds the same person in the same place from the queue and from a document's page.
 
 ### 3. Goal progress
 

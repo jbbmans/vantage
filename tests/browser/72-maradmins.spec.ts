@@ -20,7 +20,7 @@ async function feed(request: APIRequestContext, on: boolean) {
   expect(res.ok(), await res.text()).toBeTruthy();
 }
 
-test('a message is marked for the Marine it names, shows its deadline and its text, and the one it supersedes shows as cancelled', async ({ page, request }) => {
+test('a message is marked for the Marine it names, shows its deadline and its text, and the one it supersedes shows as cancelled', async ({ page, request, browser }) => {
   await ensureSetup(request);
   await feed(request, true);
   try {
@@ -56,6 +56,48 @@ test('a message is marked for the Marine it names, shows its deadline and its te
     const cancelled = page.getByRole('dialog', { name: 'MARADMIN 902/29' });
     await expect(cancelled).toContainText('Cancelled by MARADMIN 901/29');
     await expect(cancelled).toContainText('Vantage holds this message’s title, not its text.');
+
+    // The day Vantage read the message is the reader's day: at 2330Z on 30 September it is 1 October in Tokyo.
+    const tokyo = await browser.newContext({ timezoneId: 'Asia/Tokyo', storageState: await page.context().storageState() });
+    const abroad = await tokyo.newPage();
+    await abroad.route('**/api/maradmins/*', async (route) => {
+      const response = await route.fetch();
+      await route.fulfill({ response, json: { ...await response.json(), fetched_at: '2026-09-30T23:30:00.000Z' } });
+    });
+    await abroad.goto('/maradmins');
+    await abroad.getByRole('button', { name: /LATERAL MOVE INTO PMOS 3451/ }).first().click();
+    await expect(abroad.getByRole('dialog', { name: 'MARADMIN 901/29' })).toContainText('on marines.mil, 01 Oct 26.');
+    await tokyo.close();
+  } finally {
+    await feed(request, false);
+  }
+});
+
+test('a list that could not be read says so and reads again when asked, and a link to a message outside the list names it', async ({ page, request }) => {
+  await ensureSetup(request);
+  await feed(request, true);
+  try {
+    await registerAs(page, unique('reader'), { rank_id: 'Cpl', mos: '3451' });
+    // The list alone: a message's own address goes on past it.
+    const list = /\/api\/maradmins(?:\?|$)/;
+    await page.route(list, (route) => route.fulfill({ status: 500, contentType: 'application/json', body: JSON.stringify({ error: 'Database is locked' }) }));
+    await page.goto('/maradmins?open=999%2F20');
+    const failure = page.getByRole('alert').filter({ hasText: 'The MARADMIN list could not load' });
+    await expect(failure).toBeVisible();
+    await expect(page.getByText('No messages cached yet')).toHaveCount(0);
+    const outside = page.getByText('MARADMIN 999/20 is not in the list below', { exact: false });
+    await expect(outside, 'nothing is known of a list not read').toHaveCount(0);
+
+    await page.unroute(list);
+    await failure.getByRole('button', { name: 'Try again' }).click();
+    await expect(page.getByText('MARADMIN 901/29', { exact: true })).toBeVisible();
+    await expect(failure).toHaveCount(0);
+    await expect(outside).toBeVisible();
+
+    // One that is in the list opens from its link, and nothing says it is missing.
+    await page.goto('/maradmins?open=901%2F29');
+    await expect(page.getByRole('dialog', { name: 'MARADMIN 901/29' })).toBeVisible();
+    await expect(page.getByText('is not in the list below', { exact: false })).toHaveCount(0);
   } finally {
     await feed(request, false);
   }

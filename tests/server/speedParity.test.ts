@@ -24,7 +24,11 @@ import { metricsReport, measuresByWindow, monthlyBuckets, BY_LAST_DAY, type Metr
 import { goalsProgress, goalProgressFor, legacyMetricId, countsEntries, DIRECTIONS, AGGREGATIONS, type GoalRow } from '../../server/services/goals.ts';
 import { handoffCandidates } from '../../server/services/cases.ts';
 import { bulkHandoffCandidates } from '../../server/services/bulkWork.ts';
-import { readable, mayClaim, mayReassign, getItem } from '../../server/services/work.ts';
+import { readable, mayClaim, mayReassign, getItem, type WorkItemRow } from '../../server/services/work.ts';
+import { stageOf } from '../../server/services/cases.ts';
+import { contributionCounts, teamWorkload } from '../../server/services/record.ts';
+import { readableSubtree } from '../../server/services/dashboard.ts';
+import { zonedDay } from '../../server/lib/clock.ts';
 import { applyAccounts, type RosterRow } from '../../server/services/accountImport.ts';
 import { hashPassword, hashPasswords, verifyPassword } from '../../server/lib/crypto.ts';
 import {
@@ -168,7 +172,7 @@ function refProgress(input: { measures: Measure[]; metricId: string; direction: 
   if (input.direction === 'completion') { const met = Boolean(input.completed); return { current, percent: met ? 100 : 0, met, outcomes, contributors }; }
   if (target == null) return { current, percent: 0, met: false, outcomes, contributors };
   if (input.direction === 'threshold') { const met = current >= target; return { current, percent: met ? 100 : clampPercent((current / target) * 100), met, outcomes, contributors }; }
-  if (input.direction === 'decrease') { const span = baseline - target; const met = current <= target; return { current, percent: span <= 0 ? (met ? 100 : 0) : clampPercent(((baseline - current) / span) * 100), met, outcomes, contributors }; }
+  if (input.direction === 'decrease') { const span = baseline - target; const at = outcomes === 0 && span > 0 ? baseline : current; const met = at <= target; return { current: at, percent: span <= 0 ? (met ? 100 : 0) : clampPercent(((baseline - at) / span) * 100), met, outcomes, contributors }; }
   const span = target - baseline;
   const met = current >= target;
   return { current, percent: span <= 0 ? (met ? 100 : 0) : clampPercent(((current - baseline) / span) * 100), met, outcomes, contributors };
@@ -341,6 +345,7 @@ function refGoalProgress(ctx: AppContext, goal: GoalRow): GoalProgress {
     const present = [...new Set(counted.filter((t) => t.kind === 'quantity').map((t) => t.unit))];
     if (present.length) mismatch = ` Nothing was counted, because the work in this period is measured in ${present.join(', ')} rather than ${goal.unit_label || 'items'}.`;
   }
+  if (!mismatch && direction === 'decrease' && result.outcomes === 0 && target != null && !result.met) mismatch = ' Nothing has counted yet, so it stands where it starts.';
   return {
     ...result,
     basis: `Counted ${aggregation === 'sum' ? 'by adding' : `by taking the ${aggregation}`} ${who} ${period}${filterText ? `, where ${filterText}` : ''}.${mismatch}`,
@@ -372,7 +377,12 @@ function refBulkHandoff(ctx: AppContext, user: SessionUser, scope: Scope, ids: s
     if (!row || !readable(scope, user, row) || (row.claimed_by !== user.id && !mayReassign(scope, user, row))) continue;
     for (const person of refHandoff(ctx, user, scope, id, scopes)) people.set(person.id, person);
   }
-  return [...people.values()].sort((a, b) => a.name.localeCompare(b.name));
+  // In the order one case's list shows them. The list was sorted by full name, so by first name, until the two were made one.
+  const order = ctx.db.prepare(
+    `SELECT u.id FROM users u LEFT JOIN ranks r ON r.id = u.rank_id WHERE u.id IN (SELECT value FROM json_each(?))
+      ORDER BY r.sort DESC, u.last_name, u.first_name, (SELECT MIN(um.rowid) FROM unit_members um WHERE um.user_id = u.id)`,
+  ).all(JSON.stringify([...people.keys()])) as Array<{ id: string }>;
+  return order.map(({ id }) => people.get(id)!);
 }
 
 /**
@@ -738,8 +748,7 @@ test('who a case can be handed to is who it was, for one case and for a bulk sel
       try { actual = handoffCandidates(ctx, user, scope, id); } catch (error) { actual = (error as Error).message; }
       assert.deepEqual(actual, expected, `${who} handing off ${id}`);
     }
-    // The bulk list sorts by full name, so only people with the very same name could come in another order, and those
-    // joined here in the order their accounts were made.
+    // The bulk list draws on several cases and units, and puts everyone in the order one case's list has them.
     for (const ids of [items, items.slice(0, 5), [...items].reverse(), ['no-such-item', ...items.slice(3, 9)]]) {
       assert.deepEqual(bulkHandoffCandidates(ctx, user, scope, ids), refBulkHandoff(ctx, user, scope, ids));
     }
@@ -754,6 +763,133 @@ test('people of the same rank and last name are listed by first name, then in th
   // Avery (made fourth, joined second), Avery (made second, joined fourth), Blake, Casey, Drew.
   assert.deepEqual(listed, [3, 1, 4, 2, 0]);
   assert.deepEqual(reversedPlan(order), listed, 'the same when SQLite reverses what the plan decides');
+});
+
+// Team workload.
+
+const WORK_STAGES = ['not_started', 'researching', 'ready_for_action', 'waiting', 'blocked', 'verification_required', 'resolved', 'not_applicable'];
+const STATE_OF: Record<string, string> = { not_started: 'open', waiting: 'waiting', blocked: 'waiting', resolved: 'resolved', not_applicable: 'not_applicable' };
+
+/** One document as the workload reads it: held or not, shared or private, deleted or not. */
+function seedDocument(key: string, d: { unit: string; holder?: string | null; stage?: string; due?: string | null; visibility?: string; deleted?: boolean }): string {
+  const id = newId();
+  const at = new Date().toISOString();
+  ctx.db.prepare(`INSERT INTO work_items (id, unit_id, owner_id, visibility, natural_key, row_hash, title, reference, due_date, state, stage, claimed_by, claimed_at, deleted_at, created_at, updated_at)
+                  VALUES (?, ?, ?, ?, ?, 'x', 'Reconcile claim', ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+    .run(id, d.unit, op.id, d.visibility ?? 'unit', key, key, d.due ?? null, STATE_OF[d.stage ?? 'not_started'] ?? 'in_progress', d.stage ?? 'not_started',
+      d.holder ?? null, d.holder ? at : null, d.deleted ? at : null, at, at);
+  return id;
+}
+
+function seedEvent(e: { item: string; actor: string | null; kind: string; at: string; body?: Record<string, unknown>; supersedes?: string | null }): string {
+  const id = newId();
+  ctx.db.prepare('INSERT INTO work_events (id, work_item_id, unit_id, actor_id, kind, body, supersedes_id, occurred_at, created_at) VALUES (?, ?, NULL, ?, ?, ?, ?, ?, ?)')
+    .run(id, e.item, e.actor, e.kind, JSON.stringify(e.body ?? {}), e.supersedes ?? null, e.at, e.at);
+  return id;
+}
+
+/** The figures beside each name as one read a person gave them, kept as the reference. */
+function refMembers(unitId: string, user: SessionUser, scope: Scope, w: { from: string; to: string }) {
+  const reach = readableSubtree(ctx, scope, unitId);
+  const detail = reach.units.filter((u) => reach.detailIn.has(u));
+  const today = zonedDay(ctx.config.timezone);
+  const open = (ctx.db.prepare(`SELECT * FROM work_items WHERE unit_id IN (${reach.units.map(() => '?').join(',')}) AND visibility = 'unit' AND deleted_at IS NULL`).all(...reach.units) as WorkItemRow[])
+    .filter((i) => !['resolved', 'not_applicable'].includes(stageOf(i)));
+  const last = ctx.db.prepare(`SELECT MAX(e.occurred_at) AS at FROM work_events e JOIN work_items w ON w.id = e.work_item_id
+    WHERE e.actor_id = ? AND w.unit_id IN (${detail.map(() => '?').join(',')}) AND w.visibility = 'unit' AND w.deleted_at IS NULL`);
+  return (id: string) => {
+    const held = open.filter((i) => i.claimed_by === id && detail.includes(i.unit_id!));
+    return {
+      assigned: held.length,
+      waiting: held.filter((i) => stageOf(i) === 'waiting').length,
+      blocked: held.filter((i) => stageOf(i) === 'blocked').length,
+      overdue: held.filter((i) => i.due_date && i.due_date < today).length,
+      ...contributionCounts(ctx, id, w, detail),
+      last_recorded_at: (last.get(id, ...detail) as { at: string | null }).at,
+    };
+  };
+}
+
+test('each Marine\'s figures in the team workload are what one read a person gave, over the units whose records the reader opens', () => {
+  const r = seeded(83);
+  const actors = people.slice(0, -2);
+  // A reader who opens member records in G8 and only reads work in G8-A beneath it.
+  const partial = newId();
+  const now = new Date().toISOString();
+  ctx.db.prepare(`INSERT INTO users (id, username, password_hash, first_name, last_name, rank_id, active, created_at, updated_at) VALUES (?, 'parity.partial', 'x', 'Jordan', 'Adams', 'Sgt', 1, ?, ?)`).run(partial, now, now);
+  for (const [unit, bits] of [['G8', PERMISSIONS.VIEW_RECORDS | PERMISSIONS.VIEW_MEMBER_DETAIL], ['G8-A', PERMISSIONS.VIEW_RECORDS]] as const) {
+    const role = newId();
+    ctx.db.prepare("INSERT INTO roles (id, unit_id, name, position, permissions, created_at) VALUES (?, ?, 'Records Reader', 0, ?, ?)").run(role, unit, bits, now);
+    ctx.db.prepare('INSERT INTO unit_members (unit_id, user_id, billet, is_primary, joined_at) VALUES (?, ?, NULL, 0, ?)').run(unit, partial, now);
+    ctx.db.prepare('INSERT INTO member_roles (user_id, role_id, unit_id, granted_by, created_at) VALUES (?, ?, ?, NULL, ?)').run(partial, role, unit, now);
+  }
+  const documents = Array.from({ length: 90 }, (_, i) => seedDocument(`LOAD-${i}`, {
+    unit: r.pick(UNITS), holder: r.chance(0.7) ? r.pick(actors) : null, stage: r.pick(WORK_STAGES), due: r.chance(0.6) ? zonedDay(ctx.config.timezone, r.int(-20, 20)) : null,
+    visibility: r.chance(0.1) ? 'private' : 'unit', deleted: r.chance(0.08),
+  }));
+  // Few documents and checks, so a document is worked by several people, a check is read again and an entry is corrected.
+  const written: string[] = [];
+  ctx.db.transaction(() => {
+    for (let i = 0; i < 1500; i += 1) {
+      const kind = r.pick(['observation', 'finding', 'note', 'decision', 'action_submitted', 'verification', 'verification', 'verification', 'resolved', 'handed_off', 'claimed']);
+      written.push(seedEvent({
+        item: r.pick(documents), actor: r.chance(0.05) ? null : r.pick(actors), kind, at: `${dayAt(r.int(-60, 20))}T${String(r.int(0, 23)).padStart(2, '0')}:00:00.000Z`,
+        body: kind === 'verification' ? { check: r.pick(['condition_cleared', 'posted']), result: r.pick(['verified', 'verified', 'not_verified']) } : {},
+        supersedes: written.length && r.chance(0.15) ? r.pick(written) : null,
+      }));
+    }
+  })();
+
+  const windows = [{ from: dayAt(-30), to: dayAt(0) }, { from: dayAt(-200), to: dayAt(200) }, { from: dayAt(100), to: dayAt(130) }];
+  let counted = 0, still = 0;
+  for (const [who, unit] of [[op.id, 'G8'], [op.id, 'G8-A'], [partial, 'G8']]) {
+    const user = sessionUser(who);
+    const scope = scopeFor(ctx, user);
+    const reach = readableSubtree(ctx, scope, unit);
+    if (who === partial) assert.deepEqual([reach.units.includes('G8-A'), [...reach.detailIn]], [true, ['G8']], 'the reader opens member records in one of the units read');
+    for (const w of windows) {
+      const reference = refMembers(unit, user, scope, w);
+      const { members } = teamWorkload(ctx, user, scope, unit, w);
+      assert.ok(members.length > 3);
+      for (const { id, name, rank_abbr: _rank, billet: _billet, team: _team, ...figures } of members) {
+        assert.deepEqual(figures, reference(id), `${name} in ${unit}, ${w.from} to ${w.to}`);
+        if (figures.verified_outcomes && figures.verified_outcomes < figures.verification_actions) counted += 1;
+        if (!figures.last_recorded_at) still += 1;
+      }
+    }
+  }
+  assert.ok(counted > 10, 'people whose verifications were corrected, overtaken or read twice');
+  assert.ok(still > 0, 'and people with nothing recorded, listed all the same');
+});
+
+test('the team workload runs the same statements for a team of five as for one of forty', () => {
+  const user = sessionUser(op.id);
+  const at = `${dayAt(-3)}T12:00:00.000Z`;
+  const team = (unit: string, size: number) => {
+    addUnit(unit, 'G8');
+    for (let i = 0; i < size; i += 1) {
+      const id = newId();
+      ctx.db.prepare(`INSERT INTO users (id, username, password_hash, first_name, last_name, rank_id, active, created_at, updated_at) VALUES (?, ?, 'x', 'Blake', 'Cruz', 'Cpl', 1, ?, ?)`).run(id, `${unit.toLowerCase()}.${i}`, at, at);
+      ctx.db.prepare('INSERT INTO unit_members (unit_id, user_id, billet, is_primary, joined_at) VALUES (?, ?, NULL, 0, ?)').run(unit, id, at);
+      seedEvent({ item: seedDocument(`${unit}-${i}`, { unit, holder: id }), actor: id, kind: 'observation', at });
+    }
+  };
+  team('G8-FEW', 5);
+  team('G8-MANY', 40);
+  const count = (unit: string, size: number) => {
+    const scope = scopeFor(ctx, user);
+    const prepare = ctx.db.prepare;
+    let n = 0;
+    ctx.db.prepare = ((sql: string) => { n += 1; return prepare.call(ctx.db, sql); }) as typeof ctx.db.prepare;
+    try {
+      const { members } = teamWorkload(ctx, user, scope, unit, { from: dayAt(-30), to: dayAt(0) });
+      assert.deepEqual([members.length, members.every((m) => m.assigned === 1 && m.research_actions === 1 && m.last_recorded_at === at)], [size, true]);
+    } finally { ctx.db.prepare = prepare; }
+    return n;
+  };
+  const few = count('G8-FEW', 5);
+  const many = count('G8-MANY', 40);
+  assert.equal(many, few, `forty Marines read ${many} statements, five read ${few}`);
 });
 
 // Password hashing.

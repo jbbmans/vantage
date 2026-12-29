@@ -9,8 +9,10 @@ import { QueryFailure } from '@/components/QueryFailure';
 import { DateText, PageShell } from '@/components/common';
 import { invalidateDomains, useIdentity, useReportDrafts } from '@/lib/queries';
 import * as api from '@/lib/api';
+import { stillWaiting } from '@/lib/nextPage';
 import { rangeForPeriod, dayKey } from '../../../shared/metrics';
 import { CUSTOM_PERIOD, rangeLabel, rangeProblems } from '../../../shared/dateRange';
+import { REPORT_LIMITS } from '../../../shared/api/misc';
 import DateRangePicker from '@/components/DateRangePicker';
 import { timeAgo } from '@/lib/utils';
 import { calendarNow } from '@/lib/calendar';
@@ -39,7 +41,11 @@ export function DraftList({ onOpen, embedded }: { onOpen: (id: string) => void; 
   const list = useMemo(() => (drafts.data?.pages ?? []).flatMap((p) => p.drafts), [drafts.data]);
   // The last page takes its button away, so the keyboard is left on the count that says the list is whole.
   const count = useRef<HTMLParagraphElement>(null);
-  const more = async () => { const next = await drafts.fetchNextPage(); if (!next.hasNextPage && !next.isError) count.current?.focus(); };
+  const more = async () => {
+    const waiting = stillWaiting();
+    const next = await drafts.fetchNextPage();
+    if (waiting() && !next.hasNextPage && !next.isError) count.current?.focus();
+  };
   const [creating, setCreating] = useState(false);
   const [title, setTitle] = useState('');
   const [choice, setChoice] = useState<{ period: string; from?: string; to?: string }>({ period: 'fiscalQuarter' });
@@ -109,7 +115,7 @@ export function DraftList({ onOpen, embedded }: { onOpen: (id: string) => void; 
             </ul>
             {/* How many are shown is said as it changes; the button stays where it was pressed while more remain. */}
             <div className="mt-3 flex flex-wrap items-center gap-3">
-              <p ref={count} tabIndex={-1} role="status" className="text-xs text-ink-3">{drafts.hasNextPage ? `Showing the ${list.length} most recently changed.` : `${list.length} package${list.length === 1 ? '' : 's'}.`}</p>
+              <p ref={count} tabIndex={-1} role="status" className="text-xs text-ink-3">{drafts.hasNextPage ? `Showing the ${list.length} most recently changed.` : `${list.length} report${list.length === 1 ? '' : 's'}.`}</p>
               {drafts.hasNextPage ? <Button size="sm" onClick={more} loading={drafts.isFetchingNextPage}>{drafts.isFetchNextPageError ? 'Try again' : 'Show more'}</Button> : null}
             </div>
             </>
@@ -137,10 +143,10 @@ export function DraftList({ onOpen, embedded }: { onOpen: (id: string) => void; 
 
       <Dialog
         open={creating} onOpenChange={setCreating} title="New report" size="sm"
-        description="Name it and pick the period it covers. The title can change later; the period stays as you set it here, and only records dated inside it can be cited."
+        description="Name it and pick the period it covers. The title can change later; the period stays as you set it here, and only records with at least one day inside it can be cited."
         footer={<><Button variant="ghost" onClick={() => setCreating(false)}>Cancel</Button><Button variant="primary" loading={busy} disabled={Boolean(problem)} onClick={create}>Start</Button></>}
       >
-        <Field label="Title"><Input autoFocus value={title} onChange={(e) => setTitle(e.target.value)} placeholder={`${named} input`} /></Field>
+        <Field label="Title"><Input autoFocus value={title} maxLength={REPORT_LIMITS.title} onChange={(e) => setTitle(e.target.value)} placeholder={`${named} input`} /></Field>
         <Field label="Period" hint={custom ? undefined : `${days.from} to ${days.to}`}>
           <DateRangePicker stacked everyEdit presets={STUDIO_PERIODS} seed={studioSeed} value={choice} errors={dayErrors} onChange={choose} className="w-full" />
         </Field>

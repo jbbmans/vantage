@@ -12,7 +12,7 @@ import type { LimitGroup, LimitKey, LimitUnit } from '../limits.ts';
 import type { PlatformPermission, PlatformRole } from '../permissions.ts';
 import type { MaintenanceWindow, RuntimeSettings, SettingChange } from '../settings.ts';
 import type {
-  AccessGrant, CountChange, HoldableType, InstanceFlag, InstanceOperations, LegalHold, OrgCounts, OrgRoleHolder, PublicOrg, RestoreMethod,
+  AccessGrant, CountChange, HoldableType, InstanceFlag, InstanceOperations, OrgCounts, OrgHold, OrgRoleHolder, PublicOrg, RestoreMethod,
   OrgCatalog, PermissionCatalogEntry, RoleCatalogEntry, UpgradeFailure, UpgradeReview, UpgradeStatus, WithheldFlag,
 } from './orgs.ts';
 import type { AccountRef } from '../types.ts';
@@ -61,7 +61,8 @@ export interface DeploymentPosture {
 /** Where the audit records go besides this database. */
 export interface AuditForwardingStatus {
   stdout: boolean;
-  syslog: null | { target: string; transport: string; connected: boolean; sent: number; dropped: number; queued: number; lastError: string | null };
+  /** `waitingSince` is when the oldest record still waiting was written; `late` when that is longer than a working collector takes. */
+  syslog: null | { target: string; transport: string; connected: boolean; sent: number; dropped: number; queued: number; waitingSince: string | null; late: boolean; lastError: string | null };
 }
 
 // Health, build and schema (ADR-0011)
@@ -587,6 +588,6 @@ export interface LimitApprovalAnswer { approval: LimitApproval }
 
 // Holds, guidance and the service archive
 
-export interface PlatformHolds { holds: LegalHold[]; holdableTypes: readonly HoldableType[] }
+export interface PlatformHolds { holds: OrgHold[]; holdableTypes: readonly HoldableType[] }
 export interface PlatformCaseGuidance { entries: GuidanceRecord[] }
 export interface InstanceImported { ok: true; counts: Record<string, number>; note: string }

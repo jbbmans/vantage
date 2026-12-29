@@ -2,15 +2,22 @@ import { Link } from 'react-router-dom';
 import { BookOpen, CheckCircle2, CircleDashed } from 'lucide-react';
 import { Badge, Panel } from '@/components/ui/primitives';
 import LifecycleBars from '@/components/fmra/LifecycleBars';
+import { useModulesOff } from '@/lib/useNav';
 import type { CaseEvent } from '../../../shared/procedures';
 import { diagnose, METHODS, type MethodKey } from '../../../shared/fmra';
 
 const LIFECYCLE_FIELDS = ['commitment_amount', 'obligation_amount', 'delivered_amount', 'paid_amount'] as const;
 
-function lifecycleFigures(events: CaseEvent[]) {
+/** What stands recorded for a field, oldest first: a value corrected since is left out, and the history keeps it. */
+function standingOf(events: CaseEvent[]) {
   const superseded = new Set(events.map((e) => e.supersedes_id).filter(Boolean));
-  const standing = events.filter((e) => !superseded.has(e.id));
-  const latest = (field: string) => standing.filter((e) => e.kind === 'observation' && e.body.field === field).at(-1);
+  const standing = events.filter((e) => e.kind === 'observation' && !superseded.has(e.id));
+  return (field: string) => standing.filter((e) => e.body.field === field);
+}
+
+function lifecycleFigures(events: CaseEvent[]) {
+  const recordedFor = standingOf(events);
+  const latest = (field: string) => recordedFor(field).at(-1);
   const recorded = LIFECYCLE_FIELDS.map((f) => latest(f));
   const cents = recorded.map((e) => (e && !e.body.not_shown && Number.isSafeInteger(e.body.amount_cents) ? (e.body.amount_cents as number) : null));
   const method = (latest('purchase_method')?.body.value_text || null) as MethodKey | null;
@@ -44,7 +51,8 @@ export function BalanceReading({ events }: { events: CaseEvent[] }) {
 export function EvidencePanel({ events }: { events: CaseEvent[] }) {
   const { method } = lifecycleFigures(events);
   const m = method ? METHODS[method] : null;
-  const examined = (field: string) => events.filter((e) => e.kind === 'observation' && e.body.field === field);
+  const examined = standingOf(events);
+  const referenceOn = !useModulesOff().has('reference');
   if (!m) return null;
   const groups: Array<{ key: 'request' | 'receipt' | 'payment'; label: string; field: string }> = [
     { key: 'request', label: 'Request and order', field: 'ksd_request' },
@@ -52,7 +60,7 @@ export function EvidencePanel({ events }: { events: CaseEvent[] }) {
     { key: 'payment', label: 'Payment', field: 'ksd_payment' },
   ];
   return (
-    <Panel title={`Evidence for a ${m.short} purchase`} subtitle="Key supporting documentation, by the event it proves" action={<Link to={`/reference?tab=methods&method=${m.key}`} className="text-xs font-medium text-accent hover:underline">Method</Link>}>
+    <Panel title={`Evidence for a ${m.short} purchase`} subtitle="Key supporting documentation, by the event it proves" action={referenceOn && <Link to={`/reference?tab=methods&method=${m.key}`} className="text-xs font-medium text-accent hover:underline">Method</Link>}>
       <ul className="space-y-3.5">
         {groups.map((g) => {
           const seen = examined(g.field);

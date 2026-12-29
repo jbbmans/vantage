@@ -131,7 +131,7 @@ export const DECLARATIONS: Record<string, TableDeclaration> = {
   record_imports: {
     purpose: 'A person’s import of their own records: the file while they review it, what they chose, and what it did, so it can be undone.',
     authority: 'Voluntarily provided by the person about their own record.',
-    access: 'The person only. The file’s bytes go when it is imported, cancelled or a day old.',
+    access: 'The person only. The file’s bytes go when it is imported, cancelled or a day old, and what its rows said when it is imported.',
     columns: {
       id: 'technical', user_id: 'identifier', status: 'technical', source_kind: 'technical', filename: 'none', size_bytes: 'technical', sha256: 'technical',
       content: 'performance', plan: 'performance', review: 'performance', results: 'technical',
@@ -156,7 +156,7 @@ export const DECLARATIONS: Record<string, TableDeclaration> = {
   audit_log: {
     purpose: 'Who did what, so access to somebody else’s record can be answered for. Hash-chained so an entry cannot be removed without detection.',
     authority: 'Security and accountability logging. Required to demonstrate the access controls work.',
-    access: 'The owner. A person sees the entries where somebody else acted on their record, without addresses. They also see those they wrote themselves and those on their account nobody did, without addresses or anyone’s ids. A unit’s access log and the trails can be narrowed to one person, inside what they already show.',
+    access: 'A Unit Instance’s entries: its Lead Unit Managers, Unit Managers, Records Officers and Unit Auditors. The service’s own: Lead Vantage Administrators, Vantage Administrators and Vantage Auditors. One unit’s, without addresses: anyone whose unit role lets them view its access log, and Vantage staff while the Unit Instance grants them access. A person sees the entries where somebody else acted on their record, without addresses. They also see those they wrote themselves and those on their account nobody did, without addresses or anyone’s ids. A unit’s access log and the trails can be narrowed to one person, inside what they already show.',
     columns: {
       id: 'technical', seq: 'technical', actor_id: 'identifier', action: 'none', entity: 'none', entity_id: 'technical',
       subject_id: 'identifier', unit_id: 'employment', detail: 'technical', ip: 'technical', at: 'technical',
@@ -178,7 +178,7 @@ export const DECLARATIONS: Record<string, TableDeclaration> = {
   retention_schedules: {
     purpose: 'How long each kind of record is kept and what happens then, with the authority it is kept under.',
     authority: 'Records management. The schedule itself is the instrument, so it is retained as long as the records it governs.',
-    access: 'The owner.',
+    access: 'The Unit Instance’s Lead Unit Managers and Records Officers.',
     columns: {
       id: 'technical', record_type: 'none', retain_days: 'none', disposition: 'none', authority: 'none',
       notes: 'none', enabled: 'none', created_at: 'technical', updated_at: 'technical', org_id: 'technical',
@@ -187,7 +187,7 @@ export const DECLARATIONS: Record<string, TableDeclaration> = {
   legal_holds: {
     purpose: 'Which records are frozen against disposition, why, and who froze them.',
     authority: 'Preservation obligation. A hold naming a person is about that person, so it is treated as identifying.',
-    access: 'The owner.',
+    access: 'The Unit Instance’s Lead Unit Managers and Records Officers, for its own holds and those on the whole service. Lead Vantage Administrators, for those on the whole service. Everyone else who holds a role in the Unit Instance’s console sees only how many are open.',
     columns: {
       id: 'technical', scope: 'none', subject_id: 'identifier', record_type: 'none', reason: 'employment',
       placed_by: 'identifier', placed_at: 'technical', released_by: 'identifier', released_at: 'technical', org_id: 'technical',
@@ -196,7 +196,7 @@ export const DECLARATIONS: Record<string, TableDeclaration> = {
   disposition_runs: {
     purpose: 'What disposition did on each run, which is the evidence that retention was applied as written.',
     authority: 'Records management accountability.',
-    access: 'The owner.',
+    access: 'The Unit Instance’s Lead Unit Managers and Records Officers. Everyone else who holds a role in its console, and Vantage staff, see only when the last one ran.',
     columns: {
       id: 'technical', actor_id: 'identifier', dry_run: 'none', record_type: 'none', disposition: 'none',
       eligible: 'none', acted: 'none', held: 'none', detail: 'technical', at: 'technical', org_id: 'technical',
@@ -205,7 +205,7 @@ export const DECLARATIONS: Record<string, TableDeclaration> = {
   personnel_sync_runs: {
     purpose: 'Every applied roster sync and what it changed, so a person can be told why their record changed under them.',
     authority: 'Records management accountability for the personnel feed.',
-    access: 'The owner.',
+    access: 'The Unit Instance’s Lead Unit Managers and Unit Managers. Everyone else who holds a role in its console sees the last one’s source, time and counts; Vantage staff see only when it ran.',
     columns: {
       id: 'technical', source: 'technical', actor_id: 'identifier', dry_run: 'none', rows_seen: 'none',
       created: 'none', updated: 'none', separated: 'none', conflicts: 'none', detail: 'technical', at: 'technical', org_id: 'technical',

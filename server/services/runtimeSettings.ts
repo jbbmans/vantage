@@ -54,7 +54,7 @@ export const runtimeSchema = z.object({
   metrics: z.object({
     currency_label: z.string().trim().min(1).max(30),
     currency_symbol: z.string().trim().max(4),
-    value_types: z.array(z.object({ key: z.string().regex(/^[a-z0-9][a-z0-9_-]{0,29}$/, 'Keys are lowercase letters, digits, dash, underscore.'), label: z.string().trim().min(1).max(40), verb: z.string().trim().max(40).optional(), summable: z.boolean(), definition: z.string().trim().max(200).optional() })).min(1).max(20),
+    value_types: z.array(z.object({ key: z.string().regex(/^[a-z0-9][a-z0-9_-]{0,29}$/, 'Keys are lowercase letters, digits, dash, underscore.'), label: z.string().trim().min(1, 'Give each value type a label.').max(40, 'Keep it to 40 characters.'), verb: z.string().trim().max(40, 'Keep it to 40 characters.').optional(), summable: z.boolean(), definition: z.string().trim().max(200).optional() })).min(1).max(20),
     categories: z.array(z.object({ name: z.string().trim().min(1).max(60), color: z.string().regex(/^#[0-9a-fA-F]{6}$/) })).min(1).max(40),
     unit_suggestions: z.array(z.string().trim().min(1).max(30)).max(60),
   }).optional(),

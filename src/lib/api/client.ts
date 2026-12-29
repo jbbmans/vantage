@@ -11,6 +11,10 @@ const signedInMarker = (): string | null | undefined => {
 
 let sessionState: 'none' | 'unknown' | 'active' = signedInMarker() === null ? 'none' : 'unknown';
 
+// The sign-in cookies end with the browser and local storage does not: a browser closed without signing out starts here
+// signed out, with what the last person opened still listed on the device. Their unsaved text is theirs to come back to.
+if (sessionState === 'none') clearRecentVisits();
+
 export class ApiError extends Error {
   status: number; code: string | null; fieldErrors: Record<string, string> | null; extra: Record<string, unknown>;
   constructor(message: string, status: number, extra: Record<string, unknown> = {}) {
@@ -35,14 +39,52 @@ export const isOffline = (err: unknown) => err instanceof ApiError && err.status
 /** Set when the person accepts the sign-in notice; sent with each sign-in, and forgotten at sign-out so it is shown again. */
 let consentAccepted = false;
 let sessionExpiry: number | null = null;
-/** The latest server deadline, including a response received before IdleGuard mounted. */
+/** The latest server deadline by this device's clock, including a response received before IdleGuard mounted. */
 export const sessionExpiresAt = () => sessionExpiry;
+
+/** How far this device's clock is ahead of the server's. */
+let clockAhead = 0;
+/**
+ * The server ends a session by its own clock, and a laptop's can be an hour out: read by that, the session would be
+ * over as its person arrived, or its end would pass unasked. So the deadline is moved by the difference, read again
+ * from the date on every answer, because a clock can be put right while the page is open. Half a minute is an answer's
+ * journey and not a wrong clock: left alone, one deadline stays one moment here.
+ */
+function noteDeadline(headers: Headers) {
+  const expires = Date.parse(headers.get('x-session-expires') || '');
+  if (!Number.isFinite(expires)) return;
+  const ahead = Date.now() - Date.parse(headers.get('date') || '');
+  if (Math.abs(ahead - clockAhead) > 30_000) clockAhead = Math.abs(ahead) > 30_000 ? ahead : 0;
+  sessionExpiry = expires + clockAhead;
+  window.dispatchEvent(new CustomEvent('vantage:session-expires', { detail: sessionExpiry }));
+}
 export const acceptConsent = () => { consentAccepted = true; };
 export const consentWasAccepted = () => consentAccepted;
 
+/**
+ * Whose screens this tab shows, by the last answer to /me, and the sign-in they were read under. A browser holds one
+ * session for all its tabs, so on a shared computer another tab can end it and somebody else can sign in while this
+ * one still shows the first person's work (lookAgain, below).
+ */
+let reader: string | null = null;
+let readUnder: string | null | undefined = null;
+/** The person this tab is signed in as, or null between a sign-out or a sign-in and the answer that says who it is. */
+export const currentReader = () => reader;
+/** This tab was signed out by what happened in another, so it follows the next sign-in made there too. */
+let followsOtherTabs = false;
+/** Somebody else is signed in now and this tab is on its way to the start page: nothing more is sent from it. */
+let handedOver = false;
+/** Where the application this page belongs to starts: a console has an address of its own. */
+let startPage = '/';
+export const startsAt = (path: string) => { startPage = path; };
+
 export function markSignedOut() {
+  // The marker is the next person's by then, and signing the last one out of this tab must not take it from them.
+  if (handedOver) return;
   sessionExpiry = null;
   sessionState = 'none';
+  reader = null;
+  followsOtherTabs = false;
   consentAccepted = false;
   clearDrafts();
   clearRecentVisits();
@@ -52,24 +94,33 @@ export function markSignedOut() {
 export const hasSession = () => sessionState !== 'none';
 /** True when the signed-in marker is set: someone is signed in on this browser. */
 export const hasSignedInMarker = () => Boolean(signedInMarker());
-export const markSignedIn = () => {
+/** Somebody signed in from this tab. Whoever it is, /me says so before anything of theirs is on the page. */
+export const markSignedIn = () => { reader = null; pickUpSession(); };
+function pickUpSession() {
   sessionState = 'active';
+  followsOtherTabs = false;
   // A sign-out that never reached the server is superseded: the session cookie is this sign-in's now.
   try { window.localStorage.removeItem('vantage.signOutPending'); } catch { /* private mode */ }
   window.dispatchEvent(new CustomEvent('vantage:signed-in'));
-};
+}
 
 /**
  * A request was answered 401. If someone signed in again after it left (in this tab or another: a role grant ends a
  * person's sessions, and they sign in anew), the 401 is about the session that sign-in replaced, and the browser is
- * signed in: the page picks up the new session rather than clear the marker that sign-in set. Otherwise the session it
- * was sent with has ended, and the page signs out. A clearing can still land after a sign-in this page could not see
- * yet; the next document served to the live session puts the marker back (restoreSignedInMarker, server/routes/auth.ts).
+ * signed in: the page picks up the new session rather than clear the marker that sign-in set, once the server says it
+ * is the same person's (sameReader). Otherwise the session it was sent with has ended, and the page signs out. A
+ * clearing can still land after a sign-in this page could not see yet; the next document served to the live session
+ * puts the marker back (restoreSignedInMarker, server/routes/auth.ts).
  */
-function sessionEnded(sentWith: string | null | undefined) {
+async function sessionEnded(sentWith: string | null | undefined) {
   if (sessionState === 'none') return;
   const current = signedInMarker();
-  if (current && sentWith !== undefined && current !== sentWith) { markSignedIn(); return; }
+  if (current && sentWith !== undefined && current !== sentWith) {
+    // The question itself can be the request refused; it does not wait for its own answer.
+    if (reader && !asking) await sameReader();
+    pickUpSession();
+    return;
+  }
   markSignedOut();
   announceSignedOut('ended');
 }
@@ -83,13 +134,79 @@ export function announceSignedOut(why: SignedOutWhy) {
   window.dispatchEvent(new CustomEvent<SignedOutWhy>('vantage:signed-out', { detail: why }));
 }
 
+const signedInAnew = () => { const now = signedInMarker(); return Boolean(reader && now && now !== readUnder); };
+
+let asking: Promise<unknown> | null = null;
+/**
+ * Asks who is signed in now, without counting as activity. The same person (a role change ends their sessions, and they
+ * sign in anew) keeps their page and what they typed. For anybody else, or when the server cannot say, it rejects.
+ */
+function sameReader(): Promise<unknown> {
+  asking ??= send('GET', '/me', undefined, { headers: { 'x-vantage-background': '1' } }).finally(() => { asking = null; });
+  return asking;
+}
+
+const sessionOver = (payload: Record<string, unknown> = {}) => new ApiError((payload.error as string) || 'Your session has expired. Sign in again.', 401, payload);
+
+/** Takes this tab from the person it was showing: their unsaved text goes, and the page starts again from nothing. */
+function handOver() {
+  handedOver = true;
+  // This tab's own store and no more: the marker and what the browser keeps for every tab are the new person's.
+  try { window.sessionStorage.clear(); } catch { /* private mode: nothing was kept */ }
+  // Nothing of the last person's stays in view while the page loads.
+  document.body.hidden = true;
+  window.location.replace(startPage);
+}
+
+/**
+ * Checks this tab against the browser's sign-in: when the person comes back to it, and when another tab signs out. The
+ * session gone, it signs out as that tab did. A sign-in it has not seen, it asks whose.
+ */
+function lookAgain() {
+  const current = signedInMarker();
+  if (handedOver || current === undefined) return;
+  if (sessionState === 'none') { if (current && followsOtherTabs) pickUpSession(); return; }
+  // Nobody's screens are up yet, as between a password and the second step: there is nothing to take down.
+  if (!reader) return;
+  if (current === null) { markSignedOut(); followsOtherTabs = true; announceSignedOut('ended'); return; }
+  if (signedInAnew()) sameReader().catch(() => undefined);
+}
+
+const SIGNED_OUT_KEY = 'vantage.signedOut';
+/** Has the browser's other tabs look again: one in view in a second window is never come back to. */
+export function tellOtherTabs() {
+  try { window.localStorage.setItem(SIGNED_OUT_KEY, '1'); window.localStorage.removeItem(SIGNED_OUT_KEY); } catch { /* private mode: each looks when it is next used */ }
+}
+if (typeof window !== 'undefined' && typeof document !== 'undefined') {
+  window.addEventListener('focus', lookAgain);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) lookAgain(); });
+  window.addEventListener('storage', (event) => { if (event.key === SIGNED_OUT_KEY && event.newValue === null) lookAgain(); });
+}
+
 /**
  * The zone this device is in, sent with every request: for a person who has chosen no zone of their own, the server
  * counts today and a period's days where they are, as this page does (server/lib/zone.ts).
  */
 const DEVICE_ZONE = Intl.DateTimeFormat().resolvedOptions().timeZone || '';
 
+/**
+ * Why a request or a download did not go through, in the words the page shows. Status 0 is no answer at all. 502 to 504
+ * with no answer of Vantage's own is the host's page while a deploy restarts the service.
+ */
+function refusal(status: number, payload: Record<string, unknown> | null = null, fallback = ''): ApiError {
+  if (status === 0) return new ApiError('Cannot reach the Vantage server. Check your connection.', 0, { code: 'offline' });
+  if (status >= 502 && status <= 504 && !payload) return new ApiError('Vantage is being updated, so this did not go through. Try again in a minute.', status, { code: 'updating' });
+  return new ApiError((payload?.error as string) || fallback, status, payload || {});
+}
+
+/** A tab left in view is told nothing, so a sign-in it has not seen is asked about before anything is sent under it. */
 export async function request<T = unknown>(method: string, path: string, body?: unknown, init: RequestInit = {}): Promise<T> {
+  if (handedOver) throw sessionOver();
+  if (signedInAnew()) await sameReader();
+  return send<T>(method, path, body, init);
+}
+
+async function send<T>(method: string, path: string, body?: unknown, init: RequestInit = {}): Promise<T> {
   let res: Response;
   const sentWith = signedInMarker();
   try {
@@ -102,19 +219,15 @@ export async function request<T = unknown>(method: string, path: string, body?: 
     });
   } catch (error) {
     if (init.signal?.aborted) throw error;
-    throw new ApiError('Cannot reach the Vantage server. Check your connection.', 0, { code: 'offline' });
+    throw refusal(0);
   }
   if (res.status === 401) {
-    sessionEnded(sentWith);
+    await sessionEnded(sentWith);
     const text = await res.text().catch(() => '');
     let payload: any = null; try { payload = JSON.parse(text); } catch {}
-    throw new ApiError(payload?.error || 'Your session has expired. Sign in again.', 401, payload || {});
+    throw sessionOver(payload || {});
   }
-  const expires = res.headers.get('x-session-expires');
-  if (expires && Number.isFinite(Date.parse(expires))) {
-    sessionExpiry = Date.parse(expires);
-    window.dispatchEvent(new CustomEvent('vantage:session-expires', { detail: sessionExpiry }));
-  }
+  noteDeadline(res.headers);
   const text = await res.text();
   let payload: any = null;
   if (text) {
@@ -123,12 +236,13 @@ export async function request<T = unknown>(method: string, path: string, body?: 
       if (res.ok) throw new ApiError('The server returned an unreadable response. Refresh to check whether your change was applied before submitting it again.', 502, { code: 'invalid_response' });
     }
   }
-  // 502 to 504 with no answer of Vantage's own is the host's page while a deploy restarts the service.
-  if (res.status >= 502 && res.status <= 504 && !payload) {
-    throw new ApiError('Vantage is being updated, so this did not go through. Try again in a minute.', res.status, { code: 'updating' });
-  }
-  if (!res.ok) throw new ApiError(payload?.error || `Request failed (${res.status}).`, res.status, payload || {});
+  if (!res.ok) throw refusal(res.status, payload, `Request failed (${res.status}).`);
   if (!/^\/auth\/(setup|forgot|reset|invite|passkey)/.test(path) && path !== '/health') sessionState = 'active';
+  // An answer that a newer sign-in overtook says nothing of who is signed in now.
+  if (method === 'GET' && path === '/me' && payload?.user && signedInMarker() === sentWith) {
+    if (reader && reader !== payload.user.id) { handOver(); throw sessionOver(); }
+    reader = payload.user.id; readUnder = sentWith;
+  }
   return payload as T;
 }
 
@@ -147,12 +261,15 @@ export const enc = encodeURIComponent;
 export const homeRead = <T>(path: string, background: boolean, signal?: AbortSignal) => request<T>('GET', path, undefined, { signal, ...(background ? { headers: { 'x-vantage-background': '1' } } : {}) });
 
 export async function downloadFile(url: string, fallbackName: string) {
+  if (handedOver) throw sessionOver();
+  if (signedInAnew()) await sameReader();
   const sentWith = signedInMarker();
   // A report drawn as a file counts its days where this page does, as the screen it was opened from.
-  const res = await fetch(url, { credentials: 'same-origin', headers: { 'x-vantage-zone': DEVICE_ZONE } });
-  if (res.status === 401) { sessionEnded(sentWith); throw new ApiError('Your session has expired.', 401); }
-  if (!res.ok) { let payload: Record<string, unknown> = {}; try { payload = await res.json(); } catch {} throw new ApiError((payload.error as string) || `Download failed (${res.status}).`, res.status, payload); }
-  const blob = await res.blob();
+  const res = await fetch(url, { credentials: 'same-origin', headers: { 'x-vantage-zone': DEVICE_ZONE } }).catch(() => { throw refusal(0); });
+  if (res.status === 401) { await sessionEnded(sentWith); throw new ApiError('Your session has expired.', 401); }
+  if (!res.ok) throw refusal(res.status, await res.json().catch(() => null), `Download failed (${res.status}).`);
+  // The connection can go while the file is on its way, and part of a file is not saved.
+  const blob = await res.blob().catch(() => { throw refusal(0); });
   const name = res.headers.get('content-disposition')?.match(/filename="([^"]+)"/)?.[1] || fallbackName;
   const link = document.createElement('a');
   link.href = URL.createObjectURL(blob);

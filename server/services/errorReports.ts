@@ -9,11 +9,13 @@ import { getUnit } from './org.ts';
 import { assertIntakeOn, normalizeRows, parseDate, readableSource, sameReport, sheetRows, type Rejection } from './intake.ts';
 import { errorReportTypesOf } from './unitConfig.ts';
 import { parseSheetMoney } from '../../shared/money.ts';
+import { showsNoFigure, writtenOut } from '../../shared/sheetValues.ts';
+import { keyText } from '../../shared/documentName.ts';
 import {
   COLUMN_ROLES, DRILL_LABELS, NOT_STATED, NO_OWNER, PERSISTENT_REPORTS, SINGLE_ROLES,
   ageOf, centsOf, closedByDefault, compareRows, groupLines, groupRow, groupValue, inDrill, normalOwner, normalStatus, shownRow, summarize,
   type ChangeFlag, type ChangeLine, type ColumnRole, type ComparedRow, type ComparisonResult, type Drill, type DrillGroup, type DrillResult, type DrillRow,
-  type ErrorReportChoices, type ErrorReportLayout, type ErrorReportPreview, type ErrorReportType, type ErrorReportsOverview, type FiledSnapshot, type FilingPlan,
+  type ErrorReportChoices, type ErrorReportLayout, type ErrorReportPreview, type ErrorReportType, type ErrorReportsOverview, type FiledSnapshot, type FilingPlan, type RefusedRows,
   type SeriesFacts, type SeriesHistory, type SnapshotRow, type SnapshotSummary, type Standing,
 } from '../../shared/errorReports.ts';
 
@@ -49,7 +51,8 @@ export interface SnapshotRecord {
 
 /**
  * What a series reads of each of its reports: what the page lists and a comparison picks by. Not the refusals (up to
- * REJECTIONS_KEPT of them) or the layout a report was filed with, which only the next filing's layout reads, one report.
+ * REJECTIONS_KEPT of them), which refusedRows reads for one report when they are asked for, or the layout a report was
+ * filed with, which only the next filing's layout reads, one report.
  */
 const SUMMARY_FIELDS = [
   'id', 'org_id', 'unit_id', 'type_id', 'as_of', 'filename', 'sha256', 'row_count', 'open_count', 'open_cents', 'rejected_rows', 'note',
@@ -214,18 +217,20 @@ function readReport(ctx: AppContext, user: SessionUser, scope: Scope, plan: Fili
       return value ? value.slice(0, max) : null;
     };
     const status = cell('status', 80);
-    const amountText = cell('amount', 60);
+    // In these a lone dash is an empty cell: no amount, no day, nobody named.
+    const given = (role: ColumnRole, max: number) => { const value = cell(role, max); return value && !showsNoFigure(value) ? value : null; };
+    const amountText = given('amount', 60);
     // A spreadsheet's float noise beyond the cent is the cent it stands for; anything else is noted, never rounded.
-    const figure = amountText ? parseSheetMoney(amountText) : null;
+    const figure = amountText ? parseSheetMoney(writtenOut(amountText)) : null;
     const amount = figure?.ok ? figure.cents : null;
     if (figure && !figure.ok) notes.push({ source_row: r.source_row, value: amountText!, reason: figure.decimals ? AMOUNT_NOTES.decimals : AMOUNT_NOTES.unreadable });
-    const openedText = cell('opened', 40);
+    const openedText = given('opened', 40);
     const opened = openedText ? parseDate(openedText) : null;
     if (openedText && !opened) notes.push({ source_row: r.source_row, value: openedText, reason: 'The opened date on this row is not a date Vantage can read. It was filed without one.' });
-    const ageText = cell('age', 20);
+    const ageText = given('age', 20);
     const age = ageText ? daysFrom(ageText) : null;
     if (ageText && age == null) notes.push({ source_row: r.source_row, value: ageText, reason: 'The age on this row is not a number of days. It was filed without one.' });
-    const owner = cell('owner', 120);
+    const owner = given('owner', 120);
     const ownerId = ownerOf(owner);
     if (owner) { named += 1; if (ownerId) matched += 1; }
     const isClosed = Boolean(status && closes(status));
@@ -270,9 +275,10 @@ interface StoredRow {
   natural_key: string; source_row: number; reference: string | null; description: string | null; category: string | null; unit_text: string | null;
   owner: string | null; owner_user_id: string | null; status: string | null; closed: number; amount_cents: number | null; opened_on: string | null; age_days: number | null;
 }
+/** A row as compared. An owner stored as a lone dash, before a dash was read as an empty cell, names nobody either. */
 const toRow = (r: StoredRow): SnapshotRow => ({
   key: keyOf(r), source_row: r.source_row, reference: r.reference, description: r.description, category: r.category, unit: r.unit_text,
-  owner: r.owner, owner_user_id: r.owner_user_id, status: r.status, closed: Boolean(r.closed), amount_cents: r.amount_cents,
+  owner: r.owner && !showsNoFigure(r.owner) ? r.owner : null, owner_user_id: r.owner_user_id, status: r.status, closed: Boolean(r.closed), amount_cents: r.amount_cents,
   opened_on: r.opened_on, age_days: r.age_days,
 });
 
@@ -384,6 +390,25 @@ export function withdrawSnapshot(ctx: AppContext, user: SessionUser, scope: Scop
   })();
   const after = ctx.db.prepare('SELECT * FROM error_snapshots WHERE id = ?').get(id) as SnapshotRecord;
   return summaryOf(after, namesOf(ctx, [after.filed_by, after.withdrawn_by]));
+}
+
+/**
+ * The rows a filed report refused, as it kept them, for whoever may read the report; a withdrawn one's too. The notes on
+ * rows that were filed are kept after the refusals (readReport), so the count of rows refused is where those end.
+ */
+export function refusedRows(ctx: AppContext, user: SessionUser, scope: Scope, id: string, ip?: string): RefusedRows {
+  const row = ctx.db.prepare('SELECT id, org_id, unit_id, type_id, as_of, filename, rejected_rows, rejections FROM error_snapshots WHERE id = ?').get(id) as
+    Pick<SnapshotRecord, 'id' | 'org_id' | 'unit_id' | 'type_id' | 'as_of' | 'filename' | 'rejected_rows' | 'rejections'> | undefined;
+  if (!row || !can(scope, PERMISSIONS.VIEW_RECORDS, row.unit_id)) throw notFound('No such error report.');
+  const type = typeOf(ctx, row.org_id, row.type_id);
+  audit(ctx, {
+    actor_id: user.id, action: 'view_error_report', entity: 'error_snapshots', entity_id: row.id, unit_id: row.unit_id,
+    detail: `${type.code} as of ${row.as_of}: refused rows (${row.rejected_rows})`, ip,
+  });
+  return {
+    report: { id: row.id, as_of: row.as_of, filename: row.filename }, total: row.rejected_rows,
+    rows: (JSON.parse(row.rejections) as Rejection[]).slice(0, row.rejected_rows),
+  };
 }
 
 /** How the next report of a series starts: the sheet, header row, identifier, columns and closed statuses of the last. */
@@ -571,9 +596,6 @@ function labeller(ctx: AppContext, compared: readonly ComparedRow[]) {
   };
 }
 
-/** An identifier as people read it: the parts of a two-column identifier with a slash between. */
-export const identifierOf = (key: string) => key.split('\u001f').join(' / ');
-
 /** A comparison and its table of changes, for the report center's Error report comparison. */
 export function comparisonWithChanges(ctx: AppContext, scope: Scope, q: ComparisonQuery): ComparisonResult & { changes: ChangeLine[] } {
   const c = compareSeries(ctx, readSeries(ctx, scope, q), q);
@@ -583,7 +605,7 @@ export function comparisonWithChanges(ctx: AppContext, scope: Scope, q: Comparis
     const row = groupRow(r);
     const age = isOpenRow(r.after) ? ageOf(r.after, c.after.as_of, c.facts.firstOpenOn.get(r.key) ?? null).days : null;
     return {
-      identifier: identifierOf(r.key), reference: row.reference, description: row.description, category: row.category, unit: row.unit,
+      identifier: keyText(r.key), reference: row.reference, description: row.description, category: row.category, unit: row.unit,
       owner: row.owner, marine: row.owner_user_id ? names.get(row.owner_user_id) ?? null : null, status: r.after?.status ?? r.before?.status ?? null,
       standing: r.standing, flags: r.flags, before_cents: r.before?.amount_cents ?? null, after_cents: r.after?.amount_cents ?? null, age_days: age,
     };
@@ -611,7 +633,7 @@ function comparisonOf(ctx: AppContext, c: Compared): ComparisonResult {
     reports: [...c.all].reverse().map((s) => summaryOf(s, names)),
     after: summaryOf(c.after, names), before: c.before ? summaryOf(c.before, names) : null,
     summary,
-    oldest: aged.map((a) => ({ key: a.key, identifier: identifierOf(a.key), reference: a.row.reference, description: a.row.description, category: a.row.category, owner: a.row.owner, amount_cents: a.row.amount_cents, days: a.days, basis: a.basis })),
+    oldest: aged.map((a) => ({ key: a.key, identifier: keyText(a.key), reference: a.row.reference, description: a.row.description, category: a.row.category, owner: a.row.owner, amount_cents: a.row.amount_cents, days: a.days, basis: a.basis })),
     groups: {
       category: groupLines(c.compared, 'category', label('category')),
       unit: groupLines(c.compared, 'unit', label('unit')),
@@ -680,7 +702,7 @@ export function drillRows(ctx: AppContext, user: SessionUser, scope: Scope, q: D
     const snapshot = row === r.before ? c.before! : c.after;
     const age = ageOf(row, snapshot.as_of, c.facts.firstOpenOn.get(r.key) ?? null);
     const line: DrillRow = {
-      key: r.key, identifier: identifierOf(r.key), filename: snapshot.filename, as_of: snapshot.as_of, source_row: row.source_row,
+      key: r.key, identifier: keyText(r.key), filename: snapshot.filename, as_of: snapshot.as_of, source_row: row.source_row,
       reference: row.reference, description: row.description, category: row.category, unit: row.unit, owner: row.owner,
       marine: c.reader.detail && row.owner_user_id ? label(row, `user:${row.owner_user_id}`) : null,
       status: row.status, closed: row.closed, amount_cents: r.after?.amount_cents ?? null, before_amount_cents: r.before?.amount_cents ?? null,

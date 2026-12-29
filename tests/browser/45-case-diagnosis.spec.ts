@@ -179,6 +179,38 @@ test('the command’s SOP and official policy reach the diagnosis, ranked above 
   await expect(page.locator('#diagnosis')).not.toContainText(policy.text);
 });
 
+test('retiring guidance shows it is working, takes no second press, and keeps the reason when it is refused', async ({ page }) => {
+  await loginAs(page, OPERATOR.username);
+  const citation = `G-8 SOP 7300.3 (${unique('RT')})`;
+  await page.goto('/console/case-guidance');
+  await confirmSudoIfAsked(page);
+  await ok(await page.request.post('/api/orgs/G8/case-guidance', { headers: H, data: { authority: 'approved_local_sop', issue: 'any', section: 'verification', text: 'Read the balance again after the correction posts.', citation, approved_by: 'Comptroller, G-8' } }));
+  await page.reload();
+  await page.getByRole('button', { name: `Retire ${citation}` }).click();
+  const dialog = page.getByRole('dialog', { name: 'Retire this guidance' });
+  const why = dialog.getByLabel('Why');
+  const retire = dialog.getByRole('button', { name: 'Retire it' });
+  await why.fill('Superseded');
+  let sent = 0;
+  let release = () => {};
+  const held = new Promise<void>((resolve) => { release = resolve; });
+  await page.route('**/api/orgs/G8/case-guidance/*/retire', async (route) => {
+    sent += 1; await held;
+    await route.fulfill({ status: 503, contentType: 'application/json', body: JSON.stringify({ error: 'The service is being updated.' }) });
+  });
+  await retire.click();
+  await expect(retire).toHaveAttribute('aria-busy', 'true');
+  await retire.click({ force: true });
+  release();
+  await expect(page.getByText('The service is being updated.')).toBeVisible();
+  expect(sent, 'the second press sends nothing').toBe(1);
+  await expect(why, 'a refusal keeps the reason').toHaveValue('Superseded');
+  await page.unroute('**/api/orgs/G8/case-guidance/*/retire');
+  await retire.click();
+  await toast(page, 'Retired. It is kept with your reason.');
+  await expect(dialog).toBeHidden();
+});
+
 test('a leader who did not resolve a verified case validates it as an example, the next case is offered it, and it is withdrawn', async ({ page, browser }) => {
   test.setTimeout(150_000);
   await loginAs(page, OPERATOR.username);
@@ -215,7 +247,21 @@ test('a leader who did not resolve a verified case validates it as an example, t
   const lesson = `A vendor’s ship date in writing is what made the balance valid (${tag}).`;
   await dialog.getByLabel('What it shows the next person').fill(lesson);
   expect(await axeDialog(page), 'validating an example').toEqual([]);
-  await dialog.getByRole('button', { name: 'Validate', exact: true }).click();
+  // Held on its way, a second press sends nothing, and the button says it is busy.
+  let sent = 0;
+  let release = () => {};
+  const letGo = new Promise<void>((go) => { release = go; });
+  await page.route(/\/api\/work\/items\/[^/]+\/example$/, async (route) => { sent += 1; await letGo; await route.continue(); });
+  const validate = dialog.getByRole('button', { name: 'Validate', exact: true });
+  await validate.focus();
+  await page.keyboard.press('Enter');
+  await expect.poll(() => sent).toBe(1);
+  await page.keyboard.press('Enter');
+  await page.waitForTimeout(300);
+  expect(sent, 'a second press while busy sends nothing').toBe(1);
+  await expect(validate).toHaveAttribute('aria-disabled', 'true');
+  await expect(validate).toBeFocused();
+  release();
   await toast(page, 'Validated. Documents like it will offer it.');
   await expect(panel.getByText('A validated example for the next document like it')).toBeVisible();
   await expect(panel.getByRole('list', { name: 'This document as an example' })).toContainText('Validated historical document · rank 6');

@@ -1,4 +1,5 @@
-import { test, expect, type Page } from '@playwright/test';
+import { readFileSync } from 'node:fs';
+import { test, expect, type Page, type Route } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
 import { ensureSetup, confirmSudoIfAsked, registerAs, unique } from './fixtures';
 import { writeWorkbook } from '../../server/lib/workbook.ts';
@@ -73,13 +74,133 @@ test('a workbook comes in through its review: each record keeps its type, a fix 
   const activities = await list(page, 'activities');
   expect(activities.map((a) => a.title)).toEqual(['Reconciled 40 ULOs']);
 
-  // Undo: what it added goes to the recycle bin.
+  // Undo: what it added is removed, and the page says what can be brought back and how.
   await dialog.getByRole('button', { name: 'Undo this import' }).click();
   await expect(dialog.getByRole('heading', { name: 'This import was undone.' })).toBeVisible();
+  await expect(dialog.getByText('4 records were removed.')).toBeVisible();
+  await expect(dialog.getByText('Only activities can be restored from Records, for 30 days. Import the file again to bring the rest back.')).toBeVisible();
   expect(await list(page, 'awards')).toEqual([]);
   await dialog.getByRole('button', { name: 'Done' }).click();
   await expect(page.getByRole('heading', { name: 'Recent imports' })).toBeVisible();
   await expect(page.getByRole('listitem').filter({ hasText: 'my records.xlsx' }).getByText('Undone')).toBeVisible();
+});
+
+test('an import or an undo whose answer is lost shows what became of it, and one that never arrived keeps the review', async ({ page }) => {
+  await registerAs(page, unique('lostanswer'));
+  // The server does the work and the connection drops before its answer; or the request never arrives.
+  const lost = async (route: Route) => { await route.fetch(); await route.abort('connectionreset'); };
+  const gone = (route: Route) => route.abort('internetdisconnected');
+  const csv = (...names: string[]) => Buffer.from(['Name,Type,Status,Date', ...names.map((n) => `${n},certificate,presented,2026-02-02`)].join('\n'));
+  await page.goto('/settings?tab=data&import=1');
+  const dialog = page.getByRole('dialog', { name: 'Import records' });
+  await dialog.getByLabel('Choose a file to import').setInputFiles({ name: 'awards.csv', mimeType: 'text/csv', buffer: csv('Certificate of Commendation', 'Letter of Appreciation', 'Meritorious Mast') });
+  const mast = dialog.getByRole('checkbox', { name: 'Import Meritorious Mast' });
+  await mast.click();
+  await expect(mast).not.toBeChecked();
+  const send = dialog.getByRole('button', { name: 'Import 2 records' });
+
+  // It never arrived: the import still waits, with the row the Marine left out still out.
+  await page.route('**/api/me/imports/*/commit', gone, { times: 1 });
+  await send.click();
+  await expect(page.getByRole('alert').filter({ hasText: 'Cannot reach the Vantage server. Check your connection.' })).toBeVisible();
+  await expect(send).toBeEnabled();
+  await expect(mast).not.toBeChecked();
+  expect(await list(page, 'awards')).toEqual([]);
+
+  // It went in, and neither its answer nor the question after it got through: the first message stands, and so does the review.
+  await page.route('**/api/me/imports/*/commit', lost, { times: 1 });
+  await page.route(/\/api\/me\/imports\/[^/]+$/, gone, { times: 1 });
+  await send.click();
+  await expect.poll(async () => (await list(page, 'awards')).length).toBe(2);
+  await expect(send).toBeEnabled();
+  await expect(mast).not.toBeChecked();
+  // Pressed again, the server says it is no longer waiting; the page asks what became of it, and shows that.
+  await send.click();
+  await expect(dialog.getByRole('heading', { name: 'Imported.' })).toBeFocused();
+  await expect(dialog.getByText('Added 2 awards.')).toBeVisible();
+  expect((await list(page, 'awards')).map((a) => a.name).sort()).toEqual(['Certificate of Commendation', 'Letter of Appreciation']);
+
+  await page.route('**/api/me/imports/*/undo', lost, { times: 1 });
+  await dialog.getByRole('button', { name: 'Undo this import' }).click();
+  await expect(dialog.getByRole('heading', { name: 'This import was undone.' })).toBeVisible();
+  expect(await list(page, 'awards')).toEqual([]);
+  await dialog.getByRole('button', { name: 'Done' }).click();
+
+  // The same from Recent imports, for another file: an undo that was done reads as undone there.
+  const staged = await page.request.post('/api/me/imports', { headers: { ...H, 'content-type': 'text/csv', 'x-filename': 'later.csv' }, data: csv('Certificate of Appreciation') });
+  expect((await page.request.post(`/api/me/imports/${(await staged.json()).id}/commit`, { headers: H, data: {} })).ok()).toBeTruthy();
+  await page.goto('/settings?tab=data');
+  const later = page.getByRole('listitem').filter({ hasText: 'later.csv' });
+  await page.route('**/api/me/imports/*/undo', lost, { times: 1 });
+  await later.getByRole('button', { name: 'Undo' }).click();
+  await page.getByRole('button', { name: 'Undo import' }).click();
+  await expect(later.getByText('Undone')).toBeVisible();
+  await toast(page, 'Import undone.');
+});
+
+test('a choice on the review whose answer is lost leaves nothing written over an edit made since, and the review is shown again', async ({ page }) => {
+  await registerAs(page, unique('lostreview'));
+  const made = await page.request.post('/api/records/tasks', { headers: H, data: { title: 'Close out the IDIQ' } });
+  const { id } = await made.json() as { id: string };
+  const title = async () => (await list(page, 'tasks')).find((t) => t.id === id)?.title;
+  await page.goto('/settings?tab=data&import=1');
+  const dialog = page.getByRole('dialog', { name: 'Import records' });
+  await dialog.getByLabel('Choose a file to import').setInputFiles({ name: 'tasks.csv', mimeType: 'text/csv', buffer: Buffer.from(`Vantage ID,Title\n${id},Close out the BPA\n`) });
+  const send = dialog.getByRole('button', { name: 'Import 1 record' });
+  await expect(send).toBeEnabled();
+  // Edited in another tab while the review is open. The next choice makes a review with the edit in it, and its answer is lost.
+  expect((await page.request.put(`/api/records/tasks/${id}`, { headers: H, data: { title: 'Close out the IDIQ and file it' } })).ok()).toBeTruthy();
+  await page.route(/\/api\/me\/imports\/[^/]+$/, async (route: Route) => { await route.fetch(); await route.abort('connectionreset'); }, { times: 1 });
+  await dialog.getByRole('tab', { name: 'Only me' }).click();
+  await expect(page.getByRole('alert').filter({ hasText: 'Cannot reach the Vantage server. Check your connection.' })).toBeVisible();
+  const asked = page.waitForResponse((r) => r.request().method() === 'PUT' && /\/api\/me\/imports\/[^/]+$/.test(r.url()));
+  await send.click();
+  await expect(page.getByRole('alert').filter({ hasText: 'Nothing was imported: this page shows an earlier review than the last one made. Review it again.' })).toBeVisible();
+  expect(await title(), 'the edit stands').toBe('Close out the IDIQ and file it');
+  // The page asks for the review again by itself, and Import then goes by what it shows.
+  expect((await asked).ok()).toBeTruthy();
+  await expect(send).toBeEnabled();
+  await send.click();
+  await expect(dialog.getByRole('heading', { name: 'Imported.' })).toBeVisible();
+  expect(await title()).toBe('Close out the BPA');
+});
+
+test('a record deleted here is restored from the import that holds it, and a refused restore says why', async ({ page }) => {
+  await registerAs(page, unique('restorer'));
+  const made = async (store: string, data: Record<string, unknown>) => (await (await page.request.post(`/api/records/${store}`, { headers: H, data: { visibility: 'private', ...data } })).json()) as { id: string };
+  const award = await made('awards', { name: 'Certificate of Appreciation', type: 'certificate', status: 'presented', date: '2026-02-02' });
+  const entry = await made('activities', { title: 'Reconciled 40 ULOs', date: '2026-02-03' });
+  await page.goto('/settings?tab=data');
+  const download = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Everything (JSON)' }).click();
+  await confirmSudoIfAsked(page);
+  const file = await (await download).path();
+
+  // Deleted from Awards: the question promises only what there is, an Undo right after.
+  await page.goto('/career/awards');
+  await page.getByRole('button', { name: 'Delete', exact: true }).click();
+  await expect(page.getByText('You can undo right after. It is removed for good after 30 days.')).toBeVisible();
+  await page.getByRole('dialog', { name: 'Delete this record?' }).getByRole('button', { name: 'Delete' }).click();
+  await toast(page, 'Deleted.');
+  // The activity is deleted and logged again, so its restore is refused.
+  expect((await page.request.delete(`/api/records/activities/${entry.id}`, { headers: H })).ok()).toBeTruthy();
+  await made('activities', { title: 'Reconciled 40 ULOs', date: '2026-02-03' });
+
+  await page.goto('/settings?tab=data&import=1');
+  const dialog = page.getByRole('dialog', { name: 'Import records' });
+  await dialog.getByLabel('Choose a file to import').setInputFiles({ name: 'mine.json', mimeType: 'application/json', buffer: readFileSync(file) });
+  const row = (name: string) => dialog.getByRole('listitem').filter({ hasText: name });
+  await expect(row('Certificate of Appreciation')).toContainText('It was deleted here, so it is not brought in again.');
+  await row('Certificate of Appreciation').getByRole('button', { name: 'Restore' }).click();
+  await toast(page, 'Restored.');
+  await expect(row('Certificate of Appreciation')).toContainText('Already in Vantage. An import never overwrites a record that is here.');
+  await expect(row('Certificate of Appreciation').getByRole('button', { name: 'Restore' })).toHaveCount(0);
+  expect((await list(page, 'awards')).map((a) => a.id)).toEqual([award.id]);
+
+  await row('Reconciled 40 ULOs').getByRole('button', { name: 'Restore' }).click();
+  await expect(row('Reconciled 40 ULOs').getByRole('alert')).toContainText('An identical live entry already exists');
+  await expect(row('Reconciled 40 ULOs').getByRole('button', { name: 'Restore' })).toBeEnabled();
+  expect(await axe(page), 'the review with a refused restore').toEqual([]);
 });
 
 test('a Marine exports the categories they choose, and downloads one record from its page', async ({ page }) => {
@@ -136,4 +257,98 @@ test('on a phone the import review fits and reads cleanly', async ({ page }) => 
   expect(await axe(page), 'the review on a phone').toEqual([]);
   await dialog.getByRole('button', { name: 'Cancel import' }).click();
   await expect(dialog).toBeHidden();
+});
+
+test('the files an import leaves out can be read to the end from the keyboard, and the list says how many more there are', async ({ page }) => {
+  await registerAs(page, unique('filesout'));
+  // The review as the server gives it, with sixty files it could not take.
+  await page.route('**/api/me/imports', async (route) => {
+    if (route.request().method() !== 'POST') return route.fallback();
+    const res = await route.fetch();
+    const body = await res.json();
+    body.attachments.problems = Array.from({ length: 60 }, (_, i) => ({ name: `certificate-${i + 1}.pdf`, reason: 'No record in this file holds it.' }));
+    await route.fulfill({ response: res, json: body });
+  });
+  await page.goto('/settings?tab=data&import=1');
+  const dialog = page.getByRole('dialog', { name: 'Import records' });
+  await dialog.getByLabel('Choose a file to import').setInputFiles({ name: 'my records.xlsx', mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', buffer: workbook() });
+  await expect(dialog.getByRole('heading', { name: '60 files stay out' })).toBeVisible();
+  const files = dialog.getByRole('region', { name: 'Files that stay out, and why' });
+  await files.focus();
+  await page.keyboard.press('End');
+  await expect(files.getByText('certificate-50.pdf')).toBeInViewport();
+  await expect(dialog.getByText('…and 10 more')).toBeVisible();
+});
+
+/** Import activities on the Activities page, with a CSV chosen in it. */
+const importActivities = async (page: Page, csv: string) => {
+  await page.goto('/records?import=1&period=all');
+  const dialog = page.getByRole('dialog', { name: 'Import activities from CSV' });
+  await dialog.getByLabel('Choose a CSV file').setInputFiles({ name: 'log.csv', mimeType: 'text/csv', buffer: Buffer.from(csv) });
+  return dialog;
+};
+const log = async (page: Page, data: Record<string, unknown>) => {
+  const res = await page.request.post('/api/records/activities', { headers: H, data: { visibility: 'private', ...data } });
+  expect(res.ok(), await res.text()).toBeTruthy();
+  return (await res.json()) as Record<string, unknown>;
+};
+
+test('Import activities reads a refused file again once it is corrected under the same name', async ({ page }) => {
+  await registerAs(page, unique('corrected'));
+  const dialog = await importActivities(page, 'Date,Title\n');
+  await expect(dialog.getByText('That file has a header but no rows.')).toBeVisible();
+  // A browser says nothing when the path chosen is the one the field already holds, so the field must hold none.
+  await expect(dialog.getByLabel('Choose a CSV file')).toHaveValue('');
+});
+
+test('Import activities skips an exact duplicate, names a row that is only similar, and adds it with both watches of one day', async ({ page }) => {
+  await registerAs(page, unique('similar'));
+  await log(page, { title: 'Reconciled 30 aged ULOs in DAI', date: '2026-08-01', dollar_amount: 100 });
+  await log(page, { title: 'Closed out 12 MIPRs', date: '2026-08-02', quantity: 12 });
+  const dialog = await importActivities(page, [
+    'Date,Start Time,Title,Action Amount,Transaction Value',
+    '2026-08-01,,Reconciled 30 ULOs in DAI,,100',
+    '2026-08-02,,Closed out 12 MIPRs,12,',
+    '2026-08-03,0800,Barracks duty,,',
+    '2026-08-03,2000,Barracks duty,,',
+  ].join('\n'));
+  await expect(dialog.getByText('0 update existing entries · 3 new, 1 of them similar to an entry already logged · 1 exact duplicate (skipped)')).toBeVisible();
+  const similar = dialog.getByRole('list', { name: 'Similar rows that will still be added' });
+  await expect(similar.getByRole('listitem')).toHaveText(['2026-08-01 “Reconciled 30 ULOs in DAI” looks like “Reconciled 30 aged ULOs in DAI” on the same day']);
+  expect(await axe(page), 'the import dialog').toEqual([]);
+
+  // With the box cleared the duplicate is sent too, and the server still refuses one identical to an entry already logged: no promise is made.
+  await dialog.getByRole('checkbox', { name: 'Skip exact duplicates of entries already logged' }).uncheck();
+  await expect(dialog.getByText('1 exact duplicate (one identical to an entry already logged is still skipped)')).toBeVisible();
+  await dialog.getByRole('checkbox', { name: 'Skip exact duplicates of entries already logged' }).check();
+  await dialog.getByRole('button', { name: 'Import 3 rows' }).click();
+  await toast(page, 'Imported 3 new, updated 0.');
+  expect((await list(page, 'activities')).map((a) => `${a.date} ${a.start_time ?? ''} ${a.title}`).sort()).toEqual([
+    '2026-08-01  Reconciled 30 ULOs in DAI', '2026-08-01  Reconciled 30 aged ULOs in DAI', '2026-08-02  Closed out 12 MIPRs',
+    '2026-08-03 08:00 Barracks duty', '2026-08-03 20:00 Barracks duty',
+  ]);
+});
+
+test('Import activities takes back an export with an undated entry in it, and says which row has no date', async ({ page }) => {
+  await registerAs(page, unique('undated'));
+  const undated = await log(page, { title: 'Reference note on the FMR' });
+  const dated = await log(page, { title: 'Closed out 12 MIPRs', date: '2026-08-02' });
+  const exported = await page.request.get('/api/reports/csv?period=all');
+  expect(exported.ok(), await exported.text()).toBeTruthy();
+  const csv = (await exported.text()).replace('Reference note on the FMR', 'Reference note on the FMR chapter 3');
+  let dialog = await importActivities(page, csv);
+  await expect(dialog.getByText('2 update existing entries · 0 new · 0 exact duplicates · 1 with no date')).toBeVisible();
+  await expect(dialog.getByRole('row').filter({ hasText: 'Reference note on the FMR chapter 3' }).getByRole('cell').first()).toHaveText('No date');
+  await expect(dialog.getByText('cannot be imported')).toHaveCount(0);
+  await dialog.getByRole('button', { name: 'Import 2 rows' }).click();
+  await toast(page, 'Imported 0 new, updated 2.');
+  const rows = await list(page, 'activities');
+  expect(rows.map((a) => [a.id, a.title, a.date]).sort()).toEqual([[undated.id, 'Reference note on the FMR chapter 3', null], [dated.id, 'Closed out 12 MIPRs', '2026-08-02']].sort());
+
+  // A Date that says something unreadable, and a time with no date to go with, are still refused beside their rows.
+  dialog = await importActivities(page, 'Date,Start Time,Title\nsometime,,Barracks duty\n,0800,Barracks duty\n');
+  await expect(dialog.getByText('2 rows cannot be imported')).toBeVisible();
+  await expect(dialog.getByText('Row 2: unreadable date')).toBeVisible();
+  await expect(dialog.getByText('Row 3: A time needs the date it goes with.')).toBeVisible();
+  await expect(dialog.getByRole('button', { name: /^Import \d+ rows$/ })).toBeDisabled();
 });

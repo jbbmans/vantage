@@ -72,7 +72,9 @@ export function outboundConnections(ctx: AppContext): OutboundConnection[] {
     {
       id: 'email', purpose: 'Sign-in links, notices and digests',
       destination: email === 'smtp' ? hostOf(config.email.smtpUrl) : email === 'resend' ? hostOf(config.email.resendUrl) : email === 'direct' ? 'each recipient domain’s mail servers (MX), port 25' : 'none',
-      enabled: email === 'smtp' || email === 'resend' || email === 'direct',
+      // On only when mail can go out: a provider named without its key or relay address sends nothing (the health check
+      // says which is missing), and the test suite's outbox opens no connection.
+      enabled: ctx.mailer.enabled && email !== 'memory',
       settings: ['VANTAGE_EMAIL_PROVIDER', ...(email === 'smtp' ? ['SMTP_URL'] : email === 'resend' ? ['RESEND_API_KEY'] : [])],
       mcen: email === 'resend' || email === 'direct' ? 'refused' : 'enterprise',
     },

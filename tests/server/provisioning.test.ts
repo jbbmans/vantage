@@ -5,7 +5,11 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { provisionUnitInstance, provisioningActor } from '../../server/services/provisioning.ts';
-import { startApp } from './helpers.ts';
+import { databaseState } from '../../server/db/copies.ts';
+import { metaGet } from '../../server/db/index.ts';
+import { LEASE_KEY } from '../../server/db/writerLease.ts';
+import { verifyAuditChain } from '../../server/services/audit.ts';
+import { runningImport, startApp, steadyLease } from './helpers.ts';
 
 /**
  * Provisioning a Unit Instance from a manifest (ADR-0007): only a Vantage Administrator may, a dry run writes nothing,
@@ -44,7 +48,10 @@ test('a Vantage Administrator provisions a Unit Instance and its first Unit Mana
     assert.throws(() => provisionUnitInstance(app.ctx, actor, { ...manifest, name: 'Example Command G-One' }), /exists as "Example Command G-1"/);
     assert.throws(() => provisionUnitInstance(app.ctx, actor, { name: 'G-3', manager: 'ghost' }), /No active account matches the manager "ghost"/);
     assert.equal(count(app, "SELECT COUNT(*) AS n FROM organizations WHERE name = 'G-3'"), 0, 'a refused run leaves nothing half made');
-    assert.throws(() => provisionUnitInstance(app.ctx, actor, { name: 'G-4', owner_user_id: lead.id }), /Unrecognized key/);
+    // Said as every other refusal here is, in a sentence whoever ran it can act on.
+    const refusal = (input: unknown) => { try { provisionUnitInstance(app.ctx, actor, input); } catch (error) { return (error as Error).message; } return null; };
+    assert.equal(refusal({ name: 'G-4', owner_user_id: lead.id }), 'The manifest cannot be used. There is no such field: owner_user_id. Nothing was changed.');
+    assert.equal(refusal({ code: 'G4', short_name: 'x'.repeat(41) }), 'The manifest cannot be used. name: Required. short_name: Too long (limit 40 characters). Nothing was changed.');
 
     // A Unit Instance with no manager gets its first from a later run; one with managers names its own.
     const bare = provisionUnitInstance(app.ctx, actor, { name: 'Example Command G-4', code: 'G4' });
@@ -102,6 +109,40 @@ test('the provisioning script runs a manifest as a named administrator, and only
     assert.equal(done.status, 0, done.stderr);
     assert.deepEqual([JSON.parse(done.stdout).action, JSON.parse(done.stdout).manager], ['created', 'named']);
     assert.equal(count(app, "SELECT COUNT(*) AS n FROM organizations WHERE id = 'G1'"), 1, 'the running server sees it');
+  } finally {
+    await app.close();
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('the provisioning script leaves a running server’s work alone, and its dry run changes nothing', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'vantage-provision-'));
+  const db = join(dir, 'vantage.db');
+  const manifest = join(dir, 'g1.json');
+  writeFileSync(manifest, JSON.stringify({ name: 'Example Command G-1', code: 'G1', manager: 'gonelead' }));
+  const app = await startApp({ VANTAGE_DB: db });
+  try {
+    const op = await app.setupOperator();
+    await app.register('gonelead');
+    const job = runningImport(app.ctx.db, op.id);
+    const dryRun = async (when: string) => {
+      const before = databaseState(app.ctx.db);
+      const dry = await run(db, ['--by', 'bolger', manifest, '--dry-run'], { VANTAGE_PROVISION: '1' });
+      assert.equal(dry.status, 0, dry.stderr);
+      assert.equal(JSON.parse(dry.stdout).action, 'would_create');
+      assert.deepEqual(databaseState(app.ctx.db), before, `${when}: no row of any table changed`);
+    };
+    await dryRun('with no server holding the database');
+    const lease = steadyLease(app.ctx.db);
+    const held = metaGet(app.ctx.db, LEASE_KEY);
+    await dryRun('beside a running server');
+    const done = await run(db, ['--by', 'bolger', manifest], { VANTAGE_PROVISION: '1' });
+    assert.equal(done.status, 0, done.stderr);
+    assert.equal(JSON.parse(done.stdout).action, 'created');
+    assert.equal(job(), 'running', 'the import somebody is running is not marked failed');
+    assert.equal(metaGet(app.ctx.db, LEASE_KEY), held, 'the server keeps its lease');
+    assert.equal(verifyAuditChain(app.ctx).ok, true, 'what the script wrote is on the server’s chain');
+    lease.release();
   } finally {
     await app.close();
     rmSync(dir, { recursive: true, force: true });

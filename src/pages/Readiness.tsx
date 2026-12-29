@@ -1,7 +1,9 @@
 import { Save, ExternalLink, Info, RotateCcw } from 'lucide-react';
 import { Button, Field, Input, Select, Panel, Badge, NumberInput, Skeleton, Switch } from '@/components/ui/primitives';
+import { PartFailed } from '@/components/Failed';
 import { PageShell } from '@/components/common';
-import * as api from '@/lib/api';
+import { QueryFailure } from '@/components/QueryFailure';
+import { readFailed } from '@/lib/loadState';
 import { ARQ_BANDS, fitnessClass } from '../../shared/jepes';
 import { MARK_NAMES, type JepesEstimate } from '../../shared/jepesEstimate';
 import { EVIDENCE_LEVELS, STRONG_ENTRY, type Recommendation } from '../../shared/evaluation';
@@ -45,11 +47,13 @@ function difference(now: JepesEstimate, then: JepesEstimate): string {
 
 export default function Readiness({ embedded }: { embedded?: boolean } = {}) {
   const {
-    place, track, readiness, isPending, ownList, own, fitness, form, dirty, whatIf, setWhatIf, whatIfResult, save, set, submit, cut, est, tried, triedEst, trying,
+    place, track, read, readiness, ownList, own, fitness, form, errors, figures, dirty, whatIf, setWhatIf, whatIfResult, save, set, submit, cut, est, tried, triedEst, trying,
     reports, staleEnd, period, evidence, daysToEnd, annual, recs, ref, effortSort, setEffortSort, byEffort, levers, coaching, bonuses, tryLever,
   } = useReadinessPage();
 
-  if (isPending) return <div className="page space-y-3"><Skeleton className="h-10 w-72" /><Skeleton className="h-64" /></div>;
+  if (read.isPending) return <div className="page space-y-3"><Skeleton className="h-10 w-72" /><Skeleton className="h-64" /></div>;
+  // An empty form would read as nothing recorded.
+  if (readFailed(read)) return <QueryFailure error={read.error} what="Your readiness figures" onRetry={() => read.refetch()} />;
 
   const recItem = (r: Recommendation) => (
     <li key={r.id} className="rounded-md border border-line p-3">
@@ -79,14 +83,14 @@ export default function Readiness({ embedded }: { embedded?: boolean } = {}) {
         <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
           <div className="space-y-4 lg:col-span-2">
             <Panel title="Your figures" subtitle="Enter what MOL shows; leave unknowns blank">
-              <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
-                <Field label="PFT" hint={fitnessClass(form.pft_score) || undefined}><NumberInput value={form.pft_score || ''} onChange={(e) => set('pft_score')(e.target.value)} placeholder="0-300" /></Field>
-                <Field label="CFT" hint={fitnessClass(form.cft_score) || undefined}><NumberInput value={form.cft_score || ''} onChange={(e) => set('cft_score')(e.target.value)} placeholder="0-300" /></Field>
-                <ArqFields form={form} set={set} />
-                <Field label="MCMAP belt"><Select value={form.mcmap_belt || ''} onValueChange={set('mcmap_belt')} options={MCMAP_BELTS.map((r) => ({ value: r, label: r }))} placeholder="Not entered" /></Field>
-                <Field label="PME for grade"><Select value={form.pme_complete || ''} onValueChange={set('pme_complete')} options={PME_STATUS.map((r) => ({ value: r, label: humanize(r) }))} placeholder="Not entered" /></Field>
+              <div ref={figures} className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+                <Field label="PFT" hint={fitnessClass(form.pft_score) || undefined} error={errors.pft_score}><NumberInput value={form.pft_score || ''} onChange={(e) => set('pft_score')(e.target.value)} placeholder="0-300" /></Field>
+                <Field label="CFT" hint={fitnessClass(form.cft_score) || undefined} error={errors.cft_score}><NumberInput value={form.cft_score || ''} onChange={(e) => set('cft_score')(e.target.value)} placeholder="0-300" /></Field>
+                <ArqFields form={form} errors={errors} set={set} />
+                <Field label="MCMAP belt" error={errors.mcmap_belt}><Select value={form.mcmap_belt || ''} onValueChange={set('mcmap_belt')} options={MCMAP_BELTS.map((r) => ({ value: r, label: r }))} placeholder="Not entered" /></Field>
+                <Field label="PME for grade" error={errors.pme_complete}><Select value={form.pme_complete || ''} onValueChange={set('pme_complete')} options={PME_STATUS.map((r) => ({ value: r, label: humanize(r) }))} placeholder="Not entered" /></Field>
                 <div>
-                  <Field label="Reporting period ends" hint={daysToEnd == null ? undefined : daysToEnd < 0 ? `Ended ${-daysToEnd}d ago` : daysToEnd === 0 ? 'Ends today' : `${daysToEnd}d left`}>
+                  <Field label="Reporting period ends" hint={daysToEnd == null ? undefined : daysToEnd < 0 ? `Ended ${-daysToEnd}d ago` : daysToEnd === 0 ? 'Ends today' : `${daysToEnd}d left`} error={errors.fitrep_period_end}>
                     <Input type="date" value={form.fitrep_period_end || ''} onChange={(e) => set('fitrep_period_end')(e.target.value)} />
                   </Field>
                   {!form.fitrep_period_end && annual && <button type="button" className="mt-1 text-2xs text-accent hover:underline" title={annual.text} onClick={() => set('fitrep_period_end')(annual.date)}>Use the annual date, {annual.date}</button>}
@@ -94,7 +98,7 @@ export default function Readiness({ embedded }: { embedded?: boolean } = {}) {
               </div>
             </Panel>
             <Panel title="Your fitness reports" subtitle="From your Master Brief Sheet. Only you see them unless you share one.">
-              {fitness.isPending ? <Skeleton className="h-24" /> : fitness.isError ? <p role="alert" className="text-sm text-bad">{api.errorText(fitness.error)}</p> : <MyFitnessReports reports={reports} grade={readiness?.rank_grade ? String(readiness.rank_grade) : null} />}
+              {fitness.isPending ? <Skeleton className="h-24" /> : readFailed(fitness) ? <PartFailed error={fitness.error} retry={() => void fitness.refetch()} /> : <MyFitnessReports reports={reports} grade={readiness?.rank_grade ? String(readiness.rank_grade) : null} />}
             </Panel>
             <Panel title="The coming report" subtitle="Where it would sit in an RS profile, and the average each third needs">
               <ComingReport reports={reports} />
@@ -146,7 +150,7 @@ export default function Readiness({ embedded }: { embedded?: boolean } = {}) {
           </Panel>
 
           <Panel title="Your figures" subtitle="Enter what MOL and MCTIMS show; leave unknowns blank">
-            <JepesFigures form={form} set={set} bonuses={bonuses} est={est} />
+            <div ref={figures}><JepesFigures form={form} errors={errors} set={set} bonuses={bonuses} est={est} /></div>
           </Panel>
 
           <Panel title="What if" subtitle="Change a figure to see what it does. Nothing here is saved." action={trying ? <button type="button" className="inline-flex items-center gap-1 text-xs text-accent hover:underline" onClick={() => { setWhatIf({}); requestAnimationFrame(() => whatIfResult.current?.focus()); }}><RotateCcw className="h-3 w-3" aria-hidden />Start over</button> : undefined}>
@@ -159,7 +163,7 @@ export default function Readiness({ embedded }: { embedded?: boolean } = {}) {
               })}
               {INSTRUCTOR_BELTS.has(String(tried.mcmap_belt ?? '')) && <div className="col-span-2 sm:col-span-3"><Switch checked={String(tried.mcmap_instructor ?? '') === '1'} onChange={(v) => setWhatIf((w) => ({ ...w, mcmap_instructor: v ? '1' : '0' }))} label={`What if: certified instructor at ${String(tried.mcmap_belt)} belt`} /></div>}
             </div>
-            <p ref={whatIfResult} tabIndex={-1} aria-live="polite" className="mt-3 rounded-md bg-surface-2 px-3 py-2 text-sm text-ink outline-none focus-visible:ring-2 focus-visible:ring-accent">
+            <p ref={whatIfResult} tabIndex={-1} aria-live="polite" className="mt-3 rounded-md bg-surface-2 px-3 py-2 text-sm text-ink">
               {trying ? <>With these changes: <span className="fig font-semibold">{totalText(triedEst)}</span>, {difference(est, triedEst)}.</> : 'Type a figure above, or choose “Try it” on a step, to see the estimate it gives.'}
             </p>
             {trying && <ul className="mt-2 space-y-1">{triedEst.pillars.map((p, i) => {

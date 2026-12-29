@@ -1,9 +1,10 @@
 import type { AppContext } from '../context.ts';
 import { scopeFor, type Source } from '../authz/scope.ts';
-import { listPermissions, ORG_ROLES, PERMISSIONS, type PermissionKey } from '../../shared/permissions.ts';
+import { listPermissions, NAMED_ONLY_BITS, ORG_ROLES, PERMISSIONS, type PermissionKey } from '../../shared/permissions.ts';
 import type { UnitExplanation } from '../../shared/api/common.ts';
 
-const keysOf = (bits: number): PermissionKey[] => (bits & PERMISSIONS.ADMINISTRATOR ? ['ADMINISTRATOR'] : listPermissions(bits));
+/** Full unit authority is one line and not every permission in it, with what it does not carry named beside it (ADR-0024 §2). */
+const keysOf = (bits: number): PermissionKey[] => (bits & PERMISSIONS.ADMINISTRATOR ? ['ADMINISTRATOR', ...listPermissions(bits & NAMED_ONLY_BITS)] : listPermissions(bits));
 
 /**
  * "Why can they?" (ADR-0006): for each unit a person holds authority in, every grant that gives it to them and what

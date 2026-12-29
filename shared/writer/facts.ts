@@ -1,13 +1,14 @@
 import {
-  requiredAnnualTraining, AREA_FOR_KIND, CLICHE, FILLER, FIRST_PERSON, IN_PROGRESS, KEEP_CASE, MEASURE_UNIT, NOMINAL_OPENERS, NOUN_FOLLOWERS, PASSIVE,
-  PEOPLE_UNIT, PERSONAL_NOUNS, PRAISE_ADVERBS, PRIOR_AWARD, ACRONYMS, NOT_VERBS, NUMBER_WORDS, RESULT_LEADS, RS_JUDGMENT, SPECULATIVE, SUPERLATIVE, VAGUE, VERB_FORMS,
-  WEAK_OPENERS, BILLET_OPENERS, DUTY_LEMMAS, NOT_A_MEASURE, isMeasured, type VerbEntry,
+  requiredAnnualTraining, AREA_FOR_KIND, CLICHE, FILLER, FIRST_I, FIRST_MINE, FIRST_PERSON, IN_PROGRESS, KEEP_CASE, MEASURE_UNIT, NOMINAL_OPENERS, NOUN_FOLLOWERS, PASSIVE,
+  NOT_AFTER_NUMBERED, NUMBERED, PEOPLE_UNIT, PERSONAL_NOUNS, PRAISE_ADVERBS, PRIOR_AWARD, ACRONYMS, NOT_VERBS, NUMBER_WORDS, RESULT_LEADS, RS_JUDGMENT, SUPERLATIVE, VAGUE, VERB_FORMS,
+  WEAK_OPENERS, BILLET_OPENERS, DUTY_LEMMAS, NOT_A_MEASURE, isMeasured, isPrediction, type VerbEntry,
 } from './lexicon.ts';
 import { ATTRIBUTE_AREA, attributesOf, type Attribute } from './attributes.ts';
 import { isTimeUnit, unitKeyOf } from '../metricEngine.ts';
 import { DEFAULT_METRICS, isSummable, type MetricsConfig } from '../constants.ts';
 import { capitalize, formatNumber } from '../metrics.ts';
 import { unitFor } from './units.ts';
+import { hasOutcome, speaks } from '../outcome.ts';
 
 /** One logged entry, as the writer receives it. */
 export interface EntryInput {
@@ -76,18 +77,9 @@ export interface Fact {
 }
 
 const clean = (s: string) => s.replace(/\s+/g, ' ').trim();
-const PLACEHOLDER_WORDS = /^(?:n\.?\s?\/?\s?a\.?|tbd|tbc|none|nil|null|pending|unknown)$/i;
-/** Letters or digits a plain-character form keeps: a lone dash, an ellipsis, an arrow or a script the writer cannot print say nothing. */
-const speaks = (s: string) => /[a-z0-9]/i.test(s.normalize('NFKD').replace(/[\u0300-\u036f]/g, ''));
-const placeholder = (s: string) => PLACEHOLDER_WORDS.test(s.trim()) || !speaks(s);
-
-/** Whether a typed outcome says anything: "N/A", "TBD" and a lone dash hold the field's place and are no outcome. */
-export const hasOutcome = (result: unknown): boolean => Boolean(outcomeText(result));
-/** A typed outcome as the writer reads it, tidied ("N/A!" is "N/A"), or '' when it holds the field's place. */
-function outcomeText(result: unknown): string {
-  const text = result == null || result === '' ? '' : stripEnd(tidy(clean(String(result))).text);
-  return text && !placeholder(text) ? text : '';
-}
+export { hasOutcome };
+/** A typed outcome as the writer reads it, tidied, or '' when it holds the field's place ("N/A!"). */
+const outcomeText = (result: unknown): string => (hasOutcome(result) ? stripEnd(tidy(clean(String(result))).text) : '');
 const stripEnd = (s: string) => s.replace(/[\s.;,:]+$/, '');
 // A word that opens a phrase is lowercase mid-sentence even before a name: "on SYN-LC-1", "all Marines", "the Basic
 // School". A name, an acronym and "Marines" keep their case.
@@ -97,10 +89,11 @@ export const lowerFirst = (s: string) => (!s || (KEEP_CASE.test(s) && !OPENING_W
 /** "marines" is always "Marines". */
 const marines = (s: string) => s.replace(/\bmarine(s?)\b/g, 'Marine$1');
 
+const LEADING_PERSON = new RegExp(String.raw`^(?:${FIRST_I}|We|we)\s+`);
 function dropFirstPerson(s: string, opts: { opening?: boolean } = { opening: true }): { text: string; changed: boolean } {
   // "my section's ULOs" is "the section's ULOs": the possessive points at the unit, which still owns the work. "My
   // associates degree" is the Marine's own, and reads as "associates degree".
-  let out = s.replace(/^(?:I|We|we)\s+/, '').replace(/\b(?:my|our|My|Our)\s+(?=(\S+(?:\s+\S+)?))/g, (_m, next: string) => (PERSONAL_NOUNS.test(next) ? '' : 'the ')).replace(/\s+myself\b/gi, '');
+  let out = s.replace(LEADING_PERSON, '').replace(/\b(?:my|our|My|Our)\s+(?=(\S+(?:\s+\S+)?))/g, (_m, next: string) => (PERSONAL_NOUNS.test(next) ? '' : 'the ')).replace(/\s+myself\b/gi, '');
   // A title opens the sentence; an outcome or an organization follows other words, so its "the" stays lower case.
   out = opts.opening ? out.replace(/^the\s/, 'The ') : out.replace(/^The\s/, 'the ');
   return { text: out, changed: out !== s };
@@ -115,9 +108,16 @@ function dropFiller(s: string): { text: string; changed: boolean } {
 
 const UNTITLED_VERB: Record<string, string> = { reconciled: 'Reconciled', obligated: 'Obligated', saved: 'Recovered', reviewed: 'Reviewed', impact: 'Processed' };
 
-/** A first person the cleanup could not take out ("the squad leader said I was…"). "Phase I" and "Level I" are not. */
-const firstPersonLeft = (text: string) => /\b(?:me|my|mine|we|our|us|myself)\b/.test(text)
-  || /(?<!\b(?:Phase|Level|Tier|Part|Class|Stage|Block|Annex|Appendix|Volume|Book|Chapter|Echelon|Type|Mod|Course|Section|Spiral|Title)\s)\bI\b(?!-)/.test(text);
+/** A first person the cleanup could not take out ("the squad leader said I was…"). "Phase I", "Level I" and "I MEF" are not. */
+const FIRST_PERSON_LEFT = new RegExp(String.raw`${FIRST_MINE}|\b(?:me|my|we|our|us|myself)\b|${NOT_AFTER_NUMBERED}${FIRST_I}(?!-)`);
+const firstPersonLeft = (text: string) => FIRST_PERSON_LEFT.test(text);
+
+/** What a Marine says of their own work after "I": "the class I taught", "the course I then ran". "Phase I of the move" goes on otherwise. */
+const saidOfOneself = (word = '') => {
+  const w = word.toLowerCase().replace(/[^a-z]/g, '');
+  return VERB_FORMS.get(w)?.form === 'past' || (/^[a-z]{3,}ed$/.test(w) && !NOT_VERBS.has(w)) || /^(?:was|am|had|have|did|could|would|will|can|also|then|[a-z]+ly)$/.test(w);
+};
+const NUMERAL = /^[IVX]+(?:-[A-Z])?$/;
 
 /**
  * Text as a Marine typed it, made fit to read: shouting capitals set in sentence case (acronyms kept), a second
@@ -128,14 +128,19 @@ export function tidy(text: string, opts: { numerals?: boolean } = {}): { text: s
   let out = text.replace(/\p{Extended_Pictographic}|\uFE0F/gu, '').replace(/!+/g, '').replace(/\s+/g, ' ').trim();
   const letters = out.replace(/[^A-Za-z]/g, '');
   if (letters.length >= 8 && letters.replace(/[^A-Z]/g, '').length / letters.length > 0.8 && out.split(' ').length >= 2) {
-    out = out.split(' ').map((w, i) => {
+    out = out.split(' ').map((w, i, words) => {
       const bare = w.replace(/[^A-Za-z0-9-]/g, '');
       const plural = /S$/.test(bare) && ACRONYMS.has(bare.slice(0, -1));
-      if (ACRONYMS.has(bare) || /\d/.test(bare)) return w;
+      // "PHASE II", "III MEF", and the Marine speaking, whose "I" is taken out or held further on.
+      if (ACRONYMS.has(bare) || /\d/.test(bare) || NUMERAL.test(bare)) return w;
       if (plural) return w.replace(bare, `${bare.slice(0, -1)}s`);
       const low = w.toLowerCase();
-      return i === 0 ? low.charAt(0).toUpperCase() + low.slice(1) : low;
-    }).join(' ');
+      const capital = low.charAt(0).toUpperCase() + low.slice(1);
+      // "PHASE I OF THE MOVE" is "Phase I", a name with its number. "THE CLASS I TAUGHT" is the Marine speaking.
+      const number = (words[i + 1] ?? '').replace(/[^A-Za-z-]/g, '');
+      const numbered = NUMBERED.includes(capital) && NUMERAL.test(number) && !(number === 'I' && saidOfOneself(words[i + 2]));
+      return i === 0 || numbered ? capital : low;
+    }).join(' ').replace(/\b([IVX]+) marine expeditionary (force|brigade|unit)\b/g, (_m, n: string, of: string) => `${n} Marine Expeditionary ${of.charAt(0).toUpperCase()}${of.slice(1)}`);
   }
   // "Built the tracker. Also trained the section on it." is one accomplishment told twice; it reads as one sentence. So
   // is "Zero returned. CO was pleased." A title's abbreviation ("Lt. Col.") is not the end of a sentence.
@@ -407,7 +412,7 @@ export function readEntry(entry: EntryInput, opts: { names: AreaNames; areas: re
   if (superlative) issues.push({ code: 'superlative', message: `“${superlative[1]}” rates the work instead of stating it`, advice: 'State the result and let the number carry it. FITREP Section C is to be void of superlatives.' });
   const cliche = CLICHE.exec(raw);
   if (cliche) issues.push({ code: 'cliche', message: `“${cliche[1]}” is a phrase readers skip`, advice: 'Replace it with the specific thing you did.' });
-  if (result && SPECULATIVE.test(result)) issues.push({ code: 'speculative', message: 'The outcome is a prediction', advice: 'State what happened, not what may: Section C lists results, not potential impact.' });
+  if (result && isPrediction(result)) issues.push({ code: 'speculative', message: 'The outcome is a prediction', advice: 'State what happened, not what may: Section C lists results, not potential impact.' });
   const judgment = RS_JUDGMENT.exec(raw);
   if (judgment) issues.push({ code: 'rs_judgment', message: `“${judgment[0]}” is your reporting senior’s call`, advice: 'Input states what you did; rankings and recommendations are written by your reporting chain.' });
 

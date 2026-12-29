@@ -1,0 +1,13 @@
+{
+  "attribution": { "commit": "", "sessionUrl": false },
+  "permissions": {
+    "deny": [
+      "Read(./.env)",
+      "Read(./.env.local)",
+      "Read(./.env.production)",
+      "Read(./data/**)",
+      "Read(**/*.db-wal)",
+      "Read(**/*.db-shm)"
+    ]
+  }
+}

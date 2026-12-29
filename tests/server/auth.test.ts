@@ -4,7 +4,7 @@ import { startApp, PASSWORD, type TestApp } from './helpers.ts';
 import { totpCode } from '../../server/auth/totp.ts';
 import { resetLimiters } from '../../server/auth/limiter.ts';
 import { unlockAccount } from '../../server/auth/lockout.ts';
-import { existsSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { PROJECT_ROOT } from '../../server/config.ts';
 import { invalidateUserSessions, sessionDigest } from '../../server/auth/sessions.ts';
@@ -79,6 +79,58 @@ test('guesses from one address lock that address only; the account itself locks 
       assert.equal((await tryIt('203.0.113.4', PASSWORD)).status, 429, 'locked for every address');
     } finally { (proxied.ctx.config.deployment as { profile: string }).profile = profile; }
   } finally { await proxied.close(); }
+});
+
+test('wrong passwords from changing addresses are answered the same whether or not the name has an account', async () => {
+  const proxied = await startApp({ TRUST_PROXY: '1' });
+  try {
+    await proxied.setupOperator();
+    await proxied.register('reyes');
+    /** Sixteen wrong passwords, each from an address of its own: past the account's own lock at fifteen. */
+    const answers = async (username: string, net: string) => {
+      const out: Array<[number, string, string]> = [];
+      for (let i = 1; i <= 16; i += 1) {
+        const r = await proxied.call('POST', '/api/auth/login', { headers: { 'x-forwarded-for': `${net}.${i}` }, body: { username, password: 'wrong-password-value' } });
+        out.push([r.status, r.body.code, String(r.body.error).replace(/after \d\d:\d\d \S+?\./, 'after <time>.')]);
+      }
+      return out;
+    };
+    const real = await answers('reyes', '192.0.2');
+    const made = await answers('no-account-has-this', '198.51.100');
+    assert.deepEqual(made, real);
+    assert.deepEqual(real.map(([status, code]) => `${status} ${code}`), [...Array<string>(14).fill('401 bad_credentials'), '429 account_locked', '429 account_locked']);
+
+    // Sent all at once, some are still being checked when the lock falls. They do not lift it, for either kind of name.
+    await proxied.register('ortiz');
+    for (const username of ['ortiz', 'nor-has-this-one']) {
+      const send = (ip: string) => proxied.call('POST', '/api/auth/login', { headers: { 'x-forwarded-for': ip }, body: { username, password: 'wrong-password-value' } });
+      await Promise.all(Array.from({ length: 18 }, (_, i) => send(`203.0.113.${i + 1}`)));
+      assert.equal((await send('203.0.113.100')).body.code, 'account_locked', username);
+    }
+    // Nor does one from the same address lift that address's own lock.
+    await proxied.register('silva');
+    for (const [username, ip] of [['silva', '198.51.100.201'], ['nor-this-one', '198.51.100.202']]) {
+      const send = () => proxied.call('POST', '/api/auth/login', { headers: { 'x-forwarded-for': ip }, body: { username, password: 'wrong-password-value' } });
+      await Promise.all(Array.from({ length: 4 }, send));
+      assert.equal((await send()).body.code, 'account_locked', `${username}, from the address that guessed`);
+    }
+  } finally { await proxied.close(); }
+});
+
+test('a temporary password from support signs in at once, from the address whose wrong guesses locked it too', async () => {
+  const own = await startApp();
+  try {
+    const op = await own.setupOperator();
+    const marine = await own.register('reyes');
+    let code = '';
+    for (let i = 0; i < 3; i += 1) code = (await own.login('reyes', 'wrong-password-value')).body.code;
+    assert.equal(code, 'account_locked');
+    const issued = await own.call('POST', `/api/platform/accounts/${marine.id}/temporary-password`, { token: op.token, body: {} });
+    assert.equal(issued.status, 200, JSON.stringify(issued.body));
+    const signed = await own.login('reyes', issued.body.password);
+    assert.equal(signed.status, 200, JSON.stringify(signed.body));
+    assert.equal(signed.body.mustChangePassword, true);
+  } finally { await own.close(); }
 });
 
 test('unauthenticated and CSRF-missing requests are rejected', async () => {
@@ -239,6 +291,10 @@ test('TOTP enrollment gates login and recovery codes work once', async () => {
   const confirm = await app.call('POST', '/api/me/mfa/totp/confirm', { token: u.token, body: { code } });
   assert.equal(confirm.status, 200);
   assert.equal(confirm.body.recoveryCodes.length, 8);
+  // Someone copying the codes down counts them against the number they were told to expect.
+  for (const file of ['src/pages/settings/Security.tsx', 'shared/manual/chapters/accessing.ts']) {
+    assert.match(readFileSync(join(PROJECT_ROOT, file), 'utf8'), /\beight recovery codes\b/, file);
+  }
   const login = await app.login('totp');
   assert.equal(login.status, 200);
   assert.equal(login.body.mfa, 'totp');

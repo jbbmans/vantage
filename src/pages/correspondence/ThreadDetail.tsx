@@ -5,10 +5,14 @@ import { Panel, Button, Textarea, Badge, Skeleton } from '@/components/ui/primit
 import { Dialog } from '@/components/ui/Dialog';
 import { useToast } from '@/components/ui/toast';
 import { DateText } from '@/components/common';
+import { QueryFailure } from '@/components/QueryFailure';
 import { AiAction, AiResult } from '@/components/AiPanel';
 import { useThread, invalidateCorrespondence } from '@/lib/queries';
 import * as api from '@/lib/api';
+import { readFailed } from '@/lib/loadState';
 import { cn } from '@/lib/utils';
+import { documentNumber } from '../../../shared/documentName';
+import { MESSAGE_TEXT_MAX, THREAD_MOVES } from '../../../shared/api/correspondence';
 import { CONTACT_HIDDEN, STATES, STATE_LABEL, STATE_MEANING, STATE_TONE, type State } from './states';
 
 export function ThreadDetail({ id, onClose }: { id: string | null; onClose: () => void }) {
@@ -20,8 +24,12 @@ export function ThreadDetail({ id, onClose }: { id: string | null; onClose: () =
   const [reply, setReply] = useState('');
   const [aiOut, setAiOut] = useState<{ output: Record<string, unknown>; meta: { model: string; tokens: number } } | null>(null);
 
-  const thread = detail.data?.thread;
+  // A later read refused, or answered that it is gone, closes the thread; any other failure leaves it as it was.
+  const failed = readFailed(detail);
+  const thread = failed ? undefined : detail.data?.thread;
   const state = (thread?.state || 'draft') as State;
+  // The server decides who may change a thread; a reader who may not is shown it without the controls.
+  const canEdit = Boolean(detail.data?.can_edit);
 
   const move = async (next: State) => {
     if (!thread) return;
@@ -66,7 +74,9 @@ export function ThreadDetail({ id, onClose }: { id: string | null; onClose: () =
       title={thread?.subject || 'Thread'}
       description={thread ? STATE_MEANING[state] : undefined}
     >
-      {detail.isPending || !thread ? (
+      {failed ? (
+        <QueryFailure error={detail.error} onRetry={() => detail.refetch()} what="This thread" denied={{ title: 'Not yours to see', description: api.errorText(detail.error) }} className="py-2" />
+      ) : detail.isPending || !thread ? (
         <div className="space-y-3"><Skeleton className="h-10" /><Skeleton className="h-32" /></div>
       ) : (
         <div className="space-y-4">
@@ -84,72 +94,76 @@ export function ThreadDetail({ id, onClose }: { id: string | null; onClose: () =
                 <Fact label="KSD received" value={thread.ksd_at} />
                 <Fact label="Resolved" value={thread.resolved_at} />
               </dl>
-              <div className="flex flex-wrap gap-2">
-                {STATES.filter((s) => s !== state).map((s) => (
-                  <Button key={s} size="xs" variant="soft" disabled={busy} onClick={() => move(s)}>{STATE_LABEL[s]}</Button>
-                ))}
-              </div>
+              {canEdit && (
+                <div className="flex flex-wrap gap-2">
+                  {STATES.filter((s) => THREAD_MOVES[state].includes(s)).map((s) => (
+                    <Button key={s} size="xs" variant="soft" disabled={busy} onClick={() => move(s)}>{STATE_LABEL[s]}</Button>
+                  ))}
+                </div>
+              )}
             </div>
           </Panel>
 
           <Panel
             title={`Messages (${detail.data?.messages.length || 0})`}
-            action={
+            action={canEdit && (
               <>
                 <input ref={fileRef} type="file" aria-label="Choose saved email files" tabIndex={-1} aria-hidden="true" accept=".eml,message/rfc822" className="sr-only" onChange={(e) => { const f = e.target.files?.[0]; if (f) importFile(f); }} />
                 <Button size="xs" variant="ghost" disabled={busy} onClick={() => fileRef.current?.click()}><Upload className="h-3.5 w-3.5" />Import .eml</Button>
               </>
-            }
+            )}
           >
             {detail.data?.messages.length ? (
               <ul className="space-y-3">{detail.data.messages.map((m) => <Message key={String(m.id)} message={m} />)}</ul>
             ) : (
-              <p className="text-sm text-ink-3">Nothing on this thread yet. Import the email you received, or record what you sent.</p>
+              <p className="text-sm text-ink-3">Nothing on this thread yet.{canEdit && ' Import the email you received, or record what you sent.'}</p>
             )}
           </Panel>
 
-          <Panel title="Record what you sent" subtitle="Vantage keeps the record; it does not send mail on your behalf">
-            <div className="space-y-3">
-              <Textarea rows={4} value={reply} onChange={(e) => setReply(e.target.value)} placeholder="What you wrote, or the facts you want drafted into a request." />
-              <div className="flex flex-wrap items-center gap-2">
-                <Button variant="primary" size="sm" loading={busy} disabled={!reply.trim()} onClick={send}><Send className="h-3.5 w-3.5" />Record message</Button>
-                <AiAction
-                  workflow="writing"
-                  surface="correspondence"
-                  input={{ kind: 'email', source: `Subject: ${thread.subject}\n${reply}`, audience: detail.data?.contact ? `${detail.data.contact.name}${detail.data.contact.organization ? `, ${detail.data.contact.organization}` : ''}` : undefined, limit: 1200 }}
-                  label="Draft this email"
-                  disabled={!reply.trim()}
-                  onResult={(output, meta) => setAiOut({ output, meta })}
-                />
-              </div>
-              {aiOut && (
-                <div className="space-y-2">
-                  <AiResult output={aiOut.output} meta={aiOut.meta} primaryKey="draft" />
-                  {typeof aiOut.output.draft === 'string' && (
-                    <Button size="xs" variant="soft" onClick={() => setReply(String(aiOut.output.draft))}>Use this draft</Button>
-                  )}
+          {canEdit && (
+            <Panel title="Record what you sent" subtitle="Vantage keeps the record; it does not send mail on your behalf">
+              <div className="space-y-3">
+                <Textarea rows={4} value={reply} maxLength={MESSAGE_TEXT_MAX} onChange={(e) => setReply(e.target.value)} placeholder="What you wrote, or the facts you want drafted into a request." />
+                <div className="flex flex-wrap items-center gap-2">
+                  <Button variant="primary" size="sm" loading={busy} disabled={!reply.trim()} onClick={send}><Send className="h-3.5 w-3.5" />Record message</Button>
+                  <AiAction
+                    workflow="writing"
+                    surface="correspondence"
+                    input={{ kind: 'email', source: `Subject: ${thread.subject}\n${reply}`, audience: detail.data?.contact ? `${detail.data.contact.name}${detail.data.contact.organization ? `, ${detail.data.contact.organization}` : ''}` : undefined, limit: 1200 }}
+                    label="Draft this email"
+                    disabled={!reply.trim()}
+                    onResult={(output, meta) => setAiOut({ output, meta })}
+                  />
                 </div>
-              )}
-            </div>
-          </Panel>
+                {aiOut && (
+                  <div className="space-y-2">
+                    <AiResult output={aiOut.output} meta={aiOut.meta} primaryKey="draft" />
+                    {typeof aiOut.output.draft === 'string' && (
+                      <Button size="xs" variant="soft" onClick={() => setReply(String(aiOut.output.draft))}>Use this draft</Button>
+                    )}
+                  </div>
+                )}
+              </div>
+            </Panel>
+          )}
 
           <Panel title={`Linked work (${detail.data?.links.length || 0})`} subtitle="One email can be about a hundred rows and is still one email">
             {detail.data?.links.length ? (
               <ul className="space-y-1.5">
                 {detail.data.links.map((l) => (
                   <li key={String(l.id)} className="flex items-center justify-between gap-3 rounded-md border border-line px-3 py-2 text-sm">
-                    <span className="min-w-0"><span className="font-mono text-xs text-ink-3">{String(l.natural_key)}</span> <span className="truncate text-ink-2">{String(l.title || '')}</span></span>
-                    <Button size="xs" variant="ghost" disabled={busy} onClick={async () => {
+                    <span className="min-w-0">{documentNumber(l) && <><span className="font-mono text-xs text-ink-3">{documentNumber(l)}</span> </>}<span className="truncate text-ink-2">{String(l.title || '')}</span></span>
+                    {canEdit && <Button size="xs" variant="ghost" disabled={busy} onClick={async () => {
                       setBusy(true);
                       try { await api.unlinkThreadWork(thread.id, String(l.work_item_id)); invalidateCorrespondence(qc, thread.id); }
                       catch (err) { toast.error(api.errorText(err)); }
                       finally { setBusy(false); }
-                    }}>Unlink</Button>
+                    }}>Unlink</Button>}
                   </li>
                 ))}
               </ul>
             ) : (
-              <p className="text-sm text-ink-3">Link this thread from a row in the Queue to tie it to the work it is about.</p>
+              <p className="text-sm text-ink-3">{canEdit ? 'Link this thread from a row in the Queue to tie it to the work it is about.' : 'No work you can open is linked to this thread.'}</p>
             )}
           </Panel>
         </div>

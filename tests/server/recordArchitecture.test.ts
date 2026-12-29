@@ -11,6 +11,7 @@ import { RECORD_TABLE_NAMES, purgeDeleted } from '../../server/services/records.
 import { moveProblem } from '../../server/services/recordMoves.ts';
 import { placeHold, releaseHold, runDisposition, saveSchedule } from '../../server/services/retention.ts';
 import { exportInstance, importInstance } from '../../server/services/exports.ts';
+import { buildPersonalExport } from '../../server/services/personalExport.ts';
 import { openDatabase, migrationHistory, SCHEMA_VERSION } from '../../server/db/index.ts';
 import { listZip } from '../../server/lib/zip.ts';
 import { createServer, type AddressInfo, type Socket } from 'node:net';
@@ -622,13 +623,14 @@ test('the timeline: the person’s own records of every kind, newest first, wind
     assert.equal(item.table, storedKinds.find((k) => k.key === item.kind)!.store!.table, `${item.kind} comes from its own store`);
     assert.equal(rowOf(item.table, item.id)!.user_id, lopez.id);
     assert.equal(item.from_work, false);
-    assert.ok(item.href.includes(encodeURIComponent(item.id)) || item.table === 'goals', item.href);
+    assert.ok(item.href.includes(encodeURIComponent(item.id)), item.href);
   }
   assert.equal(timeline.items.find((i) => i.kind === 'activity')!.href, `/records/${items.activity}`);
   assert.equal(timeline.items.find((i) => i.kind === 'award')!.href, `/career/awards?open=${items.award}`);
   assert.equal(timeline.items.find((i) => i.kind === 'pme')!.href, `/career/training?open=${items.pme}`);
   assert.equal(timeline.items.find((i) => i.kind === 'counseling')!.href, `/career/counseling?open=${items.counseling}`);
   assert.equal(timeline.items.find((i) => i.kind === 'duty')!.href, `/record/duty?open=${items.duty}`);
+  assert.equal(timeline.items.find((i) => i.kind === 'goal')!.href, `/records/goals/${items.goal}`);
   assert.equal(timeline.items.find((i) => i.kind === 'award')!.date, '2026-05-20', 'an award is dated when it was presented');
   const dates = timeline.items.map((i) => i.date);
   assert.deepEqual(dates, [...dates].sort().reverse(), 'newest first');
@@ -991,11 +993,19 @@ test('a recommendation’s recorder changes it only while it is shared, and an a
   app.ctx.db.prepare("UPDATE awards SET visibility = 'unit' WHERE id = ?").run(rec.id);
 
   assert.equal((await get(okafor.token, `/api/records/awards/${rec.id}`)).body.recorder_name, 'Sgt Diaz');
+  const inFiles = async () => {
+    const single = await get(okafor.token, `/api/records/awards/${rec.id}/export?format=json`);
+    assert.equal(single.status, 200, String(single.text).slice(0, 300));
+    const whole = buildPersonalExport(app.ctx, okafor.id).records.awards.find((a: any) => a.id === rec.id) as Record<string, unknown>;
+    return [(JSON.parse(String(single.text)).record as Record<string, unknown>).recorder_label, whole.recorder_label];
+  };
+  for (const label of await inFiles()) assert.match(String(label), /Diaz/);
   app.ctx.db.prepare('UPDATE awards SET citation = ?, notes = ?, recommending_official = ?, approving_authority = ? WHERE id = ?').run(REDACTED, REDACTED, REDACTED, REDACTED, rec.id);
   assert.equal((await get(okafor.token, `/api/records/awards/${rec.id}`)).body.recorder_name, undefined);
   const listed = (await get(okafor.token, '/api/records/awards')).body.find((a: any) => a.id === rec.id);
   assert.ok(listed);
   assert.equal(listed.recorder_name, undefined, 'nor does the list');
+  assert.deepEqual(await inFiles(), [undefined, undefined], 'nor does a file: the award’s own, or everything the Marine downloads');
 });
 
 test('a legal hold over a type an entry has been keeps its lineage when the record goes, and the purge after release lets it go', async () => {

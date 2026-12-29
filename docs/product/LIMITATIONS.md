@@ -74,7 +74,8 @@ Written on 2026-12-15 against the redesign at the head of the close-out._
 
 - **Whether the career plan should become a private goal** is read from its own usage figures once they have counted
   for 30 days. _Next work (ADR-0081)._
-- **Microsoft 365 mailbox connections stay unwired** until the owner answers whether they are wanted on MCEN.
+- **Microsoft 365 mailbox connections stay off** (they are built, and a deployment turns them on with its own
+  registration) until the owner answers whether they are wanted on MCEN.
   _Owner's decision (I-22)._
 
 ## The manual (part 6)
@@ -96,6 +97,11 @@ Written on 2026-12-15 against the redesign at the head of the close-out._
   repository is private its workflow skips the analysis unless GitHub Code Security is enabled. Every result at
   `c315f2e` is recorded with its reason in the [static analysis register](../security/STATIC_ANALYSIS.md).
   _Owner's decision._
+- **An overview's minimum of three contributors holds for one range of dates at a time.** A member without View shared
+  records is shown a team's totals only where three people shared something in the range asked for. Two ranges are not
+  compared, and the usual one, the last 90 days, moves on each day, so totals read over several ranges can say more than
+  one alone. Names, titles and private entries are in none of them. Holding those readers to set periods would narrow
+  this, not end it. _Owner's decision._
 - **SQLite only.** PostgreSQL is at stage 0: what stands in the way is counted (445 SQLite-only constructs) and held by
   lint, so the count only falls. _Next work (ADR-0069)._
 - **The old samples remain in the history and the frozen fixtures.** The owner decided on 2026-12-15 to make the

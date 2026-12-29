@@ -16,6 +16,8 @@ export interface Mail {
   to: string; subject: string; text: string; html: string; kind: string; userId?: string | null; replyTo?: string | null; orgId?: string | null;
   /** Who caused the message (the leader inviting, the Marine changing their address); none for the service's own. */
   actorId?: string | null;
+  /** When the link in the message stops working: a copy waiting to be tried again is given up then. */
+  linkExpiresAt?: string;
   /** Files sent with a team message. Only a mailer whose attachmentRefusal() is null carries them. */
   attachments?: readonly MailAttachment[];
 }
@@ -77,10 +79,22 @@ export interface Mailer {
   outbox: Mail[];
 }
 
-/** How long a message is worth retrying: a reset link is dead after 30 minutes, so its email is too. */
-const RETRY_WINDOW_MINUTES: Record<string, number> = { reset: 30, test: 60, digest: 12 * 60, email_change: 24 * 60, invite: 48 * 60, team_message: 48 * 60, sign_in: 72 * 60 };
+/**
+ * How long a message is worth retrying: a reset link is dead after 30 minutes, so its email is too. A message that
+ * says when its link stops working (linkExpiresAt) is never kept past then, however long the first attempt took.
+ */
+const RETRY_WINDOW_MINUTES: Record<string, number> = { reset: 30, test: 60, digest: 12 * 60, email_change: 60, invite: 48 * 60, team_message: 48 * 60, sign_in: 72 * 60 };
 export const MAIL_KINDS: readonly string[] = Object.keys(RETRY_WINDOW_MINUTES);
 const BACKOFF_MINUTES = [2, 10, 30, 60, 120, 240, 480];
+
+/**
+ * How long a relay may keep a message waiting: the person who asked for it waits too. The mailer's own limits are two
+ * minutes to connect and ten of silence. Fifteen seconds is what the other providers get, and here it is fifteen in all:
+ * the mailer counts the greeting and the STARTTLS upgrade against the connection limit too, so the greeting limit can
+ * only shorten its own part. After that a relay may be quiet for two minutes, since one that scans a message says
+ * nothing until it is done, and giving up on it early would report a delivered message as failed and have it sent twice.
+ */
+const RELAY_LIMITS = { connectionTimeout: 15_000, greetingTimeout: 15_000, socketTimeout: 120_000 };
 
 /**
  * The relay connection on MCEN (ADR-0040): from SMTP_URL's address and sign-in only, with TLS required. smtps:// starts
@@ -108,7 +122,21 @@ export function tlsOnlyTransport(smtpUrl: string) {
     ignoreTLS: false,
     opportunisticTLS: false,
     tls: { minVersion: 'TLSv1.2' as const, rejectUnauthorized: true },
+    ...RELAY_LIMITS,
   };
+}
+
+/**
+ * The relay connection outside MCEN: SMTP_URL as written, with the limits above where its own query sets none. A
+ * greeting limit it does set is added to the connection limit, which would otherwise cut it short; a connection limit of
+ * its own still wins. A value that is no relay address goes to the mailer as it is, which refuses it; the settings refuse
+ * it first, before the database is opened (server/config.ts).
+ */
+export function relayTransport(smtpUrl: string) {
+  if (!/^smtps?:/i.test(smtpUrl)) return nodemailer.createTransport(smtpUrl);
+  const greeting = Number(new URLSearchParams(smtpUrl.replace(/^[^?]*|#.*$/g, '')).get('greetingTimeout'));
+  const connectionTimeout = RELAY_LIMITS.connectionTimeout + (greeting > 0 ? greeting : 0);
+  return nodemailer.createTransport({ url: smtpUrl, ...RELAY_LIMITS, connectionTimeout });
 }
 
 /** Why files do not go by a provider other than the relay, said to the leader sending them. */
@@ -186,7 +214,7 @@ export function createMailer(config: AppConfig, db: Db, onRefused?: (refused: Ma
       }
     };
   } else if (provider === 'smtp' && smtpUrl) {
-    const transporter = nodemailer.createTransport(config.email.requireTls ? tlsOnlyTransport(smtpUrl) : smtpUrl);
+    const transporter = config.email.requireTls ? nodemailer.createTransport(tlsOnlyTransport(smtpUrl)) : relayTransport(smtpUrl);
     transport = async (mail) => {
       if (mail.attachments?.length) {
         const files = filesTransport();
@@ -205,9 +233,10 @@ export function createMailer(config: AppConfig, db: Db, onRefused?: (refused: Ma
       const logId = log(mail, 'queued', result.error);
       const minutes = RETRY_WINDOW_MINUTES[mail.kind] ?? 24 * 60;
       const at = Date.now();
+      const until = Math.min(at + minutes * 60_000, mail.linkExpiresAt ? Date.parse(mail.linkExpiresAt) : Infinity);
       db.prepare('INSERT INTO email_queue (id, log_id, to_address, kind, payload, attempts, last_error, next_attempt_at, expires_at, created_at) VALUES (?, ?, ?, ?, ?, 1, ?, ?, ?, ?)')
         .run(newId(), logId, mail.to, mail.kind, encryptSecret(config.secret, JSON.stringify({ subject: mail.subject, text: mail.text, html: mail.html, replyTo: replyTo(mail) ?? null, userId: mail.userId ?? null, actorId: mail.actorId ?? null })),
-          result.error?.slice(0, 500) ?? null, new Date(at + BACKOFF_MINUTES[0] * 60_000).toISOString(), new Date(at + minutes * 60_000).toISOString(), now());
+          result.error?.slice(0, 500) ?? null, new Date(at + BACKOFF_MINUTES[0] * 60_000).toISOString(), new Date(until).toISOString(), now());
       return { ok: true, queued: true, logId };
     };
   } else if (provider === 'memory') {

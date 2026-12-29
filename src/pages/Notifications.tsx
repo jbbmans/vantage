@@ -8,6 +8,8 @@ import { QueryFailure } from '@/components/QueryFailure';
 import { useParam } from '@/components/common';
 import { keys, useMyRequests, useNotifications } from '@/lib/queries';
 import * as api from '@/lib/api';
+import { readFailed } from '@/lib/loadState';
+import { useNextPage } from '@/lib/nextPage';
 import { cn, formatStamp, timeAgo } from '@/lib/utils';
 import {
   GROUP_HINTS, GROUP_LABELS, NOTICE_GROUPS, NOTICE_KINDS, NOTICE_RETENTION_DAYS, inAppLink, isMutableGroup, isNoticeKind,
@@ -101,6 +103,7 @@ function Notices() {
     const ids = new Set<string>();
     return (list.data?.pages ?? []).flatMap((p) => p.rows).filter((r) => !ids.has(r.id) && (ids.add(r.id), true));
   }, [list.data]);
+  const showMore = useNextPage(list, (p) => p.rows, (id) => `notice-${id}`);
   const unread = list.data?.pages[0]?.unread ?? 0;
 
   const refresh = () => qc.invalidateQueries({ queryKey: keys.notifications });
@@ -184,7 +187,7 @@ function Notices() {
           )}
           {list.hasNextPage && (
             <div className="mt-3 flex justify-center">
-              <Button onClick={() => list.fetchNextPage()} loading={list.isFetchingNextPage}>{list.isFetchNextPageError ? 'Try again' : 'Show more'}</Button>
+              <Button onClick={showMore} loading={list.isFetchingNextPage}>{list.isFetchNextPageError ? 'Try again' : 'Show more'}</Button>
             </div>
           )}
         </>
@@ -205,7 +208,8 @@ function NoticeItem({ n, onFollow, onMarkRead, busy, disabled }: {
   const many = manyText(n);
   const title = <>{unread && <Badge tone="accent" className="mr-2 align-middle">New</Badge>}{n.title}</>;
   return (
-    <li id={`notice-${n.id}`} tabIndex={-1} className={cn('flex items-start gap-3 px-4 py-3 focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent', unread && 'bg-accent-soft/40')}>
+    // The list clips at its rounded edge, so the row's focus outline is drawn inside it.
+    <li id={`notice-${n.id}`} tabIndex={-1} className={cn('flex items-start gap-3 px-4 py-3 focus-visible:-outline-offset-2', unread && 'bg-accent-soft/40')}>
       <span className={cn('mt-2.5 badge-dot', unread ? 'bg-accent' : 'bg-line-strong')} aria-hidden />
       <div className="min-w-0 flex-1">
         {to
@@ -243,7 +247,7 @@ function excerpt(body: string, max = 140): string {
 function Asked() {
   const requests = useMyRequests();
   if (requests.isPending) return <div className="space-y-4" aria-hidden><Skeleton className="h-40" /><Skeleton className="h-40" /></div>;
-  if (requests.isError) return <QueryFailure error={requests.error} onRetry={() => requests.refetch()} what="Your questions and review requests" />;
+  if (readFailed(requests) || !requests.data) return <QueryFailure error={requests.error} onRetry={() => requests.refetch()} what="Your questions and review requests" />;
   const { asked_of_you: asked, you_asked: sent } = requests.data;
   return (
     <div className="space-y-4">

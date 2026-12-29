@@ -7,10 +7,11 @@ export type TokenKind = 'reset' | 'invite' | 'login_mfa' | 'email_change';
 export function issueToken(ctx: AppContext, kind: TokenKind, { userId = null, email = null, payload = {}, ttlMinutes, createdBy = null }: { userId?: string | null; email?: string | null; payload?: Record<string, unknown>; ttlMinutes: number; createdBy?: string | null }) {
   const token = randomToken(32);
   const id = newId();
+  const expiresAt = new Date(Date.now() + ttlMinutes * 60_000).toISOString();
   ctx.db.prepare(
     `INSERT INTO tokens (id, kind, token_hash, user_id, email, payload, expires_at, created_by, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
-  ).run(id, kind, sha256(`${kind}:${token}`), userId, email, JSON.stringify(payload), new Date(Date.now() + ttlMinutes * 60_000).toISOString(), createdBy, now());
-  return { id, token };
+  ).run(id, kind, sha256(`${kind}:${token}`), userId, email, JSON.stringify(payload), expiresAt, createdBy, now());
+  return { id, token, expiresAt };
 }
 
 export interface TokenRow { id: string; kind: TokenKind; user_id: string | null; email: string | null; payload: Record<string, unknown>; expires_at: string; created_by: string | null }
@@ -29,6 +30,17 @@ export function consumeToken(ctx: AppContext, kind: TokenKind, token: string): T
     const changed = ctx.db.prepare('UPDATE tokens SET used_at = ? WHERE id = ? AND used_at IS NULL').run(now(), row.id).changes;
     return changed ? row : null;
   }).immediate();
+}
+
+/**
+ * Ends one link by its own id: it opens nothing from now on. An accepted link has a used_at too, so what the link
+ * carries is marked `revoked`, and a list of links can say which of them nobody accepted.
+ */
+export function endToken(ctx: AppContext, id: string) {
+  const row = ctx.db.prepare('SELECT payload FROM tokens WHERE id = ? AND used_at IS NULL').get(id) as { payload: string | null } | undefined;
+  if (!row) return;
+  const payload = JSON.stringify({ ...(JSON.parse(row.payload || '{}') as Record<string, unknown>), revoked: true });
+  ctx.db.prepare('UPDATE tokens SET used_at = ?, payload = ? WHERE id = ? AND used_at IS NULL').run(now(), payload, id);
 }
 
 export function revokeTokens(ctx: AppContext, kind: TokenKind, userId: string) {

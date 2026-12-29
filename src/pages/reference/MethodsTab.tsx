@@ -144,8 +144,8 @@ function Router() {
       <details className="mt-5 rounded-xl ring-1 ring-inset ring-line">
         <summary className="cursor-pointer px-4 py-3 text-sm font-medium text-ink">The routing table, printed thresholds and approval chain</summary>
         <div className="space-y-4 px-4 pb-4">
-          <DataTable head={['Requirement', 'Method', 'Key condition']} rows={ROUTING.map((r) => [r.requirement, r.methods.map((k) => METHODS[k].short).join(' or '), r.condition])} />
-          <DataTable head={['Kind', 'The book', 'Now', 'Source']} rows={PRINTED_THRESHOLDS.map((t) => [t.category, formatCents(t.cents), t.current.text, t.current.source])} />
+          <DataTable label="The routing table" head={['Requirement', 'Method', 'Key condition']} rows={ROUTING.map((r) => [r.requirement, r.methods.map((k) => METHODS[k].short).join(' or '), r.condition])} />
+          <DataTable label="Printed thresholds" head={['Kind', 'The book', 'Now', 'Source']} rows={PRINTED_THRESHOLDS.map((t) => [t.category, formatCents(t.cents), t.current.text, t.current.source])} />
           <Note tone="warn">{THRESHOLD_NOTE}</Note>
           {ROUTING_NOTES.slice(1).map((n) => <Note key={n.text}>{n.text}</Note>)}
           <ol className="flex flex-wrap items-center gap-2 text-sm">{APPROVAL_CHAIN.map((a, i) => <li key={a.who} className="flex items-center gap-2"><span className="rounded-lg bg-surface-2 px-2.5 py-1 ring-1 ring-inset ring-line"><span className="font-medium text-ink">{a.who}</span> <span className="text-ink-3">{a.does.toLowerCase()}</span></span>{i < APPROVAL_CHAIN.length - 1 && <ChevronRight className="h-3.5 w-3.5 text-ink-3" aria-hidden />}</li>)}</ol>

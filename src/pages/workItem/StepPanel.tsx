@@ -12,7 +12,7 @@ import {
 import { responsibilityName } from '../../../shared/fmra';
 import type { CaseView } from '../../../shared/caseView';
 import { newKey } from './newKey';
-import { GateNotice, actionStepForm, calculationForm, researchForm, resolutionForm } from './stepForms';
+import { GateNotice, actionStepForm, calculationForm, researchForm, resolutionForm, type StepEntry } from './stepForms';
 
 function StepHelp({ step, pathsLeftOut }: { step: ProcedureStep; pathsLeftOut: boolean }) {
   return (
@@ -30,46 +30,81 @@ function StepHelp({ step, pathsLeftOut }: { step: ProcedureStep; pathsLeftOut: b
   );
 }
 
-export function StepPanel({ itemId, procedure, step, status, caseData, events, canAct, focused, takeFocus = false, onBackToNext, onDone, onResolve, onAskCheck, onJump }: {
+/** Puts the cursor in a step's first field. A step with none, such as Resolve, takes focus on its heading when nothing else has it. */
+function putCursorIn(step: HTMLElement) {
+  const field = step.querySelector<HTMLElement>('input:not([type="hidden"]):not(:disabled), textarea:not(:disabled), [role="combobox"]:not(:disabled)');
+  if (field) field.focus();
+  else if (document.activeElement === document.body) step.querySelector<HTMLElement>('h2')?.focus();
+}
+
+export function StepPanel({ itemId, procedure, step, status, caseData, events, canAct, focused, takeFocus = false, onBackToNext, onDone, onFailed, onResolve, onAskCheck, onJump }: {
   itemId: string; procedure: Procedure; step: ProcedureStep; status: { status: string; note: string | null } | null; caseData: CaseView; events: CaseEvent[]; canAct: boolean; focused: boolean;
   /** True once a step has been recorded on this case in this visit: the step that opens next puts the cursor in its first field. */
   takeFocus?: boolean;
-  onBackToNext: () => void; onDone: () => void; onResolve: () => void; onAskCheck?: () => void; onJump: (key: string) => void;
+  onBackToNext: () => void; onDone: () => void;
+  /** An entry was refused or never answered: the case is read again. With `stay`, more was being recorded with it, so this step stays open. */
+  onFailed: (stay: boolean) => void;
+  onResolve: () => void; onAskCheck?: () => void; onJump: (key: string) => void;
 }) {
   const toast = useToast();
   const root = useRef<HTMLElement>(null);
   // A run of steps goes without reaching for the mouse: recording one leaves the cursor in the next one's first field.
-  // The first step a page opens on is left alone, so opening a case never moves focus by itself.
+  // The first step a page opens on is left alone, so opening a case never moves focus by itself. A step that stays open
+  // after its one pick was recorded is picked from again: its button, just pressed, is disabled until then and would drop
+  // focus to the page.
+  const [pickAgain, setPickAgain] = useState(0);
   useEffect(() => {
-    if (takeFocus) root.current?.querySelector<HTMLElement>('input:not([type="hidden"]):not(:disabled), textarea:not(:disabled), [role="combobox"]:not(:disabled)')?.focus();
-  }, [takeFocus]);
+    if ((takeFocus || pickAgain) && root.current) putCursorIn(root.current);
+  }, [takeFocus, pickAgain]);
   const [busy, setBusy] = useState(false);
   const [values, setValues] = useState<Record<string, string>>({});
   const [notShown, setNotShown] = useState<Record<string, boolean>>({});
   const [extra, setExtra] = useState<Array<{ amount: string; reference: string }>>([]);
   const set = (k: string, v: string) => setValues((p) => ({ ...p, [k]: v }));
-  const [key] = useState(newKey);
+  // The request key of each entry this form sends, by what the entry is. A try that failed goes again under its own key,
+  // so one the server did save, its answer lost on the way, is not recorded twice. An entry that was saved is finished
+  // with its key: the next one like it is a new entry, unless it is the same press again.
+  const [keys, setKeys] = useState<Record<string, { key: string; saved?: string } | undefined>>({});
   const recorded = (field: string) => caseData.events.filter((e) => e.kind === 'observation' && e.body.field === field && !e.superseded);
   const applies = stepApplies(step, events);
   const requiresMet = step.requires ? isVerified(events, step.requires.check) : true;
   const prerequisite = step.requires ? procedure.steps.find((s) => s.kind === 'verification' && s.check === step.requires!.check) : null;
 
-  const submit = async (bodies: Array<Record<string, unknown>>, message: string) => {
-    if (!bodies.length) return;
+  const submit = async (entries: StepEntry[], message: string) => {
+    if (!entries.length) return;
     setBusy(true);
+    const pressed = document.activeElement;
+    let sending = '';
+    const held = { ...keys };
     try {
-      for (let i = 0; i < bodies.length; i++) await api.recordEntry(itemId, { step: step.key, ...bodies[i] }, `${key}-${i}`);
+      for (const { slot, body, clear } of entries) {
+        sending = slot ?? String(body.kind);
+        const text = JSON.stringify(body);
+        const last = held[sending];
+        const { key } = held[sending] = last && (!last.saved || last.saved === text) ? last : { key: newKey() };
+        await api.recordEntry(itemId, { step: step.key, ...body }, key);
+        // Each value leaves the form as it is saved, so a refusal further down never sends it again.
+        held[sending] = clear ? undefined : { key, saved: text };
+        clear?.();
+        // Whoever has moved on to another field while it was sent is left where they are.
+        if (clear && !slot && document.activeElement === pressed) setPickAgain((n) => n + 1);
+      }
       toast.success(message);
       onDone();
-    } catch (e) { toast.error(api.errorText(e)); }
-    finally { setBusy(false); }
+    } catch (e) {
+      // The earlier try was saved and this one differs: show the case as it is, and let the change go as a new entry.
+      if (e instanceof api.ApiError && e.code === 'idempotency_conflict') held[sending] = undefined;
+      toast.error(api.errorText(e));
+      onFailed(entries.length > 1);
+    }
+    finally { setKeys(held); setBusy(false); }
   };
 
   const heading = (
     <div className="flex flex-wrap items-start justify-between gap-2">
       <div>
         <p className={cn('eyebrow', status?.status === 'attention' && 'text-warn', status?.status === 'done' && 'text-good')}>{status?.status === 'done' ? 'Done' : status?.status === 'attention' ? 'Needs attention' : status?.status === 'skipped' ? 'Not needed' : status?.status === 'conditional' ? 'Depends on a decision' : focused ? 'Step' : 'Next step'}</p>
-        <h2 className="mt-1.5 text-xl font-semibold tracking-[-0.02em] text-ink">{step.title}</h2>
+        <h2 tabIndex={-1} className="mt-1.5 text-xl font-semibold tracking-[-0.02em] text-ink">{step.title}</h2>
         {/* What to do, in the step's own sentence, where it is read without opening anything. */}
         <p className="mt-1 max-w-prose text-sm text-ink-2">{step.help.what}{step.help.system ? ` In ${step.help.system}.` : ''}</p>
         {status?.note && status.status !== 'conditional' && <p className="mt-1 text-sm text-warn">{status.note}</p>}
@@ -104,15 +139,16 @@ export function StepPanel({ itemId, procedure, step, status, caseData, events, c
           <legend className="mb-2 text-base font-medium text-ink">Your decision</legend>
           <div className="grid gap-2">
             {step.decision.choices.map((ch) => (
-              <label key={ch.key} className={cn('flex items-start gap-3 rounded-xl px-3.5 py-3 text-sm ring-1 ring-inset ring-line transition-colors has-[:checked]:bg-accent-soft/50 has-[:checked]:ring-accent/40', open(ch.key) ? 'cursor-pointer hover:bg-surface-2/60' : 'opacity-60')}>
-                <input type="radio" className="mt-0.5" name={`decision-${step.key}`} value={ch.key} disabled={!open(ch.key)} checked={values.choice === ch.key} onChange={() => set('choice', ch.key)} />
+              <label key={ch.key} className={cn('flex items-start gap-3 rounded-xl px-3.5 py-3 text-sm ring-1 ring-inset ring-line transition-colors has-[:checked]:bg-accent-soft/50 has-[:checked]:ring-accent/40', open(ch.key) && 'cursor-pointer hover:bg-surface-2/60')}>
+                {/* Only the circle of a closed choice dims: the reason under it stays readable. */}
+                <input type="radio" className={cn('mt-0.5', !open(ch.key) && 'opacity-60')} name={`decision-${step.key}`} value={ch.key} disabled={!open(ch.key)} checked={values.choice === ch.key} onChange={() => set('choice', ch.key)} />
                 <span className="min-w-0"><span className="block font-medium text-ink">{ch.label}</span>{ch.hint && <span className="mt-0.5 block text-xs leading-relaxed text-ink-3">{ch.hint}</span>}{rule && !open(ch.key) && <span className="mt-0.5 block text-xs leading-relaxed text-ink-3">{rule.ok ? 'The figures on this document do not support it.' : 'Waits on the figures.'}</span>}</span>
               </label>
             ))}
           </div>
         </fieldset>
         <Field label="Why" required hint="A reviewer reads this later."><Textarea rows={2} value={values.rationale || ''} onChange={(e) => set('rationale', e.target.value)} placeholder="What the evidence showed, and where you saw it." /></Field>
-        <div className="flex justify-end"><Button variant="primary" loading={busy} disabled={!requiresMet || !values.choice || !open(values.choice) || !values.rationale?.trim()} onClick={() => submit([{ kind: 'decision', decision: step.decision!.key, choice: values.choice, rationale: values.rationale }], 'Decision recorded.')}><Check className="h-4 w-4" />Record the decision</Button></div>
+        <div className="flex justify-end"><Button variant="primary" loading={busy} disabled={!requiresMet || !values.choice || !open(values.choice) || !values.rationale?.trim()} onClick={() => submit([{ body: { kind: 'decision', decision: step.decision!.key, choice: values.choice, rationale: values.rationale } }], 'Decision recorded.')}><Check className="h-4 w-4" />Record the decision</Button></div>
       </div>
     );
   } else if (step.kind === 'action') {
@@ -129,7 +165,7 @@ export function StepPanel({ itemId, procedure, step, status, caseData, events, c
           <Field label="Reference"><Input value={values.reference || ''} onChange={(e) => set('reference', e.target.value)} /></Field>
         </div>
         <p className="text-xs text-ink-3">Record approval and {step.observes.completesOn} separately, each when you see it.</p>
-        <div className="flex justify-end"><Button variant="primary" loading={busy} disabled={!values.event || !target} onClick={() => submit([{ kind: 'external_event', step: target, event: values.event, system: 'DAI', reference: values.reference || null, observed_on: values.on || null }], 'Recorded what the system shows.')}><Check className="h-4 w-4" />Record it</Button></div>
+        <div className="flex justify-end"><Button variant="primary" loading={busy} disabled={!values.event || !target} onClick={() => submit([{ body: { kind: 'external_event', step: target, event: values.event, system: 'DAI', reference: values.reference || null, observed_on: values.on || null }, clear: () => set('event', '') }], 'Recorded what the system shows.')}><Check className="h-4 w-4" />Record it</Button></div>
       </div>
     );
   } else if (step.kind === 'control') {
@@ -141,7 +177,7 @@ export function StepPanel({ itemId, procedure, step, status, caseData, events, c
         </div>
         <Field label="What it said"><Input value={values.text || ''} onChange={(e) => set('text', e.target.value)} /></Field>
         <p className="text-xs text-ink-3">A passed funds check does not obligate funds.</p>
-        <div className="flex justify-end"><Button variant="primary" loading={busy} disabled={!values.result} onClick={() => submit([{ kind: 'funds_check', result: values.result, system: 'DAI', reference: values.reference || null, text: values.text || null }], 'Funds check recorded.')}><Check className="h-4 w-4" />Record the check</Button></div>
+        <div className="flex justify-end"><Button variant="primary" loading={busy} disabled={!values.result} onClick={() => submit([{ body: { kind: 'funds_check', result: values.result, system: 'DAI', reference: values.reference || null, text: values.text || null }, clear: () => set('result', '') }], 'Funds check recorded.')}><Check className="h-4 w-4" />Record the check</Button></div>
       </div>
     );
   } else if (step.kind === 'verification' && step.check) {
@@ -152,7 +188,7 @@ export function StepPanel({ itemId, procedure, step, status, caseData, events, c
           <Field label="What you checked" required={values.result === 'verified'} hint="Required to mark it verified"><Input value={values.reference || ''} onChange={(e) => set('reference', e.target.value)} placeholder="Report and date, the record you looked at" /></Field>
         </div>
         <Field label="What it showed"><Input value={values.text || ''} onChange={(e) => set('text', e.target.value)} /></Field>
-        <div className="flex justify-end"><Button variant="primary" loading={busy} disabled={!values.result || (values.result === 'verified' && !values.reference?.trim())} onClick={() => submit([{ kind: 'verification', check: step.check, result: values.result, reference: values.reference || null, text: values.text || null }], 'Verification recorded.')}><Check className="h-4 w-4" />Record the verification</Button></div>
+        <div className="flex justify-end"><Button variant="primary" loading={busy} disabled={!values.result || (values.result === 'verified' && !values.reference?.trim())} onClick={() => submit([{ body: { kind: 'verification', check: step.check, result: values.result, reference: values.reference || null, text: values.text || null }, clear: () => set('result', '') }], 'Verification recorded.')}><Check className="h-4 w-4" />Record the verification</Button></div>
       </div>
     );
   } else if (step.kind === 'resolution') {

@@ -8,6 +8,7 @@ import {
 } from '../../shared/permissions.ts';
 import { addMember, removeMember } from '../../server/services/org.ts';
 import { orgCounts } from '../../server/services/organizations.ts';
+import { sweepExpiries } from '../../server/services/access.ts';
 import { provisionUnitInstance } from '../../server/services/provisioning.ts';
 import { isUnitOwner, scopeFor } from '../../server/authz/scope.ts';
 
@@ -127,6 +128,38 @@ test('every Unit Instance role opens exactly the console routes its permissions 
   assert.equal(assign.body.code, 'org_permission');
   assert.equal((await post(org.records!.token, '/api/orgs/G8/units/G8/leader', { user_id: marine.id })).status, 403, 'a Records Officer names no leader');
   assert.equal((await post(org.owner!.token, '/api/orgs/G8/roles', { user_id: g1lead.id, role: 'admin' })).status, 400, 'a role goes only to a member of the Unit Instance');
+});
+
+test('whoever places legal holds finds a member of their own Unit Instance by name, and an open hold names only its own members', async () => {
+  const people = (token: string, q = '', orgId = 'G8') => get(token, `/api/orgs/${orgId}/holds/people?q=${encodeURIComponent(q)}`);
+  for (const role of ORG_ROLE_KEYS) {
+    const allowed = ORG_ROLES[role].permissions.includes('org.holds');
+    assert.equal(allowed, role === 'owner' || role === 'records');
+    assert.equal((await people(org[role]!.token, 'plain')).status, allowed ? 200 : 403, ORG_ROLES[role].label);
+  }
+  const records = org.records!.token;
+  assert.deepEqual((await people(records, 'plainmarine mar')).body, { people: [{ id: marine.id, rank: 'LCpl', name: 'Plainmarine Marine' }], more: false }, 'an id, a rank and a name, and nothing else');
+  assert.deepEqual((await people(records, '%')).body.people, [], 'a wildcard is a letter like any other');
+  assert.deepEqual((await people(records, 'gonelead')).body.people, [], 'another Unit Instance’s member is never offered');
+  assert.equal((await people(records, '', 'G1')).status, 404);
+
+  const place = async (path: string, token: string, body: object) => { const r = await post(token, path, body); assert.equal(r.status, 200, JSON.stringify(r.body)); return r.body.id as string; };
+  const own = await place('/api/orgs/G8/holds', records, { scope: 'user', subject_id: marine.id, reason: 'IG inquiry 2026-14' });
+  const elsewhere = await place('/api/platform/holds', op.token, { scope: 'user', subject_id: g1lead.id, reason: 'IG inquiry 2026-15' });
+  const { holds } = (await get(records, '/api/orgs/G8/retention')).body as { holds: Array<{ id: string; subject_name: string | null }> };
+  assert.equal(holds.find((h) => h.id === own)?.subject_name, 'LCpl Plainmarine Marine');
+  assert.equal(holds.find((h) => h.id === elsewhere)?.subject_name, null, 'a platform-wide hold over somebody else is listed without a name');
+  for (const path of [`/api/orgs/G8/holds/${own}`, `/api/platform/holds/${elsewhere}`]) assert.equal((await app.call('DELETE', path, { token: op.token })).status, 200, path);
+});
+
+test('a Unit Manager is listed the roles of every unit in their own Unit Instance, and of none in another', async () => {
+  assert.equal((await post(op.token, '/api/org/units', { name: 'Budget Section', short_name: 'BUDG', parent_id: 'G8' })).status, 201);
+  const listed = async (token: string) => (await get(token, '/api/org/roles')).body.roles as Array<{ id: string; unit_id: string; editable: boolean }>;
+  const roles = await listed(org.admin!.token);
+  assert.equal(roles.find((r) => r.id === 'BUDG:nco')?.editable, true, 'a unit they run and never joined');
+  assert.equal(roles.find((r) => r.id === 'BUDG:unit-leader')?.editable, false, 'and leading it is still not theirs to edit');
+  assert.ok(!roles.some((r) => r.unit_id === 'G1'), 'nothing of the other Unit Instance');
+  assert.deepEqual([...new Set((await listed(org.auditor!.token)).map((r) => r.unit_id))], ['G8'], 'an auditor, who gives no roles, reads those of their own unit');
 });
 
 test('every Vantage staff role opens exactly the console routes its permissions name; Unit Managers open none', async () => {
@@ -338,6 +371,29 @@ test('the roster feed ends a separated holder’s Unit Instance roles, gives the
   void lead;
 });
 
+test('a unit role that ran out while its holder was off the roster stays ended on restore', async () => {
+  const bell = await app.register('feedbell');
+  await enroll(app, op.token, 'G8', bell.id);
+  app.ctx.db.prepare("UPDATE users SET edipi = '5550002009' WHERE id = ?").run(bell.id);
+  const later = new Date(Date.now() + 30 * 86_400_000).toISOString();
+  for (const role_id of ['G8:nco', 'G8:snco']) assert.equal((await post(op.token, `/api/org/team/${bell.id}/roles`, { role_id, unit_id: 'G8', expires_at: later })).status, 200);
+  const extract = (status: string) => feed(op.token, 'G8', [`5550002009,Bell,Pat,,Sgt,3451,2028-01-31,G8,${status}`]);
+  assert.equal((await extract('Active')).status, 200);
+  assert.equal((await extract('Separated')).status, 200);
+  const held = () => app.ctx.db.prepare("SELECT role_id, expires_at FROM member_roles WHERE user_id = ? AND role_id <> 'G8:marine' ORDER BY role_id").all(bell.id);
+  assert.deepEqual(held(), []);
+
+  // The NCO role's date passes while they are away.
+  const kept = app.ctx.db.prepare("SELECT removed_units FROM personnel_roster WHERE org_id = 'G8' AND edipi = '5550002009'").get() as { removed_units: string };
+  const units = JSON.parse(kept.removed_units) as Array<{ roles: Array<{ role_id: string; expires_at: string | null }> }>;
+  for (const r of units.flatMap((u) => u.roles)) if (r.role_id === 'G8:nco') r.expires_at = new Date(Date.now() - 86_400_000).toISOString();
+  app.ctx.db.prepare("UPDATE personnel_roster SET removed_units = ? WHERE org_id = 'G8' AND edipi = '5550002009'").run(JSON.stringify(units));
+  assert.equal((await extract('Active')).status, 200);
+  assert.deepEqual(held(), [{ role_id: 'G8:snco', expires_at: later }], 'the one still running comes back with its date');
+  assert.equal(sweepExpiries(app.ctx).unitRoles, 0);
+  assert.equal(app.ctx.db.prepare("SELECT 1 FROM notifications WHERE user_id = ? AND title LIKE '%role ended'").get(bell.id), undefined, 'and nobody is told that it ended today');
+});
+
 test('a Vantage Administrator adds and removes Unit Managers in a running Unit Instance, never themselves, and its Lead Unit Managers are told', async () => {
   const va = staff.admin!;
   const pick = await app.register('pickedmgr');
@@ -369,7 +425,10 @@ test('a Vantage Administrator adds and removes Unit Managers in a running Unit I
   const removed = await app.call('DELETE', `/api/platform/orgs/G8/managers/${pick.id}/admin`, { token: va.token });
   assert.equal(removed.status, 200, JSON.stringify(removed.body));
   assert.equal(app.ctx.db.prepare("SELECT 1 FROM org_roles WHERE org_id = 'G8' AND user_id = ?").get(pick.id), undefined);
-  assert.ok(toldPick() > pickBefore && toldLead() > leadMid, 'the person and its Lead Unit Managers are told');
+  assert.deepEqual([toldPick() - pickBefore, toldLead() - leadMid], [1, 1], 'the person and its Lead Unit Managers are told, once each');
+  const lastTold = (userId: string) => (app.ctx.db.prepare('SELECT message FROM notifications WHERE user_id = ? ORDER BY created_at DESC, rowid DESC LIMIT 1').get(userId) as { message: string }).message;
+  assert.equal(lastTold(pick.id), 'A Vantage Administrator removed the role. Ask your Lead Unit Manager if you did not expect this.');
+  assert.match(lastTold(org.owner!.id), /^Removed by Vantage \(.+\)\.$/);
   assert.ok(app.ctx.db.prepare("SELECT 1 FROM audit_log WHERE action = 'org_role_revoked' AND org_id = 'G8' AND subject_id = ?").get(pick.id));
   assert.ok(app.ctx.db.prepare("SELECT 1 FROM audit_log WHERE action = 'platform_manager_removed' AND org_id IS NULL AND subject_id = ?").get(pick.id));
 
@@ -524,6 +583,18 @@ test('a leader the roster separated by mistake leads again on restore, unless a 
   assert.equal((scopeFor(app.ctx, { id: leader.id }).permissions.FDLC ?? 0) & PERMISSIONS.ADMINISTRATOR, 0);
 });
 
+test('a Unit Instance role’s last day is named as its granter chose it, in the trail and to the Lead Unit Managers', async () => {
+  // The page sends the end of the day chosen: in the Eastern zone, the instance's, already the next day in UTC.
+  const lastDay = new Date(Date.now() + 14 * 86_400_000).toISOString().slice(0, 10);
+  const expires_at = `${new Date(Date.now() + 15 * 86_400_000).toISOString().slice(0, 10)}T03:59:00.000Z`;
+  assert.equal((await post(op.token, '/api/orgs/G8/roles', { user_id: marine.id, role: 'auditor', expires_at })).status, 201);
+  const { detail } = app.ctx.db.prepare("SELECT detail FROM audit_log WHERE action = 'org_role_granted' AND subject_id = ? ORDER BY seq DESC LIMIT 1").get(marine.id) as { detail: string };
+  assert.equal(detail, `auditor until ${lastDay}`);
+  const { message } = app.ctx.db.prepare("SELECT message FROM notifications WHERE user_id = ? AND title LIKE 'Plainmarine % was made %' ORDER BY created_at DESC, rowid DESC LIMIT 1").get(org.owner!.id) as { message: string };
+  assert.equal(message, `By Evan Bolger, until ${lastDay}.`);
+  assert.equal((await app.call('DELETE', `/api/orgs/G8/roles/${marine.id}/auditor`, { token: op.token })).status, 200);
+});
+
 test('giving up one’s own role needs nobody else, and is never silent; ending someone else’s tells them', async () => {
   // register: role-self-revoke-asymmetry. Granting oneself a role is refused (self_grant); ending one's own is not,
   // on purpose: it reduces authority (ADR-0010). What the missing second person would have seen is told instead: the
@@ -560,6 +631,34 @@ test('giving up one’s own role needs nobody else, and is never silent; ending 
   const supportEnded = await app.call('DELETE', `/api/platform/staff/${staff.support!.id}/support`, { token: op.token });
   assert.equal(supportEnded.status, 200);
   assert.equal(notices(staff.support!.id, 'You are no longer %').length, 1, 'a staff role someone else ended is told to its holder');
+});
+
+test('a Unit Manager takes back a unit role they may give, from another Unit Manager or the unit’s leader', async () => {
+  const mgr = await login('unitmgr');
+  const take = (token: string, userId: string, roleId: string) => app.call('DELETE', `/api/org/team/${userId}/roles/${roleId}`, { token });
+  for (const [who, userId] of [['another Unit Manager', org.owner!.id], ['the unit’s leader', op.id]] as const) {
+    assert.equal((await post(mgr, `/api/org/team/${userId}/roles`, { role_id: 'G8:nco', unit_id: 'G8' })).status, 200, who);
+    const taken = await take(mgr, userId, 'G8:nco');
+    assert.equal(taken.status, 200, `${who}: ${JSON.stringify(taken.body)}`);
+    assert.ok(taken.body.sessionsRevoked >= 1, `${who} is signed out, as anyone whose role is taken away is`);
+    const entry = app.ctx.db.prepare("SELECT actor_id, subject_id FROM audit_log WHERE action = 'revoke_role' ORDER BY seq DESC LIMIT 1").get();
+    assert.deepEqual(entry, { actor_id: org.admin!.id, subject_id: userId });
+  }
+  op.token = await login('bolger');
+  assert.equal((await take(mgr, op.id, 'G8:unit-leader')).status, 400, 'leading the unit is still ended by naming another leader');
+  assert.equal((await take(mgr, marine.id, 'G8:marine')).status, 400, 'and the default role goes with membership');
+
+  // Authority from the chain of command alone still reaches only those beneath it.
+  const [sn, peer] = [await app.register('snone'), await app.register('sntwo')];
+  for (const p of [sn, peer]) await enroll(app, op.token, 'G8', p.id, 'sncoic');
+  assert.equal((await post(op.token, `/api/org/team/${peer.id}/roles`, { role_id: 'G8:nco', unit_id: 'G8' })).status, 200);
+  const refused = await take(await login('snone'), peer.id, 'G8:nco');
+  assert.deepEqual([refused.status, refused.body.code], [403, 'hierarchy']);
+  // Someone who is a Lead Unit Manager now, of the other Unit Instance: the leader before them gave that role up above.
+  assert.ok(app.ctx.db.prepare("SELECT 1 FROM org_roles r JOIN users u ON u.id = r.user_id WHERE u.username = 'gonesecond' AND r.org_id = 'G1' AND r.role = 'owner'").get());
+  const elsewhere = await take(await login('gonesecond'), peer.id, 'G8:nco');
+  assert.deepEqual([elsewhere.status, elsewhere.body.error], [403, 'You cannot manage roles there.'], 'nor does a Lead Unit Manager reach another Unit Instance');
+  assert.ok(app.ctx.db.prepare("SELECT 1 FROM member_roles WHERE user_id = ? AND role_id = 'G8:nco'").get(peer.id), 'and the role is still held');
 });
 
 test('whether a Marine is in a unit is told only to someone who may manage it: removal and role grants refuse on authority first', async () => {

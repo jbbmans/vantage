@@ -91,8 +91,8 @@ the period of its award date.
 `periodClause` (`server/services/timeframes.ts`) writes that rule in SQL from the registry, and `inPeriod` in
 `shared/timeframe.ts` in TypeScript. Every reader that picked records by date now uses one of them: the record lists'
 period filter (activities, training, awards, goals, projects) and the Records page's own filter; JEPES and FITREP
-inputs; the analysis page and its PDF; metrics and their contributors; the dashboard; the progress delta; the weekly
-digest; the AI context; the timeline window; and the CSV export.
+inputs; the records a written report may cite; the analysis page and its PDF; metrics and their contributors; the
+dashboard; the progress delta; the weekly digest; the AI context; the timeline window; and the CSV export.
 
 **Counted once.** Inside one report, analysis or metric an entry is counted once however many days it covers. A series
 puts it in one bucket: its first day, or the window's first day when it began before the window (`anchorDay`). Totals

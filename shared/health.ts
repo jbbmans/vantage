@@ -1,6 +1,7 @@
 import { findDuplicates } from './duplicates.ts';
 import { daysUntil } from './evaluationTracks.ts';
 import { dayKey } from './metrics.ts';
+import { hasOutcome } from './outcome.ts';
 
 const DAY = 86_400_000;
 const ageDays = (iso: string | null | undefined, now: Date) => {
@@ -29,7 +30,7 @@ interface HealthInput {
 export function recordHealth({ activities = [], goals = [], profile = null, track = 'jepes', now = new Date() }: HealthInput = {}): HealthIssue[] {
   const issues: HealthIssue[] = [];
   const push = (key: string, count: number, label: string, detail: string, to: string) => { if (count > 0) issues.push({ key, count, label, detail, to }); };
-  const noOutcome = activities.filter((a) => !a.result || !String(a.result).trim());
+  const noOutcome = activities.filter((a) => !hasOutcome(a.result));
   push('outcomes', noOutcome.length, 'missing an outcome', 'An entry without a result is a task you did, not an accomplishment. These get cut from packages first.', '/records?quality=needs-detail');
   const untagged = activities.filter((a) => !a.eval_area || a.eval_area === 'Unassigned');
   push('untagged', untagged.length, 'untagged', 'Untagged entries fall into the fallback bucket of every narrative instead of the area they earned.', '/records?quality=untagged');
@@ -68,7 +69,7 @@ export function todayActions({
   if (overdue.length) out.push({ key: 'overdue', count: overdue.length, label: `overdue task${overdue.length === 1 ? '' : 's'}`, detail: overdue.slice(0, 2).map((t) => t.title || '').join(' · '), to: '/work' });
   const goalsDue = goals.filter((g) => { if (g.status !== 'active' || !g.period_end) return false; const d = daysUntil(g.period_end, now); return d !== null && d <= 14; });
   if (goalsDue.length) out.push({ key: 'goals-due', count: goalsDue.length, label: `goal${goalsDue.length === 1 ? '' : 's'} closing within 14 days`, detail: goalsDue.slice(0, 2).map((g) => g.title || '').join(' · '), to: '/goals' });
-  const recentNoOutcome = activities.filter((a) => { const age = ageDays(a.date, now); return age !== null && age <= 30 && (!a.result || !String(a.result).trim()); });
+  const recentNoOutcome = activities.filter((a) => { const age = ageDays(a.date, now); return age !== null && age <= 30 && !hasOutcome(a.result); });
   if (recentNoOutcome.length) out.push({ key: 'recent-outcomes', count: recentNoOutcome.length, label: `recent entr${recentNoOutcome.length === 1 ? 'y' : 'ies'} missing an outcome`, detail: 'Fix them the week you log them, not the week the package is due.', to: '/records?quality=needs-detail' });
   if (profile) {
     const fields = READINESS_FIELDS[track] || READINESS_FIELDS.jepes;

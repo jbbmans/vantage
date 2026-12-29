@@ -1,4 +1,7 @@
 import { DEFAULT_METRICS, isSummable, type MetricsConfig } from './constants.ts';
+import { unitKeyOf } from './unitKey.ts';
+
+export { unitKeyOf };
 
 export type MetricKind = 'money' | 'quantity' | 'duration';
 export type Aggregation = 'sum' | 'max' | 'min' | 'average' | 'latest' | 'distinct';
@@ -43,18 +46,6 @@ export type MetricFigure = Omit<MetricTotal, 'contributors'>;
 
 /** One month of a figure's series, as the metrics report sends it. */
 export interface MetricPoint { key: string; label: string; value: number; outcomes: number }
-
-/**
- * One key for a unit's singular and plural, read as unitFor in bullets.ts reads a plural ("discrepancies",
- * "boxes", "ULOs"). The singulars of the -ie and -ches/-xes words fold the same way, so "calorie" and "calories" meet.
- */
-export function unitKeyOf(unit: string | null | undefined): string {
-  const text = (String(unit ?? '').trim() || 'items').toLowerCase();
-  if (text.length <= 3) return text;
-  if (/ies?$/.test(text)) return text.replace(/ies?$/, 'y');
-  if (/(ch|sh|ss|x|z)es?$/.test(text)) return text.replace(/es?$/, '');
-  return /[^s]s$/.test(text) ? text.slice(0, -1) : text;
-}
 
 /** Hours typed as a count ("volunteered 6 hours") are the same measure as hours logged, so they total together. */
 const TIME_UNIT_KEYS = new Set(['hour', 'hr', 'hrs', 'h']);
@@ -379,8 +370,10 @@ export function progress(input: ProgressInput): ProgressResult {
   }
   if (input.direction === 'decrease') {
     const span = baseline - target;
-    const met = current <= target;
-    return { current, percent: span <= 0 ? (met ? 100 : 0) : clampPercent(((baseline - current) / span) * 100), met, outcomes, contributors };
+    // Nothing measured is not a measured zero: a number to bring down stands where it starts until work counts toward it.
+    const at = outcomes === 0 && span > 0 ? baseline : current;
+    const met = at <= target;
+    return { current: at, percent: span <= 0 ? (met ? 100 : 0) : clampPercent(((baseline - at) / span) * 100), met, outcomes, contributors };
   }
   const span = target - baseline;
   const met = current >= target;
@@ -401,15 +394,17 @@ export interface PaceResult { pace: Pace; /** Where an even pace would have it b
  * Whether a goal that builds over its period is where it should be by now: its progress against the share of the
  * period gone, within ten points either way. Only for goals that move a little at a time (increase, decrease); a
  * threshold such as a PFT score starts most of the way there, and a completion is done or not. It says nothing in the
- * first tenth of the period, when one entry swings it, once the period is over, or once the goal is met.
+ * first tenth of the period, when one entry swings it, once the period is over, or once the goal is met. A tracked goal
+ * to bring a number down says nothing until something has counted: where that number stands is not known yet.
  */
 export function goalPace(
   goal: { direction?: string | null; status?: string | null; period_start?: string | null; period_end?: string | null },
-  result: { percent: number; met: boolean },
+  result: { percent: number; met: boolean; auto?: boolean; outcomes?: number },
   now = new Date(),
 ): PaceResult | null {
   if (result.met || (goal.status && goal.status !== 'active')) return null;
   if (goal.direction !== 'increase' && goal.direction !== 'decrease') return null;
+  if (goal.direction === 'decrease' && result.auto && result.outcomes === 0) return null;
   const start = dayNumber(goal.period_start);
   const end = dayNumber(goal.period_end);
   const today = dayNumber(now)!;

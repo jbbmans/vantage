@@ -112,6 +112,8 @@ export function audit(ctx: AppContext, entry: AuditEntry) {
   };
   let prevHash: string | null = null;
   let hash = '';
+  // The write lock is taken before the head is read: an entry that read first and wrote after would be refused, not made
+  // to wait, when another process (an operator's script) wrote in between.
   db.transaction(() => {
     const head = JSON.parse(metaGet(db, 'audit_head') || '{"hash":"","count":0}') as { hash: string; count: number };
     hash = entryHash(chainKey, row, head.hash);
@@ -122,7 +124,7 @@ export function audit(ctx: AppContext, entry: AuditEntry) {
     ).run({ ...row, prev_hash: head.hash || null, entry_hash: hash });
     const count = head.count + 1;
     metaSet(db, 'audit_head', JSON.stringify({ hash, count, mac: hmac(chainKey, `audit-head:${hash}:${count}`) }));
-  })();
+  }).immediate();
   if (!config.audit.stdout && !config.audit.syslog) return;
   // An audit record is often written inside a larger transaction. Transactions here are synchronous, so by the time
   // a microtask runs the outermost one has committed or rolled back; only a record that is really in the chain is sent.

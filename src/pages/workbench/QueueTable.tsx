@@ -1,9 +1,10 @@
 import { useEffect, useRef } from 'react';
 import { Link } from 'react-router-dom';
-import { ArrowDown, ArrowUp } from 'lucide-react';
+import { ArrowDown, ArrowUp, RefreshCw } from 'lucide-react';
 import { Badge } from '@/components/ui/primitives';
 import { DateText, dueIn } from '@/components/common';
 import { StageBadge } from '@/components/work';
+import { documentName, documentNumber } from '../../../shared/documentName';
 import type { WorkItemListEntry } from '../../../shared/api/work';
 import { formatDollarsExact, NO_VALUE } from '../../../shared/metrics';
 import { cn } from '@/lib/utils';
@@ -34,7 +35,8 @@ export function QueueTable({
 }: Pick<Queue, 'scroller' | 'head' | 'list' | 'onRowsKey' | 'setScrollTop' | 'total' | 'query' | 'sortBy' | 'cursor'
   | 'selected' | 'setCursorAt' | 'openItem' | 'toggleSelected'>
   & { first: number; windowed: WorkItemListEntry[]; below: number; tools: RowTools; rowHeight?: number }) {
-  // A compact row is one line: the title is cut to one, and the days-left line under the due date is left out.
+  // A compact row is one line: the title is cut to one, the days-left line under the due date is left out, and the words
+  // under a document's number that say its sheet changed are a mark in front of its title.
   const compact = rowHeight < ROW_HEIGHT;
   return (
     <div className="overflow-hidden rounded-lg border border-line bg-surface">
@@ -42,7 +44,7 @@ export function QueueTable({
         onScroll={(e) => setScrollTop(e.currentTarget.scrollTop)} onKeyDown={onRowsKey}
         // As tall as the window allows once the page is scrolled to it, so a short laptop screen shows every row it has room for.
         className="max-h-[max(60vh,calc(100dvh-10rem))] overflow-auto [scroll-padding-top:2.5rem]">
-        <table className={cn('w-full min-w-[1040px] table-fixed border-collapse text-sm transition-opacity', list.isPlaceholderData && 'opacity-60')} aria-rowcount={total + 1}>
+        <table className={cn('w-full min-w-[65rem] table-fixed border-collapse text-sm transition-opacity', list.isPlaceholderData && 'opacity-60')} aria-rowcount={total + 1}>
           <caption className="sr-only">Work queue</caption>
           <thead ref={head} className="sticky top-0 z-10 bg-surface-2">
             <tr aria-rowindex={1}>
@@ -74,6 +76,7 @@ export function QueueTable({
                 <tr
                   key={row.id}
                   data-index={index}
+                  data-queue-row={row.id}
                   aria-rowindex={query.offset + index + 2}
                   style={{ height: rowHeight }}
                   // Focus on any of the row's controls puts the cursor on it, so the keys act on the row in focus.
@@ -87,20 +90,22 @@ export function QueueTable({
                   </td>
                   <td className="fig pl-3 pr-1 text-xs font-semibold text-ink-2">
                     {/* A link a keyboard reaches with Tab, and a screen reader lists, opens the case; the row's click is for a mouse. */}
-                    <Link data-queue-index={index} title={row.reference || row.natural_key} to={`/work/items/${row.id}`}
+                    <Link data-queue-index={index} title={documentName(row)} to={`/work/items/${row.id}`}
                       onClick={(e) => {
                         if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
                         e.preventDefault(); openItem(row.id);
-                      }} className={cn(compact ? 'line-clamp-1' : 'line-clamp-2', 'rounded-sm [overflow-wrap:anywhere] hover:text-ink hover:underline')}>{row.reference || row.natural_key}</Link>
+                      }} className={cn(compact ? 'line-clamp-1' : 'line-clamp-2', 'rounded-sm [overflow-wrap:anywhere] hover:text-ink hover:underline')}>{documentNumber(row) ?? <>No number<span className="sr-only">, {row.title}</span></>}</Link>
+                    {/* Not after the title, where a title of two lines cut it off. */}
+                    {row.source_changed_at && !compact && <span className="block whitespace-nowrap text-2xs font-medium text-warn">Source changed</span>}
                   </td>
                   <td className="px-3 text-ink" title={row.diagnosis ? `${row.title}\n${row.diagnosis.headline}` : row.title}>
                     {/* Two lines, not one: rows of the same report differ at the end of the title, which a single line cut off. */}
-                    <span className={cn(compact ? 'line-clamp-1' : 'line-clamp-2', 'text-[13px] leading-snug')}>
+                    <span className={cn(compact ? 'line-clamp-1' : 'line-clamp-2', 'text-[0.8125rem] leading-snug')}>
+                      {row.source_changed_at && compact && <span title="Source changed" className="mr-1.5 text-warn"><RefreshCw className="inline h-3.5 w-3.5" aria-hidden /><span className="sr-only">Source changed. </span></span>}
                       {row.procedure_key && PROCEDURES[row.procedure_key] && <Badge tone="accent" className="mr-2">{PROCEDURES[row.procedure_key].short}</Badge>}
                       {/* The case diagnoser's reading of a case no procedure is applied to yet (ADR-0022): a lead, not a label. */}
                       {!row.procedure_key && row.diagnosis?.issue && <Badge className="mr-2" title={row.diagnosis.headline}>Reads as {row.diagnosis.issue}</Badge>}
                       {row.title}
-                      {row.source_changed_at && <Badge tone="warn" className="ml-2">Source changed</Badge>}
                     </span>
                   </td>
                   <td className="truncate px-3"><StageBadge stage={row.stage || row.state} waiting={row.waiting_category} /></td>

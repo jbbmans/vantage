@@ -1,11 +1,24 @@
-import {
-  startOfDay, endOfDay, startOfWeek, endOfWeek, startOfMonth, endOfMonth, startOfYear, endOfYear,
-  subDays, subMonths, addDays, parseISO, isValid, format,
-} from 'date-fns';
+import { startOfDay } from 'date-fns/startOfDay';
+import { endOfDay } from 'date-fns/endOfDay';
+import { startOfWeek } from 'date-fns/startOfWeek';
+import { endOfWeek } from 'date-fns/endOfWeek';
+import { startOfMonth } from 'date-fns/startOfMonth';
+import { endOfMonth } from 'date-fns/endOfMonth';
+import { startOfYear } from 'date-fns/startOfYear';
+import { endOfYear } from 'date-fns/endOfYear';
+import { subDays } from 'date-fns/subDays';
+import { subMonths } from 'date-fns/subMonths';
+import { addDays } from 'date-fns/addDays';
+import { differenceInCalendarDays } from 'date-fns/differenceInCalendarDays';
+import { parseISO } from 'date-fns/parseISO';
+import { isValid } from 'date-fns/isValid';
+import { format } from 'date-fns/format';
 import { FISCAL_YEAR_START_MONTH, DEFAULT_METRICS, isSummable, type MetricsConfig } from './constants.ts';
 import type { DateRange } from './types.ts';
 import { inPeriod as covers } from './timeframe.ts';
 import { addMoney } from './money.ts';
+import { unitKeyOf } from './unitKey.ts';
+import { hasOutcome } from './outcome.ts';
 
 export function toDate(value: unknown): Date | null {
   if (!value) return null;
@@ -128,7 +141,8 @@ export interface Bucket { count: number; dollars: number; quantity: number }
 export interface Metrics {
   totalActivities: number; totalQuantity: number; totalDollars: number; reviewedDollars: number;
   byCategory: Record<string, Bucket>; byArea: Record<string, Bucket>; dollarsByType: Record<string, number>;
-  byUnit: Array<{ unit: string; total: number; count: number }>; withOutcome: number;
+  /** `key` is one for a unit's singular and plural (unitKeyOf), to match one period's units with another's; `unit` is the label first seen. */
+  byUnit: Array<{ key: string; unit: string; total: number; count: number }>; withOutcome: number;
 }
 
 export interface MetricSource {
@@ -137,10 +151,11 @@ export interface MetricSource {
 }
 
 export function aggregateMetrics(list: MetricSource[] = [], cfg: MetricsConfig = DEFAULT_METRICS): Metrics {
-  const byCategory: Record<string, Bucket> = {};
-  const byArea: Record<string, Bucket> = {};
+  // Kept in maps, since a category or a unit is whatever was typed and may be the name of a built-in property.
+  const byCategory = new Map<string, Bucket>();
+  const byArea = new Map<string, Bucket>();
   const dollarsByType: Record<string, number> = {};
-  const unitTotals: Record<string, { unit: string; total: number; count: number }> = {};
+  const unitTotals = new Map<string, Metrics['byUnit'][number]>();
   let totalQuantity = 0;
   let totalDollars = 0;
   let reviewedDollars = 0;
@@ -149,19 +164,15 @@ export function aggregateMetrics(list: MetricSource[] = [], cfg: MetricsConfig =
   for (const a of list) {
     // Reviewed dollars passed through without a balance change; they are no one area's impact, as in the headline.
     const impact = isSummable(a.dollar_type, cfg) ? Number(a.dollar_amount) || 0 : 0;
-    const cat = a.category || 'Other';
-    byCategory[cat] ||= { count: 0, dollars: 0, quantity: 0 };
-    byCategory[cat].count += 1;
-    byCategory[cat].dollars = addMoney(byCategory[cat].dollars, impact);
-    byCategory[cat].quantity += Number(a.quantity) || 0;
+    for (const [buckets, name] of [[byCategory, a.category || 'Other'], [byArea, a.eval_area || 'Unassigned']] as const) {
+      const b = buckets.get(name) || { count: 0, dollars: 0, quantity: 0 };
+      b.count += 1;
+      b.dollars = addMoney(b.dollars, impact);
+      b.quantity += Number(a.quantity) || 0;
+      buckets.set(name, b);
+    }
 
-    const area = a.eval_area || 'Unassigned';
-    byArea[area] ||= { count: 0, dollars: 0, quantity: 0 };
-    byArea[area].count += 1;
-    byArea[area].dollars = addMoney(byArea[area].dollars, impact);
-    byArea[area].quantity += Number(a.quantity) || 0;
-
-    if (a.result && String(a.result).trim()) withOutcome += 1;
+    if (hasOutcome(a.result)) withOutcome += 1;
 
     if (a.dollar_amount) {
       const type = a.dollar_type || (cfg.value_types.find((d) => d.summable)?.key || cfg.value_types[0]?.key || 'impact');
@@ -172,10 +183,11 @@ export function aggregateMetrics(list: MetricSource[] = [], cfg: MetricsConfig =
 
     if (a.quantity) {
       totalQuantity += Number(a.quantity);
-      const unit = (a.unit_label || 'items').trim().toLowerCase();
-      unitTotals[unit] ||= { unit, total: 0, count: 0 };
-      unitTotals[unit].total += Number(a.quantity);
-      unitTotals[unit].count += 1;
+      const key = unitKeyOf(a.unit_label);
+      const u = unitTotals.get(key) || { key, unit: (a.unit_label || 'items').trim().toLowerCase(), total: 0, count: 0 };
+      u.total += Number(a.quantity);
+      u.count += 1;
+      unitTotals.set(key, u);
     }
   }
 
@@ -184,10 +196,10 @@ export function aggregateMetrics(list: MetricSource[] = [], cfg: MetricsConfig =
     totalQuantity,
     totalDollars: round2(totalDollars),
     reviewedDollars: round2(reviewedDollars),
-    byCategory,
-    byArea,
+    byCategory: Object.fromEntries(byCategory),
+    byArea: Object.fromEntries(byArea),
     dollarsByType,
-    byUnit: Object.values(unitTotals).sort((a, b) => b.total - a.total),
+    byUnit: [...unitTotals.values()].sort((a, b) => b.total - a.total),
     withOutcome,
   };
 }
@@ -200,10 +212,13 @@ export function delta(current: number, previous: number): number | null {
   return Math.round(((current - previous) / Math.abs(previous)) * 100);
 }
 
+/**
+ * The period before, as many calendar days long. Counted in days and not in hours: across a clock change a quarter is
+ * an hour longer or shorter, and taking that time away from local midnight lands on the day before.
+ */
 export function previousRange(range: DateRange): DateRange {
-  const span = range.end.getTime() - range.start.getTime();
-  const end = new Date(range.start.getTime() - 1);
-  return { start: new Date(end.getTime() - span), end };
+  const days = differenceInCalendarDays(range.end, range.start) + 1;
+  return { start: startOfDay(subDays(range.start, days)), end: endOfDay(subDays(range.start, 1)) };
 }
 
 const nf = new Intl.NumberFormat('en-US');
@@ -238,6 +253,13 @@ export function formatDollarsExact(n: number | null | undefined, symbol = curren
   if (n == null) return `${symbol}0.00`;
   return `${n < 0 ? '-' : ''}${symbol}${exact2.format(Math.abs(n))}`;
 }
+
+interface GoalUnit { metric_id?: string | null; unit_label?: string | null }
+const isMoneyGoal = (g: GoalUnit) => String(g.metric_id || '').startsWith('money:');
+/** A goal's figure as its card shows it, without the unit: the "21" of "21 of 30 UMTs". */
+export const goalNumber = (g: GoalUnit, n: number) => (isMoneyGoal(g) ? formatDollars(n) : formatNumber(n));
+/** The same with its unit, a percent sign against its number: "30 UMTs", "100% complete". */
+export const goalFigure = (g: GoalUnit, n: number) => (isMoneyGoal(g) || !g.unit_label ? goalNumber(g, n) : `${formatNumber(n)}${String(g.unit_label).startsWith('%') ? '' : ' '}${g.unit_label}`);
 
 /** What a screen, a print or a PDF shows where there is no value. */
 export const NO_VALUE = 'None';

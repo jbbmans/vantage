@@ -73,6 +73,17 @@ test('authority in a unit reaches the units beneath it, never the ones above', a
   assert.equal((await app.call('GET', '/api/org/units/G8/dashboard', { token })).status, 403);
 });
 
+test('a leader is listed the roles of a unit beneath theirs that they never joined, and a plain member is not', async () => {
+  // op leads G8 and belongs to G8 alone; ACCT sits under it, and its own leader made it.
+  const mine = await app.call('GET', '/api/org/roles', { token: op.token });
+  const nco = mine.body.roles.find((r: any) => r.id === 'ACCT:nco');
+  assert.ok(nco, 'the roles they may give in ACCT are offered');
+  assert.equal(nco.editable, true);
+  assert.equal(new Set(mine.body.roles.map((r: any) => r.id)).size, mine.body.roles.length, 'each role once, though G8 is theirs both ways');
+  const theirs = await app.call('GET', '/api/org/roles', { token: marine.token });
+  assert.deepEqual([...new Set(theirs.body.roles.map((r: any) => r.unit_id))], ['G8'], 'a Marine in G8 reads the roles of G8 alone');
+});
+
 test('role hierarchy: cannot create, grant, or edit at or above own position, nor delegate unheld bits', async () => {
   const sn = (await app.login('sncoic')).body.token;
   const tooHigh = await app.call('POST', '/api/org/roles', { token: sn, body: { unit_id: 'G8', name: 'Shadow', position: 60, permissions: 1 } });
@@ -343,6 +354,43 @@ test('an invitation survives a rejected first attempt', async () => {
   assert.equal((await app.call('POST', '/api/auth/invite/accept', { body: { token, username: 'reyes2', password: PASSWORD, first_name: 'Pat', last_name: 'Reyes' } })).status, 400);
 });
 
+test('the open invitations tell one that was revoked from one that was accepted', async () => {
+  const token = (await app.login('bolger')).body.token;
+  const invite = async (last_name: string) => (await app.call('POST', '/api/org/units/G8/invites', { token, body: { first_name: 'Pat', last_name } })).body as { id: string; url: string };
+  const [accepted, revoked] = [await invite('Rivers'), await invite('Stone')];
+  const link = (i: { url: string }) => new URL(i.url).searchParams.get('token')!;
+  const accept = (i: { url: string }, username: string) => app.call('POST', '/api/auth/invite/accept', { body: { token: link(i), username, password: PASSWORD, first_name: 'Pat', last_name: 'Rivers' } });
+  assert.equal((await accept(accepted, 'privers')).status, 200);
+  assert.equal((await app.call('DELETE', `/api/org/invites/${revoked.id}`, { token })).status, 200);
+
+  const { invites } = (await app.call('GET', '/api/org/units/G8/invites', { token })).body as { invites: Array<{ id: string; used_at: string | null; payload: Record<string, unknown> }> };
+  const listed = (id: string) => { const i = invites.find((x) => x.id === id)!; return { over: Boolean(i.used_at), revoked: i.payload.revoked ?? false, last: i.payload.last_name }; };
+  assert.deepEqual(listed(accepted.id), { over: true, revoked: false, last: 'Rivers' });
+  assert.deepEqual(listed(revoked.id), { over: true, revoked: true, last: 'Stone' }, 'and it still says who it was for');
+  assert.equal((await accept(revoked, 'pstone')).status, 400, 'the link opens nothing');
+});
+
+test('an invitation whose role was deleted still lets the person join, and says so to whoever sent it', async () => {
+  const token = (await app.login('bolger')).body.token;
+  await app.call('POST', '/api/auth/sudo', { token, body: { password: PASSWORD } });
+  const role = await app.call('POST', '/api/org/roles', { token, body: { name: 'Night Desk', position: 5, permissions: 0, unit_id: 'G8' } });
+  assert.equal(role.status, 201, JSON.stringify(role.body));
+  const invite = async () => new URL((await app.call('POST', '/api/org/units/G8/invites', { token, body: { role_id: role.body.id } })).body.url).searchParams.get('token')!;
+  const [forNew, forMember] = [await invite(), await invite()];
+  assert.equal((await app.call('DELETE', `/api/org/roles/${role.body.id}`, { token })).status, 200);
+
+  const opened = await app.call('POST', '/api/auth/invite/accept', { body: { token: forNew, username: 'nightdesk', password: PASSWORD, first_name: 'Sam', last_name: 'Vale' } });
+  assert.equal(opened.status, 200, JSON.stringify(opened.body));
+  const joined = await app.register('nightdesk2', { first_name: 'Lee', last_name: 'Marsh' });
+  assert.equal((await app.call('POST', '/api/auth/invite/claim', { token: joined.token, body: { token: forMember } })).status, 200);
+
+  const told = (app.ctx.db.prepare("SELECT title, message FROM notifications WHERE user_id = ? AND title LIKE '%without the role%' ORDER BY rowid").all(op.id) as Array<{ title: string; message: string }>);
+  assert.deepEqual(told.map((n) => n.title), ['Sam Vale joined G8 without the role in the invitation', 'Lee Marsh joined G8 without the role in the invitation']);
+  assert.match(told[0].message, /deleted/);
+  const held = app.ctx.db.prepare("SELECT detail FROM audit_log WHERE action = 'unit_role_withheld' AND subject_id = ?").get(joined.id) as { detail: string } | undefined;
+  assert.match(held?.detail ?? 'nothing recorded', /deleted/);
+});
+
 test('removing a member returns their assigned unit work to its author', async () => {
   const opToken = (await app.login('bolger')).body.token;
   await app.call('POST', '/api/auth/sudo', { token: opToken, body: { password: PASSWORD } });
@@ -390,11 +438,22 @@ test('an owner can redefine the money metric, value types, and categories; forms
   assert.equal(Math.round(dash.body.totals.dollars - before.dollars), 5000);
   assert.equal(Math.round(dash.body.totals.reviewed - before.reviewed), 700);
 
+  // The period comparison adds up by the same types as the analysis beside it.
+  const days = 'from=2026-09-01&to=2026-09-30';
+  const delta = (await app.call('GET', `/api/reports/delta?${days}`, { token: opToken })).body;
+  const analysis = (await app.call('GET', `/api/reports/analysis?${days}`, { token: opToken })).body;
+  const kpi = (key: string) => analysis.kpis.find((k: { key: string }) => k.key === key).value;
+  assert.deepEqual([delta.headline.dollars.current, delta.headline.reviewed.current], [kpi('value'), kpi('reviewed')]);
+  assert.deepEqual(delta.byDollarType.map((t: { key: string; label: string; current: number; summable: boolean }) => [t.key, t.label, t.current, t.summable]), [['executed', 'Executed', 5000, true], ['reviewed', 'Reviewed', 700, false]]);
+
   // Validation: every instance needs a headline type, keys must be unique.
   const noHeadline = await app.call('PUT', '/api/platform/runtime', { token: opToken, body: { metrics: { ...custom, value_types: [{ key: 'x', label: 'X', summable: false }] } } });
   assert.equal(noHeadline.status, 400);
   const dupKeys = await app.call('PUT', '/api/platform/runtime', { token: opToken, body: { metrics: { ...custom, value_types: [{ key: 'a', label: 'A', summable: true }, { key: 'a', label: 'B', summable: true }] } } });
   assert.equal(dupKeys.status, 400);
+  const longWords = await app.call('PUT', '/api/platform/runtime', { token: opToken, body: { metrics: { ...custom, value_types: [{ key: 'a', label: 'A'.repeat(41), verb: 'a'.repeat(41), summable: true }] } } });
+  assert.equal(longWords.status, 400);
+  assert.equal(longWords.body.error.match(/Keep it to 40 characters\./g)?.length, 2, `each box says its limit in words: ${longWords.body.error}`);
 
   // Settings survive a restart of the runtime.
   const { loadRuntime } = await import('../../server/app.ts');
@@ -481,4 +540,37 @@ test('a leader brings in someone with an account by username: an invitation in t
   assert.equal(offered.status, 201, JSON.stringify(offered.body));
   assert.equal(offered.body.name, 'fromelsewhere', 'only the username they typed');
   assert.equal(inMembers(outsider.id), false, 'nothing changes until they accept');
+});
+
+test('someone invited from outside the Unit Instance is known to it by their username alone until they accept, and only they can', async () => {
+  op.token = (await app.login('bolger')).body.token;
+  const outsider = await app.register('otherinstance', { rank_id: 'Cpl' });
+  app.ctx.db.prepare("UPDATE users SET first_name = 'Orla', last_name = 'Quillfeather', email = 'orla.quillfeather@example.test' WHERE id = ?").run(outsider.id);
+  assert.equal((await app.call('POST', '/api/platform/orgs', { token: op.token, body: { name: 'Example Command G-2', code: 'G2', owner_user_id: outsider.id } })).status, 201);
+  assert.equal((await app.call('POST', '/api/org/units/G8/members/by-username', { token: op.token, body: { username: 'otherinstance', mode: 'invite' } })).status, 201);
+
+  // Everything the unit and its Unit Instance can read of it: the open invitations, both access logs and a search of either.
+  const read = async (path: string) => { const r = await app.call('GET', path, { token: op.token }); assert.equal(r.status, 200, JSON.stringify(r.body)); return r.body; };
+  const logs = ['/api/org/units/G8/audit?action=invite_created', '/api/orgs/G8/audit?action=invite_created'];
+  const open = await read('/api/org/units/G8/invites') as { invites: Array<{ email: string | null; payload: { username?: string } }> };
+  assert.doesNotMatch(JSON.stringify(open), /Orla|Quillfeather/i, 'no name or address in the open invitations');
+  assert.equal(open.invites[0].payload.username, 'otherinstance', 'which name who was invited as the leader did');
+  for (const log of logs) {
+    const [entry] = (await read(log)).rows as Array<{ subject_name: string | null; subject_username: string | null }>;
+    assert.deepEqual([entry.subject_name, entry.subject_username], [null, 'otherinstance'], log);
+    assert.deepEqual((await read(`${log}&q=quillfeather`)).rows, [], `${log}: nor found by a name nobody there was given`);
+  }
+
+  // The invitation is theirs: another account cannot take it, and it opens no second account.
+  const notice = app.ctx.db.prepare("SELECT action_url FROM notifications WHERE user_id = ? AND title LIKE 'Invitation to join %'").get(outsider.id) as { action_url: string };
+  const token = decodeURIComponent(notice.action_url.split('token=')[1]);
+  const bystander = await app.register('bystander');
+  assert.equal((await app.call('POST', '/api/auth/sudo', { token: bystander.token, body: { password: PASSWORD } })).status, 200);
+  assert.equal((await app.call('POST', '/api/auth/invite/claim', { token: bystander.token, body: { token } })).body.code, 'invite_other_account');
+  assert.equal((await app.call('POST', '/api/auth/invite/accept', { body: { token, username: 'secondaccount', password: PASSWORD, first_name: 'Second', last_name: 'Account' } })).body.code, 'account_exists');
+
+  const signedIn = (await app.login('otherinstance')).body.token as string;
+  assert.equal((await app.call('POST', '/api/auth/sudo', { token: signedIn, body: { password: PASSWORD } })).status, 200);
+  assert.equal((await app.call('POST', '/api/auth/invite/claim', { token: signedIn, body: { token } })).status, 200);
+  for (const log of logs) assert.equal(((await read(log)).rows as Array<{ subject_name: string | null }>)[0].subject_name, 'Orla Quillfeather', `${log}: named once they have joined`);
 });

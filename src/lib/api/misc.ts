@@ -33,6 +33,9 @@ export const search = (q: string) => api.get<SearchResults>(`/search?q=${encodeU
 /** What a course code is listed as in the approved catalogs in use. Vantage fetches nothing to answer. */
 export const lookupCourse = (code: string, signal?: AbortSignal) => request<CourseLookup>('GET', `/courses/lookup?${qs({ code })}`, undefined, { signal });
 
-/** Fire-and-forget. keepalive lets a batch finish after the page is gone. */
+/**
+ * Fire-and-forget. keepalive lets a batch finish after the page is gone. A batch goes by the clock, and can count what
+ * the page did with nobody there, so it never keeps an idle session alive: IdleGuard reports the person's own input.
+ */
 export const sendEvents = (events: unknown[], keepalive = false) =>
-  request<IngestResult>('POST', '/events', { events }, keepalive ? { keepalive: true } : {});
+  request<IngestResult>('POST', '/events', { events }, { keepalive, headers: { 'x-vantage-background': '1' } });

@@ -5,6 +5,7 @@ import { withSudo } from '@/components/SudoDialog';
 import type { PersonSearch } from '@/components/PersonPicker';
 import { UnitsManager, type ShownUnit } from '@/components/unitAdmin/Units';
 import * as api from '@/lib/api';
+import { readFailed } from '@/lib/loadState';
 import { personName, type OrgSummary } from '@/lib/tenancy';
 import type { OrgPermission } from '../../../shared/permissions';
 import { Failed } from '../sections';
@@ -32,7 +33,7 @@ export function UnitsAndTeams({ org }: { org: OrgSummary }) {
     none: listsMembers ? 'No active member by that name.' : 'Your Unit Instance role does not list its members.',
   }), [org.id, listsMembers]);
   if (isPending) return <Skeleton className="h-64" />;
-  if (error || !data) return <Failed error={error} retry={() => refetch()} />;
+  if (readFailed({ data, error }) || !data) return <Failed error={error} retry={() => refetch()} />;
   const units: ShownUnit[] = data.units.map((u) => ({ ...u, leader: u.owner_user_id ? `${u.owner_first ?? ''} ${u.owner_last ?? ''}`.trim() : null }));
   return (
     <UnitsManager

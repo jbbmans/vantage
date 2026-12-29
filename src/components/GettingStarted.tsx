@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom';
 import { Check, KeyRound, ShieldCheck, UserRound, PenLine, Users, X } from 'lucide-react';
 import { useIdentity, useRecordSummary, useSavePrefs } from '@/lib/queries';
 import { useView, viewLabel } from '@/lib/view';
-import { cn } from '@/lib/utils';
+import { cn, focusPast } from '@/lib/utils';
 import { shortcutsOn } from '@/lib/keyboard';
 import { useTutorials } from '@/lib/tutorialContext';
 
@@ -24,17 +24,19 @@ export default function GettingStarted() {
   const tutorials = useTutorials();
   const tour = tutorials?.offered.find((t) => t.id === 'getting-started');
   const shortcuts = shortcutsOn(identity?.prefs);
+  // Where only the CAC or the organization's sign-in is accepted, there is no password to protect.
+  const ownCredentials = !identity?.instance.onlySignIn;
 
   const steps: Step[] = useMemo(() => {
     if (!user) return [];
     return [
-      { key: 'password', title: 'Your own password', hint: 'Set when you first signed in.', done: true, icon: KeyRound, action: 'Done' },
-      { key: 'secure', title: 'Protect your sign-in', hint: 'Add a passkey or an authenticator app, so a password alone is never enough.', done: Boolean(user.passkeys || user.totp_enabled), icon: ShieldCheck, to: '/settings?tab=security', action: 'Secure' },
+      ...(ownCredentials ? [{ key: 'password', title: 'Your own password', hint: 'Set when you first signed in.', done: true, icon: KeyRound, action: 'Done' },
+      { key: 'secure', title: 'Protect your sign-in', hint: 'Add a passkey or an authenticator app, so a password alone is never enough.', done: Boolean(user.passkeys || user.totp_enabled), icon: ShieldCheck, to: '/settings?tab=security', action: 'Secure' }] : []),
       { key: 'profile', title: 'Check your profile', hint: 'Rank, MOS and an email for reset links. Rank decides JEPES or FITREP.', done: Boolean(user.rank_id && user.mos && user.email), icon: UserRound, to: '/settings?tab=profile', action: 'Review' },
       { key: 'first', title: 'Log your first activity', hint: `One sentence is enough. Choose Log activity, the + at the top of the page, or the + at the foot of a narrow screen.${shortcuts ? ' Or press N anywhere.' : ''}`, done: Boolean(summary.data?.personal?.any_activity), icon: PenLine },
       { key: 'team', title: view ? `Meet ${viewLabel(view)}` : 'Meet your team', hint: 'Who is on your team, and the goals it and its command are working toward.', done: teamSeen(user.id), icon: Users, to: '/team', action: 'Open' },
     ];
-  }, [user, summary.data, view, shortcuts]);
+  }, [user, summary.data, view, shortcuts, ownCredentials]);
 
   if (!identity || identity.demo || identity.prefs?.onboardingDone || summary.isPending) return null;
   const done = steps.filter((s) => s.done).length;
@@ -49,7 +51,7 @@ export default function GettingStarted() {
           <p className="mt-0.5 text-sm text-ink-2">Vantage keeps your work, your records and your training in one place, and turns them into evaluation input. <Link to="/help#find-your-way" className="link font-medium">Where everything is</Link>{tour && <>{' · '}<button type="button" onClick={() => tutorials!.start(tour.id)} className="link font-medium">Take the {tour.title} tutorial</button></>}</p>
           <p className="mt-1 text-xs text-ink-3">{done} of {steps.length} done. Each step ticks itself off.</p>
         </div>
-        <button type="button" onClick={() => save.mutate({ onboardingDone: true })} className="rounded-md p-1.5 text-ink-3 hover:bg-surface-2 hover:text-ink" aria-label="Hide the first-week list"><X className="h-4 w-4" /></button>
+        <button type="button" onClick={(e) => { focusPast(e.currentTarget.closest('section')); save.mutate({ onboardingDone: true }); }} className="rounded-md p-1.5 text-ink-3 hover:bg-surface-2 hover:text-ink" aria-label="Hide the first-week list"><X className="h-4 w-4" /></button>
       </div>
       <div className="mx-5 mb-3 h-1.5 overflow-hidden rounded-full bg-surface-3" role="progressbar" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100} aria-label="First week progress">
         <div className="bar-grow h-full rounded-full bg-accent" style={{ width: `${pct}%` }} />
@@ -60,7 +62,7 @@ export default function GettingStarted() {
           const action = s.done || !s.to ? null : <Link to={s.to} className="shrink-0 rounded-md px-2.5 py-1 text-xs font-medium text-accent hover:bg-accent-soft">{s.action}</Link>;
           return (
             <li key={s.key} className="flex items-center gap-3 px-5 py-3" style={{ '--i': i } as React.CSSProperties}>
-              <span className={cn('check-pop flex h-7 w-7 shrink-0 items-center justify-center rounded-full ring-1', s.done ? 'bg-good text-white ring-good' : 'bg-surface-2 text-ink-3 ring-line')} data-done={s.done || undefined}>
+              <span className={cn('check-pop flex h-7 w-7 shrink-0 items-center justify-center rounded-full ring-1', s.done ? 'bg-good text-surface ring-good' : 'bg-surface-2 text-ink-3 ring-line')} data-done={s.done || undefined}>
                 {s.done ? <Check className="h-3.5 w-3.5" aria-hidden /> : <Icon className="h-3.5 w-3.5" aria-hidden />}
               </span>
               <span className="min-w-0 flex-1">

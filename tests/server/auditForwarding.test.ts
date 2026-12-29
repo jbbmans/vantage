@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { createServer, type Socket } from 'node:net';
 import { startApp } from './helpers.ts';
 import { audit } from '../../server/services/audit.ts';
+import { healthReport } from '../../server/services/operations.ts';
 import { syslogLine, closeAuditSink, resumeAuditForwarding, auditForwardingStatus } from '../../server/services/auditSink.ts';
 
 /** A syslog collector that reads RFC 6587 octet-counted frames. */
@@ -78,6 +79,25 @@ test('a syslog line carries the action as its message id and never a control cha
 
 test('an address that is not udp, tcp or tls is refused at start', async () => {
   await assert.rejects(startApp({ VANTAGE_AUDIT_SYSLOG: 'http://siem.example.mil' }), /VANTAGE_AUDIT_SYSLOG/);
+});
+
+test('a collector CA file that cannot be read shows as not connected on the pages that report it, and what is written meanwhile waits', async () => {
+  const app = await startApp({ VANTAGE_AUDIT_SYSLOG: 'tls://127.0.0.1:6514', VANTAGE_AUDIT_SYSLOG_CA: '/no/such/place/ca.pem' });
+  try {
+    const operator = await app.setupOperator();
+    const check = healthReport(app.ctx).checks.find((c) => c.id === 'audit_forwarding')!;
+    assert.equal(check.status, 'warn');
+    assert.match(check.summary, /not connected.*VANTAGE_AUDIT_SYSLOG_CA/);
+    for (const path of ['/api/platform/overview', '/api/platform/home', '/api/platform/operations']) {
+      const page = await app.call('GET', path, { token: operator.token });
+      assert.equal(page.status, 200, `${path} answers`);
+      assert.doesNotMatch(page.text, /no\/such\/place/, `${path} keeps the host's path to itself`);
+    }
+    const status = auditForwardingStatus(app.ctx).syslog!;
+    assert.equal(status.connected, false);
+    const { n } = app.ctx.db.prepare('SELECT COUNT(*) AS n FROM audit_log').get() as { n: number };
+    assert.ok(n > 0 && status.queued === n, `each of the ${n} records waits for the file to be put right (${status.queued})`);
+  } finally { closeAuditSink(app.ctx); await app.close(); }
 });
 
 /** A collector on a port of its own choosing that can go away and come back on the same port. */
@@ -156,6 +176,7 @@ test('a record written while the forwarder waits to reconnect is sent when the w
     audit(app.ctx, { action: 'during_wait', category: 'enterprise' });
     await until(() => siem.actions().includes('during_wait'), 12_000);
     assert.ok(siem.actions().includes('during_wait'), 'the record written during the wait arrived once it ended');
+    assert.equal(siem.actions().includes('before_drop'), false, 'what a connection kept until it closed in the ordinary way is not sent again');
   } finally { closeAuditSink(app.ctx); await app.close(); await siem.close(); }
 });
 
@@ -184,4 +205,82 @@ test('records written before a restart are sent after it, and a write the connec
     assert.ok(settled.sent >= 3 && settled.sent <= 12, `sent counts only writes a living connection kept (${settled.sent})`);
     assert.equal(siem.lines.length >= settled.sent, true, 'never more counted than arrived');
   } finally { closeAuditSink(app.ctx); await app.close(); await siem.close(); }
+});
+
+test('a connected collector that takes nothing needs attention once a record has waited more than five minutes', async () => {
+  // It accepts the connection and never reads, as a collector whose own disk is full does.
+  const sockets = new Set<Socket>();
+  const stalled = createServer((socket) => { sockets.add(socket); socket.on('error', () => {}); socket.pause(); });
+  await new Promise<void>((r) => stalled.listen(0, '127.0.0.1', () => r()));
+  const app = await startApp({ VANTAGE_AUDIT_SYSLOG: `tcp://127.0.0.1:${(stalled.address() as { port: number }).port}` });
+  try {
+    audit(app.ctx, { action: 'opens_the_connection', category: 'enterprise' });
+    await until(() => auditForwardingStatus(app.ctx).syslog!.connected);
+    // Read before the second in which a write is confirmed is up, this is what a stopped write leaves for as long as it
+    // lasts: a connection that is up, nothing dropped, and records waiting.
+    audit(app.ctx, { action: 'waits', category: 'enterprise' });
+    const at = Date.now();
+    const check = (when: number) => healthReport(app.ctx, when).checks.find((c) => c.id === 'audit_forwarding')!;
+    const status = auditForwardingStatus(app.ctx, at).syslog!;
+    assert.deepEqual([status.connected, status.dropped, status.queued > 0], [true, 0, true]);
+    assert.equal(check(at).status, 'ok', 'a short wait is ordinary');
+    const late = check(at + 6 * 60_000);
+    assert.equal(late.status, 'warn');
+    assert.match(late.summary, new RegExp(`: connected, .*${status.queued} waiting, 0 dropped\\. The oldest waiting record is 6 minutes old\\.`));
+    assert.deepEqual([at, at + 6 * 60_000].map((when) => auditForwardingStatus(app.ctx, when).syslog!.late), [false, true], 'the overview says the same');
+  } finally {
+    closeAuditSink(app.ctx); await app.close();
+    for (const s of sockets) s.destroy();
+    await new Promise<void>((r) => stalled.close(() => r()));
+  }
+});
+
+test('records counted while the path to the collector was silently dead are sent again when that connection ends in an error, and count once', async (t) => {
+  // The first connection takes what it is given and passes none of it on, as a path that drops packets does. Then it is reset.
+  let silent = true;
+  const sockets = new Set<Socket>();
+  const arrived: string[] = [];
+  const peer = createServer((socket) => {
+    sockets.add(socket);
+    socket.on('error', () => {});
+    if (silent) { socket.pause(); return; }
+    socket.on('data', (chunk) => { arrived.push(...[...chunk.toString('utf8').matchAll(/"action":"([^"]+)"/g)].map((m) => m[1])); });
+  });
+  await new Promise<void>((r) => peer.listen(0, '127.0.0.1', () => r()));
+  const app = await startApp({ VANTAGE_AUDIT_SYSLOG: `tcp://127.0.0.1:${(peer.address() as { port: number }).port}` });
+  // The forwarder's waits are minutes long here, so the clock is moved; the sockets are real.
+  t.mock.timers.enable({ apis: ['setTimeout', 'Date'], now: Date.now() });
+  const status = () => auditForwardingStatus(app.ctx).syslog!;
+  const passes = async (what: string, ok: () => boolean, step = 0) => {
+    for (const end = performance.now() + 5_000; !ok();) {
+      assert.ok(performance.now() < end, what);
+      await new Promise((r) => setImmediate(r));
+      if (step) t.mock.timers.tick(step);
+    }
+  };
+  const write = async (action: string) => { audit(app.ctx, { action, category: 'enterprise' }); await passes(`${action} is counted`, () => status().queued === 0, 50); };
+  try {
+    await write('long_before');
+    t.mock.timers.tick(30 * 60_000);
+    for (const action of ['silent_1', 'silent_2', 'silent_3']) await write(action);
+    t.mock.timers.tick(15 * 60_000);
+    const { sent } = status();
+    assert.ok(sent >= 4 && !arrived.length, 'each was counted, though none arrived');
+
+    silent = false;
+    for (const socket of sockets) socket.resetAndDestroy();
+    await passes('the reset is seen', () => !status().connected);
+    assert.equal(status().queued, 3, 'what the ended connection may have lost waits again');
+    t.mock.timers.tick(5_001);
+    await passes('all three arrive', () => ['silent_1', 'silent_2', 'silent_3'].every((a) => arrived.includes(a)));
+    await passes('they are counted again', () => status().queued === 0, 50);
+    assert.equal(arrived.includes('long_before'), false, 'a record older than any unanswered write is not repeated');
+    assert.equal(status().sent, sent, 'a repeat is not a second record');
+  } finally {
+    closeAuditSink(app.ctx);
+    t.mock.timers.reset();
+    await app.close();
+    for (const s of sockets) s.destroy();
+    await new Promise<void>((r) => peer.close(() => r()));
+  }
 });

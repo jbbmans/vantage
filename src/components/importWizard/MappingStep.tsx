@@ -1,4 +1,5 @@
 import { Badge, Field, Select } from '@/components/ui/primitives';
+import { ScrollRegion } from '@/components/common';
 import { assignWorkColumn } from '../../../shared/workColumns';
 import { NO_VALUE } from '../../../shared/metrics';
 import { PROCEDURES, PROCEDURE_LIST } from '../../../shared/procedures';
@@ -23,6 +24,9 @@ export const FIELD_OPTIONS = [
   { value: 'ignore', label: 'Ignore this column' },
 ];
 
+/** What a column can mean, in the words the choice above uses. */
+export const meaning = (field: string) => FIELD_OPTIONS.find((o) => o.value === field)?.label ?? field;
+
 const PROCEDURE_OPTIONS = [
   { value: 'none', label: 'None: import the rows as plain work' },
   { value: 'auto', label: 'Choose per row from its figures and text' },
@@ -42,8 +46,9 @@ export function MappingStep({ keyColumn, setKeyColumn, keyColumn2, setKeyColumn2
         <Select aria-label="Second identifying column" value={keyColumn2 || 'none'} onValueChange={(v) => setKeyColumn2(v === 'none' ? '' : v)}
           options={[{ value: 'none', label: 'No second column' }, ...headers.filter((h) => h !== keyColumn).map((h) => ({ value: h, label: h }))]} />
       </Field>
-      <div className="overflow-x-auto rounded-md border border-line">
-        <table className="w-full text-sm">
+      <ScrollRegion label="What each column means" className="scroll-x rounded-md border border-line">
+        <table className="w-full text-sm" style={{ minWidth: 560 }}>
+          <caption className="sr-only">What each column means</caption>
           <thead className="bg-surface-2">
             <tr><th scope="col" className="px-3 py-2 text-left text-xs font-semibold text-ink-2">Column</th><th scope="col" className="px-3 py-2 text-left text-xs font-semibold text-ink-2">Means</th><th scope="col" className="px-3 py-2 text-left text-xs font-semibold text-ink-2">First value</th></tr>
           </thead>
@@ -64,7 +69,7 @@ export function MappingStep({ keyColumn, setKeyColumn, keyColumn2, setKeyColumn2
             ))}
           </tbody>
         </table>
-      </div>
+      </ScrollRegion>
       <p className="text-xs text-ink-3">Each field takes one column. Choosing a different column keeps the previous one with the source row. Only ignored columns are left out.</p>
       <Field label="Put new rows under a procedure" hint="Optional. Each document is pinned to the procedure version current now, and you are recorded as having applied it.">
         <Select value={procedure} onValueChange={setProcedure} options={PROCEDURE_OPTIONS} />

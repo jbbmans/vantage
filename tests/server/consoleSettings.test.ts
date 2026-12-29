@@ -34,6 +34,13 @@ const patch = (token: string, path: string, body: unknown = {}) => app.call('PAT
 const login = async (username: string) => (await app.login(username)).body.token as string;
 const count = (sql: string, ...args: unknown[]) => (app.ctx.db.prepare(sql).get(...args) as { n: number }).n;
 const ahead = (ms: number) => new Date(Date.now() + ms).toISOString();
+/** What the staff were last told under a title. */
+const toldStaff = (title: string) => (app.ctx.db.prepare('SELECT message FROM notifications WHERE title = ? ORDER BY created_at DESC, rowid DESC LIMIT 1').get(title) as { message: string }).message;
+/** Each time as the sign-in page's maintenance notice words it, in the deployment's zone (New York) with the zone named; never as stored. */
+const inWords = (text: string, times: number) => {
+  assert.doesNotMatch(text, /\d{4}-\d{2}-\d{2}T/, text);
+  assert.equal(text.match(/[A-Z][a-z]{2} \d{1,2}, \d{1,2}:\d{2}\s[AP]M E[SD]T/g)?.length, times, text);
+};
 const messages = (body: { notices: Array<{ message: string; kind: string }> }) => body.notices.filter((n) => n.kind === 'announcement').map((n) => n.message);
 
 async function staffMember(username: string, role: 'admin' | 'support' | 'auditor') {
@@ -434,7 +441,9 @@ test('maintenance scheduled ahead is told to everyone in advance, without its re
     assert.ok(!JSON.stringify(body).includes(reason), 'the reason is for staff');
     assert.ok(body.nextChangeAt <= new Date(startsAt).toISOString());
   }
-  assert.equal((await post(admin.token, '/api/platform/maintenance/schedule', { reason: 'Another window that overlaps', startsAt: ahead(3 * HOUR), endsAt: ahead(5 * HOUR) })).body.code, 'maintenance_overlap');
+  const overlapping = await post(admin.token, '/api/platform/maintenance/schedule', { reason: 'Another window that overlaps', startsAt: ahead(3 * HOUR), endsAt: ahead(5 * HOUR) });
+  assert.equal(overlapping.body.code, 'maintenance_overlap');
+  inWords(overlapping.body.error, 2);
   assert.equal((await post(admin.token, '/api/platform/maintenance/schedule', { reason: 'Starting too soon to tell', startsAt: ahead(10_000), endsAt: ahead(HOUR) })).status, 400);
   assert.equal((await post(admin.token, '/api/platform/maintenance/schedule', { reason: 'Running longer than a week', startsAt: ahead(HOUR), endsAt: ahead(9 * 24 * HOUR) })).status, 400);
   assert.equal((await post(admin.token, '/api/platform/maintenance/schedule', { reason: 'short', startsAt: ahead(10 * HOUR), endsAt: ahead(11 * HOUR) })).status, 400);
@@ -458,6 +467,7 @@ test('at its start the service closes on its own, and at its planned end it open
   assert.deepEqual(sweepScheduledMaintenance(app.ctx), { started: 0, missed: 0, reopened: 0 }, 'nothing before its start');
   assert.equal(app.ctx.runtime.maintenance, false);
   assert.equal(sweepScheduledMaintenance(app.ctx, Date.now() + 2 * HOUR + 1000).started, 1);
+  inWords(toldStaff('Scheduled maintenance has started'), 1);
   try {
     assert.equal(app.ctx.runtime.maintenance, true);
     assert.equal(app.ctx.runtime.maintenanceWindow?.scheduledId, id);
@@ -466,7 +476,7 @@ test('at its start the service closes on its own, and at its planned end it open
     assert.equal((await get(op.token, '/api/platform/maintenance')).status, 200, 'staff carry on');
     const on = app.ctx.db.prepare("SELECT actor_id, entity_id, detail FROM audit_log WHERE action = 'maintenance_on' ORDER BY seq DESC LIMIT 1").get() as { actor_id: string | null; entity_id: string; detail: string };
     assert.deepEqual([on.actor_id, on.entity_id], [null, id]);
-    assert.match(on.detail, /scheduled by Setadmin Marine: Upgrading the database engine/);
+    assert.match(on.detail, /scheduled by Setadmin Marine: Upgrading the database engine; expected end \d{4}-\d{2}-\d{2}T/, 'the trail keeps the time as stored');
     // A page already open keeps it, with its planned end, until the service opens again. The sign-in page and the
     // Vantage Administrator console say maintenance is on in their own words, so it is not repeated there.
     const running = async () => ((await get(marine.token, '/api/me/announcements', BACKGROUND)).body as { notices: Array<{ id: string; kind: string; endsAt: string; message: string }>; nextChangeAt: string | null });
@@ -483,6 +493,7 @@ test('at its start the service closes on its own, and at its planned end it open
     const moved = await patch(admin.token, `/api/platform/maintenance/schedule/${id}`, { endsAt: later });
     assert.equal(moved.status, 200, JSON.stringify(moved.body));
     assert.equal(app.ctx.runtime.maintenanceWindow?.until, new Date(later).toISOString());
+    inWords(toldStaff('Setadmin Marine moved the end of maintenance'), 1);
     live = await running();
     assert.deepEqual(live.notices.filter((n) => n.kind === 'maintenance').map((n) => n.endsAt), [new Date(later).toISOString()], 'the open page reads the new end');
     assert.equal(sweepScheduledMaintenance(app.ctx, Date.now() + 3 * HOUR + 1000).reopened, 0, 'the old end has no effect');
@@ -511,6 +522,7 @@ test('at its start the service closes on its own, and at its planned end it open
 test('maintenance a person started is never ended by a schedule, and a start missed while the service was down never closes it late', async () => {
   const missed = (await post(admin.token, '/api/platform/maintenance/schedule', { reason: 'A window the service slept through', startsAt: ahead(2 * HOUR), endsAt: ahead(3 * HOUR) })).body.scheduled.id;
   assert.equal(sweepScheduledMaintenance(app.ctx, Date.now() + 4 * HOUR).missed, 1);
+  inWords(toldStaff('Scheduled maintenance did not start'), 2);
   assert.equal(app.ctx.runtime.maintenance, false);
   assert.equal(count("SELECT COUNT(*) AS n FROM scheduled_maintenance WHERE id = ? AND status = 'missed'", missed), 1);
 
@@ -540,6 +552,11 @@ test('back-to-back windows keep the service closed from the first start to the l
     const late = await patch(admin.token, `/api/platform/maintenance/schedule/${first}`, { endsAt: ahead(11 * HOUR + 30 * 60_000) });
     assert.equal(late.status, 409);
     assert.equal(late.body.code, 'maintenance_overlap');
+    inWords(late.body.error, 1);
+    // Clear of the next window, and still inside the one running.
+    const during = await schedule('A window before the running one ends', 2 * HOUR, 3 * HOUR);
+    assert.equal(during.body.code, 'maintenance_overlap');
+    inWords(during.body.error, 1);
     assert.equal(app.ctx.runtime.maintenanceWindow?.scheduledId, first);
 
     // At the first one's end the second begins: the service never opens between them.
@@ -550,6 +567,7 @@ test('back-to-back windows keep the service closed from the first start to the l
     assert.equal(app.ctx.runtime.maintenanceWindow?.scheduledId, second);
     assert.equal(app.ctx.runtime.maintenanceWindow?.reason, 'Moving the files to the new volume');
     assert.ok(count("SELECT COUNT(*) AS n FROM notifications WHERE title = 'Scheduled maintenance continues'") > told);
+    inWords(toldStaff('Scheduled maintenance continues'), 1);
     assert.equal(count("SELECT COUNT(*) AS n FROM audit_log WHERE action = 'maintenance_off' AND entity_id = ?", first), 0);
     assert.match((app.ctx.db.prepare("SELECT detail FROM audit_log WHERE action = 'maintenance_window_started' AND entity_id = ?").get(second) as { detail: string }).detail, /took over/);
     assert.equal((await patch(admin.token, `/api/platform/maintenance/schedule/${second}`, { endsAt: ahead(12 * HOUR + 30 * 60_000) })).status, 200);

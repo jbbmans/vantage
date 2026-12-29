@@ -2,7 +2,7 @@ import express, { Router } from 'express';
 import { z } from 'zod';
 import QRCode from 'qrcode';
 import { wrap, parse, clientIp } from '../lib/http.ts';
-import { badRequest, forbidden, notFound, HttpError } from '../lib/errors.ts';
+import { badRequest, forbidden, notFound } from '../lib/errors.ts';
 import { requireAuth, requireSudo } from '../auth/middleware.ts';
 import { scopeFor, unitsWith, PERMISSIONS, detailUnitsFor, orgOfUnit } from '../authz/scope.ts';
 import { profileSchema, passwordField, readinessSchema, prefsSchema, emailField, formEdipiSchema, fitnessReportSchema, type Prefs } from '../../shared/schemas.ts';
@@ -23,6 +23,8 @@ import { auditQuery, auditRows, withoutEdipis, type AuditTrail } from '../servic
 import { EMAIL_CHANGE_SUBJECT, emailChangeMessage } from '../services/mailMessages.ts';
 import { notSentMessage } from '../services/email.ts';
 import { newId, now } from '../lib/ids.ts';
+import { nameForFile } from '../lib/people.ts';
+import { todayOf } from '../lib/zone.ts';
 import { ancestorIds, orgSummaries, viewsFor } from '../services/org.ts';
 import { PERMISSION_LIST } from '../../shared/permissions.ts';
 import { teamConsoleUnits } from '../../shared/teamConsole.ts';
@@ -112,7 +114,7 @@ meRouter.get('/', wrap((req, res) => {
     exportUnits: unitsWith(scope, PERMISSIONS.EXPORT_DATA),
     session: { id: req.sessionId.slice(0, 12), method: req.sessionRow.method, sudoUntil: req.sessionRow.sudo_until, stepUp },
     demo: ctx.config.accessMode === 'demo' ? demoStatus(ctx, req.user.id) : null,
-    instance: { accessMode: ctx.config.accessMode, displayName: ctx.runtime.displayName, organizationName: ctx.runtime.organizationName, reportMarking: ctx.runtime.reportMarking, emailEnabled: ctx.mailer.enabled, attachmentsEnabled: ctx.runtime.attachmentsEnabled, aiEnabled: ctx.runtime.aiEnabled && Boolean(ctx.config.ai.apiKey), maradminsEnabled: ctx.runtime.maradminsEnabled, selfServiceUnits: ctx.runtime.selfServiceUnits, metrics: ctx.runtime.metrics, timezone: ctx.config.timezone, brand: serviceBrand(ctx), modulesOff: ctx.runtime.modulesOff, menuOrder: ctx.runtime.menuOrder, todayLayout: ctx.runtime.todayLayout },
+    instance: { accessMode: ctx.config.accessMode, displayName: ctx.runtime.displayName, organizationName: ctx.runtime.organizationName, reportMarking: ctx.runtime.reportMarking, emailEnabled: ctx.mailer.enabled, attachmentsEnabled: ctx.runtime.attachmentsEnabled, aiEnabled: ctx.runtime.aiEnabled && Boolean(ctx.config.ai.apiKey), maradminsEnabled: ctx.runtime.maradminsEnabled, selfServiceUnits: ctx.runtime.selfServiceUnits, metrics: ctx.runtime.metrics, timezone: ctx.config.timezone, onlySignIn: ctx.config.cac.exclusive ? 'cac' : ctx.config.oidc.exclusive ? 'organization' : null, brand: serviceBrand(ctx), modulesOff: ctx.runtime.modulesOff, menuOrder: ctx.runtime.menuOrder, todayLayout: ctx.runtime.todayLayout },
   } satisfies Identity);
 }));
 
@@ -225,10 +227,12 @@ meRouter.post('/password', wrap(async (req, res) => {
     if (changed !== 1) throw credentialsChanged();
     // A reset link sent before this change would undo it (register: reset-links-survive-credential-changes).
     revokeTokens(ctx, 'reset', req.user.id);
-    return invalidateUserSessions(ctx, req.user.id, req.sessionId);
-  })();
-  clearFailures(ctx, req.user.id);
-  audit(ctx, { actor_id: req.user.id, action: 'password_change', detail: `other sessions revoked: ${revoked}`, ip: clientIp(req) });
+    const others = invalidateUserSessions(ctx, req.user.id, req.sessionId);
+    audit(ctx, { actor_id: req.user.id, action: 'password_change', detail: `other sessions revoked: ${others}`, ip: clientIp(req) });
+    // Last, because the locks it lifts in memory would not come back with a rollback.
+    clearFailures(ctx, req.user.id);
+    return others;
+  }).immediate();
   res.json({ ok: true, otherSessionsRevoked: revoked } satisfies PasswordChanged);
 }));
 
@@ -253,16 +257,17 @@ meRouter.get('/export', requireSudo, wrap(async (req, res) => {
   await sendExport(req, res, {
     authority: 'confirmed',
     draw: async (spool) => {
+      const day = todayOf(ctx, req.user);
       let file: { body: Buffer | string; filename: string; type: string; counts: unknown };
       if (format === 'json') {
         const { _files, ...archive } = buildPersonalExport(ctx, req.user.id, { attachments: false, sections });
         void _files;
-        file = { body: JSON.stringify(archive, null, 2), filename: `vantage-${req.user.username}-${archive.exported_at.slice(0, 10)}${sections ? '-selected' : ''}.json`, type: 'application/json; charset=utf-8', counts: archive.counts };
+        file = { body: JSON.stringify(archive, null, 2), filename: `vantage-${nameForFile(req.user)}-${day}${sections ? '-selected' : ''}.json`, type: 'application/json; charset=utf-8', counts: archive.counts };
       } else if (format === 'csv') {
-        const { text, filename, counts } = buildPersonalExportCsv(ctx, req.user.id, sections![0]);
+        const { text, filename, counts } = buildPersonalExportCsv(ctx, req.user.id, sections![0], day);
         file = { body: text, filename, type: 'text/csv; charset=utf-8', counts };
       } else {
-        const { buffer, filename, counts } = format === 'xlsx' ? buildPersonalExportWorkbook(ctx, req.user.id, { sections }) : buildPersonalExportZip(ctx, req.user.id, { sections });
+        const { buffer, filename, counts } = format === 'xlsx' ? buildPersonalExportWorkbook(ctx, req.user.id, { sections, day }) : buildPersonalExportZip(ctx, req.user.id, { sections, day });
         file = { body: buffer, filename, type: format === 'xlsx' ? 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' : 'application/zip', counts };
       }
       await spool.write(file.body);
@@ -365,12 +370,11 @@ meRouter.post('/passkeys', requireSudo, wrap(async (req, res) => {
   const { response, name } = req.body || {};
   if (!response || typeof response !== 'object') throw badRequest('A passkey response is required.');
   const epoch = (req.ctx.db.prepare('SELECT auth_epoch FROM users WHERE id = ?').get(req.user.id) as { auth_epoch: number }).auth_epoch;
-  // After the response is checked, the session that asked must still be live, under the same epoch, and still confirmed (ADR-0035).
-  const stillAllowed = () => { assertConfirmedProof(req.ctx, req.sessionId, req.user.id, epoch); };
-  let saved;
-  try { saved = await completeRegistration(req.ctx, req.user.id, response, String(name || 'Passkey'), stillAllowed); }
-  catch (error) { if (error instanceof HttpError) throw error; throw badRequest((error as Error).message); }
-  audit(req.ctx, { actor_id: req.user.id, action: 'passkey_added', detail: saved.name, ip: clientIp(req) });
+  const saved = await completeRegistration(req.ctx, req.user.id, response, String(name || 'Passkey'), {
+    // After the response is checked, the session that asked must still be live, under the same epoch, and still confirmed (ADR-0035).
+    stillAllowed: () => { assertConfirmedProof(req.ctx, req.sessionId, req.user.id, epoch); },
+    added: (kept) => { audit(req.ctx, { actor_id: req.user.id, action: 'passkey_added', detail: kept, ip: clientIp(req) }); },
+  });
   res.status(201).json({ ok: true, passkey: saved, passkeys: listPasskeys(req.ctx, req.user.id) } satisfies PasskeyAdded);
 }));
 meRouter.delete('/passkeys/:id', requireSudo, wrap((req, res) => {
@@ -516,15 +520,21 @@ meRouter.get('/activity', wrap((req, res) => {
   res.json({ rows: page, next: rows.length > limit ? page.at(-1)!.seq : null } satisfies AccessLogPage<MyActivityRow>);
 }));
 
+/**
+ * The digest's reader as the weekly run has them (server/services/digest.ts): on the time zone they chose, or the
+ * instance's when they chose none. This device's zone is left out, so what is shown and sent here is what the week's email says.
+ */
+const digestReader = (u: express.Request['user']) => ({ id: u.id, email: u.email, first_name: u.first_name, last_name: u.last_name, prefs: u.prefs, digest_last_sent_at: null, timezone: u.timezone });
+
 meRouter.get('/digest/preview', wrap((req, res) => {
-  const digest = composeDigest(req.ctx, { id: req.user.id, email: req.user.email, first_name: req.user.first_name, last_name: req.user.last_name, prefs: req.user.prefs, digest_last_sent_at: null });
+  const digest = composeDigest(req.ctx, digestReader(req.user));
   res.json({ subject: digest.subject, text: digest.text, stats: digest.stats, emailEnabled: req.ctx.mailer.enabled, hasEmail: Boolean(req.user.email) } satisfies DigestPreview);
 }));
 meRouter.post('/digest/send-now', wrap(async (req, res) => {
   if (!req.ctx.mailer.enabled) throw badRequest('Email is off on Vantage right now.');
   mailAllowance(req.user.id);
   if (!req.user.email) throw badRequest('Add an email address to your profile first.');
-  const result = await sendDigest(req.ctx, { id: req.user.id, email: req.user.email, first_name: req.user.first_name, last_name: req.user.last_name, prefs: req.user.prefs, digest_last_sent_at: null }, req.user.id);
+  const result = await sendDigest(req.ctx, digestReader(req.user), req.user.id);
   // The allow-list's reason is meant for the reader; a provider's own error stays in the mail log.
   if (!result.ok) throw badRequest(notSentMessage(result, 'The digest'));
   res.json({ ok: true } satisfies Ok);
@@ -539,10 +549,10 @@ meRouter.post('/email/verify', requireSudo, wrap(async (req, res) => {
   // An address outside the allowed domains is the field's problem, said on the field, before any link exists.
   const refused = ctx.mailer.checkRecipient({ to: email, subject: EMAIL_CHANGE_SUBJECT, kind: 'email_change', userId: req.user.id, actorId: req.user.id });
   if (refused) throw badRequest(refused.error!, { fieldErrors: { email: refused.error! } });
-  const { token } = issueToken(ctx, 'email_change', { userId: req.user.id, email, ttlMinutes: 60 });
+  const { token, expiresAt } = issueToken(ctx, 'email_change', { userId: req.user.id, email, ttlMinutes: 60 });
   const url = `${ctx.config.urls.app}/settings?verify=${encodeURIComponent(token)}`;
   const mail = emailChangeMessage({ username: req.user.username, email, url, origin: ctx.config.urls.app });
-  const result = await ctx.mailer.send({ to: email, subject: mail.subject, text: mail.text, html: mail.html, kind: 'email_change', userId: req.user.id, actorId: req.user.id });
+  const result = await ctx.mailer.send({ to: email, subject: mail.subject, text: mail.text, html: mail.html, kind: 'email_change', userId: req.user.id, actorId: req.user.id, linkExpiresAt: expiresAt });
   if (!result.ok) {
     const message = notSentMessage(result, 'The confirmation');
     // An address its own mail server would not take is the field's problem, as one outside the list is.

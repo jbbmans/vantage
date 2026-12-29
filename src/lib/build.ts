@@ -23,7 +23,8 @@ export function useBuildWatch(): boolean {
       finally { window.clearTimeout(timeout); if (pending === controller) pending = null; }
     };
     void check();
-    const onSw = () => setReady(true);
+    // A new worker means the last one was old, not this page: opened after a release, the page is the new build already.
+    const onSw = () => { void check(); };
     const onVisible = () => { if (document.visibilityState === 'visible') void check(); };
     window.addEventListener('vantage:update-available', onSw);
     document.addEventListener('visibilitychange', onVisible);

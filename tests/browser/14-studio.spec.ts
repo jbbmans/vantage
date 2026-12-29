@@ -1,4 +1,4 @@
-import { test, expect, request as playwrightRequest } from '@playwright/test';
+import { test, expect, request as playwrightRequest, type Page } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
 import { ensureSetup, joinUnit, loginAs, logout, registerAs, unique, OPERATOR, PASSWORD } from './fixtures';
 
@@ -40,6 +40,29 @@ test('a report is written against chosen records and saved as a revision', async
   await page.getByRole('button', { name: 'Save revision' }).click();
   await expect(page.getByText('Saved as a new revision.')).toBeVisible();
   await expect(page.getByText('Saved through revision 1.')).toBeVisible();
+});
+
+test('a cited record and its own page show its amount to the cent, with the value type by name', async ({ page }) => {
+  const title = unique('Exact amount ');
+  const record = await seedRecord(page, title, { dollar_amount: 12549.37, dollar_type: 'reconciled' });
+  const draft = await (await page.request.post('/api/studio/reports', {
+    headers: H, data: { title: `${title} report`, period_start: daysAgo(30), period_end: today() },
+  })).json();
+  await page.goto(`/reports?open=${draft.id}`);
+  await page.getByRole('button', { name: 'Choose', exact: true }).click();
+  const picker = page.getByRole('dialog', { name: 'Choose the records this report cites' });
+  await expect(picker.locator('label').filter({ hasText: title })).toContainText('$12,549.37 Reconciled');
+  await picker.getByText(title).click();
+  await picker.getByRole('button', { name: /Use 1 selected/ }).click();
+  await expect(page.getByRole('listitem').filter({ hasText: title })).toContainText('$12,549.37 Reconciled');
+  await page.setViewportSize({ width: 320, height: 720 });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth), 'no sideways scroll at 320px').toBeLessThanOrEqual(1);
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await page.getByRole('button', { name: title, exact: true }).click();
+  await expect(page.getByRole('dialog', { name: title })).toContainText('$12,549.37 · Reconciled');
+
+  await page.goto(`/records/${record.id}`);
+  await expect(page.getByText('$12,549.37 · Reconciled')).toBeVisible();
 });
 
 test('a save is refused when a cited record changed, and goes through once the author has read it', async ({ page }) => {
@@ -104,12 +127,216 @@ test('a cited record deleted while the author writes stops being cited once they
 
   await page.getByRole('button', { name: 'Save revision' }).click();
   await expect(page.getByRole('alert').getByText('This was not saved')).toBeVisible();
-  await expect(page.getByText('It was deleted after you cited it.')).toBeVisible();
+  await expect(page.getByRole('alert').getByText('A record that will be deleted: It was deleted after you cited it.')).toBeVisible();
 
   await page.getByRole('button', { name: 'I have read the updated facts' }).click();
   await expect(page.getByText('One record you cited was deleted or moved, so it is no longer cited.', { exact: false })).toBeVisible();
   await page.getByRole('button', { name: 'Save revision' }).click();
   await expect(page.getByText('Saved as a new revision.')).toBeVisible();
+});
+
+/** A course beside the entries: a package cites both, and only the kind it is sent under finds it again. */
+async function seedCourse(page: any, title: string) {
+  const res = await page.request.post('/api/records/trainings', { headers: H, data: { title, visibility: 'private', date: daysAgo(3), hours: 8 } });
+  expect(res.ok(), await res.text()).toBeTruthy();
+  return res.json();
+}
+
+test('a course and an entry moved outside the period stay cited, are marked as changed, and can be kept or removed', async ({ page }) => {
+  const entry = await seedRecord(page, 'An entry moved before the period');
+  const course = await seedCourse(page, 'A course moved before the period');
+  const draft = await (await page.request.post('/api/studio/reports', {
+    headers: H, data: { title: 'Moved out check', period_start: daysAgo(30), period_end: today() },
+  })).json();
+  const saved = await page.request.post(`/api/studio/reports/${draft.id}/revisions`, {
+    headers: H,
+    data: {
+      sections: [{ heading: 'Mission accomplishment', body: 'A claim that rests on both.', source_ids: [] }],
+      sources: [{ table: 'activities', id: entry.id, version: entry.version }, { table: 'trainings', id: course.id, version: course.version }],
+    },
+  });
+  expect(saved.ok(), await saved.text()).toBeTruthy();
+
+  // Both dates are put right: the work was done before this package's period began.
+  for (const [table, record] of [['activities', entry], ['trainings', course]] as const) {
+    const moved = await page.request.put(`/api/records/${table}/${record.id}`, { headers: H, data: { date: daysAgo(60), version: record.version } });
+    expect(moved.ok(), await moved.text()).toBeTruthy();
+  }
+
+  await page.goto('/reports');
+  await page.getByText('Moved out check').click();
+  await expect(page.getByText('2 cited records')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Remove An entry moved before the period' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Remove A course moved before the period' })).toBeVisible();
+  await expect(page.getByText('This changed after you cited it.')).toHaveCount(2);
+
+  // The picker still offers only what falls in the period.
+  await page.getByRole('button', { name: 'Choose', exact: true }).click();
+  const picker = page.getByRole('dialog', { name: 'Choose the records this report cites' });
+  await expect(picker.getByRole('button', { name: /Use 2 selected/ })).toBeVisible();
+  await expect(picker.getByText('A course moved before the period')).toHaveCount(0);
+  await picker.getByRole('button', { name: /Use 2 selected/ }).click();
+
+  await page.getByRole('button', { name: 'Save revision' }).click();
+  const refusal = page.getByRole('alert').filter({ hasText: 'This was not saved' });
+  await expect(refusal.getByText('Its facts changed after this wording was written.')).toHaveCount(2);
+  await expect(refusal.getByText('A course moved before the period')).toBeVisible();
+  await expect(refusal.getByText('It was deleted', { exact: false })).toHaveCount(0);
+
+  await page.getByRole('button', { name: 'I have read the updated facts' }).click();
+  await expect(page.getByText('This changed after you cited it.')).toHaveCount(0);
+  await page.getByRole('button', { name: 'Save revision' }).click();
+  await expect(page.getByText('Saved through revision 2.')).toBeVisible();
+  const kept = await (await page.request.get(`/api/studio/reports/${draft.id}`, { headers: H })).json();
+  expect(kept.latest.source_snapshots.map((s: { table: string; date: string }) => `${s.table} ${s.date}`).sort()).toEqual([`activities ${daysAgo(60)}`, `trainings ${daysAgo(60)}`]);
+
+  await page.getByRole('button', { name: 'Remove An entry moved before the period' }).click();
+  await expect(page.getByText('1 cited record', { exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Save revision' }).click();
+  await expect(page.getByText('Saved through revision 3.')).toBeVisible();
+});
+
+test('a course chosen and then moved outside the period before the first save is still saved as a course', async ({ page }) => {
+  const course = await seedCourse(page, 'A course moved while writing');
+  const draft = await (await page.request.post('/api/studio/reports', {
+    headers: H, data: { title: 'Moved while writing check', period_start: daysAgo(30), period_end: today() },
+  })).json();
+
+  await page.goto('/reports');
+  await page.getByText('Moved while writing check').click();
+  await page.getByRole('button', { name: 'Choose', exact: true }).click();
+  const picker = page.getByRole('dialog', { name: 'Choose the records this report cites' });
+  await picker.getByText('A course moved while writing').click();
+  await picker.getByRole('button', { name: /Use 1 selected/ }).click();
+  await page.getByLabel('Mission accomplishment text').fill('A claim about the course.');
+
+  const moved = await page.request.put(`/api/records/trainings/${course.id}`, { headers: H, data: { date: daysAgo(60), version: course.version } });
+  expect(moved.ok(), await moved.text()).toBeTruthy();
+  await page.getByRole('button', { name: 'Save revision' }).click();
+  await expect(page.getByRole('alert').getByText('Its facts changed after this wording was written.', { exact: false })).toBeVisible();
+
+  // Reading the facts reads the list again, and the list no longer reaches the course.
+  await page.getByRole('button', { name: 'I have read the updated facts' }).click();
+  await expect(page.getByText('1 cited record', { exact: true })).toBeVisible();
+  await expect(page.getByText('This changed after you cited it.')).toHaveCount(0);
+  await page.getByRole('button', { name: 'Save revision' }).click();
+  await expect(page.getByText('Saved through revision 1.')).toBeVisible();
+  const kept = await (await page.request.get(`/api/studio/reports/${draft.id}`, { headers: H })).json();
+  expect(kept.latest.source_snapshots.map((s: { table: string }) => s.table)).toEqual(['trainings']);
+});
+
+/** A report saved once, and a way to save the next revision of it from another device. */
+async function savedReport(page: any, title: string) {
+  const record = await seedRecord(page, `${title} record`);
+  const draft = await (await page.request.post('/api/studio/reports', {
+    headers: H, data: { title, period_start: daysAgo(30), period_end: today() },
+  })).json();
+  const saveElsewhere = async (body: string, base_revision: number) => {
+    const res = await page.request.post(`/api/studio/reports/${draft.id}/revisions`, {
+      headers: H,
+      data: { base_revision, sections: [{ heading: 'Mission accomplishment', body, source_ids: [] }], sources: [{ table: 'activities', id: record.id, version: record.version }] },
+    });
+    expect(res.ok(), await res.text()).toBeTruthy();
+  };
+  const latest = async () => (await (await page.request.get(`/api/studio/reports/${draft.id}`, { headers: H })).json()).latest;
+  await saveElsewhere('Written first.', 0);
+  return { id: draft.id as string, saveElsewhere, latest };
+}
+
+/** Coming back to the tab after it has been away long enough for the page to read its report again. */
+async function returnToTab(page: any) {
+  await page.clock.fastForward(31_000);
+  await page.evaluate(() => window.dispatchEvent(new Event('visibilitychange')));
+}
+
+test('text edited here is not saved over a revision saved elsewhere since, and stays on screen', async ({ page }) => {
+  const report = await savedReport(page, 'Two places check');
+  await page.clock.install();
+  await page.goto(`/reports?open=${report.id}`);
+  const text = page.getByLabel('Mission accomplishment text');
+  await expect(text).toHaveValue('Written first.');
+
+  // Each save here is the revision the next one is written from.
+  for (const [body, revision] of [['Written here.', 2], ['Written here again.', 3]] as const) {
+    await text.fill(body);
+    await page.getByRole('button', { name: 'Save revision' }).click();
+    await expect(page.getByText(`Saved through revision ${revision}.`)).toBeVisible();
+  }
+
+  await text.fill('Typed here and not saved yet.');
+  await report.saveElsewhere('Written on the other device.', 3);
+  await returnToTab(page);
+  await expect(page.getByText('Saved through revision 4.')).toBeVisible();
+  await expect(text).toHaveValue('Typed here and not saved yet.');
+  await page.getByRole('button', { name: 'Save revision' }).click();
+  await expect(page.getByText('This report is now at revision 4. Copy what you have written, then reload the report before saving again.')).toBeVisible();
+  await expect(text).toHaveValue('Typed here and not saved yet.');
+  const kept = await report.latest();
+  expect([kept.revision, kept.sections[0].body]).toEqual([4, 'Written on the other device.']);
+});
+
+test('a report nobody has edited here shows the newest revision when it is read again, and saves from it', async ({ page }) => {
+  const report = await savedReport(page, 'Reopened check');
+  await page.clock.install();
+  await page.goto('/reports');
+  await page.getByText('Reopened check').click();
+  const text = page.getByLabel('Mission accomplishment text');
+  await expect(text).toHaveValue('Written first.');
+
+  // Left, and opened again a moment after it was saved on another device.
+  await page.getByRole('button', { name: 'All reports' }).click();
+  await report.saveElsewhere('Written on the other device.', 1);
+  await page.getByText('Reopened check').click();
+  await expect(text).toHaveValue('Written on the other device.');
+
+  // Left open, and returned to.
+  await report.saveElsewhere('Written there once more.', 2);
+  await returnToTab(page);
+  await expect(text).toHaveValue('Written there once more.');
+  await expect(page.getByText('1 cited record', { exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Save revision' }).click();
+  await expect(page.getByText('Saved through revision 4.')).toBeVisible();
+  const kept = await report.latest();
+  expect([kept.revision, kept.sections[0].body]).toEqual([4, 'Written there once more.']);
+});
+
+test('moving through the browser history from one open report to another shows the other one, not the first one\'s text', async ({ page }) => {
+  const first = await savedReport(page, 'History first');
+  const second = await savedReport(page, 'History second');
+  await second.saveElsewhere('Written in the second report.', 1);
+  await first.saveElsewhere('Written in the first report.', 1);
+  await page.goto(`/reports?open=${first.id}`);
+  const text = page.getByLabel('Mission accomplishment text');
+  await expect(text).toHaveValue('Written in the first report.');
+  // What a jump of several pages back does: the address names the other report and no page in between is shown.
+  await page.evaluate((id) => { window.history.pushState(null, '', `/reports?open=${id}`); window.dispatchEvent(new PopStateEvent('popstate')); }, second.id);
+  await expect(page.getByLabel('Report title')).toHaveValue('History second');
+  await expect(text).toHaveValue('Written in the second report.');
+});
+
+test('a section past its limit says so and keeps the whole paste, and the short boxes stop at theirs', async ({ page }) => {
+  const report = await savedReport(page, 'Long text check');
+  await page.goto(`/reports?open=${report.id}`);
+  const text = page.getByLabel('Mission accomplishment text');
+  await expect(text).toHaveValue('Written first.');
+  await expect(page.getByLabel('Report title')).toHaveAttribute('maxlength', '200');
+  await expect(page.getByLabel('Section 1 heading')).toHaveAttribute('maxlength', '200');
+  await expect(page.getByLabel('What changed in this revision')).toHaveAttribute('maxlength', '500');
+
+  const long = 'w'.repeat(20_001);
+  const problem = 'Mission accomplishment takes 20,000 characters at most. Shorten it, then save.';
+  await text.fill(long);
+  await expect(page.getByText('20,001 of 20,000 characters')).toBeVisible();
+  await expect(page.getByRole('alert').filter({ hasText: problem })).toHaveCount(1);
+  await page.getByRole('button', { name: 'Save revision' }).click();
+  await expect(page.getByText(problem)).toHaveCount(2);
+  await expect(text).toHaveValue(long);
+
+  await text.fill(long.slice(1));
+  await expect(page.getByText('20,000 of 20,000 characters')).toBeVisible();
+  await page.getByRole('button', { name: 'Save revision' }).click();
+  await expect(page.getByText('Saved through revision 2.')).toBeVisible();
+  expect((await report.latest()).sections[0].body.length).toBe(20_000);
 });
 
 test('an exported revision carries the facts as they were, not as they are now', async ({ page }) => {
@@ -163,6 +390,71 @@ test('a typed goal tracks itself and opens into what counted', async ({ page }) 
   await expect(dialog.getByText('First goal contribution')).toBeVisible();
   await expect(dialog.getByText('Second goal contribution')).toBeVisible();
   await expect(dialog.getByText(/2 outcomes, 10 in total/)).toBeVisible();
+});
+
+test('a course that counted toward a goal opens as that course, and another Marine’s is listed without a link', async ({ page, browser }) => {
+  // The operator reads the unit's records, so a goal that measures the unit lists a member's course to them as well.
+  const context = await browser.newContext();
+  const member = await context.newPage();
+  try {
+    await registerAs(member, unique('coursed'));
+    await joinUnit(page.request, member.request);
+    const tag = unique('Fiscal law ');
+    const course = async (by: Page, title: string) => {
+      const res = await by.request.post('/api/records/trainings', { headers: H, data: { title, type: 'course', status: 'completed', date: today(), hours: 3, visibility: 'unit', unit_id: 'G8' } });
+      expect(res.ok(), await res.text()).toBeTruthy();
+      return (await res.json()).id as string;
+    };
+    const own = await course(page, `${tag} basics`);
+    await course(member, `${tag} advanced`);
+    const goal = unique('Hours in the classroom ');
+    const made = await page.request.post('/api/records/goals', { headers: H, data: {
+      title: goal, status: 'active', visibility: 'unit', unit_id: 'G8', period_start: today(), period_end: today(),
+      metric_id: 'duration:hours', direction: 'increase', baseline_value: 0, target_value: 500, unit_label: 'hours', measure_scope: 'unit',
+    } });
+    expect(made.ok(), await made.text()).toBeTruthy();
+    await page.goto('/goals');
+    await page.getByRole('article').filter({ hasText: goal }).getByRole('button', { name: 'What counted?' }).click();
+    const dialog = page.getByRole('dialog', { name: /What counted toward/ });
+    await expect(dialog.getByText(`${tag} advanced`)).toBeVisible();
+    await expect(dialog.getByRole('link', { name: new RegExp(`${tag} advanced`) }), 'another Marine’s course opens nowhere').toHaveCount(0);
+    await dialog.getByRole('link', { name: new RegExp(`${tag} basics`) }).click();
+    await expect(page).toHaveURL(new RegExp(`/career/training\\?open=${own}$`));
+    await expect(page.getByRole('dialog', { name: `${tag} basics` })).toBeVisible();
+  } finally { await context.close(); }
+});
+
+test('a goal to reduce a number starts where it stands, neither met nor behind, until work is logged', async ({ page }) => {
+  await logout(page);
+  await registerAs(page, unique('rgoal'));
+  const created = await page.request.post('/api/records/goals', {
+    headers: H,
+    data: {
+      title: 'Aged backlog under fifty', status: 'active', visibility: 'private',
+      period_start: daysAgo(30), period_end: inDays(30),
+      metric_id: 'quantity:backlog-item', direction: 'decrease', baseline_value: 100, target_value: 50, aggregation: 'latest', unit_label: 'backlog-items',
+    },
+  });
+  expect(created.ok(), await created.text()).toBeTruthy();
+
+  await page.goto('/goals');
+  const card = page.getByRole('article').filter({ hasText: 'Aged backlog under fifty' });
+  await expect(card).toContainText('100 of 50 backlog-items');
+  await expect(card).toContainText('Nothing has counted yet, so it stands where it starts.');
+  await expect(card.getByText('0%', { exact: true })).toBeVisible();
+  await expect(card.getByText('Met', { exact: true })).toHaveCount(0);
+  await expect(card).not.toContainText('Behind pace');
+  // Today's list of goals says the same.
+  await page.goto('/');
+  const line = page.getByRole('listitem').filter({ hasText: 'Aged backlog under fifty' });
+  await expect(line).toContainText('100 / 50');
+  await expect(line).not.toContainText('Behind pace');
+
+  await seedRecord(page, 'Backlog counted', { quantity: 90, unit_label: 'backlog-items' });
+  await page.goto('/goals');
+  await expect(card).toContainText('90 of 50 backlog-items');
+  await expect(card).toContainText('20%');
+  await expect(card).toContainText('Behind pace');
 });
 
 test('a goal recorded before typed goals says plainly that it counts entries', async ({ page, request }) => {
@@ -263,7 +555,7 @@ test('RPT-14: the package list shows 100 at a time, and the rest on Show more', 
   await expect(list.getByRole('listitem')).toHaveCount(101);
   await expect(more).toHaveCount(0);
   // The button is gone, so the keyboard is left on the count, which says the list is whole.
-  await expect(page.getByRole('status').filter({ hasText: '101 packages.' })).toBeFocused();
+  await expect(page.getByRole('status').filter({ hasText: '101 reports.' })).toBeFocused();
   const serious = (await new AxeBuilder({ page }).analyze()).violations.filter((v) => v.impact === 'serious' || v.impact === 'critical').map((v) => v.id);
   expect(serious, 'the package list').toEqual([]);
   await page.setViewportSize({ width: 390, height: 844 });

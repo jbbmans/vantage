@@ -108,7 +108,7 @@ export const RECORDS: ManualChapter = {
           troubleshooting: [
             { problem: 'A deleted training, award or counseling is not in the recycle bin filter.', fix: 'Those are restored with **Undo** on the message that confirms the delete, so act on it at once.' },
           ],
-          permissions: 'The entry’s owner.',
+          permissions: 'The entry’s owner. A leader whose role carries Edit others’ records may delete an entry shared with their unit, never a private one, and can take it back only with **Undo** on the message that confirms it: the recycle bin is its owner’s.',
         },
         {
           id: 'move-entry',
@@ -133,7 +133,7 @@ export const RECORDS: ManualChapter = {
       id: 'files-and-evidence',
       title: 'Files and evidence',
       paragraphs: [
-        'An entry can carry evidence links, each a web address with a label, and files, such as a signed memorandum or a certificate. Files on an entry are seen by exactly the people who may read the entry. By default a file may be up to 10 megabytes, with up to ten files on one entry; your deployment may set other limits, or turn files off and leave evidence links.',
+        'An entry can carry evidence links, each a web address with a label, and files, such as a signed memorandum or a certificate. Files on an entry are seen by exactly the people who may read the entry; a counseling’s files, only by its Marine, its counselor and those who may open that Marine’s records. By default a file may be up to 10 megabytes, with up to ten files on one entry; your deployment may set other limits, or turn files off and leave evidence links.',
         'Where the deployment has a malware scanner, every file is checked as it is added, and one the scanner finds something in is never kept. **Not scanned** on a file means it was kept without a result; open it only if you know where it came from.',
       ],
       workflows: [
@@ -154,7 +154,7 @@ export const RECORDS: ManualChapter = {
             { problem: 'The Attachments panel says to use evidence links instead.', fix: 'Your deployment has turned files off. Keep the document where your command stores it, and link to it.' },
             { problem: 'The file is refused.', fix: 'It is too large, of a type the deployment does not accept, or the scanner found something in it.' },
           ],
-          permissions: 'The entry’s owner.',
+          permissions: 'The entry’s owner. A leader whose role carries Edit others’ records may do the same on an entry shared with their unit, never a private one.',
         },
       ],
     },
@@ -162,7 +162,7 @@ export const RECORDS: ManualChapter = {
       id: 'drafts',
       title: 'Drafts',
       paragraphs: [
-        'Many forms offer **Save draft** when you cannot finish them: a goal, an award, a training entry, a task or a personnel change. A draft is yours alone, and nothing in it is sent or counted until you finish it. **Records → Drafts** lists everything you started and have not finished, wherever it lives, and each draft opens where you finish it.',
+        'Many forms offer **Save draft** when you cannot finish them: a goal, an award, a training entry, a task or a personnel change. A form you saved is yours alone, and nothing in it is sent or counted until you finish it. **Records → Drafts** lists everything you started and have not finished, wherever it lives, and each draft opens where you finish it.',
         'A saved form is kept for 90 days after you last saved it, then removed. It says so when it has 14 days left.',
       ],
       workflows: [
@@ -182,7 +182,7 @@ export const RECORDS: ManualChapter = {
           troubleshooting: [
             { problem: 'A draft you expect is not listed.', fix: 'It was finished or discarded in another window, or removed after 90 days.' },
           ],
-          permissions: 'The draft’s author. Nobody else can read a draft.',
+          permissions: 'The draft’s author. Nobody else can read a saved form, or an entry drawn from your work. The page also lists a counseling shared for review, which its Marine can read, and a thread shared with a unit, which that unit can read. For these and for a written report, its row says who else can open it.',
         },
       ],
     },
@@ -203,14 +203,15 @@ export const RECORDS: ManualChapter = {
             { text: 'Open **Records → Activities** and select **Import activities**.' },
             { text: 'Drop the file on the dialog, or select the box to choose it.' },
             { text: 'Under **Column mapping**, check which column fills each field.' },
-            { text: 'Choose **Visibility for imported rows**, and leave **Skip rows that look like entries already logged** ticked unless you mean to add them again.' },
+            { text: 'Choose **Visibility for imported rows**, and leave **Skip exact duplicates of entries already logged** ticked unless you mean to add them again.' },
+            { text: 'Read **Similar rows that will still be added**, if the dialog shows it. It names each row that looks like an entry you already logged. To leave one out, delete its row in the file and choose the file again.' },
             { text: 'Check the rows to import, then select the **Import** button, which counts them.' },
           ],
           result: 'Vantage says how many rows it imported as new, how many it updated and how many exact duplicates it skipped. The entries are listed under Records → Activities.',
           mistakes: ['Importing someone else’s records. Import only your own work; leaders record for others through counseling and duty.'],
           troubleshooting: [
             { problem: 'The file has a header but no rows.', fix: 'Check the file was saved with its data, then choose it again.' },
-            { problem: 'The dialog says there is nothing to import after screening.', fix: 'Every row looked like an entry you already logged. Clear Skip rows that look like entries already logged only if they are genuinely new.' },
+            { problem: 'The dialog says there is nothing to import after screening.', fix: 'Every row has the same day, start time, title words, action amount and transaction value as an entry you already logged. Clear Skip exact duplicates of entries already logged only if they are genuinely new. A row identical to an entry you already logged is still skipped.' },
           ],
           permissions: 'Everyone, for their own record.',
         },

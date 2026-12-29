@@ -15,6 +15,8 @@ export interface TutorialGate extends Requirement {
    * Instance (ADR-0014), which the page then says, so a step's words allow for it.
    */
   attachments?: boolean;
+  /** Passwords, passkeys and authenticator apps are used here, and not only the CAC or the organization's sign-in. */
+  ownCredentials?: boolean;
 }
 
 export interface TutorialStep {
@@ -83,7 +85,7 @@ export const TUTORIALS: Tutorial[] = [
         body: 'Notifications, the bell at the top, collects the questions and reviews asked of you, decisions on your records and mentions. See all opens the full list, with the questions you asked others.',
       },
       {
-        title: 'Protect your sign-in', at: '/settings?tab=security', place: 'Settings → Security', when: { notDemo: true }, anchor: 'add-passkey', control: 'Add passkey',
+        title: 'Protect your sign-in', at: '/settings?tab=security', place: 'Settings → Security', when: { notDemo: true, ownCredentials: true }, anchor: 'add-passkey', control: 'Add passkey',
         body: 'Add passkey lets you sign in with Face ID, Windows Hello or a security key, and Set up under Authenticator app adds a six-digit code. Vantage may ask you to confirm it is you first.',
       },
     ],
@@ -114,7 +116,7 @@ export const TUTORIALS: Tutorial[] = [
       },
       {
         title: 'See credit for document work', at: '/record/contributions',
-        body: 'Steps you record on a document in Work → Queue are listed here by document, credited to you, so you never log them again. On a document you worked, Prepare a private draft from my work puts a draft in Records → Drafts to keep in your record.',
+        body: 'Steps you record on a document in Work → Queue are listed here by document, credited to you, so you never log them again. On a document you worked, turn on Extended view and choose Prepare a private draft from my work for a draft in Records → Drafts.',
       },
     ],
   },
@@ -225,20 +227,20 @@ export const TUTORIALS: Tutorial[] = [
       },
       {
         title: 'Read the diagnosis', at: '/work/items/:id', from: '/work/queue', anchor: 'case-diagnosis', control: 'Diagnosis',
-        body: 'On a document, the Diagnosis panel works it out by rules from what is on it and on file, and no AI writes it. When it asks you to Confirm the issue type, it says why: an import read the procedure from the row’s words alone, or the error text or the figures point to another.',
+        body: 'Turn on Extended view in a document’s heading to show its Diagnosis, worked out by rules and not by AI. When it asks you to Confirm the issue type, it says why: an import read the procedure from the row’s words alone, or the error text or the figures point to another.',
       },
       {
         title: 'See how each statement is known', at: '/work/items/:id', from: '/work/queue', anchor: 'case-diagnosis-labels',
-        body: 'Under the headline, each label is counted: Known fact, Derived value, Recommendation, Unknown and Human decision required. Every statement below carries one, a known fact says where it came from, and a recommendation names its source.',
+        body: 'In Extended view, each label is counted under the headline: Known fact, Derived value, Recommendation, Unknown and Human decision required. Every statement below carries one, a known fact says where it came from, and a recommendation names its source.',
       },
       {
         title: 'Weigh the sources', at: '/work/items/:id', from: '/work/queue', anchor: 'case-diagnosis-sources', control: 'Sources weighed, in order',
-        body: 'Open Sources weighed, in order: official policy is weighed first and inference, by Vantage or by AI, always last. An approved command SOP binds its own command only.',
+        body: 'In Extended view, open Sources weighed, in order: official policy is weighed first and inference, by Vantage or by AI, always last. An approved command SOP binds its own command only.',
       },
       {
         title: 'Hold up a resolved document as an example', at: '/work/items/:id', from: '/work/queue', when: { anyOf: ['REASSIGN_WORK', 'MANAGE_RECORDS'] },
         anchor: 'case-diagnosis-example', control: 'Validate as an example',
-        body: 'On a resolved, verified document of your unit that you did not resolve, Validate as an example asks what it shows the next person. Documents of the same issue type then offer it as a validated historical document.',
+        body: 'In Extended view, on a resolved, verified document of your unit that you did not resolve, Validate as an example asks what it shows the next person. Documents of the same issue type then offer it as a validated historical document.',
       },
     ],
   },
@@ -372,11 +374,11 @@ export const TUTORIALS: Tutorial[] = [
     steps: [
       {
         title: 'Start a report', at: '/reports', anchor: 'package-new', control: 'New report',
-        body: 'Choose New report, give it a title and the period it covers, and choose Start. Only records dated inside that period can be cited, and the period stays as you set it.',
+        body: 'Choose New report, give it a title and the period it covers, and choose Start. Only records with at least one day inside that period can be cited, and the period stays as you set it.',
       },
       {
         title: 'Choose the records it cites', at: '/reports', anchor: 'package-cite', control: 'Choose',
-        body: 'In the open report, Choose, beside the cited records, lists what you may cite: tick the ones it rests on and confirm. Only your activities, training, awards and final counselings dated inside its period are offered.',
+        body: 'In the open report, Choose, beside the cited records, lists what you may cite: tick the ones it rests on and confirm. Only your activities, training, awards and final counselings with at least one day inside its period are offered.',
       },
       {
         title: 'Write against them', at: '/reports', anchor: 'package-section',

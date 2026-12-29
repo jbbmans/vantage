@@ -1,10 +1,13 @@
 import { useId, useRef, useState } from 'react';
 import { Check, CornerUpLeft, History, MessageSquareText, RotateCcw, Send, SlidersHorizontal, X } from 'lucide-react';
+import { LeaveDialog, useAskToClose } from '@/components/FormDrafts';
 import { ConfirmDialog, Dialog } from '@/components/ui/Dialog';
 import { Button, Field, Input, Textarea } from '@/components/ui/primitives';
+import { PartFailed } from '@/components/Failed';
 import { useToast } from '@/components/ui/toast';
 import { useDutyReviews, useReviewDuty } from '@/lib/queries';
 import * as api from '@/lib/api';
+import { readFailed } from '@/lib/loadState';
 import { formatStamp } from '@/lib/utils';
 import { formatNumber } from '../../shared/metrics';
 import { DUTY_REVIEW_EVENT_LABELS, DUTY_REVIEW_LIMITS, hasReviewOptions, isOverridden, overridePoints, type DutyReviewAction, type DutyReviewEntry } from '../../shared/dutyReview';
@@ -125,6 +128,7 @@ function AskDialog({ ask, row, me, onClose, onDone }: { ask: Ask; row: Duty; me?
   const spec = ASKS[ask];
   const [reason, setReason] = useState('');
   const [value, setValue] = useState(() => (ask === 'change_points' && row.approved_points != null ? String(row.approved_points) : ''));
+  const [given] = useState(value);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [problem, setProblem] = useState<string | null>(null);
 
@@ -155,9 +159,12 @@ function AskDialog({ ask, row, me, onClose, onDone }: { ask: Ask; row: Duty; me?
     }
   };
 
+  const closing = useAskToClose({ changed: reason.trim() !== '' || value !== given, saving: decide.isPending, onClose });
+
   return (
-    <Dialog open onOpenChange={(open) => { if (!open && !decide.isPending) onClose(); }} title={spec.title} description={spec.lede(row, me)} size="md"
-      footer={<><Button variant="ghost" onClick={onClose} disabled={decide.isPending}>Cancel</Button><Button variant={spec.danger ? 'danger' : 'primary'} onClick={submit} loading={decide.isPending}>{spec.confirm}</Button></>}>
+    <>
+    <Dialog open onOpenChange={(open) => { if (!open) closing.ask(); }} title={spec.title} description={spec.lede(row, me)} size="md"
+      footer={<><Button variant="ghost" onClick={closing.ask} disabled={decide.isPending}>Cancel</Button><Button variant={spec.danger ? 'danger' : 'primary'} onClick={submit} loading={decide.isPending}>{spec.confirm}</Button></>}>
       <form className="space-y-3" onSubmit={(e) => { e.preventDefault(); submit(); }} aria-describedby={problem ? `${uid}-problem` : undefined}>
         {spec.withPoints && (
           <Field label="Approved points" required error={errors.points} hint={`calculated: ${row.calculated_points == null ? 'none' : formatNumber(row.calculated_points)}`}>
@@ -171,6 +178,8 @@ function AskDialog({ ask, row, me, onClose, onDone }: { ask: Ask; row: Duty; me?
         <button type="submit" className="hidden" aria-hidden tabIndex={-1} />
       </form>
     </Dialog>
+    <LeaveDialog {...closing.leave} noun="decision" />
+    </>
   );
 }
 
@@ -184,9 +193,9 @@ function outcome(e: DutyReviewEntry): string | null {
 
 export function DutyReviewHistory({ id, className }: { id: string; className?: string }) {
   const uid = useId();
-  const { data, isError, error } = useDutyReviews(id);
+  const { data, error, refetch } = useDutyReviews(id);
   const reviews = data?.reviews ?? [];
-  if (isError) return <p role="alert" className={className ? `${className} text-xs text-ink-3` : 'text-xs text-ink-3'}>Its review history could not be read: {api.errorText(error)}</p>;
+  if (readFailed({ data, error })) return <PartFailed error={error} what="Its review history" retry={() => refetch()} className={className} />;
   if (!reviews.length) return null;
   return (
     <section aria-labelledby={`${uid}-history`} className={className}>

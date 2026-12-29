@@ -9,7 +9,7 @@ import { parseSheetMoney } from '../../shared/money.ts';
 import { primaryTable, type ReportDocument } from '../../shared/reportCatalog.ts';
 import {
   FLAG_LABELS, STANDARD_ERROR_REPORT_TYPES, STANDING_LABELS, ageOf, compareRows, daysToResolve, groupLines, groupValue, inDrill, summarize,
-  type ComparisonResult, type DrillResult, type ErrorReportPreview, type ErrorReportsOverview, type SeriesHistory, type SnapshotRow,
+  type ComparisonResult, type DrillResult, type ErrorReportPreview, type ErrorReportsOverview, type RefusedRows, type SeriesHistory, type SnapshotRow,
 } from '../../shared/errorReports.ts';
 
 /**
@@ -274,6 +274,9 @@ test('the same file, a second report for one day, a day to come and a retired ty
   assert.equal(noted.status, 200, JSON.stringify(noted.body));
   assert.deepEqual(noted.body.rejections.map((r: { reason: string }) => (/amount/.test(r.reason) ? 'amount' : /opened/.test(r.reason) ? 'opened' : r.reason)), ['amount', 'opened']);
   assert.equal(noted.body.rows, 1, 'an unreadable amount or date is noted, and the row filed without it');
+  const dashed = await post(nco.token, '/api/error-reports/preview', await plan(nco.token, 'ULO dashed.csv', [HEAD, 'Z2,1,No amount,Unmatched,$ -,-,Open,-,G8'].join('\n')));
+  assert.deepEqual([dashed.status, dashed.body.rows, dashed.body.rejections], [200, 1, []], 'a dash is a cell with nothing in it, so there is nothing to note');
+  assert.equal(dashed.body.owners.named, 0, 'nor a Marine named');
 });
 
 test('the second and third reports compare as worked out by hand, a workbook as a CSV', async () => {
@@ -440,6 +443,33 @@ test('a report filed in error is withdrawn with a reason, kept, and left out of 
   assert.deepEqual(lines.sort(), expected.sort());
   assert.deepEqual(lines.find((l) => l[0] === 'OCMT'), ['OCMT', 0, 1, null, null], 'a series withdrawn in full is listed, with none standing');
   assert.equal(overview.series.find((s) => s.code === 'ULO')!.withdrawn, 2, 'the wrong day and its refiling');
+});
+
+test('the rows a report refused are read back from it, each with its row and reason, once it is withdrawn too', async () => {
+  const umt = ((await get(op.token, '/api/error-reports?unit_id=G8')).body as ErrorReportsOverview).types.find((t) => t.code === 'UMT')!;
+  // Row 2 is filed with a note on its amount; rows 3 and 4 are refused.
+  const filed = await fileReport(nco.token, 'UMT.csv', [HEAD, 'U1,1,Bad amount,Unmatched,lots,,Open,,G8', ',1,No identifier,Unmatched,5.00,,Open,,G8', 'U1,1,Repeated,Unmatched,6.00,,Open,,G8'].join('\n'), { type_id: umt.id, as_of: R1_DAY });
+  assert.equal(filed.rejected_rows, 2);
+  const path = `/api/error-reports/snapshots/${filed.id}/refused`;
+  const seq = lastSeq();
+  const read = await get(reader.token, path);
+  assert.equal(read.status, 200, JSON.stringify(read.body));
+  const refused = read.body as RefusedRows;
+  assert.deepEqual(refused.report, { id: filed.id, as_of: R1_DAY, filename: 'UMT.csv' });
+  assert.equal(refused.total, 2);
+  assert.deepEqual(refused.rows.map((r) => [r.source_row, r.value ?? null]), [[3, null], [4, 'U1']], 'the refused rows, not the note on a row that was filed');
+  assert.match(refused.rows[0].reason, /nothing identifies it/);
+  assert.match(refused.rows[1].reason, /same identifier is on row 2/);
+  const logged = auditSince(seq).filter((e) => e.action === 'view_error_report');
+  assert.deepEqual(logged.map((e) => [e.actor_id, e.unit_id, e.entity_id, e.detail]), [[reader.id, 'G8', filed.id, `UMT as of ${R1_DAY}: refused rows (2)`]]);
+  for (const who of [marine, g1lead]) assert.equal((await get(who.token, path)).status, 404, 'without the unit’s shared records it is not there');
+  assert.equal((await post(nco.token, `/api/error-reports/snapshots/${filed.id}/withdraw`, { reason: 'Filed against the wrong day' })).status, 200);
+  assert.deepEqual((await get(reader.token, path)).body, refused, 'a withdrawn report keeps them');
+
+  // A report keeps the first 500 it refused, and still says how many there were.
+  const many = await fileReport(nco.token, 'UMT long.csv', [HEAD, 'U1,1,Kept,Unmatched,5.00,,Open,,G8', ...Array.from({ length: 503 }, () => ',1,No identifier,Unmatched,5.00,,Open,,G8')].join('\n'), { type_id: umt.id, as_of: R1_DAY });
+  const long = (await get(reader.token, `/api/error-reports/snapshots/${many.id}/refused`)).body as RefusedRows;
+  assert.deepEqual([long.total, long.rows.length], [503, 500]);
 });
 
 test('a filed report is never changed or deleted, in the database itself', async () => {
@@ -635,6 +665,38 @@ test('an amount’s float noise beyond the cent is the cent it stands for, and a
   assert.equal(pv.body.open_cents, 123456 + 123456 + 30 + 1234, 'only the amounts that could be read to the cent are counted');
   const notes = (pv.body.rejections as Array<{ source_row: number; value: string; reason: string }>).map((r) => [r.value, /more than two decimal places/.test(r.reason) ? 'decimals' : /not a dollar figure/.test(r.reason) ? 'unreadable' : r.reason]);
   assert.deepEqual(notes, [['1.005', 'decimals'], ['2.675', 'decimals'], ['1.115', 'decimals'], ['lots', 'unreadable']]);
+});
+
+test('a small amount a workbook stores with an exponent is filed as the figure its cell shows', async () => {
+  const sheet = [HEAD,
+    'S1,1,A nickel,Unmatched,5.0000000000000003E-2,,Open,,G8',
+    'S2,1,A formula that nets to nothing,Unmatched,-1.4551915228366852E-11,,Open,,G8',
+    'S3,1,An eighth,Unmatched,1.25E-1,,Open,,G8',
+    'S4,1,A large figure cut short,Unmatched,1.2345E3,,Open,,G8',
+  ].join('\n');
+  const sync = errorReportTypesOf(app.ctx, 'G8').find((t) => t.code === 'SYNC')!;
+  const pv = await post(nco.token, '/api/error-reports/preview', await plan(nco.token, 'SYNC small.csv', sheet, { type_id: sync.id }));
+  assert.equal(pv.status, 200, JSON.stringify(pv.body));
+  const notes = (pv.body.rejections as Array<{ value: string }>).map((r) => r.value);
+  assert.deepEqual([pv.body.open_cents, notes], [5, ['1.25E-1', '1.2345E3']]);
+});
+
+test('an owner an earlier report stored as a dash is nobody, as it is on a report filed now', async () => {
+  const made = await post(op.token, '/api/orgs/G8/error-report-types', { name: 'Unowned holds', code: 'DASH', description: 'Holds with no Marine on them.' });
+  assert.equal(made.status, 201, JSON.stringify(made.body));
+  const type_id = made.body.id as string;
+  const sheet = (amount: string) => [HEAD, `U1,1,Order not settled,Unmatched,${amount},-,Open,,G8`].join('\n');
+  const first = await fileReport(nco.token, 'DASH first.csv', sheet('40.00'), { type_id, as_of: R2_DAY });
+  // Filed before a lone dash was read as an empty cell, the row holds the dash itself.
+  const db = app.ctx.db;
+  const kept = (db.prepare("SELECT sql FROM sqlite_master WHERE name = 'error_snapshot_rows_append_only_update'").get() as { sql: string }).sql;
+  db.exec('DROP TRIGGER error_snapshot_rows_append_only_update');
+  db.prepare("UPDATE error_snapshot_rows SET owner = '-' WHERE snapshot_id = ?").run(first.id);
+  db.exec(kept);
+  await fileReport(nco.token, 'DASH second.csv', sheet('41.00'), { type_id, as_of: D });
+  const compared = await series(op.token, { type_id });
+  assert.deepEqual([compared.summary.counts.still_open, compared.summary.counts.amount_changed, compared.summary.counts.owner_changed], [1, 1, 0], 'nobody held it, and nobody does');
+  assert.deepEqual((await series(op.token, { type_id, snapshot: first.id })).groups.owner!.map((l) => l.label), ['No Marine named']);
 });
 
 test('a type a report has been filed under keeps its code and name, so a filed report keeps the type it was filed as', async () => {

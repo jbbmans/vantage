@@ -5,22 +5,23 @@ import { wrap, parse, clientIp } from '../lib/http.ts';
 import { HttpError, badRequest, conflict, forbidden, notFound, tooMany } from '../lib/errors.ts';
 import { requireAuth, stepUpOnInstanceAuthority, assertSudo } from '../auth/middleware.ts';
 import { scopeFor, scopesFor, can, has, PERMISSIONS, isUnitOwner, positionIn, visibleUserIds, detailUnitsFor, unitsWith, sameInstance, orgOfUnit, orgCan } from '../authz/scope.ts';
-import { createUnit, updateUnit, parentIdIn, archiveUnit, transferOwnership, addMember, removeMember, lastUnitInInstance, getUnit, validateRoleDefinition, validateRoleGrant, canManageRoleDefinition, mayEnrollDirectly, leadsForEnrollment, assertMayGrantRole, moveMember, ancestorIds, guardSelfReach, guardSelfNamed, guardUnprovenOwnAccount, chainBits, type RoleRow } from '../services/org.ts';
+import { createUnit, updateUnit, parentIdIn, archiveUnit, transferOwnership, addMember, removeMember, lastUnitInInstance, getUnit, validateRoleDefinition, validateRoleGrant, canManageRoleDefinition, mayEnrollDirectly, leadsForEnrollment, assertMayGrantRole, moveMember, ancestorIds, guardSelfReach, guardSelfNamed, guardUnprovenOwnAccount, chainBits, orgStaffing, type RoleRow } from '../services/org.ts';
 import { explainAccess } from '../services/explain.ts';
 import { audit } from '../services/audit.ts';
-import { auditActions, auditQuery, auditRows, carriesActionList, type AuditTrail } from '../services/auditQuery.ts';
+import { SUBJECT_NAME, auditActions, auditQuery, auditRows, carriesActionList, type AuditTrail } from '../services/auditQuery.ts';
 import type { AuditPage } from '../../shared/auditCatalog.ts';
 import { notify } from '../services/notifications.ts';
 import { invalidateUserSessions } from '../auth/sessions.ts';
 import { consumeDraft, draftParam } from '../services/drafts.ts';
-import { issueToken } from '../auth/tokens.ts';
+import { issueToken, endToken } from '../auth/tokens.ts';
 import { notSentMessage } from '../services/email.ts';
 import { inviteMessage } from '../services/mailMessages.ts';
-import { emailField, profileSchema } from '../../shared/schemas.ts';
+import { emailField, optionalText, profileSchema, requiredText, text } from '../../shared/schemas.ts';
 import { hydrate, withEvidenceCounts, withGoalProgress } from '../services/records.ts';
 import { withCourseDetail } from '../services/courses.ts';
 import { canRead, type RecordRow } from '../authz/records.ts';
 import { newId, now } from '../lib/ids.ts';
+import { chosenUsername, holdsName, namesOf } from '../lib/people.ts';
 import { readableSubtree, unitDashboard, unitOverview } from '../services/dashboard.ts';
 import { unitAnalytics, unitAnalyticsDrill } from '../services/unitAnalytics.ts';
 import { isAnalyticsSection, type AnalyticsSection } from '../../shared/unitAnalytics.ts';
@@ -38,7 +39,7 @@ import { formatFileSize } from '../../shared/attachments.ts';
 import { zonedDay } from '../lib/clock.ts';
 import { checkRange } from '../lib/dateRange.ts';
 import type { Request } from 'express';
-import { zoneOf } from '../lib/zone.ts';
+import { lastDayOf, zoneOf } from '../lib/zone.ts';
 import { membershipHistory } from '../services/membership.ts';
 import { withDutyNames, type StoredDuty } from '../services/duties.ts';
 import { withCounselingDetail, type CounselingRow } from '../services/counselings.ts';
@@ -109,7 +110,7 @@ orgRouter.get('/units/:unitId/dashboard', wrap((req, res) => {
   // member records, as the analytics and /metrics decide.
   const reach = readableSubtree(req.ctx, scope, unitId);
   audit(req.ctx, { actor_id: req.user.id, action: 'view_unit_dashboard', entity: 'unit', entity_id: unitId, unit_id: unitId, detail: `${from}..${to}`, ip: clientIp(req) });
-  res.json(unitDashboard(req.ctx, unitId, from, to, reach, zoneOf(req.ctx, req.user)) satisfies UnitDashboard);
+  res.json(unitDashboard(req.ctx, unitId, from, to, reach, { id: req.user.id, scope }, zoneOf(req.ctx, req.user)) satisfies UnitDashboard);
 }));
 
 /**
@@ -162,7 +163,7 @@ const unitTrail = (unitId: string): AuditTrail => ({
   hideCacUsernames: true,
   hideAddresses: true,
   names: true,
-  columns: "u.first_name || ' ' || u.last_name AS actor_name, s.first_name || ' ' || s.last_name AS subject_name, (SELECT 1 FROM platform_roles p WHERE p.user_id = al.actor_id LIMIT 1) AS actor_is_staff",
+  columns: `u.first_name || ' ' || u.last_name AS actor_name, ${SUBJECT_NAME} AS subject_name, (SELECT 1 FROM platform_roles p WHERE p.user_id = al.actor_id LIMIT 1) AS actor_is_staff`,
 });
 orgRouter.get('/units/:unitId/audit', wrap((req, res) => {
   const unitId = String(req.params.unitId);
@@ -192,12 +193,12 @@ const DIRECTORY_SCAN = 500;
 orgRouter.get('/directory', wrap((req, res) => {
   const ctx = req.ctx;
   const unitId = String(req.query.unit_id || '');
-  const q = String(req.query.q || '').trim().toLowerCase().slice(0, 40);
+  const q = String(req.query.q || '').trim().slice(0, 60);
   const scope = scopeFor(ctx, req.user, req);
   if (!unitId) throw badRequest('A destination unit is required.');
   if (!can(scope, PERMISSIONS.MANAGE_MEMBERS, unitId)) throw forbidden('You cannot enroll members in that unit.');
   if (q.length < 2) throw badRequest('Enter at least two characters.', { fieldErrors: { q: 'Enter at least two characters.' } });
-  const pattern = `${q.replace(/[\\%_]/g, '\\$&')}%`;
+  const named = holdsName(`${namesOf('u')} || ' ' || coalesce(${chosenUsername('u')}, '')`, q, { begins: true });
   // Only units in the destination's Unit Instance: leading people in another organization is no claim on them here.
   const managed = JSON.stringify(unitsWith(scope, PERMISSIONS.MANAGE_MEMBERS).filter((u) => sameInstance(ctx, u, unitId)));
   const destinationOrg = orgOfUnit(ctx, unitId);
@@ -205,8 +206,8 @@ orgRouter.get('/directory', wrap((req, res) => {
   // the whole service. Anyone else joins by invitation. Who may be enrolled directly is decided for each candidate before
   // the list is cut to its length, a batch at a time in name order, so someone past the first few dozen by name is still
   // offered when those before them are peers or seniors.
-  const batch = ctx.db.prepare(`SELECT u.id, u.username, u.first_name, u.last_name, r.abbr AS rank_abbr FROM users u LEFT JOIN ranks r ON r.id = u.rank_id
-    WHERE u.active = 1 AND (u.username LIKE ? ESCAPE '\\' OR u.last_name LIKE ? ESCAPE '\\' COLLATE NOCASE)
+  const batch = ctx.db.prepare(`SELECT u.id, ${chosenUsername('u')} AS username, u.first_name, u.last_name, r.abbr AS rank_abbr FROM users u LEFT JOIN ranks r ON r.id = u.rank_id
+    WHERE u.active = 1 AND ${named.sql}
       AND EXISTS (SELECT 1 FROM unit_members lm WHERE lm.user_id = u.id AND lm.unit_id IN (SELECT value FROM json_each(?)))
       AND NOT EXISTS (SELECT 1 FROM unit_members um WHERE um.user_id = u.id AND um.unit_id = ?)
       AND (u.last_name, u.first_name, u.id) > (?, ?, ?)
@@ -216,7 +217,7 @@ orgRouter.get('/directory', wrap((req, res) => {
   let scanned = 0;
   let more = false;
   while (!more && scanned < DIRECTORY_SCAN) {
-    const rows = batch.all(pattern, pattern, managed, unitId, ...after, Math.min(DIRECTORY_BATCH, DIRECTORY_SCAN - scanned)) as AccountRef[];
+    const rows = batch.all(...named.params, managed, unitId, ...after, Math.min(DIRECTORY_BATCH, DIRECTORY_SCAN - scanned)) as AccountRef[];
     const targets = scopesFor(ctx, rows.map((r) => r.id), req);
     for (const r of rows) {
       const offered = leadsForEnrollment(scope, targets.get(r.id)!, destinationOrg);
@@ -229,7 +230,7 @@ orgRouter.get('/directory', wrap((req, res) => {
     after = [last.last_name, last.first_name, last.id];
   }
   // Read to the limit: there may be more only if someone is left past it.
-  if (!more && scanned >= DIRECTORY_SCAN) more = batch.all(pattern, pattern, managed, unitId, ...after, 1).length > 0;
+  if (!more && scanned >= DIRECTORY_SCAN) more = batch.all(...named.params, managed, unitId, ...after, 1).length > 0;
   res.json({ results, more } satisfies DirectoryResponse);
 }));
 
@@ -237,7 +238,7 @@ orgRouter.post('/units/:unitId/members', wrap((req, res) => {
   const ctx = req.ctx;
   const unitId = String(req.params.unitId);
   const scope = scopeFor(ctx, req.user, req);
-  const { user_id, role_id, billet, primary } = parse(z.object({ user_id: z.string().max(64), role_id: z.string().max(120).nullish(), billet: z.string().max(80).nullish(), primary: z.boolean().optional() }), req.body);
+  const { user_id, role_id, billet, primary } = parse(z.object({ user_id: z.string().max(64), role_id: z.string().max(120).nullish(), billet: text(80).nullish(), primary: z.boolean().optional() }), req.body);
   if (!getUnit(ctx, unitId)) throw notFound('No such unit.');
   stepUpOnInstanceAuthority(req, scope, [unitId]);
   if (!can(scope, PERMISSIONS.MANAGE_MEMBERS, unitId)) throw forbidden('You cannot add members to that unit.');
@@ -280,7 +281,7 @@ orgRouter.post('/units/:unitId/members/by-username', wrap((req, res) => {
   if (!unit) throw notFound('No such unit.');
   if (!can(scope, PERMISSIONS.MANAGE_MEMBERS, unitId)) throw forbidden('You cannot add members to that unit.');
   stepUpOnInstanceAuthority(req, scope, [unitId]);
-  const { username, mode, role_id, billet } = parse(z.object({ username: z.string().trim().min(1).max(40), mode: z.enum(['invite', 'add']), role_id: z.string().max(120).nullish(), billet: z.string().max(80).nullish() }), req.body);
+  const { username, mode, role_id, billet } = parse(z.object({ username: requiredText(40), mode: z.enum(['invite', 'add']), role_id: z.string().max(120).nullish(), billet: text(80).nullish() }), req.body);
   const target = ctx.db.prepare('SELECT id, first_name, last_name, email FROM users WHERE lower(username) = ? AND active = 1').get(username.toLowerCase()) as { id: string; first_name: string; last_name: string; email: string | null } | undefined;
   if (!target) throw notFound('No active account has that username. Check it with the person, or send an invitation link instead.');
   if (target.id === req.user.id) throw forbidden('A second authorized person must change your own membership.', 'self_membership_change');
@@ -296,7 +297,9 @@ orgRouter.post('/units/:unitId/members/by-username', wrap((req, res) => {
   if (role_id) { if (!role || role.unit_id !== unitId) throw badRequest('No such role in this unit.'); assertMayGrantRole(ctx, req.user, scope, role, unitId); }
   const leader = `${req.user.first_name} ${req.user.last_name}`;
   if (mode === 'invite') {
-    const { token } = issueToken(ctx, 'invite', { email: target.email || null, ttlMinutes: 7 * 24 * 60, createdBy: req.user.id, payload: { unit_id: unitId, role_id: role_id || null, billet: billet || null, first_name: target.first_name, last_name: target.last_name, rank_id: null } });
+    // For this account alone. The unit lists its open invitations, so one to somebody outside the Unit Instance holds no
+    // name or address of theirs, only the username it was sent by.
+    const { token } = issueToken(ctx, 'invite', { userId: target.id, email: (inInstance && target.email) || null, ttlMinutes: 7 * 24 * 60, createdBy: req.user.id, payload: { unit_id: unitId, role_id: role_id || null, billet: billet || null, username, first_name: inInstance ? target.first_name : null, last_name: inInstance ? target.last_name : null, rank_id: null } });
     notify(ctx, target.id, { kind: 'unit', title: `Invitation to join ${unit.name}`, message: `${leader} invited you to ${unit.name}${role ? ` as ${role.name}` : ''}. Open it to accept or leave it; it lasts 7 days.`, actionUrl: `/invite?token=${encodeURIComponent(token)}`, actorId: req.user.id });
     audit(ctx, { actor_id: req.user.id, action: 'invite_created', entity: 'unit', entity_id: unitId, subject_id: target.id, unit_id: unitId, detail: `in-app, to an existing account${inInstance ? '' : ' outside this Unit Instance'}`, ip: clientIp(req) });
     res.status(201).json({ ok: true, mode, name: shown });
@@ -368,7 +371,7 @@ orgRouter.post('/responsibilities/:id/end', wrap((req, res) => {
   const scope = scopeFor(ctx, req.user, req);
   // Authority first: someone who manages no members anywhere learns nothing about which responsibilities exist.
   if (!unitsWith(scope, PERMISSIONS.MANAGE_MEMBERS).length) throw forbidden('You cannot manage members.');
-  const { reason } = parse(z.object({ reason: z.string().trim().max(200).nullish() }), req.body || {});
+  const { reason } = parse(z.object({ reason: optionalText(200) }), req.body || {});
   endResponsibility(ctx, { actor: req.user, scope, stepUp: (units) => stepUpOnInstanceAuthority(req, scope, units) }, String(req.params.id), reason || null, clientIp(req));
   res.json({ ok: true } satisfies Ok);
 }));
@@ -418,8 +421,8 @@ const teamMessageBody = (req: Request, res: Response, next: NextFunction) => {
 };
 // How many files, and whether each decodes, are the service's to refuse, with a reason and an entry in the trail.
 const teamMessageSchema = z.object({
-  subject: z.string().trim().min(1).max(120),
-  body: z.string().trim().min(1).max(5000),
+  subject: requiredText(120),
+  body: requiredText(5000),
   files: z.array(z.object({ name: z.string().max(1000), type: z.string().max(200), content: z.string() })).optional(),
   confirmFiles: z.boolean().optional(),
 });
@@ -442,7 +445,7 @@ orgRouter.post('/units/:unitId/members/:userId/move', wrap((req, res) => {
   const ctx = req.ctx;
   const unitId = String(req.params.unitId);
   const userId = String(req.params.userId);
-  const body = parse(z.object({ to: z.string().max(64), entries: z.enum(['stay', 'move']).optional(), billet: z.string().max(80).nullish() }), req.body);
+  const body = parse(z.object({ to: z.string().max(64), entries: z.enum(['stay', 'move']).optional(), billet: text(80).nullish() }), req.body);
   const scope = scopeFor(ctx, req.user, req);
   // A move needs authority in both teams; resting on the instance's in either asks.
   stepUpOnInstanceAuthority(req, scope, [unitId]);
@@ -482,7 +485,7 @@ orgRouter.post('/units/:unitId/invites', wrap(async (req, res) => {
   const ctx = req.ctx;
   const unitId = String(req.params.unitId);
   const scope = scopeFor(ctx, req.user, req);
-  const body = parse(z.object({ email: emailField.optional(), first_name: z.string().max(80).optional(), last_name: z.string().max(80).optional(), rank_id: z.string().max(12).nullish(), billet: z.string().max(80).nullish(), role_id: z.string().max(120).nullish() }), req.body);
+  const body = parse(z.object({ email: emailField.optional(), first_name: text(80).optional(), last_name: text(80).optional(), rank_id: z.string().max(12).nullish(), billet: text(80).nullish(), role_id: z.string().max(120).nullish() }), req.body);
   const unit = getUnit(ctx, unitId);
   if (!unit) throw notFound('No such unit.');
   if (!can(scope, PERMISSIONS.MANAGE_MEMBERS, unitId)) throw forbidden('You cannot invite members to that unit.');
@@ -494,21 +497,27 @@ orgRouter.post('/units/:unitId/invites', wrap(async (req, res) => {
     if (!role || role.unit_id !== unitId) throw badRequest('No such role in this unit.');
     assertMayGrantRole(ctx, req.user, scope, role, unitId);
   }
+  // Asked before the invitation exists, so a leader past the allowance leaves none open that nobody was given.
+  const emailing = Boolean(body.email && ctx.mailer.enabled);
+  if (emailing) mailAllowance(req.user.id);
   const { token, id } = issueToken(ctx, 'invite', { email: body.email || null, ttlMinutes: 7 * 24 * 60, createdBy: req.user.id, payload: { unit_id: unitId, role_id: body.role_id || null, billet: body.billet || null, first_name: body.first_name || null, last_name: body.last_name || null, rank_id: body.rank_id || null } });
   const url = `${ctx.config.urls.app}/invite?token=${encodeURIComponent(token)}`;
   let emailed = false;
   // Why it was not emailed, when it was meant to be: the leader still has the link to hand over.
   let emailError: string | null = null;
-  if (body.email && ctx.mailer.enabled) {
-    mailAllowance(req.user.id);
-    const inviter = [req.user.rank_id, req.user.first_name, req.user.last_name].filter(Boolean).join(' ');
-    const mail = inviteMessage({ inviter, unitName: unit.name, unitShortName: unit.short_name, url, origin: ctx.config.urls.app });
-    const sent = await ctx.mailer.send({ to: body.email, subject: mail.subject, text: mail.text, html: mail.html, kind: 'invite', orgId: orgOfUnit(ctx, unitId), actorId: req.user.id });
-    emailed = sent.ok;
-    // The allow-list's reason is meant for the leader; a provider's own error stays in the mail log.
-    emailError = sent.ok ? null : sent.refused ? sent.error! : `${notSentMessage(sent, 'The invitation')} Copy the link and send it yourself.`;
-  }
-  audit(ctx, { actor_id: req.user.id, action: 'invite_created', entity: 'unit', entity_id: unitId, unit_id: unitId, detail: `${body.email || 'link'}; emailed: ${emailed}`, ip: clientIp(req) });
+  // The entry says whether the mail went, so it follows it. An invitation the mail log or the trail cannot name opens
+  // nothing.
+  try {
+    if (body.email && emailing) {
+      const inviter = [req.user.rank_id, req.user.first_name, req.user.last_name].filter(Boolean).join(' ');
+      const mail = inviteMessage({ inviter, unitName: unit.name, unitShortName: unit.short_name, url, origin: ctx.config.urls.app });
+      const sent = await ctx.mailer.send({ to: body.email, subject: mail.subject, text: mail.text, html: mail.html, kind: 'invite', orgId: orgOfUnit(ctx, unitId), actorId: req.user.id });
+      emailed = sent.ok;
+      // The allow-list's reason is meant for the leader; a provider's own error stays in the mail log.
+      emailError = sent.ok ? null : sent.refused ? sent.error! : `${notSentMessage(sent, 'The invitation')} Copy the link and send it yourself.`;
+    }
+    audit(ctx, { actor_id: req.user.id, action: 'invite_created', entity: 'unit', entity_id: unitId, unit_id: unitId, detail: `${body.email || 'link'}; emailed: ${emailed}`, ip: clientIp(req) });
+  } catch (error) { endToken(ctx, id); throw error; }
   res.status(201).json({ ok: true, id, url, emailed, ...(emailError ? { emailError } : {}), expiresInDays: 7 } satisfies InviteCreated);
 }));
 
@@ -527,19 +536,22 @@ orgRouter.delete('/invites/:id', wrap((req, res) => {
   const scope = scopeFor(req.ctx, req.user, req);
   if (!can(scope, PERMISSIONS.MANAGE_MEMBERS, unitId)) throw forbidden('You cannot revoke that invitation.');
   stepUpOnInstanceAuthority(req, scope, [unitId]);
-  req.ctx.db.prepare('UPDATE tokens SET used_at = ? WHERE id = ?').run(now(), row.id);
+  endToken(req.ctx, row.id);
   audit(req.ctx, { actor_id: req.user.id, action: 'invite_revoked', entity: 'invite', entity_id: row.id, unit_id: unitId || null, ip: clientIp(req) });
   res.json({ ok: true } satisfies Ok);
 }));
 
 orgRouter.get('/roles', wrap((req, res) => {
   const scope = scopeFor(req.ctx, req.user, req);
-  const roles = scope.unitIds.length ? (req.ctx.db.prepare(`SELECT * FROM roles WHERE unit_id IN (${scope.unitIds.map(() => '?').join(',')}) ORDER BY unit_id, position DESC`).all(...scope.unitIds) as Array<RoleRow & Pick<Role, 'created_at'>>) : [];
+  // The roles of the reader's own units, and of every unit where they place people or set what a role allows: giving a
+  // role, inviting with one and making a join code all follow that authority, which reaches units they never joined.
+  const unitIds = [...new Set([...scope.unitIds, ...unitsWith(scope, PERMISSIONS.MANAGE_MEMBERS), ...unitsWith(scope, PERMISSIONS.MANAGE_ROLES)])];
+  const roles = unitIds.length ? (req.ctx.db.prepare(`SELECT * FROM roles WHERE unit_id IN (${unitIds.map(() => '?').join(',')}) ORDER BY unit_id, position DESC`).all(...unitIds) as Array<RoleRow & Pick<Role, 'created_at'>>) : [];
   const body: RolesResponse = { roles: roles.map((r) => ({ ...r, editable: canManageRoleDefinition(req.ctx, req.user, scope, r) })), positions: scope.positions, template: ROLE_TEMPLATE };
   res.json(body);
 }));
 
-const roleBody = z.object({ unit_id: z.string().max(64), name: z.string().max(60), description: z.string().max(300).nullish(), color: z.string().max(20).nullish(), position: z.coerce.number().int(), permissions: z.coerce.number().int() });
+const roleBody = z.object({ unit_id: z.string().max(64), name: text(60), description: text(300).nullish(), color: z.string().max(20).nullish(), position: z.coerce.number().int(), permissions: z.coerce.number().int() });
 
 orgRouter.post('/roles', wrap((req, res) => {
   const ctx = req.ctx;
@@ -650,7 +662,7 @@ orgRouter.post('/team/:userId/roles', wrap((req, res) => {
   // they stay signed in (owner's decision, 18 December 2026, U8). A role taken away, ended or changed still ends their
   // sessions (ADR-0035): there the danger is a session that keeps what it no longer has.
   const revoked = 0;
-  audit(ctx, { actor_id: req.user.id, action: 'grant_role', entity: 'role', entity_id: role_id, subject_id: userId, unit_id, detail: `${role!.name}${until ? ` until ${until.toISOString().slice(0, 10)}` : ''}; sessions revoked: ${revoked}`, ip: clientIp(req) });
+  audit(ctx, { actor_id: req.user.id, action: 'grant_role', entity: 'role', entity_id: role_id, subject_id: userId, unit_id, detail: `${role!.name}${until ? ` until ${lastDayOf(ctx, req.user, until)}` : ''}; sessions revoked: ${revoked}`, ip: clientIp(req) });
   res.json({ ok: true, sessionsRevoked: revoked, expires_at: until ? until.toISOString() : null } satisfies RoleGranted);
 }));
 
@@ -674,7 +686,9 @@ orgRouter.delete('/team/:userId/roles/:roleId', wrap((req, res) => {
   if (!role) throw notFound('No such role.');
   if (role.is_default || role.key === 'unit-leader') throw badRequest('That role is tied to membership or ownership.');
   stepUpOnInstanceAuthority(req, scope, [role.unit_id]);
-  if (!isUnitOwner(ctx, req.user.id, role.unit_id)) {
+  // Whoever may give the role may take it back. A Unit Manager gives one whatever the holder's own position is
+  // (validateRoleGrant), so one given by mistake to another Unit Manager or to the unit's leader is theirs to end too.
+  if (!isUnitOwner(ctx, req.user.id, role.unit_id) && !orgStaffing(ctx, scope, role.unit_id)) {
     if (!can(scope, PERMISSIONS.MANAGE_ROLES, role.unit_id)) throw forbidden('You cannot manage roles there.');
     if (role.position >= positionIn(scope, role.unit_id)) throw forbidden('That role is at or above your own.', 'hierarchy');
     if (positionIn(scopeFor(ctx, { id: userId }), role.unit_id) >= positionIn(scope, role.unit_id)) throw forbidden('You cannot change roles for a Marine at or above your own position.', 'hierarchy');
@@ -867,7 +881,7 @@ orgRouter.put('/team/:userId/profile', wrap((req, res) => {
 
 const joinCodeSchema = z.object({
   role_id: z.string().max(120).nullish(),
-  note: z.string().max(200).nullish(),
+  note: text(200).nullish(),
   max_uses: z.number().int().min(1).max(1000).nullish(),
   expires_in_hours: z.number().int().min(1).max(24 * 365).nullish(),
 });

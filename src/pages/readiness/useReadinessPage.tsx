@@ -1,13 +1,16 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useToast } from '@/components/ui/toast';
+import { useRefusal } from '@/components/ui/primitives';
 import { keys, useFitnessReports, useOwnActivities, useReadiness, useTrack } from '@/lib/queries';
 import * as api from '@/lib/api';
 import { recommend, EFFORT_ORDER } from '../../../shared/jepes';
 import { estimateJepes, bonusItems, JEPES_READINESS_COLUMNS } from '../../../shared/jepesEstimate';
 import { fitrepEvidence, inPeriod, recommendFitrep, annualEnd, type Recommendation } from '../../../shared/evaluation';
+import { isDone } from '../../../shared/constants';
 import { EVAL_REFERENCES } from '../../../shared/evalRefs';
 import { formatNumber } from '../../../shared/metrics';
+import { hasOutcome } from '../../../shared/outcome';
 import { areaBalance } from '../../../shared/narrative';
 import { areaAmong, areasFor, daysUntil } from '../../../shared/evaluationTracks';
 import { usePlace } from '@/lib/place';
@@ -16,6 +19,8 @@ import { dayAfter, lastPeriodEnd } from '@/components/FitrepStanding';
 const SAVED = ['pft_score', 'cft_score', 'rifle_qual', 'mcmap_belt', 'ceus', 'college_credits', 'degree', 'pme_complete', 'cmd_character', 'cmd_mos', 'cmd_leadership', 'fitrep_period_end', ...JEPES_READINESS_COLUMNS];
 const FLAGS = new Set(['mcmap_instructor', 'bonus_di_school', 'bonus_recruiter_school', 'bonus_msg_school', 'bonus_combat_instructor', 'bonus_security_forces', 'bonus_reserve_affiliation']);
 
+/** The figures as the page's fields hold them: text, and empty where none is recorded. */
+const asTyped = (r: object): Record<string, string> => Object.fromEntries(Object.entries(r).map(([k, v]) => [k, v == null ? '' : String(v)]));
 const nonBlank = (o: Record<string, string>) => Object.fromEntries(Object.entries(o).filter(([, v]) => v.trim() !== ''));
 
 export function useReadinessPage() {
@@ -23,21 +28,42 @@ export function useReadinessPage() {
   const toast = useToast();
   const qc = useQueryClient();
   const track = useTrack();
-  const { data: readiness, isPending } = useReadiness();
+  const read = useReadiness();
+  const readiness = read.data;
   // Only the reader's own entries, whole: nobody else's are read for this page, and the unit's never crowd them out.
   const ownList = useOwnActivities();
   const own = ownList.data;
   const fitness = useFitnessReports(track === 'fitrep');
-  const [form, setForm] = useState<Record<string, string>>({});
-  const [dirty, setDirty] = useState(false);
+  // What is typed here lies over the figures as last read, and only it is saved. A figure changed meanwhile in another
+  // window, or by an import, shows here and stays, unless it is the one being typed.
+  const [typed, setTyped] = useState<Record<string, string>>({});
+  const recorded = useMemo(() => asTyped(readiness || {}), [readiness]);
+  const form = useMemo(() => ({ ...recorded, ...typed }), [recorded, typed]);
+  const dirty = Object.entries(typed).some(([k, v]) => v !== (recorded[k] ?? ''));
   const [whatIf, setWhatIf] = useState<Record<string, string>>({});
   const whatIfResult = useRef<HTMLParagraphElement>(null);
-  useEffect(() => { if (readiness) { setForm(Object.fromEntries(Object.entries(readiness).map(([k, v]) => [k, v == null ? '' : String(v)]))); setDirty(false); } }, [readiness]);
-  const save = useMutation({ mutationFn: (payload: unknown) => api.saveReadiness(payload), onSuccess: (data) => { qc.setQueryData(keys.readiness, data); qc.invalidateQueries({ queryKey: keys.readiness }); toast.success('Readiness saved.'); setDirty(false); }, onError: (e) => toast.error(api.errorText(e)) });
-  const set = (k: string) => (v: string) => { setForm((f) => ({ ...f, [k]: v })); setDirty(true); };
-  const submit = () => save.mutate(Object.fromEntries(SAVED.map((k) => [k, form[k] === '' || form[k] == null ? null : FLAGS.has(k) ? (form[k] === '1' ? 1 : 0) : form[k]])));
+  // A refused save marks its figures and focus goes to the first; a refusal no figure on this track shows is a toast.
+  // Only the "Your figures" panel is searched: the FITREP page has other fields that can be marked.
+  const [errors, setErrors] = useState<Record<string, string>>({});
+  const figures = useRef<HTMLDivElement>(null);
+  const refuse = useRefusal(figures, toast.error);
+  const save = useMutation({
+    mutationFn: (figures: Record<string, string>) => api.saveReadiness(Object.fromEntries(SAVED.filter((k) => k in figures).map((k) => [k, figures[k] === '' ? null : FLAGS.has(k) ? (figures[k] === '1' ? 1 : 0) : figures[k]]))),
+    onMutate: () => setErrors({}),
+    onSuccess: (data, sent) => {
+      qc.setQueryData(keys.readiness, data);
+      qc.invalidateQueries({ queryKey: keys.readiness });
+      toast.success('Readiness saved.');
+      // What was sent is recorded now. A figure typed again while it was on its way is still to be saved.
+      setTyped((t) => Object.fromEntries(Object.entries(t).filter(([k, v]) => v !== sent[k])));
+    },
+    onError: (e) => { setErrors((e instanceof api.ApiError && e.fieldErrors) || {}); refuse(api.errorText(e)); },
+  });
+  const set = (k: string) => (v: string) => setTyped((t) => ({ ...t, [k]: v }));
+  const submit = () => save.mutate(typed);
 
-  const mine = useMemo(() => own?.rows ?? [], [own]);
+  // Work done, and not work planned (isDone), as the Section C draft reads it: a plan is no evidence yet.
+  const mine = useMemo(() => (own?.rows ?? []).filter(isDone), [own]);
   // Own entries stop at the per-person record limit; should a lowered limit leave more, the figures say they count part.
   // Entries that could not load are said to be missing, never read as none logged.
   const cut = own && own.total > own.rows.length
@@ -45,7 +71,7 @@ export function useReadinessPage() {
     : !own && ownList.isError ? <p role="alert" className="mb-3 text-xs text-bad">Your entries could not load, so nothing here counts them. {api.errorText(ownList.error)}</p>
       : null;
   // An entry keeps the area name of the track it was logged under; JEPES balance reads each by its JEPES name.
-  const stats = useMemo(() => ({ total: mine.length, withOutcome: mine.filter((a) => a.result).length, thinAreas: areaBalance(mine.map((a) => ({ ...a, eval_area: areaAmong(a.eval_area, areasFor('jepes')) })) as never, areasFor('jepes')).filter((b) => b.count === 0).map((b) => b.area) }), [mine]);
+  const stats = useMemo(() => ({ total: mine.length, withOutcome: mine.filter((a) => hasOutcome(a.result)).length, thinAreas: areaBalance(mine.map((a) => ({ ...a, eval_area: areaAmong(a.eval_area, areasFor('jepes')) })) as never, areasFor('jepes')).filter((b) => b.count === 0).map((b) => b.area) }), [mine]);
   const profile = useMemo(() => ({ ...(readiness || {}), ...Object.fromEntries(Object.entries(form).map(([k, v]) => [k, v === '' ? null : v])) }), [readiness, form]);
   const est = useMemo(() => estimateJepes(profile), [profile]);
   // A what-if is never saved: it is the figures as typed with the changes laid over them, worked the same way.
@@ -61,7 +87,7 @@ export function useReadinessPage() {
   const period = useMemo(() => ({ from: periodFrom, to: staleEnd ? null : form.fitrep_period_end || null }), [periodFrom, staleEnd, form.fitrep_period_end]);
   const evidence = useMemo(() => fitrepEvidence(mine, period), [mine, period]);
   // On the FITREP track the coaching counts the coming report's entries, as evidence strength does.
-  const fitrepStats = useMemo(() => { const inIt = inPeriod(mine, period); return { total: inIt.length, withOutcome: inIt.filter((a) => a.result).length }; }, [mine, period]);
+  const fitrepStats = useMemo(() => { const inIt = inPeriod(mine, period); return { total: inIt.length, withOutcome: inIt.filter((a) => hasOutcome(a.result)).length }; }, [mine, period]);
   const daysToEnd = daysUntil(form.fitrep_period_end || null);
   const annual = useMemo(() => annualEnd(String(readiness?.rank_grade || '')), [readiness?.rank_grade]);
   // Until the entries are in, the steps leave them out rather than coach from an empty list.
@@ -82,7 +108,7 @@ export function useReadinessPage() {
   };
 
   return {
-    place, track, readiness, isPending, ownList, own, fitness, form, dirty, whatIf, setWhatIf, whatIfResult, save, set, submit, cut, est, tried, triedEst, trying,
+    place, track, read, readiness, ownList, own, fitness, form, errors, figures, dirty, whatIf, setWhatIf, whatIfResult, save, set, submit, cut, est, tried, triedEst, trying,
     reports, staleEnd, period, evidence, daysToEnd, annual, recs, ref, effortSort, setEffortSort, byEffort, levers, coaching, bonuses, tryLever,
   };
 }

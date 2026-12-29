@@ -156,11 +156,26 @@ test('the task groups count every task, not only the page loaded, and Today says
   // It reads the 100 goals ending soonest, all closing soon, so its reminder is a floor, not a count of them all.
   await expect(page.getByText('You have 101 active goals. Today reads the 100 ending soonest.')).toBeVisible();
   await expect(page.getByText('100 or more goals closing within 14 days', { exact: true })).toBeVisible();
+  // Inside a sentence a link is underlined: its blue and the sentence's grey are too close to tell it by color alone.
+  for (const name of ['See them all on Tasks', 'See them all on Goals']) await expect(page.getByRole('link', { name })).toHaveCSS('text-decoration-line', 'underline');
   await page.getByRole('link', { name: 'See them all on Goals' }).click();
   await expect(page).toHaveURL(/\/goals$/);
   await page.goto('/');
   await page.getByRole('link', { name: 'See them all on Tasks' }).click();
   await expect(page).toHaveURL(/\/work\/tasks$/);
+});
+
+test('What you can do says when it could not load, and tries again', async ({ page }) => {
+  await page.route('**/api/record/practice', (route) => route.fulfill({ status: 500, json: { error: 'The server could not answer.' } }));
+  await page.goto('/record');
+  const panel = page.getByRole('main').locator('section, .card').filter({ has: page.getByRole('heading', { name: 'What you can do' }) }).last();
+  await expect(panel.getByText('Your procedures could not load')).toBeVisible();
+  await expect(panel.getByText('No procedures worked yet')).toHaveCount(0);
+  await page.unroute('**/api/record/practice');
+  const read = page.waitForResponse((r) => r.url().includes('/api/record/practice'));
+  await panel.getByRole('button', { name: 'Try again' }).click();
+  expect((await read).ok()).toBeTruthy();
+  await expect(panel.getByText('Your procedures could not load')).toHaveCount(0);
 });
 
 test('a project counts what is filed under it on the server, and its tasks open on Tasks with the project and done filters on the server', async ({ page }) => {
@@ -267,6 +282,142 @@ test('F15, KB-06, KB-08, KB-14: an empty form says what is missing at the field,
   await refusedAt(page, goal.getByLabel('Goal', { exact: true }), 'A title is required.');
 });
 
+/** The activities of the signed-in person, as the API holds them. */
+const activitiesOf = async (page: Page) => (await (await page.request.get('/api/records/activities')).json()) as Array<Record<string, unknown>>;
+
+test('Log activity saves an amount typed with a comma, and a dollar sign on its own as no value', async ({ page }) => {
+  await logout(page);
+  await registerAs(page, unique('comma'));
+  await expect(page.getByRole('heading', { level: 1 }).first()).toBeVisible();
+  const log = await quickLog(page, 'Validated open obligations');
+  await log.getByLabel('Action amount').fill('1,200');
+  await log.getByLabel('Transaction value').fill('$');
+  await log.getByRole('button', { name: 'Save activity' }).click();
+  await expect(page.getByRole('status').filter({ hasText: 'Activity logged.' })).toBeVisible();
+  expect((await activitiesOf(page)).map((a) => [a.title, a.quantity, a.dollar_amount])).toEqual([['Validated open obligations', 1200, null]]);
+});
+
+test('the bullet preview carries a figure typed with a comma, as the saved entry will', async ({ page }) => {
+  await logout(page);
+  await registerAs(page, unique('preview'));
+  await expect(page.getByRole('heading', { level: 1 }).first()).toBeVisible();
+  const log = await quickLog(page, 'Validated open obligations');
+  const preview = log.locator('.card').filter({ hasText: 'Bullet preview' });
+  await log.getByLabel('Action unit').fill('ULOs');
+  await log.getByLabel('Action amount').fill('1200');
+  await expect(preview).toContainText('1,200 ULOs');
+  const plain = await preview.innerText();
+  await log.getByLabel('Action amount').fill('');
+  await expect(preview).not.toContainText('1,200');
+  await log.getByLabel('Action amount').fill('1,200');
+  await expect(preview).toContainText('1,200 ULOs');
+  await log.getByLabel('Transaction value').fill('$1,118.38');
+  // A bullet is written in whole dollars; the line under it gives the cent.
+  await expect(preview.getByText(/^Validated open obligations/)).toContainText('$1,118.');
+  await log.getByLabel('Transaction value').fill('');
+  await expect.poll(() => preview.innerText(), 'typed with a comma or without, it reads the same').toBe(plain);
+});
+
+test('Log activity refuses a figure it cannot read at its field, before anything is saved or queued', async ({ page, context }) => {
+  await logout(page);
+  await registerAs(page, unique('typed'));
+  await expect(page.getByRole('heading', { level: 1 }).first()).toBeVisible();
+  const log = await quickLog(page, 'Validated open obligations');
+  const amount = log.getByLabel('Action amount');
+  const value = log.getByLabel('Transaction value');
+  const save = log.getByRole('button', { name: /^(Save activity|Queue offline)$/ });
+  await amount.fill('30 ULOs');
+  await save.click();
+  await refusedAt(page, amount, 'That is not a number.');
+  await amount.fill('30');
+  await expect(amount).not.toHaveAttribute('aria-invalid', 'true');
+
+  // Offline the entry would wait in the queue without its figure, so it is refused there too.
+  await value.fill('about 500');
+  await context.setOffline(true);
+  await save.click();
+  await refusedAt(page, value, 'That is not a number.');
+  await expect(page.getByText(/The entry is queued/)).toHaveCount(0);
+  await context.setOffline(false);
+  await expect(log).toBeVisible();
+  expect(await activitiesOf(page)).toEqual([]);
+});
+
+/** A new account of its own. The page is left first, so no page still open for the last person moves itself as this one arrives. */
+async function asNewMarine(page: Page, name: string) {
+  await page.goto('about:blank');
+  await logout(page);
+  await registerAs(page, unique(name));
+}
+
+test('Log activity closed before saving comes back with the corrected fields, and starts empty once saved or cleared', async ({ page }) => {
+  await asNewMarine(page, 'keeps');
+  await expect(page.getByRole('heading', { level: 1 }).first()).toBeVisible();
+  const log = await quickLog(page, 'Processed 12 MIPRs, zero returns');
+  const words = log.getByLabel('What did you do?');
+  const value = log.getByLabel('Transaction value');
+  const notes = log.getByLabel('Notes');
+  const more = log.getByRole('button', { name: 'Organization, system, notes, visibility' });
+  await value.fill('4,310.22');
+  await more.click();
+  await notes.fill('Two went back for a signature.');
+  await page.keyboard.press('Escape');
+  await expect(log).toHaveCount(0);
+
+  await page.keyboard.press('n');
+  await expect(words).toHaveValue('Processed 12 MIPRs, zero returns');
+  await expect(value).toHaveValue('4,310.22');
+  // The fields kept under the fold open with it when one of them was filled in.
+  await expect(notes).toHaveValue('Two went back for a signature.');
+  // What was corrected belongs to that sentence, and goes when the sentence is cleared.
+  await words.fill('');
+  await words.fill('Reconciled 30 ULOs');
+  await expect(value).toHaveValue('');
+  await expect(notes).toHaveValue('');
+  await value.fill('4,310.22');
+  await notes.fill('Two went back for a signature.');
+  await log.getByRole('button', { name: 'Save activity' }).click();
+  await expect(page.getByRole('status').filter({ hasText: 'Activity logged.' })).toBeVisible();
+  expect((await activitiesOf(page)).map((a) => [a.quantity, a.dollar_amount, a.notes])).toEqual([[30, 4310.22, 'Two went back for a signature.']]);
+
+  await page.keyboard.press('n');
+  await expect(words).toHaveValue('');
+  await words.fill('Validated open obligations');
+  await expect(value).toHaveValue('');
+  await more.click();
+  await expect(notes).toHaveValue('');
+});
+
+test('Log activity remembers Keep as activity with the sentence, drops corrections for a sentence from Search, and reads text kept the earlier way', async ({ page }) => {
+  await asNewMarine(page, 'seeded');
+  await expect(page.getByRole('heading', { level: 1 }).first()).toBeVisible();
+  const log = await quickLog(page, 'Received a Navy and Marine Corps Achievement Medal');
+  const keep = log.getByRole('button', { name: 'Keep as activity' });
+  await keep.click();
+  await log.getByLabel('Transaction value').fill('75');
+  await page.keyboard.press('Escape');
+  await expect(log).toHaveCount(0);
+  await page.keyboard.press('n');
+  await expect(log.getByLabel('Transaction value')).toHaveValue('75');
+  await expect(keep, 'the choice was made for this sentence').toHaveCount(0);
+  await page.keyboard.press('Escape');
+  await expect(log).toHaveCount(0);
+
+  await page.keyboard.press('Control+k');
+  await page.keyboard.type('Validated open obligations');
+  await page.getByRole('option', { name: /Log activity: “Validated open obligations”/ }).click();
+  await expect(log.getByLabel('What did you do?')).toHaveValue('Validated open obligations');
+  await expect(log.getByLabel('Transaction value')).toHaveValue('');
+  await page.keyboard.press('Escape');
+  await expect(log).toHaveCount(0);
+
+  // A tab open since before corrections were kept holds the words alone.
+  await page.evaluate(() => { for (const key of Object.keys(sessionStorage)) if (key.endsWith('.quicklog')) sessionStorage.setItem(key, JSON.stringify('Reconciled 30 ULOs')); });
+  await page.keyboard.press('n');
+  await expect(log.getByLabel('What did you do?')).toHaveValue('Reconciled 30 ULOs');
+  await expect(log.getByLabel('Action amount')).toHaveValue('30');
+});
+
 test('F10: a page draws its first frame in the accent Settings shows as the default', async ({ browser }) => {
   const context = await browser.newContext();
   const fresh = await context.newPage();
@@ -296,4 +447,40 @@ test('appearance settings switch theme and accent and persist across reload', as
   await expect(page.locator('html')).toHaveAttribute('data-accent', 'scarlet');
   await expect.poll(async () => (await paint()).ink).not.toBe(before.ink);
   expect((await paint()).rail).not.toBe(before.rail);
+});
+
+test('the Activities list says in words which entries only the person sees and which are shared', async ({ page }) => {
+  const mark = unique('Share column ');
+  await make(page, 'activities', [
+    { title: `${mark} kept`, date: inDays(-1), visibility: 'private' },
+    { title: `${mark} shared`, date: inDays(-1), visibility: 'unit', unit_id: 'G8' },
+  ]);
+  await page.goto(`/record/activities?period=all&q=${encodeURIComponent(mark)}`);
+  const row = (which: string) => page.getByRole('row').filter({ hasText: `${mark} ${which}` });
+  await expect(row('kept')).toBeVisible();
+  // The cell shows only a lock or a group of people: its words are there for a screen reader, not in a tooltip alone.
+  await expect(row('kept').getByRole('cell', { name: 'Only you', exact: true })).toBeVisible();
+  await expect(row('shared').getByRole('cell', { name: /^Shared with \S/ })).toBeVisible();
+});
+
+test('a setting the server does not save goes back to what it was and says why', async ({ page }) => {
+  const refuseOnce = () => page.route('**/api/me/prefs', (route) => (route.request().method() === 'PUT' ? route.fulfill({ status: 500, json: { error: 'The server could not save that.' } }) : route.fallback()), { times: 1 });
+  const said = page.getByRole('alert').filter({ hasText: 'The server could not save that.' });
+  await page.goto('/settings?tab=appearance');
+  const entries = page.getByRole('combobox', { name: 'New entries are' });
+  await expect(entries).toHaveText('Only me');
+  await refuseOnce();
+  await entries.click();
+  await page.getByRole('option', { name: 'Shared with my unit' }).click();
+  await expect(said).toBeVisible();
+  await expect(entries).toHaveText('Only me');
+
+  await page.goto('/settings?tab=notifications');
+  const day = page.getByRole('combobox', { name: 'Day' });
+  await expect(day).toHaveText('Monday');
+  await refuseOnce();
+  await day.click();
+  await page.getByRole('option', { name: 'Friday' }).click();
+  await expect(said).toBeVisible();
+  await expect(day).toHaveText('Monday');
 });

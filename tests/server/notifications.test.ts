@@ -813,3 +813,17 @@ test('an instance hold keeps its notices that name no record: a leader’s messa
   assert.deepEqual(expireNotifications(app.ctx), { expired: 4, held: 0, blocked: false });
   assert.deepEqual(kept.map((n) => exists(n.id)), [false, false, false, false]);
 });
+
+// Where a notice opens in the Unit Manager console
+
+test('a notice about a Unit Instance opens the console on that Unit Instance, for someone who manages two', async () => {
+  assert.equal((await post(op.token, '/api/platform/orgs', { name: 'Example Command G-7', code: 'G7', owner_user_id: g1lead.id })).status, 201);
+  assert.ok(storedFor(g1lead.id).some((n) => n.title === 'You are Lead Unit Manager of Example Command G-7 on Vantage' && n.action_url === '/console/G7'));
+  const asked = await post(op.token, '/api/platform/access', { org_id: 'G7', reason: 'Ticket 81: the October totals look wrong', minutes: 60 });
+  assert.equal(asked.status, 201, JSON.stringify(asked.body));
+  assert.deepEqual(storedFor(g1lead.id).filter((n) => /^Vantage support asks to look at/.test(n.title)).map((n) => [n.org_id, n.action_url]), [['G7', '/console/G7/access']]);
+
+  // Every other notice too: an address in the console names the Unit Instance before anything else.
+  const bare = serverSources().flatMap((file) => [...readFileSync(join(ROOT, file), 'utf8').matchAll(/actionUrl: (['`])(\/console[^'`]*)\1/g)].filter((m) => !/^\/console\/\$\{/.test(m[2])).map((m) => `${file}: ${m[2]}`));
+  assert.deepEqual(bare, [], 'each names its Unit Instance');
+});

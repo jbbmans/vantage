@@ -4,8 +4,9 @@ import { useToast } from '@/components/ui/toast';
 import { Button, Switch } from '@/components/ui/primitives';
 import { personName } from '@/components/work';
 import { cn } from '@/lib/utils';
+import { documentNumber } from '../../../shared/documentName';
 import { NO_VALUE } from '../../../shared/metrics';
-import type { WorkItemDetail } from '../../../shared/caseView';
+import type { CaseView, WorkItemDetail } from '../../../shared/caseView';
 
 const VIEW_KEY = 'vantage.caseView';
 
@@ -24,7 +25,7 @@ export function useCaseView(): [boolean, (on: boolean) => void] {
   return [extended, setExtended];
 }
 
-const EXTENDED_ADDS = 'Adds the history, diagnosis, discussion and everything else on this document.';
+const EXTENDED_ADDS = 'Shows the history, diagnosis, discussion and everything else on this document.';
 
 /** The switch for the whole case, small enough to sit in the case's heading, where it is always in reach and takes no room from the work. */
 export function ExtendedViewSwitch({ extended, setExtended }: { extended: boolean; setExtended: (on: boolean) => void }) {
@@ -35,11 +36,31 @@ export function ExtendedViewSwitch({ extended, setExtended }: { extended: boolea
   );
 }
 
-/** Where the history would be on the short view: one line saying it is one click away, for whoever scrolled down looking for it. */
-export function ShortViewNote({ setExtended }: { setExtended: (on: boolean) => void }) {
+/**
+ * Where the history would be on the short view: one line saying it is one click away, for whoever scrolled down looking for it.
+ * With `told` the history and the discussion are on the page already, with `asked` the discussion is, so it offers only
+ * what is left.
+ */
+export function ShortViewNote({ told, asked, setExtended }: { told: boolean; asked: boolean; setExtended: (on: boolean) => void }) {
+  const left = told ? 'Show the diagnosis and everything else' : asked ? 'Show the history, diagnosis and everything else' : 'Show the history, diagnosis and discussion';
   return (
     <p className="text-sm text-ink-3">
-      This is the short view. <button type="button" className="link" onClick={() => setExtended(true)}>Show the history, diagnosis and discussion</button>
+      This is the short view. <button type="button" className="link" onClick={() => setExtended(true)}>{left}</button>
+    </p>
+  );
+}
+
+/** What changes who holds a case. The last of these says how its holder came to hold it. */
+const HOLDER_MOVES = new Set(['claimed', 'released', 'handed_off', 'assigned', 'claim_expired']);
+
+/** The note the case was handed to its holder with, and who wrote it: one line, for a view without the history that keeps it. */
+export function HandoffNote({ c, me }: { c: CaseView; me: string | undefined }) {
+  const last = c.events.filter((e) => HOLDER_MOVES.has(e.kind)).at(-1);
+  const note = last?.kind === 'handed_off' && last.subject_id === me ? String(last.body.note ?? '').trim() : '';
+  if (!last || !note) return null;
+  return (
+    <p className="mb-4 break-words text-sm text-ink-2">
+      <span className="font-medium text-ink">{last.actor_id ? personName(c.people[last.actor_id]) : 'Vantage'}</span> handed this to you: “{note}”
     </p>
   );
 }
@@ -82,7 +103,7 @@ export function doThisNext(detail: WorkItemDetail, me: string | undefined): { ti
 export function CaseKeyFacts({ detail, me, next: showNext = true, copy = true, className = 'mb-5' }: { detail: WorkItemDetail; me: string | undefined; next?: boolean; copy?: boolean; className?: string }) {
   const { item, case: c, source } = detail;
   const next = doThisNext(detail, me);
-  const reference = item.reference || item.natural_key;
+  const reference = documentNumber(item);
   const row = Object.entries(item.data || {}).filter(([k]) => k.trim() !== '');
   return (
     <section className={cn('card overflow-hidden', className)} aria-label="Key facts">

@@ -22,6 +22,14 @@ function askDeadline(): { done: Promise<void>; cancel: () => void } {
   return { done, cancel: () => { window.clearTimeout(timer); control.abort(); } };
 }
 
+/** About how long is left as the question opens: two minutes, or less in a tab that woke late. Never more than there is. */
+function aboutLeft(ms: number): string {
+  // Asking the server first takes a moment of the two minutes.
+  if (ms >= WARN_MS - 15_000) return 'about two minutes';
+  const tens = Math.floor(ms / 10_000) * 10;
+  return tens ? `about ${tens} seconds` : 'less than 10 seconds';
+}
+
 /**
  * A session ends after a short period with no activity. This keeps that period honest and its end clean:
  *
@@ -37,13 +45,16 @@ export default function IdleGuard({ onSignOut }: { onSignOut: (why: api.SignedOu
   const [now, setNow] = useState(() => Date.now());
   /** The deadline the server has confirmed still stands. The person is only asked about that one. */
   const [confirmed, setConfirmed] = useState<number | null>(null);
+  /** What the question says is left, in the words it opened with. */
+  const [opening, setOpening] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const signOut = useRef(onSignOut);
   useEffect(() => { signOut.current = onSignOut; });
 
   useEffect(() => {
-    const onExpiry = (e: Event) => { const at = (e as CustomEvent<number>).detail; if (Number.isFinite(at)) setExpiresAt(at); };
+    // The time is read again with the deadline: the clock may have been put right since it was last looked at.
+    const onExpiry = (e: Event) => { const at = (e as CustomEvent<number>).detail; if (Number.isFinite(at)) { setExpiresAt(at); setNow(Date.now()); } };
     window.addEventListener('vantage:session-expires', onExpiry);
     return () => window.removeEventListener('vantage:session-expires', onExpiry);
   }, []);
@@ -71,7 +82,7 @@ export default function IdleGuard({ onSignOut }: { onSignOut: (why: api.SignedOu
       const latest = api.sessionExpiresAt();
       // Signed out already because the server said the session is over, or the deadline moved: the news is in hand.
       if (latest === null || latest !== expiresAt) return;
-      if (over) signOut.current('ended'); else setConfirmed(expiresAt);
+      if (over) signOut.current('ended'); else { setOpening(aboutLeft(expiresAt - Date.now())); setConfirmed(expiresAt); }
     });
     return () => { live = false; asked.cancel(); };
   }, [expiresAt, due, over, confirmed]);
@@ -109,7 +120,9 @@ export default function IdleGuard({ onSignOut }: { onSignOut: (why: api.SignedOu
 
   return (
     <Dialog open={open} onOpenChange={(o) => { if (!o) stay(); }} title="Still there?" size="sm"
-      description="Vantage signs you out after a period with no activity, as systems holding personnel records must."
+      // A screen reader reads the description as the question opens, and the countdown below not at all. So the time left
+      // and what is lost are said first, for it alone, and the words stay as they were: changed, they could be read again.
+      description={<><span className="sr-only">You will be signed out in {opening}, and unsaved text is cleared. </span>Vantage signs you out after a period with no activity, as systems holding personnel records must.</>}
       // Focus starts on staying: a key pressed as the question appears keeps the session and never ends it.
       footer={<><Button variant="ghost" onClick={() => onSignOut('chosen')}>Sign out</Button><Button autoFocus loading={busy} onClick={stay}>Stay signed in</Button></>}>
       <p className="text-sm text-ink-2">You will be signed out in <span className="fig font-semibold text-ink">{Math.floor(seconds / 60)}:{String(seconds % 60).padStart(2, '0')}</span>. Saved drafts stay. Unsaved text, including unsent Quick Log text, is cleared when you sign out. Save your work before leaving.</p>

@@ -1,5 +1,6 @@
 import { isAbsolute, resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import express from 'express';
 import { parseAllowedDomains } from './lib/recipientDomains.ts';
 import { pdfDraws } from './lib/winAnsi.ts';
 import type { DeploymentProfile, InstanceTopology } from '../shared/api/platform.ts';
@@ -163,6 +164,12 @@ function readOidcConfig(env: NodeJS.ProcessEnv, production: boolean, test: boole
   const issuer = (env.VANTAGE_OIDC_ISSUER || '').trim();
   const clientId = (env.VANTAGE_OIDC_CLIENT_ID || '').trim();
   const enabled = Boolean(issuer && clientId);
+  // Provider-only sign-in with half a provider would start with the restriction dropped and passwords accepted.
+  const exclusive = envBool(env, 'VANTAGE_OIDC_EXCLUSIVE', false);
+  if (exclusive && !enabled) {
+    const missing = [issuer ? '' : 'VANTAGE_OIDC_ISSUER', clientId ? '' : 'VANTAGE_OIDC_CLIENT_ID'].filter(Boolean);
+    throw new Error(`VANTAGE_OIDC_EXCLUSIVE=true makes the organization's provider the only way in, but ${missing.join(' and ')} ${missing.length === 1 ? 'is' : 'are'} not set. Set both VANTAGE_OIDC_ISSUER and VANTAGE_OIDC_CLIENT_ID, or turn the restriction off with VANTAGE_OIDC_EXCLUSIVE=false.`);
+  }
   if (issuer && !clientId) throw new Error('VANTAGE_OIDC_ISSUER is set but VANTAGE_OIDC_CLIENT_ID is not.');
   if (enabled && !/^https:\/\//.test(issuer) && !(test && /^http:\/\/127\.0\.0\.1:/.test(issuer))) throw new Error('VANTAGE_OIDC_ISSUER must be an https:// address.');
   const linkBy = (env.VANTAGE_OIDC_LINK || 'email').trim().toLowerCase();
@@ -180,8 +187,13 @@ function readOidcConfig(env: NodeJS.ProcessEnv, production: boolean, test: boole
     edipiClaim,
     trustProviderEmail: envBool(env, 'VANTAGE_OIDC_TRUST_EMAIL', microsoft),
     autoProvisionFromRoster: envBool(env, 'VANTAGE_OIDC_AUTO_PROVISION', false),
-    exclusive: enabled && envBool(env, 'VANTAGE_OIDC_EXCLUSIVE', false),
+    exclusive,
   };
+}
+
+/** What the start log says of a client ID left without its issuer, which leaves organization sign-in off, or null. */
+export function unusedOidcClient(oidc: OidcConfig): string | null {
+  return oidc.clientId && !oidc.issuer ? 'VANTAGE_OIDC_CLIENT_ID is set but VANTAGE_OIDC_ISSUER is not, so organization sign-in is off. Set VANTAGE_OIDC_ISSUER to turn it on, or remove VANTAGE_OIDC_CLIENT_ID.' : null;
 }
 
 export interface SecurityConfig {
@@ -462,7 +474,7 @@ function mcenPostureRefusals(env: NodeJS.ProcessEnv, production: boolean): strin
   const idle = envInt(env, 'VANTAGE_IDLE_MINUTES', 15, 1, 24 * 60);
   const staffIdle = env.VANTAGE_STAFF_IDLE_MINUTES ? envInt(env, 'VANTAGE_STAFF_IDLE_MINUTES', 10, 1, 24 * 60) : envInt(env, 'VANTAGE_OPERATOR_IDLE_MINUTES', 10, 1, 24 * 60);
   if (idle > MCEN_IDLE_CEILING_MINUTES) problems.push(`VANTAGE_IDLE_MINUTES=${idle}: an idle session ends within ${MCEN_IDLE_CEILING_MINUTES} minutes on MCEN.`);
-  if (staffIdle > MCEN_IDLE_CEILING_MINUTES) problems.push(`VANTAGE_STAFF_IDLE_MINUTES=${staffIdle}: an idle staff or console session ends within ${MCEN_IDLE_CEILING_MINUTES} minutes on MCEN.`);
+  if (staffIdle > MCEN_IDLE_CEILING_MINUTES) problems.push(`VANTAGE_STAFF_IDLE_MINUTES=${staffIdle}: an idle Vantage staff session ends within ${MCEN_IDLE_CEILING_MINUTES} minutes on MCEN.`);
   return problems;
 }
 
@@ -486,14 +498,34 @@ function smtpUrlProblem(raw: string | undefined): string | null {
   return null;
 }
 
+/**
+ * The service's time zone. A name that is no zone stops the start: days would quietly follow the host's clock, and
+ * every message that words a time in the zone would fail.
+ */
+function readTimezone(raw: string | undefined): string {
+  const zone = raw || 'America/New_York';
+  try { new Intl.DateTimeFormat('en-US', { timeZone: zone }); } catch { throw new Error('VANTAGE_TIMEZONE must be a time zone name, such as America/Chicago.'); }
+  return zone;
+}
+
 function resolveTrustProxy(raw: string | undefined, production: boolean): boolean | number | string {
   if (raw === undefined || raw === '') return production ? 1 : false;
   const v = raw.trim().toLowerCase();
   if (['false', '0', 'no', 'off', 'none'].includes(v)) return false;
   if (['true', 'yes', 'on'].includes(v)) return 1;
   if (/^\d+$/.test(v)) return Number(v);
+  // Express reads the rest, so Express is asked, here: left to createApp it refused a host name only once the database
+  // had been opened and upgraded, in words that name no setting.
+  try { express().set('trust proxy', raw); } catch {
+    throw new Error(`TRUST_PROXY=${raw} is not something Vantage can match a proxy to. Give the proxy's IP address or subnet, not its name, such as 10.20.30.40 or 10.20.30.0/24 (commas between several), one of loopback, linklocal and uniquelocal, or a number of hops.`);
+  }
   return raw;
 }
+
+/** What seals a workstation's values when VANTAGE_SECRET is not set. Anyone can read it here. */
+const DEVELOPMENT_SECRET = 'vantage-development-secret-not-for-production-use';
+/** Secrets this repository publishes, the second in .env.example: long enough to pass for one, and no secret at all. */
+const PUBLISHED_SECRETS: readonly string[] = [DEVELOPMENT_SECRET, 'change-me-to-a-long-random-string-of-at-least-32-characters'];
 
 export function loadConfig(env = process.env): AppConfig {
   const production = env.NODE_ENV === 'production';
@@ -516,7 +548,11 @@ export function loadConfig(env = process.env): AppConfig {
   let secret = String(env.VANTAGE_SECRET || '');
   if (secret.length < 32) {
     if (production) throw new Error('VANTAGE_SECRET must be at least 32 characters in production.');
-    secret = env.VANTAGE_SECRET || 'vantage-development-secret-not-for-production-use';
+    secret = env.VANTAGE_SECRET || DEVELOPMENT_SECRET;
+  }
+  // Refused only as the current secret: a service already sealed under one names it as the earlier secret to change it.
+  if (production && PUBLISHED_SECRETS.includes(secret.trim())) {
+    throw new Error('VANTAGE_SECRET is a value published with Vantage (the placeholder in .env.example or the development secret), so it protects nothing. Set a random one of at least 32 characters. If this service already ran with the published value, put that value in VANTAGE_SECRET_PREVIOUS for one start (docs/operations.md, Changing the secret).');
   }
   const previousSecrets = envList(env, 'VANTAGE_SECRET_PREVIOUS', []).filter((s) => s !== secret);
   if (production && previousSecrets.some((s) => s.length < 32)) throw new Error('VANTAGE_SECRET_PREVIOUS must hold the earlier secret exactly, at least 32 characters.');
@@ -548,6 +584,12 @@ export function loadConfig(env = process.env): AppConfig {
   if (!['none', 'resend', 'smtp', 'direct', 'memory'].includes(emailProvider)) throw new Error('VANTAGE_EMAIL_PROVIDER must be none, direct, resend, or smtp.');
   if (emailProvider === 'direct' && production && !/@[a-z0-9-]+(\.[a-z0-9-]+)+>?\s*$/i.test(env.VANTAGE_EMAIL_FROM || '')) throw new Error('Direct email needs VANTAGE_EMAIL_FROM on your own domain, such as "Vantage <no-reply@example.com>".');
   if (emailProvider === 'memory' && production) throw new Error('The memory email provider is for tests only.');
+  // Read with the other settings, before the database is opened and upgraded: the mailer, built after that, takes no other
+  // address. Left empty, email is off and the console says so. MCEN asks more of the address, below.
+  const smtpUrl = (env.SMTP_URL || '').trim();
+  if (emailProvider === 'smtp' && smtpUrl && deployment.profile !== 'mcen' && !(/^smtps?:/i.test(smtpUrl) && URL.canParse(smtpUrl))) {
+    throw new Error("SMTP_URL must be the mail relay's address, such as smtp://relay.example.com:587 (STARTTLS) or smtps://relay.example.com:465.");
+  }
   const allowed = parseAllowedDomains(env.VANTAGE_EMAIL_ALLOWED_DOMAINS);
   if (allowed.problems.length) {
     const named = allowed.problems.map((p) => `"${p}"`).join(', ');
@@ -597,12 +639,12 @@ export function loadConfig(env = process.env): AppConfig {
     setupToken,
     // Bootstrap platform owners. VANTAGE_OPERATOR is the name this had when Vantage was installed per command.
     operatorUsernames: [...envList(env, 'VANTAGE_PLATFORM_OWNERS', []), ...envList(env, 'VANTAGE_OPERATOR', [])].map((s) => s.toLowerCase()),
-    timezone: env.VANTAGE_TIMEZONE || 'America/New_York',
+    timezone: readTimezone(env.VANTAGE_TIMEZONE),
     trustProxy: resolveTrustProxy(env.TRUST_PROXY, production),
     clientIp,
     sessions: {
       idleMinutes: envInt(env, 'VANTAGE_IDLE_MINUTES', 15, 1, 24 * 60),
-      // Vantage staff and organization consoles; VANTAGE_OPERATOR_IDLE_MINUTES was its name before organizations, read
+      // For anyone who holds a Vantage staff role; VANTAGE_OPERATOR_IDLE_MINUTES was its name before organizations, read
       // only when the new name is not set.
       operatorIdleMinutes: env.VANTAGE_STAFF_IDLE_MINUTES
         ? envInt(env, 'VANTAGE_STAFF_IDLE_MINUTES', 10, 1, 24 * 60)
@@ -631,7 +673,7 @@ export function loadConfig(env = process.env): AppConfig {
       maxRows: envInt(env, 'VANTAGE_INTAKE_MAX_ROWS', 20000, 1, 10_000_000),
       maxColumns: envInt(env, 'VANTAGE_INTAKE_MAX_COLUMNS', 128, 1, 10_000),
       maxBytesPerUser: envInt(env, 'VANTAGE_INTAKE_MAX_BYTES_PER_USER', 250 * MIB, 1, 1024 * GIB),
-      // 0 keeps uploaded workbooks until their owners remove them.
+      // 0 keeps uploaded workbooks for good: nothing else clears them.
       retainDays: envInt(env, 'VANTAGE_INTAKE_RETAIN_DAYS', 400, 0, 36_500),
       scannerCommand: env.VANTAGE_SCANNER_COMMAND ? String(env.VANTAGE_SCANNER_COMMAND) : null,
       clamd: (env.VANTAGE_CLAMD || '').trim() || null,
@@ -663,7 +705,7 @@ export function loadConfig(env = process.env): AppConfig {
       from: env.VANTAGE_EMAIL_FROM || 'Vantage <no-reply@localhost>',
       replyTo: env.VANTAGE_EMAIL_REPLY_TO || '',
       resendApiKey: env.RESEND_API_KEY || '',
-      smtpUrl: env.SMTP_URL || '',
+      smtpUrl,
       dkimSelector: (env.VANTAGE_DKIM_SELECTOR || 'vantage').replace(/[^a-z0-9-]/gi, '').slice(0, 40) || 'vantage',
       helo: (env.VANTAGE_EMAIL_HELO || '').trim(),
       directRoute: test ? (env.VANTAGE_EMAIL_DIRECT_ROUTE || '') : '',

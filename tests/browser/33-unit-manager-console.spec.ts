@@ -1,6 +1,7 @@
+import { readFile } from 'node:fs/promises';
 import { test, expect, type Page } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
-import { ensureSetup, confirmSudoIfAsked, joinUnit, loginAs, registerAs, unique, OPERATOR, PASSWORD } from './fixtures';
+import { ensureSetup, confirmSudoIfAsked, holdAnswer, joinUnit, loginAs, logout, registerAs, unique, OPERATOR, PASSWORD } from './fixtures';
 
 /**
  * The Unit Manager console's structure and configuration pages (ADR-0012): each opens and reads cleanly to
@@ -39,7 +40,8 @@ test('the configuration pages open for a Lead Unit Manager and have no serious a
   }
   await openConsole(page, 'settings', 'Settings');
   await expect(page.getByRole('heading', { name: 'Set by Vantage' })).toBeVisible();
-  await expect(page.getByText('Idle sign-out')).toBeVisible();
+  // The shorter limit goes with a Vantage staff role, not with the console: a Unit Manager has everyone's.
+  await expect(page.locator('dl > div').filter({ hasText: 'Idle sign-out' }).locator('dd')).toHaveText('15 min, 10 min for Vantage staff');
 });
 
 test('a Unit Manager lists a billet, sees it vacant, and assigns it to a member of the unit', async ({ page, request }) => {
@@ -77,6 +79,86 @@ test('a Unit Manager lists a billet, sees it vacant, and assigns it to a member 
   await toast(page, 'Billet restored.');
 });
 
+test('a billet someone else gave the member while the dialog was open is named before this one replaces it', async ({ page, request }) => {
+  await loginAs(page, OPERATOR.username);
+  const last = unique('Overtaken');
+  const reg = await request.post('/api/auth/register', { headers: H, data: { username: last.toLowerCase(), password: PASSWORD, first_name: 'Pat', last_name: last, rank_id: 'LCpl' } });
+  expect(reg.ok(), await reg.text()).toBeTruthy();
+  const { user: { id } } = await (await request.get('/api/me')).json();
+  await joinUnit(page.request, request);
+  const [title, theirs] = [unique('Budget Analyst '), unique('Fiscal Clerk ')];
+  const made = await page.request.post('/api/orgs/G8/billets', { headers: H, data: { title, unit_id: 'G8' } });
+  expect(made.ok(), await made.text()).toBeTruthy();
+  await openConsole(page, 'billets', 'Billets');
+  const line = page.getByRole('list', { name: 'Billet roster' }).getByRole('listitem').filter({ hasText: title });
+  await line.getByRole('button', { name: `Assign ${title}` }).click();
+  const assign = page.getByRole('dialog', { name: `Assign ${title}` });
+  await assign.getByRole('combobox').click();
+  await page.getByRole('option', { name: new RegExp(last) }).click();
+
+  // Another leader gives them a billet of their own words while this dialog is open.
+  const first = await page.request.put(`/api/org/units/G8/members/${id}`, { headers: H, data: { billet: theirs } });
+  expect(first.ok(), await first.text()).toBeTruthy();
+
+  await assign.getByRole('button', { name: 'Assign' }).click();
+  await expect(assign.getByRole('alert')).toContainText(`${theirs} was given to them after you opened this. Press Assign again to replace it.`);
+  await expect(assign.getByRole('button', { name: 'Assign' })).not.toHaveAttribute('aria-busy', 'true');
+  await expect(page.locator('[data-toasts]'), 'said once, where it is put right').not.toContainText('Open it again');
+  await expect(page.locator('ul[aria-label="Billet roster"] > li').filter({ hasText: title }), 'nothing was replaced unseen').toContainText('Vacant');
+
+  await assign.getByRole('button', { name: 'Assign' }).click();
+  await toast(page, `${title} assigned.`);
+  await expect(line).toContainText(last);
+});
+
+test('an answer that comes after its dialog was cancelled leaves alone the one opened since', async ({ page, request }) => {
+  await loginAs(page, OPERATOR.username);
+  const last = unique('Latecomer');
+  const reg = await request.post('/api/auth/register', { headers: H, data: { username: last.toLowerCase(), password: PASSWORD, first_name: 'Pat', last_name: last, rank_id: 'LCpl' } });
+  expect(reg.ok(), await reg.text()).toBeTruthy();
+  await joinUnit(page.request, request);
+  await openConsole(page, 'billets', 'Billets');
+  const [first, second] = [unique('Fiscal Clerk '), unique('Audit Clerk ')];
+  const dialog = page.getByRole('dialog', { name: 'New billet' });
+  const title = dialog.getByLabel('Title', { exact: true });
+  const save = dialog.getByRole('button', { name: 'Save' });
+  const added = await holdAnswer(page, /\/api\/orgs\/G8\/billets$/);
+  await page.getByRole('button', { name: 'New billet' }).click();
+  await title.fill(first);
+  await save.click();
+  await expect(save).toHaveAttribute('aria-busy', 'true');
+  await dialog.getByRole('button', { name: 'Cancel' }).click();
+
+  await page.getByRole('button', { name: 'New billet' }).click();
+  await title.fill(second);
+  await expect(save, 'what the first is waiting for does not keep this one busy').not.toHaveAttribute('aria-busy', 'true');
+  added();
+  await toast(page, 'Billet added.');
+  await expect(page.locator('td').filter({ hasText: first })).toHaveCount(1);
+  await expect(title, 'nor does its answer close it').toHaveValue(second);
+  await save.click();
+  await expect(page.getByRole('cell', { name: second, exact: true })).toBeVisible();
+
+  // Refused late, it is told in the words for somebody who has left it, and marks nothing in the one opened since.
+  const refused = await holdAnswer(page, /\/api\/org\/units\/G8\/members\/[^/]+$/, { method: 'PUT', answered: (route) => route.fulfill({ status: 409, json: { error: 'Someone changed this assignment after you opened it, so nothing was saved. Open it again to see what it says now.', code: 'assignment_changed', current: { billet: 'Budget Chief', billet_id: null } } }) });
+  const assign = async (billet: string) => {
+    await page.getByRole('list', { name: 'Billet roster' }).getByRole('button', { name: `Assign ${billet}` }).click();
+    const box = page.getByRole('dialog', { name: `Assign ${billet}` });
+    await box.getByRole('combobox').click();
+    await page.getByRole('option', { name: new RegExp(last) }).click();
+    return box;
+  };
+  const one = await assign(first);
+  await one.getByRole('button', { name: 'Assign' }).click();
+  await expect(one.getByRole('button', { name: 'Assign' })).toHaveAttribute('aria-busy', 'true');
+  await one.getByRole('button', { name: 'Cancel' }).click();
+  const other = await assign(second);
+  refused();
+  await expect(page.locator('[data-toasts]')).toContainText('Open it again to see what it says now.');
+  await expect(other).toBeVisible();
+  await expect(other).not.toContainText('Budget Chief');
+});
+
 test('a Unit Manager starts the duty list, adds training and changes the claim window within its limits', async ({ page }) => {
   await loginAs(page, OPERATOR.username);
   await openConsole(page, 'duty', 'Duty');
@@ -97,6 +179,12 @@ test('a Unit Manager starts the duty list, adds training and changes the claim w
   await page.getByRole('button', { name: 'New requirement' }).click();
   const trainingDialog = page.getByRole('dialog', { name: 'New training requirement' });
   await trainingDialog.getByLabel('Title', { exact: true }).fill(course);
+  // Words with the number are refused at the field: saved, the requirement would be one that never comes round again.
+  const recurs = trainingDialog.getByLabel('Recurs every');
+  await recurs.fill('12 months');
+  await expect(trainingDialog.getByRole('alert').filter({ hasText: 'That is not a number.' })).toBeVisible();
+  await expect(trainingDialog.getByRole('button', { name: 'Save' })).toBeDisabled();
+  await recurs.fill('12');
   await trainingDialog.getByRole('button', { name: 'Save' }).click();
   await toast(page, 'Requirement added.');
   await expect(page.getByRole('row').filter({ hasText: course })).toContainText('Every year');
@@ -198,6 +286,38 @@ test('the Unit Instance’s audit trail filters on the server by action', async 
   await page.getByRole('option', { name: 'Enterprise administration' }).click();
   await page.getByRole('button', { name: 'Apply' }).click();
   await expect(page.getByText('Nothing matches')).toBeVisible();
+});
+
+test('the data inventory export asks for a lapsed confirmation again and saves the inventory, never a refusal', async ({ page }) => {
+  await loginAs(page, OPERATOR.username);
+  const me = await (await page.request.get('/api/me')).json();
+  await openConsole(page, 'privacy', 'Privacy inventory');
+  const exportButton = page.getByRole('button', { name: 'Export for the PIA' });
+  await expect(exportButton).toBeVisible();
+  const saved: string[] = [];
+  page.on('download', (d) => saved.push(d.suggestedFilename()));
+
+  // The page stays open past the ten minutes a sign-in confirms it is the person for.
+  expect((await page.request.post(`/api/__test/end-step-up?user=${me.user.id}`)).ok()).toBeTruthy();
+  await exportButton.click();
+  const sudo = page.getByRole('dialog', { name: 'Confirm it is you' });
+  await expect(sudo).toBeVisible();
+  expect(saved, 'nothing is saved before the confirmation').toEqual([]);
+  await sudo.getByLabel('Current password').fill(PASSWORD);
+  const downloading = page.waitForEvent('download');
+  await sudo.getByRole('button', { name: 'Confirm' }).click();
+  const file = await downloading;
+  expect(file.suggestedFilename()).toBe('vantage-data-inventory.md');
+  const text = await readFile(await file.path(), 'utf8');
+  expect(text).toMatch(/^# Data inventory/);
+  expect(text).not.toContain('sudo_required');
+  await toast(page, 'Downloaded vantage-data-inventory.md.');
+
+  // Any other failure is an error on the page, and no file.
+  await page.route('**/privacy/inventory?format=markdown', (route) => route.abort());
+  await exportButton.click();
+  await expect(page.getByText('Cannot reach the Vantage server. Check your connection.')).toBeVisible();
+  expect(saved).toEqual(['vantage-data-inventory.md']);
 });
 
 test('a Unit Auditor reads the configuration pages and finds no control that changes anything', async ({ page, browser, request }) => {
@@ -324,4 +444,64 @@ test('closing the grant dialog lets go of the person chosen, so Grant waits for 
     await grant.getByRole('button', { name: 'Cancel' }).click();
     await expect(grant).toBeHidden();
   }
+});
+
+test('a dialog’s save button shows it is working and takes no second press', async ({ page }) => {
+  await loginAs(page, OPERATOR.username);
+  await openConsole(page, 'billets', 'Billets');
+  let sent = 0;
+  let release = () => {};
+  const held = new Promise<void>((resolve) => { release = resolve; });
+  await page.route('**/api/orgs/G8/billets', async (route) => { sent += 1; await held; await route.continue(); });
+  await page.getByRole('button', { name: 'New billet' }).click();
+  const dialog = page.getByRole('dialog', { name: 'New billet' });
+  await dialog.getByLabel('Title').fill(unique('Slow Billet '));
+  const save = dialog.getByRole('button', { name: 'Save' });
+  await save.click();
+  await expect(save).toHaveAttribute('aria-busy', 'true');
+  // The busy button says it is unavailable, which an ordinary click would wait out: this one presses it regardless.
+  await save.click({ force: true });
+  release();
+  await toast(page, 'Billet added.');
+  await expect(dialog).toBeHidden();
+  expect(sent, 'the second press sends nothing').toBe(1);
+});
+
+test('“Why can they?” names each permission as the page that makes roles does', async ({ page, request }) => {
+  await ensureSetup(request);
+  await loginAs(page, OPERATOR.username);
+  await page.goto('/console/G8/people');
+  await confirmSudoIfAsked(page);
+  await page.getByRole('button', { name: `Why can they? ${OPERATOR.username}` }).click();
+  const why = page.getByRole('dialog');
+  await expect(why.getByRole('listitem').filter({ hasText: 'Leadership' }).first()).toContainText('Full unit authority');
+  await expect(why).not.toContainText('Everything');
+});
+
+test('signing in at a console’s own sign-in address opens its first page', async ({ page }) => {
+  for (const [path, heading, address] of [['/console/login', 'G-8 Comptroller', /\/console\/G8$/], ['/admin/login', 'The service', /\/admin\/?$/]] as const) {
+    await page.goto('about:blank');
+    await logout(page);
+    await page.goto(path);
+    await page.getByLabel('Username', { exact: true }).fill(OPERATOR.username);
+    await page.getByLabel('Password', { exact: true }).fill(PASSWORD);
+    await page.getByRole('button', { name: 'Sign in', exact: true }).click();
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText(heading);
+    await expect(page).toHaveURL(address);
+  }
+});
+
+test('People says the roles could not load, not that nobody holds one, and reads them again when asked', async ({ page }) => {
+  await loginAs(page, OPERATOR.username);
+  let down = true;
+  await page.route(/\/api\/orgs\/[^/]+\/roles$/, (route) => (down ? route.fulfill({ status: 500, json: { error: 'The service is restarting.' } }) : route.continue()));
+  await openConsole(page, 'people', 'People');
+  await expect(page.getByText('Could not load')).toBeVisible();
+  await expect(page.getByText('The service is restarting.')).toBeVisible();
+  await expect(page.getByText('Nobody holds a Unit Instance role.')).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Grant a role' }), 'the roles to choose from come with the same read').toBeDisabled();
+  down = false;
+  await page.getByRole('button', { name: 'Retry' }).click();
+  await expect(page.getByRole('table', { name: 'Unit Instance roles' }).getByText(`@${OPERATOR.username}`)).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Grant a role' })).toBeEnabled();
 });

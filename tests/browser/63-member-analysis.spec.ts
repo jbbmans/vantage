@@ -113,6 +113,25 @@ test('a Marine’s link opens its own view each time it is opened, and a view th
   await expect(page.getByTestId('analysis')).toHaveCount(0);
 });
 
+test('a Marine’s page gives a goal the percentage its own card gives, 0% until something is logged toward it', async ({ page, browser }) => {
+  test.setTimeout(90_000);
+  await loginAs(page, OPERATOR.username);
+  const marine = await sharedMarine(page, browser, `Cleared ${unique('aged')} items`);
+  const title = `Backlog ${unique('goal')} under fifty`;
+  const made = await page.request.post('/api/records/goals', {
+    headers: H,
+    data: {
+      title, status: 'active', visibility: 'unit', unit_id: 'G8', assignee_id: marine.id, period_start: instanceDay(20), period_end: instanceDay(-20),
+      metric_id: 'quantity:aged item', direction: 'decrease', baseline_value: 100, target_value: 50, unit_label: 'aged items',
+    },
+  });
+  expect(made.ok(), await made.text()).toBeTruthy();
+  await page.goto(`/team/${marine.id}`);
+  await page.getByRole('tab', { name: 'Overview', exact: true }).click();
+  const line = page.getByRole('listitem').filter({ hasText: `Goal: ${title}` });
+  await expect(line).toContainText(/\D0%$/);
+});
+
 test('the access log button is there only for a reader who may view the unit’s access log', async ({ page, browser }) => {
   test.setTimeout(90_000);
   await loginAs(page, OPERATOR.username);

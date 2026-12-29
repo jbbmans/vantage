@@ -506,7 +506,11 @@ test('the service archive is written table by table into the same value, its for
     assert.deepEqual({ ...archive, exported_at: expected.exported_at }, expected);
   } finally { await spool.discard(); }
 
+  // A move is exported in maintenance (docs/operations.md), and the new host stays closed until somebody ends it.
+  const maintenance = (enabled: boolean) => app.call('POST', '/api/platform/maintenance', { token: op.token, body: enabled ? { enabled, reason: 'Moving to another host' } : { enabled } });
+  assert.equal((await maintenance(true)).status, 200);
   const file = await download(op.token, '/api/platform/export');
+  assert.equal((await maintenance(false)).status, 200);
   assert.equal(file.status, 200);
   const fresh = await startApp();
   try {
@@ -515,5 +519,6 @@ test('the service archive is written table by table into the same value, its for
     assert.equal(imported.status, 200, JSON.stringify(imported.body).slice(0, 300));
     const verified = fresh.ctx.db.prepare("SELECT COUNT(*) AS n FROM activities WHERE title = 'Reconciled thirty obligations'").get() as { n: number };
     assert.equal(verified.n, 1, 'the records came with it');
+    assert.equal(fresh.ctx.runtime.maintenance, true, 'and the maintenance it was exported in');
   } finally { await fresh.close(); }
 });

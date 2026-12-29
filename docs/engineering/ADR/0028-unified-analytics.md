@@ -62,10 +62,11 @@ the count and total of all). Sections:
 | Training | How much training is done? Are Marines current on required training? Which requirements are falling behind? Hours each month? What kinds? |
 | Personnel | Who is on the roster, and where are the gaps? Grades, teams, MOSs. |
 
-- **Read through the report center's own readers** (`casesOf`, `CASE_AGE_BANDS`, `requirementStandings`, the
+- **Read through the report center's own readers** (`readCases`, `CASE_AGE_BANDS`, `requirementStandings`, the
   personnel roster, `countedPoints`), so a figure here is the figure on the printed report: the casework resolution
   rate is the financial report's, the training standing is the training report's, the roster count is the personnel
-  report's (tested).
+  report's (tested). Past 50,000 documents the financial report totals open now in SQL; here a figure counts only the
+  documents read, so that its drill lists them, and a note says the read was cut.
 - **Duty counts as ADR-0024 says**: approved duty, at its approved points. Awaiting review is all pending duty whenever
   stood.
 - **The window** is the dashboard's (30 to 365 days, or custom dates; the server refuses more than 731, ADR-0038 and

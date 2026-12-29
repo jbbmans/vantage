@@ -1,5 +1,7 @@
 import { isoDay, todayIso } from '@/lib/utils';
 import { calendarNow } from '@/lib/calendar';
+import type { RestoreWorkResult } from '../../../shared/api/work';
+import { formatNumber } from '../../../shared/metrics';
 import { PROCEDURE_LIST } from '../../../shared/procedures';
 
 /** The queue's stage filter: the three stages people work in (Open, Working, Done), using the stored names of older saved views. */
@@ -18,6 +20,8 @@ export const STATE_LABEL: Record<string, string> = { open: 'Open', in_progress: 
  * The grid's columns. Their fixed widths, the checkbox and the actions come to 844px, so the whole row, its buttons
  * included, fits beside the menu on a 1366px laptop screen with the rest left to the title. The document column holds a
  * fifteen-character standard document number whole; anything longer wraps to a second line rather than being cut.
+ * With Text size: Large the columns and the least width of the row (65rem) grow together, so the title keeps its room and
+ * the list scrolls sideways where the screen is too narrow for all of it.
  */
 export const COLUMNS = [
   { key: 'reference', label: 'Document', width: 'w-[9.25rem]' },
@@ -28,6 +32,7 @@ export const COLUMNS = [
   { key: 'claimed', label: 'Held by', width: 'w-[9.5rem]' },
 ];
 
+/** A row, in pixels at either text size: two lines of a title take 36 of them at Standard and 41 at Large. */
 export const ROW_HEIGHT = 52;
 /** A compact row: one line of title, about half again as many rows on a laptop screen. */
 export const COMPACT_ROW_HEIGHT = 36;
@@ -50,6 +55,19 @@ export interface Query {
 
 export const DEFAULT_QUERY: Query = { state: '', active: true, claimed: '', q: '', sort: 'due_date', direction: 'asc', unit_id: '', procedure: '', limit: 200, offset: 0, overdue: false };
 
+/** The pills under "Whose work", and what each sets. */
+export const WHOSE_WORK = [
+  ['open', 'All open work', { active: true, claimed: '', state: '', overdue: false }],
+  ['nobody', 'Open to claim', { active: true, claimed: 'nobody', state: '', overdue: false }],
+  ['me', 'Mine', { active: true, claimed: 'me', state: '', overdue: false }],
+  ['overdue', 'Overdue', { active: true, claimed: '', state: '', overdue: true }],
+  ['resolved', 'Done', { active: false, claimed: '', state: 'resolved', overdue: false }],
+] as const;
+export const pillOn = (query: Query, patch: (typeof WHOSE_WORK)[number][2]) =>
+  query.active === patch.active && query.claimed === patch.claimed && query.state === patch.state && query.overdue === patch.overdue;
+/** Whether something is on that only the Filter row says: a procedure, a unit, or a stage and holder no pill stands for. */
+export const needsFilterRow = (query: Query) => Boolean(query.procedure || query.unit_id) || !WHOSE_WORK.some(([, , patch]) => pillOn(query, patch));
+
 /** The day before today on the viewer's calendar: due on or before it, and still open, is overdue. */
 export const yesterday = () => { const d = calendarNow(); d.setDate(d.getDate() - 1); return isoDay(d); };
 export const isClosedRow = (row: { state?: string }) => ['resolved', 'not_applicable'].includes(String(row.state));
@@ -66,3 +84,13 @@ export const PROCEDURE_FILTER = [
   ...PROCEDURE_LIST.map((p) => ({ value: p.key, label: p.short })),
   { value: 'none', label: 'No procedure' },
 ];
+
+/**
+ * What a restore did, for its notice. The next plain notice takes the place of the last one, so what came back and what
+ * did not are said together.
+ */
+export function restoredText({ restored, refused }: RestoreWorkResult, where = ''): string {
+  const back = restored.length === 1 ? `Restored${where}.` : restored.length ? `Restored ${formatNumber(restored.length)} documents${where}.` : '';
+  const kept = refused.length > 1 ? `${formatNumber(refused.length)} could not be restored. ${refused[0].reason}` : refused[0]?.reason;
+  return [back, kept].filter(Boolean).join(' ');
+}

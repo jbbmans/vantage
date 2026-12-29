@@ -6,6 +6,8 @@ import { Badge, Button, EmptyState, Field, Input, Panel, Select, Skeleton, Switc
 import { ConfirmDialog, Dialog } from '@/components/ui/Dialog';
 import { useToast } from '@/components/ui/toast';
 import { withSudo } from '@/components/SudoDialog';
+import { Failed, PartFailed } from '@/components/Failed';
+import { useAct, usePendingAct } from '@/lib/useAct';
 import { Table } from '@/components/common';
 import { PersonPicker, type PersonSearch } from '@/components/PersonPicker';
 import { InstanceOperationsDetail } from '@/components/InstanceOperations';
@@ -19,27 +21,24 @@ import { orgDraftSource } from '@/components/SettingDraftBanner';
 import { AnnouncementsConsole, type AnnouncementSource } from '@/components/Announcements';
 import { keys, useIdentity } from '@/lib/queries';
 import * as api from '@/lib/api';
+import { readFailed } from '@/lib/loadState';
+import { useNextPage } from '@/lib/nextPage';
 import type { OrgPermission } from '../../shared/permissions';
 import { WELCOME_MESSAGE_MAX } from '../../shared/messages';
+import { localTomorrow } from '@/lib/calendar';
 import { formatStamp, timeAgo, useMediaQuery } from '@/lib/utils';
 import {
-  ACCESS_LABEL, ACCESS_TONE, endOfDay, personName, remaining, tomorrowKey,
+  ACCESS_LABEL, ACCESS_TONE, endOfDay, personName, remaining,
   type AccessGrant, type OrgMember, type OrgMembersPage, type OrgRoleHolder, type OrgRoleKey, type OrgSummary,
 } from '@/lib/tenancy';
+import { useUntilDate } from '@/lib/useUntilDate';
 
 /** One organization's data, behind a recent password confirmation like the rest of the console. */
 export function useOrg<T>(orgId: string, key: string, fn: () => Promise<T>) {
   return useQuery<T>({ queryKey: ['org', orgId, key], queryFn: () => withSudo(fn), retry: false });
 }
 
-export function useAct() {
-  const toast = useToast();
-  return async <T,>(label: string, fn: () => Promise<T>, after?: () => void): Promise<T | null> => {
-    try { const r = await withSudo(fn); toast.success(label); after?.(); return r; } catch (e) { toast.error(api.errorText(e)); return null; }
-  };
-}
-
-export const Failed = ({ error, retry }: { error: unknown; retry: () => void }) => <div className="card"><EmptyState title="Could not load" description={api.errorText(error)} action={<Button onClick={retry}>Retry</Button>} /></div>;
+export { Failed };
 
 // Operations (ADR-0014)
 
@@ -51,6 +50,9 @@ export function Operations({ orgId }: { orgId: string }) {
 }
 
 // People: members, organization roles, and "why can they?"
+
+/** A person's row in the list, by which "Show more" finds the first of those it added. */
+const personRow = (id: string) => `person-${id}`;
 
 function usePeople(org: OrgSummary) {
   const { data: identity } = useIdentity();
@@ -69,6 +71,7 @@ function usePeople(org: OrgSummary) {
     placeholderData: (prev) => prev,
   });
   const people = useMemo(() => (members.data?.pages ?? []).flatMap((page) => page.members), [members.data]);
+  const morePeople = useNextPage(members, (page) => page.members, personRow);
   // A phone gets a list: the table's columns and its row of buttons would not fit.
   const wide = useMediaQuery('(min-width: 640px)');
   const [grantee, setGrantee] = useState<{ id: string; name: string } | null>(null);
@@ -91,11 +94,12 @@ function usePeople(org: OrgSummary) {
   const [revoke, setRevoke] = useState<OrgRoleHolder | null>(null);
   // CAC sign-in finds an account by its EDIPI alone, so an account made by invitation or registration needs one linked.
   const [cac, setCac] = useState<{ member: OrgMember; edipi: string } | null>(null);
+  const [send, sending] = usePendingAct(Boolean(cac));
   const refresh = () => { qc.invalidateQueries({ queryKey: ['org', org.id] }); };
   const saveEdipi = async () => {
     if (!cac) return;
     const edipi = cac.edipi.trim() || null;
-    const r = await act(edipi ? `EDIPI linked to ${cac.member.username}.` : `EDIPI cleared from ${cac.member.username}.`, () => api.orgPersonnelLink(org.id, cac.member.id, edipi), refresh);
+    const r = await send(edipi ? `EDIPI linked to ${cac.member.username}.` : `EDIPI cleared from ${cac.member.username}.`, () => api.orgPersonnelLink(org.id, cac.member.id, edipi), refresh);
     if (r) setCac(null);
   };
   const rolesOf = (userId: string) => (roles.data?.holders ?? []).filter((h) => h.user_id === userId);
@@ -107,16 +111,17 @@ function usePeople(org: OrgSummary) {
     else await act(kind === 'unlock' ? 'Unlocked.' : 'Signed out everywhere.', () => api.orgMemberAction(org.id, member.id, kind), refresh);
   };
   return {
-    identity, act, q, setQ, debounced, members, people, wide, grantee, setGrantee, granteeSearch, roles, why, setWhy, confirm, setConfirm,
-    granting, setGranting, grant, setGrant, revoke, setRevoke, cac, setCac, refresh, saveEdipi, rolesOf, run,
+    identity, act, q, setQ, debounced, members, people, morePeople, wide, grantee, setGrantee, granteeSearch, roles, why, setWhy, confirm, setConfirm,
+    granting, setGranting, grant, setGrant, revoke, setRevoke, cac, setCac, refresh, saveEdipi, rolesOf, run, send, sending,
   };
 }
 
 export function People({ org }: { org: OrgSummary }) {
+  const { untilRef, untilError, untilUnread, clearUntil } = useUntilDate();
   const can = (p: OrgPermission) => org.permissions.includes(p);
   const {
-    identity, act, q, setQ, debounced, members, people, wide, grantee, setGrantee, granteeSearch, roles, why, setWhy, confirm, setConfirm,
-    granting, setGranting, grant, setGrant, revoke, setRevoke, cac, setCac, refresh, saveEdipi, rolesOf, run,
+    identity, act, q, setQ, debounced, members, people, morePeople, wide, grantee, setGrantee, granteeSearch, roles, why, setWhy, confirm, setConfirm,
+    granting, setGranting, grant, setGrant, revoke, setRevoke, cac, setCac, refresh, saveEdipi, rolesOf, run, send, sending,
   } = usePeople(org);
   // Each member's parts, the same in the table and in the phone list, so the two never offer different things.
   const personCell = (m: OrgMember) => (
@@ -143,9 +148,9 @@ export function People({ org }: { org: OrgSummary }) {
 
   return (
     <div className="space-y-4">
-      {can('org.owners') || roles.data ? (
-        <Panel title="Unit Instance roles" subtitle="Who runs the Unit Instance. These roles manage its structure; none of them reads Marines’ records, and each lasts only while its holder is a member." action={can('org.owners') ? <Button size="sm" variant="primary" onClick={() => setGranting(true)}><UserPlus className="h-4 w-4" />Grant a role</Button> : undefined}>
-          {roles.isPending ? <Skeleton className="h-24" /> : !roles.data?.holders.length ? <p className="text-sm text-ink-3">Nobody holds a Unit Instance role.</p> : (
+      {can('org.owners') || roles.data || readFailed(roles) ? (
+        <Panel title="Unit Instance roles" subtitle="Who runs the Unit Instance. These roles manage its structure; none of them reads Marines’ records, and each lasts only while its holder is a member." action={can('org.owners') ? <Button size="sm" variant="primary" disabled={!roles.data} onClick={() => setGranting(true)}><UserPlus className="h-4 w-4" />Grant a role</Button> : undefined}>
+          {roles.isPending ? <Skeleton className="h-24" /> : readFailed(roles) || !roles.data ? <Failed error={roles.error} retry={() => roles.refetch()} /> : !roles.data.holders.length ? <p className="text-sm text-ink-3">Nobody holds a Unit Instance role.</p> : (
             <div className="-mx-4 -mt-1">
               <Table label="Unit Instance roles" minWidth={620} head={<><th scope="col">Person</th><th scope="col" className="w-36">Role</th><th scope="col" className="w-40">Until</th><th scope="col" className="w-40">Granted by</th><th scope="col" className="relative w-24"><span className="sr-only">Actions</span></th></>}>
                 {roles.data.holders.map((h) => (
@@ -174,7 +179,7 @@ export function People({ org }: { org: OrgSummary }) {
             <div className="card" style={{ overflow: 'hidden' }}>
               <Table label="People" minWidth={960} head={<><th scope="col">Person</th><th scope="col">Units and unit roles</th><th scope="col" className="w-32">Sign-in</th><th scope="col" className="w-24">Status</th><th scope="col" className="relative w-72"><span className="sr-only">Actions</span></th></>}>
                 {people.map((m) => (
-                  <tr key={m.id}>
+                  <tr key={m.id} id={personRow(m.id)} tabIndex={-1}>
                     <td>{personCell(m)}</td>
                     <td className="text-xs text-ink-2">{unitsOf(m)}</td>
                     <td className="text-xs text-ink-3">{signInOf(m)}</td>
@@ -187,7 +192,7 @@ export function People({ org }: { org: OrgSummary }) {
           ) : (
             <ul className="card divide-y divide-line overflow-hidden p-0" aria-label="People">
               {people.map((m) => (
-                <li key={m.id} className="space-y-1.5 px-4 py-3">
+                <li key={m.id} id={personRow(m.id)} tabIndex={-1} className="space-y-1.5 px-4 py-3 focus-visible:-outline-offset-2">
                   <div className="flex items-start justify-between gap-2"><div className="min-w-0 break-words">{personCell(m)}</div><div className="shrink-0">{statusOf(m)}</div></div>
                   <div className="text-xs text-ink-2">{unitsOf(m)}</div>
                   <div className="text-xs text-ink-3">{signInOf(m)}</div>
@@ -199,7 +204,7 @@ export function People({ org }: { org: OrgSummary }) {
           {members.isFetchNextPageError && <p className="text-sm text-bad" role="alert">More people could not load. {api.errorText(members.error)}</p>}
           {members.hasNextPage && (
             <div className="flex justify-center">
-              <Button onClick={() => members.fetchNextPage()} loading={members.isFetchingNextPage}>{members.isFetchNextPageError ? 'Try again' : 'Show more'}</Button>
+              <Button onClick={morePeople} loading={members.isFetchingNextPage}>{members.isFetchNextPageError ? 'Try again' : 'Show more'}</Button>
             </div>
           )}
         </>
@@ -208,7 +213,7 @@ export function People({ org }: { org: OrgSummary }) {
 
       <WhyDialog orgId={org.id} member={why} onClose={() => setWhy(null)} />
       <Dialog open={Boolean(cac)} onOpenChange={(o) => { if (!o) setCac(null); }} title={`EDIPI for ${cac?.member.username}`} description="The ten-digit DoD ID on their card. Certificate sign-in finds the account by it. Leave it empty to unlink." size="sm"
-        footer={<><Button variant="ghost" onClick={() => setCac(null)}>Cancel</Button><Button variant="primary" disabled={Boolean(cac?.edipi.trim()) && !/^\d{10}$/.test(cac?.edipi.trim() || '')} onClick={saveEdipi}>Save</Button></>}>
+        footer={<><Button variant="ghost" onClick={() => setCac(null)}>Cancel</Button><Button variant="primary" loading={sending} disabled={Boolean(cac?.edipi.trim()) && !/^\d{10}$/.test(cac?.edipi.trim() || '')} onClick={saveEdipi}>Save</Button></>}>
         <Field label="EDIPI" hint="Ten digits"><Input autoFocus inputMode="numeric" autoComplete="off" maxLength={10} className="mono" value={cac?.edipi ?? ''} onChange={(e) => setCac((c) => (c ? { ...c, edipi: e.target.value.replace(/\D/g, '') } : c))} /></Field>
       </Dialog>
       <ConfirmDialog open={Boolean(confirm)} onOpenChange={(o) => { if (!o) setConfirm(null); }} danger={confirm?.kind === 'remove'}
@@ -217,10 +222,10 @@ export function People({ org }: { org: OrgSummary }) {
         confirmLabel={confirm?.kind === 'remove' ? 'Remove' : confirm?.kind === 'unlock' ? 'Unlock' : 'Sign out'} onConfirm={run} />
       <ConfirmDialog open={Boolean(revoke)} onOpenChange={(o) => { if (!o) setRevoke(null); }} title={`Remove ${revoke ? personName(revoke) : ''} as ${revoke ? roles.data?.catalog.roles[revoke.role].label : ''}?`} body="They are signed out and the role ends now. A Unit Instance always keeps at least one Lead Unit Manager." confirmLabel="Remove"
         onConfirm={async () => { if (revoke) await act('Role removed.', () => api.orgRevokeRole(org.id, revoke.user_id, revoke.role), refresh); setRevoke(null); }} />
-      <Dialog open={granting} onOpenChange={(o) => { setGranting(o); if (!o) setGrantee(null); }} title="Grant a Unit Instance role" size="sm" description="To a member of the Unit Instance. Another Lead Unit Manager grants your own."
-        footer={<><Button variant="ghost" onClick={() => { setGranting(false); setGrantee(null); }}>Cancel</Button><Button variant="primary" disabled={!grantee} onClick={async () => {
-          if (!grantee) return;
-          const r = await act('Role granted. They are told, and pick it up at their next sign-in.', () => api.orgGrantRole(org.id, { user_id: grantee.id, role: grant.role, expires_at: endOfDay(grant.until) }), refresh);
+      <Dialog open={granting} onOpenChange={(o) => { setGranting(o); if (!o) { setGrantee(null); clearUntil(); } }} title="Grant a Unit Instance role" size="sm" description="To a member of the Unit Instance. Another Lead Unit Manager grants your own."
+        footer={<><Button variant="ghost" onClick={() => { setGranting(false); setGrantee(null); clearUntil(); }}>Cancel</Button><Button variant="primary" loading={sending} disabled={!grantee} onClick={async () => {
+          if (!grantee || untilUnread()) return;
+          const r = await send('Role granted. They are told, and pick it up at their next sign-in.', () => api.orgGrantRole(org.id, { user_id: grantee.id, role: grant.role, expires_at: endOfDay(grant.until) }), refresh);
           if (r) { setGranting(false); setGrantee(null); setGrant({ role: 'admin', until: '' }); }
         }}>Grant</Button></>}>
         <div className="space-y-3">
@@ -232,7 +237,7 @@ export function People({ org }: { org: OrgSummary }) {
           ) : <PersonPicker search={granteeSearch} label="Person" hint="An active member" onChoose={(p) => setGrantee({ id: p.id, name: p.name })} />}
           <Field label="Role"><Select value={grant.role} onValueChange={(v) => setGrant({ ...grant, role: v as OrgRoleKey })} options={Object.entries(roles.data?.catalog.roles ?? {}).map(([key, r]) => ({ value: key, label: r.label }))} /></Field>
           <p className="text-xs text-ink-3">{roles.data?.catalog.roles[grant.role]?.description}</p>
-          <Field label="Until" hint="optional: for an acting billet or a leave period"><Input type="date" value={grant.until} min={tomorrowKey()} onChange={(e) => setGrant({ ...grant, until: e.target.value })} /></Field>
+          <Field label="Until" hint="optional: for an acting billet or a leave period" error={untilError}><Input ref={untilRef} type="date" value={grant.until} min={localTomorrow()} onChange={(e) => { clearUntil(); setGrant({ ...grant, until: e.target.value }); }} /></Field>
         </div>
       </Dialog>
     </div>
@@ -241,13 +246,13 @@ export function People({ org }: { org: OrgSummary }) {
 
 /** "Why can they?": every grant behind a member's authority in the organization's units. */
 export function WhyDialog({ orgId, member, onClose }: { orgId: string; member: { id: string; first_name: string; last_name: string; rank_abbr?: string | null } | null; onClose: () => void }) {
-  const { data, isPending, error } = useQuery({
+  const { data, isPending, error, refetch } = useQuery({
     queryKey: ['org', orgId, 'why', member?.id], queryFn: () => withSudo(() => api.orgWhy(orgId, member!.id)), enabled: Boolean(member), retry: false,
   });
   return (
     <Dialog open={Boolean(member)} onOpenChange={(o) => { if (!o) onClose(); }} size="lg" title={member ? `Why can ${personName({ ...member, rank_abbr: member.rank_abbr ?? null })} do what they can?` : ''}
       description="Every grant behind their authority, unit by unit: the role and where it was granted, authority reaching down the chain, unit leadership, Unit Instance administration and Vantage access, each with its end date.">
-      {isPending ? <Skeleton className="h-40" /> : error ? <p className="text-sm text-bad">{api.errorText(error)}</p> : (
+      {isPending ? <Skeleton className="h-40" /> : readFailed({ data, error }) ? <PartFailed error={error} retry={() => refetch()} /> : (
         <div className="space-y-3">
           {data!.orgRoles.length > 0 && <p className="text-sm text-ink-2">Unit Instance roles: {data!.orgRoles.map((r) => `${r.label}${r.expires_at ? ` until ${new Date(r.expires_at).toLocaleDateString()}` : ''}`).join(', ')}.</p>}
           <WhyList units={data!.units} />
@@ -262,10 +267,11 @@ export function VantageAccess({ org }: { org: OrgSummary }) {
   const { data, isPending, error, refetch } = useOrg(org.id, 'access', () => api.orgAccess(org.id));
   const act = useAct();
   const [deciding, setDeciding] = useState<{ grant: AccessGrant; approve: boolean; note: string } | null>(null);
+  const [send, sending] = usePendingAct(Boolean(deciding));
   const [, tick] = useState(0);
   useEffect(() => { const t = setInterval(() => tick((n) => n + 1), 30_000); return () => clearInterval(t); }, []);
   if (isPending) return <Skeleton className="h-64" />;
-  if (error || !data) return <Failed error={error} retry={() => refetch()} />;
+  if (readFailed({ data, error }) || !data) return <Failed error={error} retry={() => refetch()} />;
   const pending = data.grants.filter((g) => g.status === 'pending');
   const active = data.grants.filter((g) => g.status === 'active');
   const past = data.grants.filter((g) => g.status !== 'pending' && g.status !== 'active');
@@ -297,7 +303,7 @@ export function VantageAccess({ org }: { org: OrgSummary }) {
       </Panel>
       <Dialog open={Boolean(deciding)} onOpenChange={(o) => { if (!o) setDeciding(null); }} size="sm" title={deciding?.approve ? `Let ${deciding.grant.staff_name} look, for ${hours(deciding.grant.minutes)}?` : 'Deny this request?'}
         description={deciding?.approve ? 'Read-only: your units and the work shared with them. You can end it at any time.' : 'Vantage support is told. They can ask again.'}
-        footer={<><Button variant="ghost" onClick={() => setDeciding(null)}>Cancel</Button><Button variant={deciding?.approve ? 'primary' : 'danger'} onClick={async () => { if (!deciding) return; const r = await act(deciding.approve ? 'Approved.' : 'Denied.', () => api.orgDecideAccess(org.id, deciding.grant.id, deciding.approve, deciding.note || undefined), () => refetch()); if (r) setDeciding(null); }}>{deciding?.approve ? 'Approve' : 'Deny'}</Button></>}>
+        footer={<><Button variant="ghost" onClick={() => setDeciding(null)}>Cancel</Button><Button variant={deciding?.approve ? 'primary' : 'danger'} loading={sending} onClick={async () => { if (!deciding) return; const r = await send(deciding.approve ? 'Approved.' : 'Denied.', () => api.orgDecideAccess(org.id, deciding.grant.id, deciding.approve, deciding.note || undefined), () => refetch()); if (r) setDeciding(null); }}>{deciding?.approve ? 'Approve' : 'Deny'}</Button></>}>
         {deciding && <Field label="Note" hint="optional; Vantage support reads it"><Textarea rows={2} value={deciding.note} onChange={(e) => setDeciding({ ...deciding, note: e.target.value })} maxLength={500} placeholder={deciding.approve ? 'Only look at September.' : 'Call the S-6 instead.'} /></Field>}
       </Dialog>
     </div>
@@ -339,7 +345,7 @@ const NAME_SETTINGS = ['name', 'shortName', 'vantageAccess', 'welcomeMessage'] a
 
 export function Settings({ org, extra }: { org: OrgSummary; extra?: React.ReactNode }) {
   const can = (p: OrgPermission) => org.permissions.includes(p);
-  const { data, isPending, refetch } = useOrg(org.id, 'overview', () => api.orgOverview(org.id));
+  const { data, isPending, error, refetch } = useOrg(org.id, 'overview', () => api.orgOverview(org.id));
   const latest = useOrgLatest(org.id, NAME_SETTINGS);
   const qc = useQueryClient();
   const toast = useToast();
@@ -347,7 +353,8 @@ export function Settings({ org, extra }: { org: OrgSummary; extra?: React.ReactN
   const drafts = orgDraftSource(org.id);
   const draft = useDraftSetting(drafts);
   const [access, setAccess] = useState<'approval' | 'notify' | null>(null);
-  if (isPending || !data) return <Skeleton className="h-64" />;
+  if (isPending) return <Skeleton className="h-64" />;
+  if (!data) return <Failed error={error} retry={() => refetch()} />;
   const last = latest.data?.latest ?? {};
   const after = () => { void refetch(); refreshHistory(); void qc.invalidateQueries({ queryKey: keys.me }); };
   // Inline fields keep a refusal beside them, so these throw instead of toasting.

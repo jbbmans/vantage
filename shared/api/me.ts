@@ -77,6 +77,8 @@ export interface Identity {
   instance: {
     accessMode: 'accounts' | 'demo'; displayName: string; organizationName: string; reportMarking: string; emailEnabled: boolean;
     attachmentsEnabled: boolean; aiEnabled: boolean; maradminsEnabled: boolean; selfServiceUnits: boolean; metrics: MetricsConfig; timezone: string;
+    /** The one sign-in the deployment accepts, the card or the organization's provider: no password or passkey is used there. Null where others are. */
+    onlySignIn: 'cac' | 'organization' | null;
     /** The service's brand (ADR-0078): what everyone sees where neither they nor their Unit Instance chose. */
     brand: Brand;
     /** The modules the service leaves out where a Unit Instance has not chosen, and the menu's order, null for Vantage's own (ADR-0079). */

@@ -134,6 +134,82 @@ test('a blank or a dash is unknown, never zero, and the figures it would need ar
   assert.ok(section(d, 'calculations').some((s) => s.label === 'known_fact' && s.text === 'Commitment: $100.00.' && /balances\.csv, row 2, column “Commitment”/.test(String(s.from))), 'a fact says where it came from');
 });
 
+test('a cell that holds something nobody can read is said to be unread, not a figure the sheet does not show', () => {
+  const at = item({ title: 'Undelivered order', reference: 'OB-2', filename: 'balances.csv', source_row: 3 });
+  const sheet: DiagnosisInput['sheet'] = [
+    { field: 'commitment', column: 'Commitment', value: '100.00' }, { field: 'obligation', column: 'Obligation', value: '100.00' },
+    { field: 'delivered', column: 'Delivered', value: '12,34' }, { field: 'paid', column: 'Paid', value: '-' },
+  ];
+  const unread = { text: 'Delivered: could not be read from the sheet.', why: /^The cell holds “12,34”, and a figure is never guessed\./ };
+  const missingOf = (d: CaseDiagnosis) => section(d, 'missing_information');
+
+  // Read from the sheet alone, before any issue is known.
+  const words = diagnoseCase({ item: at, sheet: [sheet![2], sheet![3]], events: [], procedure: null, today: '2026-11-02' });
+  const bare = missingOf(words).find((s) => s.text === unread.text);
+  assert.match(String(bare?.detail), unread.why);
+  assert.ok(missingOf(words).some((s) => s.text === 'Paid: not shown on the sheet.'));
+  // The dash a spreadsheet's accounting format draws carries its currency sign, and is read as the import reads it.
+  const accounting = diagnoseCase({ item: at, sheet: [{ field: 'paid', column: 'Paid', value: '$ -' }], events: [], procedure: null, today: '2026-11-02' });
+  assert.ok(missingOf(accounting).some((s) => s.text === 'Paid: not shown on the sheet.'), texts(missingOf(accounting)));
+
+  // Under a procedure, with the figures the import could read recorded in the history.
+  const seen = (field: string, body: Record<string, unknown>, actor: string | null = null) => ev('observation', { field, source: actor ? 'user' : 'source_file', ...body }, actor);
+  const applied = ev('procedure_applied', { procedure: 'udou_research', version: PROCEDURES.udou_research.version });
+  const base = [applied, seen('commitment_amount', { amount_cents: 10000 }), seen('obligation_amount', { amount_cents: 10000 }), seen('paid_amount', { not_shown: true })];
+  const under = (events: DiagnosisInput['events']) => diagnoseCase({ item: at, sheet, events, procedure: PROCEDURES.udou_research, today: '2026-11-02' });
+  const label = PROCEDURES.udou_research.steps.flatMap((s) => s.fields || []).find((f) => f.key === 'delivered_amount')!.label;
+  const d = under(base);
+  assert.ok(missingOf(d).some((s) => s.text === `${label}: could not be read from the sheet.`), texts(missingOf(d)));
+  assert.ok(!missingOf(d).some((s) => s.text.startsWith(`${label}: not shown`)));
+  assert.ok(all(d).some((s) => /Not shown: paid\. Could not be read: delivered\. Subtracted as zero/.test(String(s.detail))), 'the arithmetic says which figure was unread');
+
+  // A figure an import recorded stands, and is not said to come from a cell that does not say it.
+  const fact = (x: CaseDiagnosis) => section(x, 'calculations').find((s) => s.text === 'Delivered: $50.00.');
+  assert.equal(fact(under([...base, seen('delivered_amount', { amount_cents: 5000 })]))?.from, 'Recorded by an import. The Delivered column now holds “12,34”, which could not be read');
+  // One a person recorded is theirs, whatever the sheet holds.
+  assert.match(String(fact(under([...base, seen('delivered_amount', { amount_cents: 5000 }, 'u1')]))?.from), /^Recorded by A former member/);
+});
+
+test('a figure the newest import did not bring in names no file, and one its row still says keeps the file and row', () => {
+  const imported = (field: string, body: Record<string, unknown>) => ev('observation', { field, source: 'source_file', system: 'Imported sheet', ...body }, null);
+  const first = [
+    ev('procedure_applied', { procedure: 'udou_research', version: PROCEDURES.udou_research.version }),
+    imported('commitment_amount', { amount_cents: 10000 }), imported('obligation_amount', { amount_cents: 10000 }),
+    imported('delivered_amount', { amount_cents: 5000 }), imported('paid_amount', { amount_cents: 5000 }),
+    imported('purchase_method', { value_text: 'gcss' }),
+  ];
+  const revised = (...changes: string[]) => ev('source_revised', { source_row: 7, changes: changes.map((field) => ({ field, from: 'x', to: 'y' })) });
+  const at = item({ title: 'Undelivered order', reference: 'OB-2', filename: 'later.csv', source_row: 7 });
+  const read = (events: DiagnosisInput['events'], sheet = udouSheet.sheet!) => {
+    const d = diagnoseCase({ item: at, sheet, events, procedure: PROCEDURES.udou_research, today: '2026-11-02' });
+    return (figure: string) => section(d, 'calculations').find((s) => s.text.startsWith(`${figure}: $`))?.from;
+  };
+  const without = (field: string) => udouSheet.sheet!.filter((s) => s.field !== field);
+
+  assert.equal(read(first)('Delivered'), 'Imported from later.csv, row 7', 'imported once, it is the case\u2019s own file');
+  const unmapped = read([...first, revised('Note')], without('delivered'));
+  assert.equal(unmapped('Delivered'), 'Imported from an earlier sheet', 'the newest import read no Delivered column');
+  assert.equal(unmapped('Commitment'), 'Imported from later.csv, row 7', 'its row says the same, so nothing new was recorded');
+  const blank = read([...first, revised('Paid')], [...without('paid'), { field: 'paid', column: 'Paid', value: '' }]);
+  assert.equal(blank('Paid'), 'Imported from an earlier sheet', 'the cell is blank now');
+
+  const again = { ...imported('delivered_amount', { amount_cents: 8000 }), supersedes_id: first[3].id };
+  assert.equal(read([...first, revised('Delivered'), again], without('delivered'))('Delivered'), 'Imported from later.csv, row 7', 'one recorded by the newest import is its own');
+
+  // An unmatched amount is read from the row's own amount, which the history says a reimport changed.
+  const umt = PROCEDURES.umt_four_stage;
+  const step = umt.steps.find((s) => s.fields?.some((f) => f.key === 'umt_amount'))!.key;
+  const brought = [
+    ev('procedure_applied', { procedure: umt.key, version: umt.version }),
+    imported('error_text', { step, value_text: 'No matching record' }), imported('umt_amount', { step, amount_cents: 2500 }),
+  ];
+  const doneFrom = (events: DiagnosisInput['events']) => section(diagnoseCase({
+    item: at, sheet: [{ field: 'error_text', column: 'Error', value: 'No matching record' }], events, procedure: umt, today: '2026-11-02',
+  }), 'research').find((s) => s.text.startsWith('Done: '))?.from;
+  assert.equal(doneFrom([...brought, revised('title')]), 'Imported from later.csv, row 7');
+  assert.equal(doneFrom([...brought, revised('amount', 'Amount')]), 'Imported from an earlier sheet');
+});
+
 test('a decided cause and a verified resolution become known facts, with who recorded them', () => {
   const events = [
     ev('procedure_applied', { procedure: 'udou_research', version: PROCEDURES.udou_research.version }, null),
@@ -243,6 +319,9 @@ test('a case marked resolved without a resolution in Vantage is not asked to be 
   assert.ok(resolution.some((s) => s.label === 'unknown' && s.text === 'Whether its resolution was verified.'));
   assert.ok(!resolution.some((s) => s.text === 'The document is resolved.'), 'only a recorded resolution reads as resolved');
   assert.ok(!all(d).some((s) => s.label === 'decision_required' && /^Apply a procedure/.test(s.text)), 'a closed document is not asked to take a procedure it cannot');
+  // Imported again since: the file named is the newest one, which did not close it.
+  const again = diagnoseCase({ ...closed, item: { ...closed.item, filename: 'balances-dec.csv', source_row: 9 }, events: [ev('source_revised', { source_row: 9, changes: [{ field: 'title', label: 'Title', from: 'Open balance', to: 'Open balance, one line' }] }, null)] });
+  assert.equal(section(again, 'resolution_criteria').find((s) => s.text === 'The document is marked resolved.')!.from, 'Imported from an earlier sheet, which marked it resolved');
   // Closed by a stage change rather than the import: who closed it is the source.
   const moved = diagnoseCase({ ...closed, events: [ev('stage_changed', { from: 'researching', to: 'resolved' }, 'u2')], people: { u2: 'SSgt Lead' } });
   assert.match(section(moved, 'resolution_criteria').find((s) => s.text === 'The document is marked resolved.')!.from || '', /Recorded by SSgt Lead/);

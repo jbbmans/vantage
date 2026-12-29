@@ -4,6 +4,16 @@
 /** The states a thread moves through, in the order THREAD_STATES (server/services/correspondence.ts) lists them. */
 export type ThreadState = 'draft' | 'sent' | 'awaiting_reply' | 'response_received' | 'ksd_received' | 'resolved';
 
+/** Where a thread may go from each state: what the server takes and the moves the thread's drawer offers. */
+export const THREAD_MOVES: Readonly<Record<ThreadState, readonly ThreadState[]>> = {
+  draft: ['sent', 'resolved'],
+  sent: ['awaiting_reply', 'response_received', 'ksd_received', 'resolved'],
+  awaiting_reply: ['response_received', 'ksd_received', 'resolved'],
+  response_received: ['awaiting_reply', 'ksd_received', 'resolved'],
+  ksd_received: ['awaiting_reply', 'resolved'],
+  resolved: ['awaiting_reply'],
+};
+
 /** A thread or a contact is its owner's alone, or shared with one unit. */
 export type CorrespondenceVisibility = 'private' | 'unit';
 
@@ -24,6 +34,15 @@ export interface ThreadSummary extends ThreadRow {
   contact_hidden: boolean;
   message_count: number; linked_items: number;
 }
+
+/**
+ * The longest each field of a contact may be, a thread's subject, the text of a recorded message, and the address a
+ * mailbox is added under: what the server takes and where the forms stop.
+ */
+export const CONTACT_LIMITS = { name: 200, email: 255, organization: 200, role: 120, phone: 60, notes: 4000 } as const;
+export const THREAD_SUBJECT_MAX = 500;
+export const MESSAGE_TEXT_MAX = 100_000;
+export const MAILBOX_LABEL_MAX = 200;
 
 /** Threads counted for a list's size or its follow-ups due, at most; past this a list says "more than". */
 export const THREADS_COUNTED = 1000;
@@ -70,10 +89,13 @@ export interface ThreadMessage extends Omit<ThreadMessageRow, 'to_emails' | 'cc_
 }
 
 /** A piece of work a thread is linked to, named only to someone who could open it. */
-export interface ThreadLink { id: string; work_item_id: string; created_at: string; natural_key: string; title: string; state: string }
+export interface ThreadLink { id: string; work_item_id: string; created_at: string; reference: string | null; natural_key: string; title: string; state: string }
 
-/** A thread opened: its messages, the work it is about, and its contact under the contact's own rule (ADR-0035). */
-export interface ThreadDetail { thread: ThreadRow; messages: ThreadMessage[]; links: ThreadLink[]; contact: ContactRow | null; contact_hidden: boolean }
+/**
+ * A thread opened: its messages, the work it is about, and its contact under the contact's own rule (ADR-0035).
+ * `can_edit` is whether this reader may move the thread, add to it and unlink work from it; the server checks each again.
+ */
+export interface ThreadDetail { thread: ThreadRow; messages: ThreadMessage[]; links: ThreadLink[]; contact: ContactRow | null; contact_hidden: boolean; can_edit: boolean }
 
 /** How many of the pieces of work asked for were newly linked. */
 export interface ThreadLinkResult { linked: number; requested: number }

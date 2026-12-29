@@ -190,6 +190,11 @@ Anyone else is refused with 403 `counseling_document`, and nothing is drawn or a
 the file is requested, again at its turn, and again before it is sent (ADR-0035). Each counseling a reader is given
 says whether it is theirs to take out (`takes_out`), and the app offers Print and Download only then.
 
+**Its files follow the same rule.** The signed copy of the worksheet its counselor keeps with it (Behavior that
+changes, below) is the same paper, so listing, opening, adding, describing and removing a counseling's files take the
+right to take it out, and the counseling's dialog under Records shows them only then. Each counseling a reader is given
+says whether its files are theirs to change (`manage_files`).
+
 **Left as it is, and the owner's to decide:** whether reading a final counseling on screen should also take Open
 member records. NAVMC 2795 keeps a counseling's documentation for the senior and the Marine, and a leader's counseling
 is shared with its unit without the Marine choosing that. Narrowing the read rule would change every list, count and

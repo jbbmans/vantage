@@ -1,5 +1,5 @@
 import React, { Suspense, lazy, useEffect, useId, useReducer, useState } from 'react';
-import { BrowserRouter, Link, NavLink, Route, Routes, useLocation } from 'react-router-dom';
+import { BrowserRouter, Link, NavLink, Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
 import { ArrowUpRight, LogOut, Moon, ShieldCheck, Sun, type LucideIcon } from 'lucide-react';
 import Logo from '@/components/Logo';
@@ -10,8 +10,10 @@ import IdleGuard from '@/components/IdleGuard';
 import { ToastProvider } from '@/components/ui/toast';
 import { Button, EmptyState, PageHeader, Skeleton, TooltipProvider } from '@/components/ui/primitives';
 import { keys, queryClient, useIdentity, useSavePrefs, type Identity } from '@/lib/queries';
-import { hasSession, logout } from '@/lib/api';
-import { applyTheme, resolveTheme, storedTheme } from '@/lib/theme';
+import { hasSession, logout, startsAt } from '@/lib/api';
+import { applyAccent, applyDensity, applyTextSize, applyTheme, resolveTheme, storedTheme } from '@/lib/theme';
+import { effectiveBrand, type BrandChoices } from '../../shared/branding';
+import { isCardUsername } from '../../shared/cardUsername';
 import { appHref } from '@/lib/links';
 import { cn } from '@/lib/utils';
 import { centerInStrip, keepFocusClear } from '@/lib/keyboard';
@@ -64,6 +66,8 @@ export function ConsoleFrame({ basename, documentTitle, loaderLabel, variant, ad
   denied: { title: string; description: string };
   children: (identity: Identity) => React.ReactNode;
 }) {
+  // Another person who signs in on this browser starts on the console's own first page, not on the application's.
+  useEffect(() => startsAt(basename), [basename]);
   return (
     <TooltipProvider>
       <ToastProvider>
@@ -75,8 +79,12 @@ export function ConsoleFrame({ basename, documentTitle, loaderLabel, variant, ad
   );
 }
 
+/** The sign-in page's own addresses. Signing in there, or coming back to one, opens the console's first page, as in the app. */
+const SIGN_IN_ADDRESS = /^\/(login|register|reset|setup)\/?$/;
+
 function Gate({ documentTitle, loaderLabel, variant, admits, denied, children }: Omit<Parameters<typeof ConsoleFrame>[0], 'basename'>) {
   const qc = useQueryClient();
+  const location = useLocation();
   const [, rerender] = useReducer((n: number) => n + 1, 0);
   const identity = useIdentity();
   const signedOut = !hasSession() || statusOf(identity.error) === 401;
@@ -93,6 +101,15 @@ function Gate({ documentTitle, loaderLabel, variant, admits, denied, children }:
   }, [qc]);
   useEffect(() => { if (!showsSections) document.title = documentTitle; }, [documentTitle, showsSections]);
   useEffect(() => { if (identity.data?.prefs.theme) applyTheme(identity.data.prefs.theme); }, [identity.data?.prefs.theme]);
+  useEffect(() => {
+    const data = identity.data;
+    if (!data?.prefs) return;
+    // As in the app: the person's own choice, else their Unit Instance's, else the service's, else Vantage's own (ADR-0078).
+    const brand = effectiveBrand(data.prefs as Partial<BrandChoices>, data.unitDefaults?.brand, data.instance?.brand);
+    applyAccent(brand.accent);
+    applyDensity(brand.density);
+    applyTextSize(brand.textSize);
+  }, [identity.data]);
 
   if (!signedOut && identity.isPending) return <AppLoader label={loaderLabel} />;
   if (signedOut || !identity.data) {
@@ -112,14 +129,15 @@ function Gate({ documentTitle, loaderLabel, variant, admits, denied, children }:
       </div>
     );
   }
+  if (SIGN_IN_ADDRESS.test(location.pathname)) return <Navigate to="/" replace />;
   return <>{children(identity.data)}</>;
 }
 
 /**
  * `prefix` puts every section under a path of its own (the Unit Manager console's organization); `context` sits under
- * the logo (the organization switcher).
+ * the logo (the organization switcher). `missing` words the page shown for an address no section has, where the console knows more.
  */
-export function ConsoleLayout({ identity, badge, railLabel, headerLabel, eyebrow, sections, prefix = '', context, banner }: {
+export function ConsoleLayout({ identity, badge, railLabel, headerLabel, eyebrow, sections, prefix = '', context, banner, missing }: {
   identity: Identity;
   badge: string;
   railLabel: string;
@@ -129,6 +147,7 @@ export function ConsoleLayout({ identity, badge, railLabel, headerLabel, eyebrow
   prefix?: string;
   context?: React.ReactNode;
   banner?: React.ReactNode;
+  missing?: { description: string; action: string };
 }) {
   const location = useLocation();
   const savePrefs = useSavePrefs();
@@ -181,7 +200,7 @@ export function ConsoleLayout({ identity, badge, railLabel, headerLabel, eyebrow
         </nav>
         <div className="border-t border-line p-2">
           <p className="truncate px-2.5 pt-1 text-sm font-semibold text-ink">{who}</p>
-          <p className="truncate px-2.5 pb-2 text-xs text-ink-3">{identity.user.username}</p>
+          <p className="truncate px-2.5 pb-2 text-xs text-ink-3">{isCardUsername(identity.user.username) ? identity.user.rank?.name : identity.user.username}</p>
           <a href={appHref('/')} className="nav-item"><ArrowUpRight className="h-[18px] w-[18px]" strokeWidth={1.6} /><span>Open the app</span></a>
           <button type="button" onClick={() => signOutOfConsole()} className="nav-item w-full"><LogOut className="h-[18px] w-[18px]" strokeWidth={1.6} /><span>Sign out</span></button>
         </div>
@@ -228,7 +247,7 @@ export function ConsoleLayout({ identity, badge, railLabel, headerLabel, eyebrow
               <Route path="*" element={(
                 <Titled title={titled('No page here')}>
                   <h1 className="sr-only">No page here</h1>
-                  <div className="card"><EmptyState title="No page here" description={`That address is not part of the ${railLabel.toLowerCase()}.`} action={<NavLink className="link" to={prefix || '/'}>Overview</NavLink>} /></div>
+                  <div className="card"><EmptyState title="No page here" description={missing?.description ?? `That address is not part of the ${railLabel.toLowerCase()}.`} action={<NavLink className="link" to={prefix || '/'}>{missing?.action ?? 'Overview'}</NavLink>} /></div>
                 </Titled>
               )} />
             </Routes>

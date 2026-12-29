@@ -3,6 +3,7 @@ import { Check, Circle } from 'lucide-react';
 import { Badge, Button, type Tone } from '@/components/ui/primitives';
 import { DueText } from '@/components/common';
 import { WorkRow } from '@/components/work';
+import { documentName } from '../../../shared/documentName';
 import { DRAFT_KIND_LABELS } from '../../../shared/draftKinds';
 import { REQUEST_KIND_LABELS } from '../../../shared/requestKinds';
 import { formatNumber } from '../../../shared/metrics';
@@ -22,21 +23,23 @@ export function NeedItem({ need, moves }: { need: Need; moves?: TodayMoves }) {
   switch (need.kind) {
     case 'work': {
       const w = need.item;
-      const name = w.reference || w.natural_key;
+      const name = documentName(w);
       return (
         <WorkRow item={w} action={moves?.canFinish(w)
-          ? <Button size="sm" disabled={moves.busy.has(w.id)} aria-label={`Mark ${name} done`} onClick={() => { void moves.finish(w); }}><Check className="h-3.5 w-3.5" aria-hidden />Done</Button>
+          ? <Button size="sm" loading={moves.busy.has(w.id)} aria-label={`Mark ${name} done`} onClick={() => { void moves.finish(w); }}><Check className="h-3.5 w-3.5" aria-hidden />Done</Button>
           : undefined} />
       );
     }
     case 'task': {
       const t = need.task;
+      // Busy, the circle keeps focus and ignores presses, as a busy Button does.
+      const checking = Boolean(moves?.busy.has(`task:${t.id}`));
       return (
         <NeedRow to={`/records/tasks/${t.id}`} badge="Task" tone={HIGH.has(String(t.priority)) ? 'warn' : 'neutral'} overdue={overdue} title={t.title} detail={t.notes}
           meta={t.due_date && <span className={cn(overdue && 'text-bad')}><DueText value={t.due_date} /></span>}
           lead={moves?.canCheckOff(t) ? (
-            <button type="button" disabled={moves.busy.has(`task:${t.id}`)} onClick={() => { void moves.checkOff(t); }} title="Mark done" aria-label={`Complete task: ${t.title}`}
-              className="rounded-full p-1 text-ink-3 hover:bg-good/10 hover:text-good disabled:opacity-40"><Circle className="h-5 w-5" aria-hidden /></button>
+            <button type="button" aria-disabled={checking || undefined} onClick={() => { if (!checking) void moves.checkOff(t); }} title="Mark done" aria-label={`Complete task: ${t.title}`}
+              className="rounded-full p-1 text-ink-3 hover:bg-good/10 hover:text-good aria-disabled:opacity-70"><Circle className="h-5 w-5" aria-hidden /></button>
           ) : undefined} />
       );
     }

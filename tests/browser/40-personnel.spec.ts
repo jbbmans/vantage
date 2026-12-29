@@ -1,6 +1,6 @@
 import { test, expect, type Browser, type Page } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
-import { ensureSetup, confirmSudoIfAsked, instanceDay, joinUnit, loginAs, registerAs, unique, OPERATOR, PASSWORD } from './fixtures';
+import { ensureSetup, confirmSudoIfAsked, instanceDay, joinUnit, loginAs, pressAndHold, registerAs, unique, OPERATOR, PASSWORD } from './fixtures';
 
 /**
  * Personnel management (ADR-0017): a leader sets a Marine's billet, supervisor and check-in from the roster,
@@ -22,7 +22,7 @@ const noSidewaysScroll = async (page: Page, what: string) => {
 
 /** A Marine registered on their own, who joined G8 with a join code from the leader signed in on `page`. */
 async function marineInG8(page: Page, browser: Browser, last: string) {
-  const username = unique(last.toLowerCase());
+  const username = unique(last.toLowerCase().replace(/[^a-z0-9]/g, ''));
   const other = await browser.newContext();
   const res = await other.request.post('/api/auth/register', { headers: H, data: { username, password: PASSWORD, first_name: 'Sam', last_name: last, rank_id: 'LCpl' } });
   expect(res.ok(), await res.text()).toBeTruthy();
@@ -145,6 +145,63 @@ test('a leader sets a billet, supervisor and check-in, changes two Marines at on
   expect(serious((await new AxeBuilder({ page }).exclude('[data-radix-popper-content-wrapper]').analyze()).violations), 'duty on a phone').toEqual([]);
 });
 
+test('a blank name in Edit profile is marked at its field, and saves once it is filled', async ({ page, browser }) => {
+  await loginAs(page, OPERATOR.username);
+  const last = `Vance${unique('')}`;
+  const marine = await marineInG8(page, browser, last);
+  await page.goto(`/team/${marine.id}`);
+  await page.getByRole('button', { name: 'Edit profile' }).click();
+  const dialog = page.getByRole('dialog', { name: `Edit ${last}'s profile` });
+  const lastName = dialog.getByLabel('Last name');
+  await lastName.fill('');
+  await dialog.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(lastName).toHaveAttribute('aria-invalid', 'true');
+  await expect(lastName).toBeFocused();
+  await expect(lastName).toHaveAccessibleDescription('Required.');
+  await expect(dialog.getByRole('alert'), 'said once, at the field').toHaveText('Required.');
+  await expect(dialog.getByLabel('First name')).not.toHaveAttribute('aria-invalid', 'true');
+
+  // Cancelled and opened again, the form starts clean.
+  await dialog.getByRole('button', { name: 'Cancel' }).click();
+  await page.getByRole('button', { name: 'Edit profile' }).click();
+  await expect(lastName).toHaveValue(last);
+  await expect(dialog.getByRole('alert')).toHaveCount(0);
+  await lastName.fill(`${last}a`);
+  await dialog.getByRole('button', { name: 'Save', exact: true }).click();
+  await toast(page, 'Profile updated.');
+  await expect(page.getByRole('heading', { name: new RegExp(`${last}a`), level: 1 })).toBeVisible();
+});
+
+test('a leader is told when a Marine’s records could not load, with a way to try again, and not that they may not open them', async ({ page, browser }) => {
+  await loginAs(page, OPERATOR.username);
+  const last = `Avery${unique('')}`;
+  const { id } = await marineInG8(page, browser, last);
+  const records = `**/api/org/team/${id}`;
+  const access = page.getByText(/Their entries stay with those who may read them/);
+  const failed = page.getByRole('alert').filter({ hasText: 'This Marine’s records could not load' });
+  const activities = page.getByRole('tab', { name: /Activities/ });
+
+  await page.route(records, (route) => route.fulfill({ status: 500, json: { error: 'Something went wrong.' } }));
+  await page.goto(`/team/${id}`);
+  await expect(page.getByRole('heading', { name: new RegExp(last), level: 1 })).toBeVisible();
+  await expect(failed).toBeVisible();
+  await expect(access).toHaveCount(0);
+  await expect(activities).toHaveCount(0);
+  const { violations } = await new AxeBuilder({ page }).analyze();
+  expect(serious(violations)).toEqual([]);
+  await page.unroute(records);
+  await failed.getByRole('button', { name: 'Try again' }).click();
+  await expect(activities).toBeVisible();
+  await expect(failed).toHaveCount(0);
+
+  // Refused, it is a limit on what they may read: the page says so and has nothing to try again.
+  await page.route(records, (route) => route.fulfill({ status: 403, json: { error: 'Not available.' } }));
+  await page.reload();
+  await expect(access).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Try again' })).toHaveCount(0);
+  await expect(activities).toHaveCount(0);
+});
+
 test('a Unit Manager manages the roster without opening a record, and a Marine reads their own from Settings, on a phone too', async ({ page, browser }) => {
   test.setTimeout(120_000);
   await loginAs(page, OPERATOR.username);
@@ -258,7 +315,7 @@ test('a long roster shows a hundred at a time, says how many it shows, and keeps
   expect(serious((await new AxeBuilder({ page }).exclude('[data-radix-popper-content-wrapper]').analyze()).violations), 'long roster').toEqual([]);
 });
 
-test('a bulk move offers only teams in the roster’s view, and of two billets with one title the one held is kept', async ({ page, browser }) => {
+test('a move says the assignment dates stay behind, a bulk one offers only teams in the roster’s view, and of two billets with one title the one held is kept', async ({ page, browser }) => {
   test.setTimeout(120_000);
   await loginAs(page, OPERATOR.username);
   const tag = unique('');
@@ -299,17 +356,24 @@ test('a bulk move offers only teams in the roster’s view, and of two billets w
   };
   const everyUnit = await billet(null);
   const onlyLeft = await billet(left);
-  const held = await page.request.put(`/api/org/units/${left}/members/${marine.id}`, { headers: H, data: { billet_id: everyUnit } });
+  const held = await page.request.put(`/api/org/units/${left}/members/${marine.id}`, { headers: H, data: { billet_id: everyUnit, assignment_end: '2027-02-26' } });
   expect(held.ok(), await held.text()).toBeTruthy();
   const billetNow = async () => ((await (await page.request.get(`/api/org/team/${marine.id}/personnel`)).json()).instances[0].assignments.find((a: { unit_id: string }) => a.unit_id === left).billet_id);
 
   await page.goto(`/team/roster?unit=${left}`);
   const row = page.getByRole('row').filter({ hasText: last });
+  const dates = 'Their assignment start and end stay with the old team; set them again in the new one.';
+  await row.getByRole('button', { name: `Move ${last} to another team` }).click();
+  const move = page.getByRole('dialog', { name: `Move LCpl ${last}` });
+  await expect(move.getByText(dates)).toBeVisible();
+  await move.getByRole('button', { name: 'Cancel' }).click();
   await row.getByRole('checkbox', { name: `Select LCpl ${last}` }).check();
   await page.getByRole('region', { name: 'Selected Marines' }).getByRole('button', { name: 'Change one' }).click();
   const bulk = page.getByRole('dialog', { name: 'Change 1 Marine' });
   await bulk.getByRole('combobox').first().click();
+  await expect(bulk.getByText(dates)).toHaveCount(0);
   await page.getByRole('option', { name: 'Move to another team' }).click();
+  await expect(bulk.getByText(dates)).toBeVisible();
   await bulk.getByRole('combobox').nth(1).click();
   // Only the team beneath this view: the bulk change works inside the view it was opened on.
   await expect(page.getByRole('option')).toHaveText([`LT${tag}`]);
@@ -405,4 +469,290 @@ test('a name the enroll search offers again from what it already found, after th
   await expect(enroll.getByRole('button', { name: `Change from ${last} to someone else` })).toBeVisible();
   await expect(enroll.getByText(`@${marine.username}`)).toBeVisible();
   await enroll.getByRole('button', { name: 'Cancel' }).click();
+});
+
+test('Workload shows who left and who joined, and their documents back in Unassigned, on the way back from the roster', async ({ page, browser }) => {
+  test.setTimeout(120_000);
+  await loginAs(page, OPERATOR.username);
+  const tag = unique('');
+  const last = `Ruiz${tag}`;
+  const marine = await marineInG8(page, browser, last);
+  // Someone in a team under G8, whom the enroll search offers.
+  const made = await page.request.post('/api/org/units', { headers: H, data: { name: `Near Section ${tag}`, short_name: `NS${tag}`, echelon: 'section', parent_id: 'G8' } });
+  expect(made.ok(), await made.text()).toBeTruthy();
+  const joining = `Quill${tag}`;
+  const other = await marineInG8(page, browser, joining);
+  const moved = await page.request.post(`/api/org/units/G8/members/${other.id}/move`, { headers: H, data: { to: (await made.json()).id } });
+  expect(moved.ok(), await moved.text()).toBeTruthy();
+  // One document of G8's, held by the Marine who leaves.
+  const item = await page.request.post('/api/work/items', { headers: H, data: { unit_id: 'G8', title: 'Synthetic roster check', reference: unique('LEAVES-') } });
+  expect(item.ok(), await item.text()).toBeTruthy();
+  const context = await browser.newContext();
+  const signedIn = await context.request.post('/api/auth/login', { headers: H, data: { username: marine.username, password: PASSWORD } });
+  expect(signedIn.ok(), await signedIn.text()).toBeTruthy();
+  const claimed = await context.request.post(`/api/work/items/${(await item.json()).id}/claim`, { headers: H, data: {} });
+  expect(claimed.ok(), await claimed.text()).toBeTruthy();
+  await context.close();
+
+  let asked = 0;
+  page.on('request', (r) => { if (new URL(r.url()).pathname === '/api/work/workload') asked += 1; });
+  await page.goto('/team/workload?unit=G8');
+  const workload = page.getByRole('table', { name: 'Workload and recorded contributions by person' });
+  const unassigned = page.locator('.card').filter({ has: page.getByText('Unassigned', { exact: true }) }).locator('.stat-value');
+  await expect(workload.getByRole('row').filter({ hasText: last }).getByRole('cell').nth(1)).toHaveText('1');
+  const before = Number(await unassigned.textContent());
+  expect(asked, 'read once on opening').toBe(1);
+
+  // By the links in the page: a reload would read everything again whatever the roster did.
+  const to = (name: string) => page.getByRole('navigation', { name: 'Primary' }).getByRole('link', { name, exact: true }).click();
+  await to('Roster');
+  await page.getByRole('button', { name: `Remove ${last} from G8` }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Remove', exact: true }).click();
+  await confirmSudoIfAsked(page);
+  await toast(page, /1 held item is back in the queue/);
+  await to('Workload');
+  await expect(workload).toBeVisible();
+  await expect(workload.getByRole('row').filter({ hasText: last })).toHaveCount(0);
+  await expect(unassigned).toHaveText(String(before + 1));
+  expect(asked, 'read again after the change, and only once').toBe(2);
+
+  await to('Roster');
+  await page.getByRole('button', { name: 'Enroll an existing account' }).click();
+  const enroll = page.getByRole('dialog', { name: 'Enroll in G8' });
+  await enroll.getByRole('combobox', { name: 'Find by username or last name' }).fill(joining);
+  await enroll.getByRole('option', { name: new RegExp(joining) }).click();
+  await enroll.getByRole('button', { name: 'Enroll', exact: true }).click();
+  await confirmSudoIfAsked(page);
+  await toast(page, `${joining} enrolled in G8.`);
+  await to('Workload');
+  await expect(workload.getByRole('row').filter({ hasText: joining })).toBeVisible();
+  await expect.poll(() => asked, { message: 'read again after enrolling a Marine' }).toBe(3);
+});
+
+test('one change on a Marine’s page reads their record once, so the access log has one entry for it', async ({ page, browser }) => {
+  test.setTimeout(120_000);
+  await loginAs(page, OPERATOR.username);
+  const last = `Okoro${unique('')}`;
+  const marine = await marineInG8(page, browser, last);
+  expect((await page.request.post('/api/orgs/G8/duty-types/standard', { headers: H })).ok()).toBeTruthy();
+  expect((await page.request.post('/api/__test/duty-scoring?org=G8', { headers: H })).ok()).toBeTruthy();
+  // A duty the Marine recorded, for the leader to decide.
+  const own = await browser.newContext();
+  expect((await own.request.post('/api/auth/login', { headers: H, data: { username: marine.username, password: PASSWORD } })).ok()).toBeTruthy();
+  const types = (await (await own.request.get('/api/record/duty/options')).json()).types as Array<{ id: string; code: string }>;
+  const watch = `Phone watch ${unique('')}`;
+  const stood = await own.request.post('/api/records/duties', { headers: H, data: { duty_type_id: types.find((t) => t.code === 'DNCO')!.id, unit_id: 'G8', title: watch, date: instanceDay(6), start_time: '0800', end_date: instanceDay(6), end_time: '1600', visibility: 'unit' } });
+  expect(stood.ok(), await stood.text()).toBeTruthy();
+  await own.close();
+
+  const reads = { personnel: 0, record: 0 };
+  page.on('request', (r) => {
+    const { pathname } = new URL(r.url());
+    if (r.method() !== 'GET') return;
+    if (pathname === `/api/org/team/${marine.id}/personnel`) reads.personnel += 1;
+    if (pathname === `/api/org/team/${marine.id}`) reads.record += 1;
+  });
+  // What the last step read, once the page has gone quiet, so that a second request sent after the first is counted.
+  const since = async () => {
+    await page.waitForLoadState('networkidle');
+    const seen = { ...reads };
+    reads.personnel = 0; reads.record = 0;
+    return seen;
+  };
+  await page.goto(`/team/${marine.id}`);
+  await expect(page.getByRole('tab', { name: /^Activities/ })).toContainText('0');
+  expect(await since(), 'on opening').toEqual({ personnel: 1, record: 1 });
+
+  const billet = unique('Fiscal Clerk ');
+  await page.getByRole('button', { name: `Change ${last}’s assignment in G8` }).click();
+  const dialog = page.getByRole('dialog', { name: /billet and assignment/ });
+  await dialog.getByLabel('Billet', { exact: true }).fill(billet);
+  await dialog.getByRole('button', { name: 'Save', exact: true }).click();
+  await toast(page, 'Billet saved');
+  await expect(page.getByRole('list', { name: 'Assignments' })).toContainText(billet);
+  expect(await since(), 'after a new billet').toEqual({ personnel: 1, record: 1 });
+
+  await page.getByRole('button', { name: 'Record duty' }).first().click();
+  const form = page.getByRole('dialog', { name: 'Record duty' });
+  await form.getByLabel('Duty type').click();
+  await page.getByRole('option', { name: 'SAF (SAF)', exact: true }).click();
+  await form.getByLabel('Start date').fill(instanceDay(4));
+  await form.getByLabel('Start time').fill('0800');
+  await form.getByLabel('End time').fill('1600');
+  await form.getByRole('button', { name: 'Record duty' }).click();
+  await toast(page, /^Duty recorded for /);
+  const row = page.getByRole('row').filter({ hasText: 'SAF' });
+  await expect(row).toContainText('Submitted');
+  expect(await since(), 'after a duty').toEqual({ personnel: 1, record: 1 });
+
+  // Decided in the open dialog, which goes on to show the duty as it now stands.
+  await page.getByRole('row').filter({ hasText: watch }).getByRole('button', { name: 'Review' }).click();
+  const duty = page.getByRole('dialog', { name: watch });
+  await duty.getByRole('button', { name: /^Approve 3 points for .+$/ }).click();
+  await toast(page, 'Approved for 3 points.');
+  await expect(duty.getByRole('region', { name: 'Review history' })).toContainText('Approved by You');
+  await expect(duty.getByRole('button', { name: /^Approve 3 points for .+$/ })).toHaveCount(0);
+  expect(await since(), 'after a decision').toEqual({ personnel: 1, record: 1 });
+  await expect(duty.getByRole('button', { name: 'Reopen…' }), 'still as it was decided').toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('row').filter({ hasText: watch })).toContainText('Approved');
+});
+
+test('a Marine’s page lists an entry as it is after a leader corrected it, and no longer once they deleted it', async ({ page, browser }) => {
+  test.setTimeout(90_000);
+  await loginAs(page, OPERATOR.username);
+  const tag = unique('');
+  const marine = await marineInG8(page, browser, `Vance${tag}`);
+  const own = await browser.newContext();
+  expect((await own.request.post('/api/auth/login', { headers: H, data: { username: marine.username, password: PASSWORD } })).ok()).toBeTruthy();
+  const title = `Reconciled a travel voucher ${tag}`;
+  const made = await own.request.post('/api/records/activities', { headers: H, data: { title, date: instanceDay(), dollar_amount: 1200, dollar_type: 'reconciled', visibility: 'unit', unit_id: 'G8' } });
+  expect(made.ok(), await made.text()).toBeTruthy();
+  await own.close();
+
+  await page.goto(`/team/${marine.id}?tab=activities`);
+  const row = page.getByRole('table', { name: 'Shared activities' }).getByRole('row').filter({ hasText: title });
+  await expect(row).toContainText('$1,200');
+  await row.getByRole('link').click();
+  await page.getByRole('button', { name: 'Edit', exact: true }).click();
+  const edit = page.getByRole('dialog', { name: 'Edit activity' });
+  await edit.getByLabel('Transaction value').fill('2100');
+  await edit.getByRole('button', { name: /^Save/ }).click();
+  await expect(edit).toHaveCount(0);
+  // Back inside the app: a reload would read everything again whatever the change did.
+  await page.goBack();
+  await expect(row).toContainText('$2,100');
+
+  await row.getByRole('link').click();
+  await page.getByRole('button', { name: 'Delete', exact: true }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Delete' }).click();
+  await toast(page, 'Entry deleted.');
+  await page.goBack();
+  await page.goBack();
+  await expect(page.getByRole('tab', { name: /^Activities/ })).toContainText('0');
+  await expect(row).toHaveCount(0);
+  // The Personnel tab counts the same entries from a read of its own, and says the same number as the tab above it.
+  await page.getByRole('tab', { name: 'Personnel', exact: true }).click();
+  await expect(page.getByRole('main').getByRole('button', { name: /^Activities/ })).toHaveText('Activities0');
+});
+
+test('a leader whose form is older than another leader’s change is told both choices before one replaces the other', async ({ page, browser }) => {
+  test.setTimeout(90_000);
+  await loginAs(page, OPERATOR.username);
+  const last = `Mills${unique('')}`;
+  const [ortiz, vance] = [`Ortiz${unique('')}`, `Vance${unique('')}`];
+  const marine = await marineInG8(page, browser, last);
+  const first = await marineInG8(page, browser, ortiz);
+  await marineInG8(page, browser, vance);
+  await page.goto('/team/roster?unit=G8');
+  const row = page.getByRole('row').filter({ hasText: last });
+  await row.getByRole('button', { name: `Change ${last}’s billet` }).click();
+  const dialog = page.getByRole('dialog', { name: /billet and assignment/ });
+  await expect(dialog.getByRole('combobox', { name: 'Supervisor' })).toHaveValue('');
+
+  // While the form is open, someone else names a supervisor and a check-in day.
+  const theirs = await page.request.put(`/api/org/units/G8/members/${marine.id}`, { headers: H, data: { supervisor_id: first.id, checked_in_on: '2026-10-01' } });
+  expect(theirs.ok(), await theirs.text()).toBeTruthy();
+
+  await dialog.getByRole('combobox', { name: 'Supervisor' }).fill(vance);
+  await dialog.getByRole('option', { name: new RegExp(vance) }).click();
+  await dialog.getByRole('button', { name: 'Save', exact: true }).click();
+  const told = dialog.getByRole('alert');
+  await expect(told).toContainText(`Supervisor: their record now says LCpl Sam ${ortiz}, and you entered LCpl Sam ${vance}.`);
+  await expect(told, 'only the field both changed').not.toContainText('Checked in');
+  await expect(dialog.getByLabel('Supervisor')).toHaveValue(new RegExp(vance));
+  // The roster behind the form has caught up with the other change.
+  await expect(page.locator('tr').filter({ hasText: last })).toContainText(ortiz);
+  expect(serious((await new AxeBuilder({ page }).include('[role="dialog"]').analyze()).violations), 'the form with both choices').toEqual([]);
+
+  await dialog.getByRole('button', { name: 'Save', exact: true }).click();
+  await toast(page, 'Supervisor saved');
+  await expect(row).toContainText(vance);
+  await expect(row, 'the other change is kept').toContainText('In 01 Oct 26');
+});
+
+test('choosing more Marines than one change takes says so in the selection bar before the form is filled in', async ({ page, browser }) => {
+  await loginAs(page, OPERATOR.username);
+  const last = `Avery${unique('')}`;
+  await marineInG8(page, browser, last);
+  // The roster as the server gives it, made long: two hundred and fifty Marines the reader manages.
+  await page.route('**/api/org/units/G8/personnel', async (route) => {
+    const res = await route.fetch();
+    const body = await res.json();
+    const one = body.rows.find((r: { last_name: string }) => r.last_name === last);
+    body.rows = Array.from({ length: 250 }, (_, i) => ({ ...one, id: `${one.id}-${i}`, last_name: `Roster${String(i).padStart(3, '0')}` }));
+    await route.fulfill({ response: res, json: body });
+  });
+  await page.goto('/team/roster?unit=G8');
+  await page.getByRole('button', { name: 'Show 100 more' }).click();
+  await page.getByRole('button', { name: 'Show 50 more' }).click();
+  await page.getByRole('checkbox', { name: 'Select everyone shown' }).check();
+  const bar = page.getByRole('region', { name: 'Selected Marines' });
+  const limit = bar.getByText('Select up to 200 Marines to change together.');
+  await expect(bar).toContainText('250 selected');
+  await expect(limit).toBeVisible();
+  await expect(bar.getByRole('button', { name: 'Change all 250' })).toBeDisabled();
+  expect(serious((await new AxeBuilder({ page }).include('[aria-label="Selected Marines"]').analyze()).violations), 'the selection bar').toEqual([]);
+  // Nobody is left out unless the reader says so, and the keyboard stays with the bar when that button goes.
+  await bar.getByRole('button', { name: 'Keep the first 200' }).click();
+  await expect(bar).toBeFocused();
+  await expect(bar).toContainText('200 selected');
+  await expect(limit).toHaveCount(0);
+  await expect(bar.getByRole('button', { name: 'Change all 200' })).toBeEnabled();
+  await expect(page.getByRole('checkbox', { name: 'Select LCpl Roster199' })).toBeChecked();
+  await expect(page.getByRole('checkbox', { name: 'Select LCpl Roster200' })).not.toBeChecked();
+});
+
+test('Ending in 90 days lists assignments still to end, as the unit dashboard counts them, and not one that ended', async ({ page, browser }) => {
+  await loginAs(page, OPERATOR.username);
+  const [past, coming] = [`Stone${unique('')}`, `Quill${unique('')}`];
+  for (const [last, end] of [[past, instanceDay(400)], [coming, instanceDay(-30)]] as const) {
+    const { id } = await marineInG8(page, browser, last);
+    const set = await page.request.put(`/api/org/units/G8/members/${id}`, { headers: H, data: { assignment_end: end } });
+    expect(set.ok(), await set.text()).toBeTruthy();
+  }
+  await page.goto('/team/roster?unit=G8');
+  const tab = page.getByRole('tab', { name: /^Ending in 90 days/ });
+  await tab.click();
+  await expect(page.getByRole('row').filter({ hasText: coming })).toBeVisible();
+  await expect(page.getByRole('row').filter({ hasText: past })).toHaveCount(0);
+  const listed = Number((await tab.textContent())!.match(/\((\d+)\)/)![1]);
+  await page.goto('/team/dashboard?unit=G8&show=personnel');
+  await expect(page.getByRole('button', { name: new RegExp(`^Assignment ends in 90 days: ${listed}\\.`) })).toBeVisible();
+});
+
+test('a press under an open list of names lands, though the list folds away and the dialog shrinks', async ({ page, request }) => {
+  await ensureSetup(request);
+  await loginAs(page, OPERATOR.username);
+  const results = Array.from({ length: 5 }, (_, i) => ({ id: `person-${i + 1}`, username: `example${i + 1}`, last_name: `Example ${i + 1}`, first_name: 'Pat', rank_abbr: 'LCpl' }));
+  await page.route(/\/api\/org\/directory\?/, (route) => route.fulfill({ json: { results, more: false } }));
+  await page.goto('/team/roster?unit=G8');
+  await page.getByRole('button', { name: 'Enroll an existing account' }).click();
+  const enroll = page.getByRole('dialog', { name: 'Enroll in G8' });
+  await enroll.getByRole('combobox', { name: 'Find by username or last name' }).fill('ex');
+  await expect(enroll.getByRole('option')).toHaveCount(5);
+  await enroll.evaluate((el) => Promise.all(el.getAnimations({ subtree: true }).map((a) => a.finished)));
+  await pressAndHold(page, enroll.getByRole('button', { name: 'Cancel', exact: true }));
+  await expect(enroll).toBeHidden();
+});
+
+test('a Marine is found on the roster and in Search by a name typed in either order, or with its rank', async ({ page, browser }) => {
+  await loginAs(page, OPERATOR.username);
+  const last = unique('Van Dyke');
+  const marine = await marineInG8(page, browser, last);
+  await page.goto('/team/roster?unit=G8');
+  const row = page.locator(`[data-person="${marine.id}"]`);
+  await expect(row).toBeVisible();
+  for (const typed of [`Sam ${last}`, `${last}, Sam`, `LCpl ${last}`, `LCpl ${last}, Sam`]) {
+    await page.getByLabel('Search roster').fill(`${typed} nobody`);
+    await expect(row, 'every word counts').toHaveCount(0);
+    await page.getByLabel('Search roster').fill(typed);
+    await expect(row, typed).toBeVisible();
+  }
+  await page.keyboard.press('Control+k');
+  const palette = page.getByRole('dialog');
+  for (const typed of [`Sam ${last}`, `LCpl ${last}, Sam`]) {
+    await palette.getByRole('combobox').fill(typed);
+    await expect(palette.getByRole('option', { name: new RegExp(`^LCpl ${last}, Sam`) }), typed).toBeVisible();
+  }
 });

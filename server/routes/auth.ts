@@ -2,7 +2,7 @@ import { Router } from 'express';
 import { z } from 'zod';
 import { wrap, parse, clientIp } from '../lib/http.ts';
 import { badRequest, conflict, forbidden, notFound, tooMany, unauthorized, HttpError } from '../lib/errors.ts';
-import { registrationSchema, setupSchema, passwordField, usernameField, emailField } from '../../shared/schemas.ts';
+import { registrationSchema, setupSchema, passwordField, requiredText, usernameField, emailField } from '../../shared/schemas.ts';
 import { hashPassword, verifyPassword, burnVerification, safeEqual, decryptSecret, sha256, needsRehash } from '../lib/crypto.ts';
 import { assertNotLocked, assertNameNotLocked, assertSignInNotLocked, recordFailure, recordNameFailure, recordSignInFailure, clearFailures } from '../auth/lockout.ts';
 import { assertStaffSignInFactor } from '../auth/staffFactor.ts';
@@ -11,7 +11,7 @@ import { secretsOf } from '../lib/keys.ts';
 import { limiters } from '../auth/limiter.ts';
 import { createSession, credentialsChanged, destroySession, invalidateUserSessions, resolveSession, sessionRef, signedInMarker, SESSION_COOKIE, SIGNED_IN_COOKIE, grantSudo } from '../auth/sessions.ts';
 import { requireAuth, requireSudo } from '../auth/middleware.ts';
-import { issueToken, consumeToken, peekToken, revokeTokens } from '../auth/tokens.ts';
+import { issueToken, consumeToken, peekToken, revokeTokens, type TokenRow } from '../auth/tokens.ts';
 import { matchTotp } from '../auth/totp.ts';
 import { presentedCertificate, forgedCertificateHeader, resolveAccount, CacError } from '../auth/cac.ts';
 import { assertPasskeysUsedHere, authenticationOptions, completeAuthentication } from '../auth/passkeys.ts';
@@ -22,7 +22,7 @@ import { maintenanceNotice, publicMaintenance } from '../services/maintenance.ts
 import { liveNotices } from '../services/announcements.ts';
 import { RESET_SUBJECT, resetMessage } from '../services/mailMessages.ts';
 import { newId, now } from '../lib/ids.ts';
-import { claimUnit, addMember, guardSelfReach, mayCarryRole } from '../services/org.ts';
+import { claimUnit, addMember, guardSelfReach, mayCarryRole, noteRoleGone } from '../services/org.ts';
 import { scopeFor, seatedOrgRole } from '../authz/scope.ts';
 import { teamConsoleUnits } from '../../shared/teamConsole.ts';
 import { slug } from '../lib/ids.ts';
@@ -64,7 +64,8 @@ function openSession(req: Request, res: Response, user: { id: string; auth_epoch
   // The router refused anything unaccepted before it ran; this is the backstop for any future way in.
   if (consentFor(ctx) && !(opts.consented ?? req.get('x-vantage-consent') === '1')) throw forbidden('Read and accept the notice before signing in.', 'consent_required');
   // A console on a host of its own is for the people it serves, and nobody else signs in there: the Unit Manager console
-  // for those who hold a role in a Unit Instance they still belong to; the Vantage Administrator console for Vantage staff.
+  // for those who hold a role in a Unit Instance they still belong to, and for a Fire Team Leader, whose Team console it
+  // serves; the Vantage Administrator console for Vantage staff.
   const faces = facesOf(res);
   if (!faces.has('app') && (faces.has('console') || faces.has('admin'))) {
     const staff = Boolean(ctx.db.prepare('SELECT 1 FROM platform_roles WHERE user_id = ? LIMIT 1').get(user.id));
@@ -73,14 +74,24 @@ function openSession(req: Request, res: Response, user: { id: string; auth_epoch
     const allowed = (faces.has('admin') && staff) || (faces.has('console') && (orgRole || teamLead));
     if (!allowed) {
       audit(ctx, { actor_id: user.id, action: 'console_sign_in_refused', ip: clientIp(req), detail: method });
-      throw forbidden(faces.has('admin') ? `The Vantage Administrator console is for Vantage staff. Sign in at ${ctx.config.urls.app} instead.` : `The Unit console is for authorized Unit Instance managers and Fire Team Leaders. Sign in at ${ctx.config.urls.app} instead.`, 'console_owners_only');
+      // An address that serves both consoles cannot tell which one was wanted, so it says whom each is for.
+      const staffOnly = 'Vantage Administrator console is for Vantage staff';
+      const managersOnly = 'Unit Manager console is for authorized Unit Instance managers and Fire Team Leaders';
+      const whom = faces.has('admin') && faces.has('console') ? `The ${staffOnly}, and the ${managersOnly}.` : `The ${faces.has('admin') ? staffOnly : managersOnly}.`;
+      throw forbidden(`${whom} Sign in at ${ctx.config.urls.app} instead.`, 'console_owners_only');
     }
   }
   assertStaffSignInFactor(ctx, user.id, method, action);
-  clearFailures(ctx, user.id);
-  const { token, id, expires } = createSession(ctx, user.id, { ip: clientIp(req), userAgent: req.get('user-agent'), method, sudo: opts.sudo ?? true, epoch: user.auth_epoch });
-  // The session by the id its list shows, so its end can be matched to it; the detail stays the method, which sign-in health counts.
-  audit(ctx, { actor_id: user.id, action, entity: 'sessions', entity_id: sessionRef(id), ip: clientIp(req), detail: method });
+  // The session and its entry are kept together or not at all, whichever handler opens it: most have waited on a proof,
+  // so no transaction stands around them.
+  const { token, expires } = ctx.db.transaction(() => {
+    const opened = createSession(ctx, user.id, { ip: clientIp(req), userAgent: req.get('user-agent'), method, sudo: opts.sudo ?? true, epoch: user.auth_epoch });
+    // The session by the id its list shows, so its end can be matched to it; the detail stays the method, which sign-in health counts.
+    audit(ctx, { actor_id: user.id, action, entity: 'sessions', entity_id: sessionRef(opened.id), ip: clientIp(req), detail: method });
+    // Last, because the locks it lifts in memory would not come back with a rollback.
+    clearFailures(ctx, user.id);
+    return opened;
+  }).immediate();
   res.cookie(SESSION_COOKIE, token, cookieOptions(req));
   setSignedInMarker(req, res, token);
   return { token, expires };
@@ -210,8 +221,8 @@ authRouter.post('/setup', wrap(async (req, res) => {
     claimUnit(ctx, unitId, id, 'unit_created');
     ctx.db.prepare("INSERT INTO org_roles (org_id, user_id, role, granted_by, created_at) SELECT org_id, ?, 'owner', NULL, ? FROM units WHERE id = ?").run(id, now(), unitId);
     ctx.db.prepare('UPDATE organizations SET created_by = ? WHERE id = (SELECT org_id FROM units WHERE id = ?)').run(id, unitId);
-  })();
-  audit(ctx, { actor_id: id, action: 'setup', entity: 'platform', unit_id: unitId, ip });
+    audit(ctx, { actor_id: id, action: 'setup', entity: 'platform', unit_id: unitId, ip });
+  }).immediate();
   const user = ctx.db.prepare('SELECT * FROM users WHERE id = ?').get(id) as UserRow;
   return finishSignIn(req, res, user, 'password', 'setup');
 }));
@@ -239,18 +250,20 @@ authRouter.post('/register', wrap(async (req, res) => {
   if (body.email && ctx.db.prepare('SELECT 1 FROM users WHERE email = ? COLLATE NOCASE').get(body.email)) throw badRequest('That email is already in use.', { fieldErrors: { email: 'Already in use.' } });
   const id = newId();
   try {
-    ctx.db.prepare(`INSERT INTO users (id, username, email, password_hash, first_name, last_name, middle_initial, rank_id, mos, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
-      .run(id, body.username, body.email || null, hash, body.first_name, body.last_name, body.middle_initial || null, body.rank_id || null, body.mos || null, now(), now());
+    ctx.db.transaction(() => {
+      ctx.db.prepare(`INSERT INTO users (id, username, email, password_hash, first_name, last_name, middle_initial, rank_id, mos, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+        .run(id, body.username, body.email || null, hash, body.first_name, body.last_name, body.middle_initial || null, body.rank_id || null, body.mos || null, now(), now());
+      audit(ctx, { actor_id: id, action: 'self_register', entity: 'user', entity_id: id, subject_id: id, ip });
+    }).immediate();
   } catch (error) {
     if (String((error as Error).message).includes('UNIQUE')) throw badRequest('That username is unavailable.', { fieldErrors: { username: 'That username is unavailable.' } });
     throw error;
   }
-  audit(ctx, { actor_id: id, action: 'self_register', entity: 'user', entity_id: id, subject_id: id, ip });
   const user = ctx.db.prepare('SELECT * FROM users WHERE id = ?').get(id) as UserRow;
   return finishSignIn(req, res, user, 'password', 'register');
 }));
 
-const loginSchema = z.object({ username: z.string().max(40), password: z.string().max(512) });
+const loginSchema = z.object({ username: z.string().max(40, 'A username is 40 characters or fewer. Sign in with your username, not your email address.'), password: z.string().max(512, 'Too long (limit 512 characters).') });
 
 authRouter.post('/login', wrap(async (req, res) => {
   const ctx = req.ctx;
@@ -260,15 +273,11 @@ authRouter.post('/login', wrap(async (req, res) => {
   const name = username.trim().toLowerCase();
   const ipLimit = limiters.loginIp.limited(ip);
   if (ipLimit) throw tooMany('Too many sign-in attempts from this connection. Try again later.', ipLimit.retryAfter);
-  // Names that match no account are throttled in memory; real accounts lock in the database.
-  const userLimit = name ? limiters.loginUser.limited(name) : null;
   const row = ctx.db.prepare('SELECT * FROM users WHERE username = ? COLLATE NOCASE AND active = 1').get(name) as UserRow | undefined;
   if (!row) {
     assertNameNotLocked(ctx, name, ip);
     await burnVerification(password);
     limiters.loginIp.bump(ip);
-    if (name) limiters.loginUser.bump(name);
-    if (userLimit) throw tooMany('Too many failed attempts for this account. Try again later.', userLimit.retryAfter);
     // A name that matches no account is recorded without it: what somebody typed may be a password, or another person's name.
     audit(ctx, { actor_id: null, action: 'login_failed', ip, detail: 'password; no account has that name' });
     if (name) recordNameFailure(ctx, name, ip);
@@ -404,14 +413,19 @@ authRouter.post('/sudo', requireAuth, wrap(async (req, res) => {
     throw forbidden('Current password is incorrect.', 'bad_password');
   }
   const rehash = await rehashIfOld(ctx, req.user.id, password, row.password_hash);
-  // Granted only to a session still live under the epoch the password was checked in (ADR-0035): a reset or a sign-out
-  // everywhere while it hashed confirms nothing.
-  const until = grantSudo(ctx, req.sessionId, row.auth_epoch);
-  clearFailures(ctx, req.user.id);
-  rehash();
+  const until = ctx.db.transaction(() => {
+    // Granted only to a session still live under the epoch the password was checked in (ADR-0035): a reset or a sign-out
+    // everywhere while it hashed confirms nothing.
+    const at = grantSudo(ctx, req.sessionId, row.auth_epoch);
+    rehash();
+    // In the trail as the card's is (ADR-0040), or not granted. A wrong password is counted toward the lockout, which is
+    // audited, not here.
+    audit(ctx, { actor_id: req.user.id, action: 'password_step_up', entity: 'sessions', entity_id: sessionRef(req.sessionId), subject_id: req.user.id, ip: clientIp(req), detail: `until ${at}` });
+    // Last, because the locks it lifts in memory would not come back with a rollback.
+    clearFailures(ctx, req.user.id);
+    return at;
+  }).immediate();
   record(ctx, 'security.step_up', { granted: true, method: 'password' }, { id: req.user.id });
-  // In the trail as the card's is (ADR-0040). A wrong password is counted toward the lockout, which is audited, not here.
-  audit(ctx, { actor_id: req.user.id, action: 'password_step_up', entity: 'sessions', entity_id: sessionRef(req.sessionId), subject_id: req.user.id, ip: clientIp(req), detail: `until ${until}` });
   res.json({ ok: true, until } satisfies StepUp);
 }));
 
@@ -422,7 +436,7 @@ authRouter.post('/forgot', wrap(async (req, res) => {
   const limited = limiters.resetIp.limited(ip);
   if (limited) throw tooMany('Too many reset requests. Try again later.', limited.retryAfter);
   limiters.resetIp.bump(ip);
-  const { identifier } = parse(z.object({ identifier: z.string().trim().max(254) }), req.body);
+  const { identifier } = parse(z.object({ identifier: z.string().trim().max(254, 'A username or email is 254 characters or fewer.') }), req.body);
   const lookup = identifier.toLowerCase();
   const row = ctx.db.prepare('SELECT id, username, email, first_name FROM users WHERE active = 1 AND (username = ? COLLATE NOCASE OR email = ? COLLATE NOCASE)').get(lookup, lookup) as { id: string; username: string; email: string | null; first_name: string } | undefined;
   // Always respond the same way; never confirm whether an account exists.
@@ -433,10 +447,10 @@ authRouter.post('/forgot', wrap(async (req, res) => {
     audit(ctx, { actor_id: row.id, action: 'password_reset_requested', subject_id: row.id, ip });
     if (!refused) {
       revokeTokens(ctx, 'reset', row.id);
-      const { token } = issueToken(ctx, 'reset', { userId: row.id, email: row.email, ttlMinutes: 30, payload: { ip } });
+      const { token, expiresAt } = issueToken(ctx, 'reset', { userId: row.id, email: row.email, ttlMinutes: 30, payload: { ip } });
       const url = `${ctx.config.urls.app}/reset?token=${encodeURIComponent(token)}`;
       const mail = resetMessage({ firstName: row.first_name, username: row.username, url, origin: ctx.config.urls.app });
-      void ctx.mailer.send({ to: row.email, subject: mail.subject, text: mail.text, html: mail.html, kind: 'reset', userId: row.id }).catch(() => undefined);
+      void ctx.mailer.send({ to: row.email, subject: mail.subject, text: mail.text, html: mail.html, kind: 'reset', userId: row.id, linkExpiresAt: expiresAt }).catch(() => undefined);
     }
   }
   res.json({ ok: true, emailEnabled: ctx.mailer.enabled } satisfies ForgotPassword);
@@ -483,14 +497,20 @@ authRouter.post('/reset', wrap(async (req, res) => {
   // replaced while it was made sets nothing.
   if (!peekToken(ctx, 'reset', token)?.user_id) throw invalid();
   const hash = await hashForLink('reset', token, password, invalid);
-  const pending = consumeToken(ctx, 'reset', token);
-  if (!pending?.user_id) throw invalid();
-  ctx.db.prepare('UPDATE users SET password_hash = ?, must_change_password = 0, updated_at = ? WHERE id = ?').run(hash, now(), pending.user_id);
-  // A reset link proves the mailbox, so it is also the way out of a lock somebody else's guesses put on the account.
-  clearFailures(ctx, pending.user_id);
-  invalidateUserSessions(ctx, pending.user_id);
-  audit(ctx, { actor_id: pending.user_id, action: 'password_reset', subject_id: pending.user_id, ip });
-  const row = ctx.db.prepare('SELECT * FROM users WHERE id = ? AND active = 1').get(pending.user_id) as UserRow | undefined;
+  // The spent link, the new password, the ended sessions and the audit entry are kept together or not at all: this
+  // handler waited for the hash, so no transaction stands around it.
+  const userId = ctx.db.transaction((): string => {
+    const pending = consumeToken(ctx, 'reset', token);
+    if (!pending?.user_id) throw invalid();
+    ctx.db.prepare('UPDATE users SET password_hash = ?, must_change_password = 0, updated_at = ? WHERE id = ?').run(hash, now(), pending.user_id);
+    invalidateUserSessions(ctx, pending.user_id);
+    audit(ctx, { actor_id: pending.user_id, action: 'password_reset', subject_id: pending.user_id, ip });
+    // A reset link proves the mailbox, so it is also the way out of a lock somebody else's guesses put on the account.
+    // Last, because the locks it lifts in memory would not come back with a rollback.
+    clearFailures(ctx, pending.user_id);
+    return pending.user_id;
+  }).immediate();
+  const row = ctx.db.prepare('SELECT * FROM users WHERE id = ? AND active = 1').get(userId) as UserRow | undefined;
   if (!row) throw badRequest('That account is not active.');
   if (row.totp_enabled) {
     const { token: challenge } = issueToken(ctx, 'login_mfa', { userId: row.id, ttlMinutes: 5, payload: { ip, epoch: row.auth_epoch } });
@@ -499,10 +519,16 @@ authRouter.post('/reset', wrap(async (req, res) => {
   return finishSignIn(req, res, row, 'password', 'password_reset_login');
 }));
 
+const UNIT_GONE = 'The unit in that invitation no longer exists. Ask your leader for a new one.';
+
+/** Does the invitation name a unit that has been archived since it was sent? One that names no unit promises none. */
+const unitGone = (ctx: AppContext, pending: TokenRow) =>
+  Boolean(pending.payload.unit_id) && !ctx.db.prepare('SELECT 1 FROM units WHERE id = ? AND active = 1').get(String(pending.payload.unit_id));
+
 authRouter.get('/invite', wrap((req, res) => {
   const ctx = req.ctx;
   const pending = peekToken(ctx, 'invite', String(req.query.token || ''));
-  if (!pending) return res.json({ valid: false } satisfies InviteStatus);
+  if (!pending || unitGone(ctx, pending)) return res.json({ valid: false } satisfies InviteStatus);
   const unit = pending.payload.unit_id ? (ctx.db.prepare('SELECT name, short_name FROM units WHERE id = ?').get(String(pending.payload.unit_id)) as { name: string; short_name: string | null } | undefined) : undefined;
   const inviter = pending.created_by ? (ctx.db.prepare('SELECT first_name, last_name FROM users WHERE id = ?').get(pending.created_by) as { first_name: string; last_name: string } | undefined) : undefined;
   // An invitation's payload is the one POST /org/units/:unitId/invites wrote.
@@ -515,15 +541,17 @@ authRouter.post('/invite/accept', wrap(async (req, res) => {
   // A new account here is a password account. Where only a card or the provider signs in, the invited person signs in
   // that way and accepts the invitation into the account it opens (POST /invite/claim).
   assertPasswordsAccepted(ctx, 'Vantage requires a CAC here. Sign in with your card, then accept the invitation.');
-  const body = parse(z.object({ token: z.string().max(200), username: usernameField, password: passwordField, first_name: z.string().trim().min(1).max(80), last_name: z.string().trim().min(1).max(80), rank_id: z.string().max(12).nullish(), mos: z.string().max(12).nullish(), email: emailField.optional() }), req.body);
+  const body = parse(z.object({ token: z.string().max(200), username: usernameField, password: passwordField, first_name: requiredText(80), last_name: requiredText(80), rank_id: z.string().max(12).nullish(), mos: z.string().max(12).nullish(), email: emailField.optional() }), req.body);
   const pending = peekToken(ctx, 'invite', body.token);
   if (!pending) throw badRequest('That invitation is invalid or has expired. Ask your leader for a new one.');
   const refuse = () => {
     // Someone who already has an account keeps it: a second one would split their record and history in two (ADR-0009).
-    // The invitation was sent to this address, so its holder already knows an account uses it.
-    if (pending.email && ctx.db.prepare('SELECT 1 FROM users WHERE email = ? COLLATE NOCASE').get(pending.email)) {
+    // The invitation was sent to this account or address, so its holder already knows of the account.
+    if (pending.user_id || (pending.email && ctx.db.prepare('SELECT 1 FROM users WHERE email = ? COLLATE NOCASE').get(pending.email))) {
       throw conflict('You already have a Vantage account. Sign in to it and accept the invitation there, so your record and history stay in one account.', 'account_exists');
     }
+    // Said to someone new as it is to someone with an account: the account opened here would belong to no unit.
+    if (unitGone(ctx, pending)) throw badRequest(UNIT_GONE);
     // An invitation link sent to no address takes the address its holder gives, which no other account may have.
     if (!pending.email && body.email && ctx.db.prepare('SELECT 1 FROM users WHERE email = ? COLLATE NOCASE').get(body.email)) {
       throw badRequest('That username or email is already in use.', { fieldErrors: { email: 'Unavailable.' } });
@@ -549,17 +577,18 @@ authRouter.post('/invite/accept', wrap(async (req, res) => {
         addMember(ctx, id, unitId, { invitedBy: pending.created_by, primary: true, billet: pending.payload.billet ? String(pending.payload.billet) : null, reason: 'invitation' });
         const roleId = pending.payload.role_id ? String(pending.payload.role_id) : null;
         const role = roleId ? ctx.db.prepare('SELECT name, permissions FROM roles WHERE id = ? AND unit_id = ?').get(roleId, unitId) as { name: string; permissions: number } | undefined : undefined;
+        if (roleId && !role) noteRoleGone(ctx, pending.created_by, id, unitId, { ip });
         // A new password account is one its inviter opened: a role that reads records waits until it signs in as its own.
         if (roleId && role && mayCarryRole(ctx, pending.created_by, id, unitId, role, id, { ip })) {
           ctx.db.prepare('INSERT OR IGNORE INTO member_roles (user_id, role_id, unit_id, granted_by, created_at) VALUES (?, ?, ?, ?, ?)').run(id, roleId, unitId, pending.created_by, now());
         }
       }
-    })();
+      audit(ctx, { actor_id: id, action: 'invite_accepted', entity: 'user', entity_id: id, subject_id: id, unit_id: unitId, ip });
+    }).immediate();
   } catch (error) {
     if (String((error as Error).message).includes('UNIQUE')) throw badRequest('That username or email is already in use.', { fieldErrors: { username: 'Unavailable.' } });
     throw error;
   }
-  audit(ctx, { actor_id: id, action: 'invite_accepted', entity: 'user', entity_id: id, subject_id: id, unit_id: pending.payload.unit_id ? String(pending.payload.unit_id) : null, ip });
   const row = ctx.db.prepare('SELECT * FROM users WHERE id = ?').get(id) as UserRow;
   return finishSignIn(req, res, row, 'password', 'invite_login');
 }));
@@ -567,8 +596,8 @@ authRouter.post('/invite/accept', wrap(async (req, res) => {
 /**
  * Accepts an invitation into the account already signed in: the same person, the same record, a new membership
  * (ADR-0009). This is how someone who transfers joins their new command without a second account. An invitation sent
- * to an address is for the account that holds that address. Joining another Unit Instance widens who governs the
- * account, so it asks for a recent sign-in or confirmation.
+ * to an address is for the account that holds that address, and one sent by username is for that account. Joining another
+ * Unit Instance widens who governs the account, so it asks for a recent sign-in or confirmation.
  */
 authRouter.post('/invite/claim', requireAuth, requireSudo, wrap((req, res) => {
   const ctx = req.ctx;
@@ -576,12 +605,13 @@ authRouter.post('/invite/claim', requireAuth, requireSudo, wrap((req, res) => {
   const { token } = parse(z.object({ token: z.string().max(200) }), req.body);
   const pending = peekToken(ctx, 'invite', token);
   if (!pending) throw badRequest('That invitation is invalid or has expired. Ask your leader for a new one.');
-  if (pending.email && (req.user.email || '').toLowerCase() !== pending.email.toLowerCase()) {
+  if (pending.user_id && pending.user_id !== req.user.id) throw forbidden('This invitation was sent to another account. Sign in with that account, or ask your leader to invite this one.', 'invite_other_account');
+  if (!pending.user_id && pending.email && (req.user.email || '').toLowerCase() !== pending.email.toLowerCase()) {
     throw forbidden('This invitation was sent to another address. Sign in with the account that uses that address, or ask your leader to invite this one.', 'invite_other_account');
   }
   const unitId = pending.payload.unit_id ? String(pending.payload.unit_id) : null;
   const unit = unitId ? ctx.db.prepare('SELECT id, name, short_name FROM units WHERE id = ? AND active = 1').get(unitId) as { id: string; name: string; short_name: string | null } | undefined : undefined;
-  if (!unit) throw badRequest('The unit in that invitation no longer exists. Ask your leader for a new one.');
+  if (!unit) throw badRequest(UNIT_GONE);
   if (ctx.db.prepare('SELECT 1 FROM unit_members WHERE user_id = ? AND unit_id = ?').get(req.user.id, unit.id)) throw conflict(`You already belong to ${unit.short_name || unit.name}.`, 'already_member');
   const role = pending.payload.role_id ? ctx.db.prepare('SELECT id, name, permissions FROM roles WHERE id = ? AND unit_id = ?').get(String(pending.payload.role_id), unit.id) as { id: string; name: string; permissions: number } | undefined : undefined;
   // An invitation you sent cannot be your own way into a role that reads records, as with your own join code.
@@ -589,6 +619,7 @@ authRouter.post('/invite/claim', requireAuth, requireSudo, wrap((req, res) => {
   ctx.db.transaction(() => {
     if (!consumeToken(ctx, 'invite', token)) throw badRequest('That invitation was just used. Ask your leader for a new one.');
     addMember(ctx, req.user.id, unit.id, { invitedBy: pending.created_by, primary: true, billet: pending.payload.billet ? String(pending.payload.billet) : null, reason: 'invitation' });
+    if (pending.payload.role_id && !role) noteRoleGone(ctx, pending.created_by, req.user.id, unit.id, { ip });
     if (role && mayCarryRole(ctx, pending.created_by, req.user.id, unit.id, role, req.user.id, { ip })) ctx.db.prepare('INSERT OR IGNORE INTO member_roles (user_id, role_id, unit_id, granted_by, created_at) VALUES (?, ?, ?, ?, ?)').run(req.user.id, role.id, unit.id, pending.created_by, now());
   })();
   const primary = Boolean((ctx.db.prepare('SELECT is_primary FROM unit_members WHERE user_id = ? AND unit_id = ?').get(req.user.id, unit.id) as { is_primary: number }).is_primary);
@@ -671,13 +702,12 @@ authRouter.get('/oidc/callback', wrap(async (req, res) => {
   const settle = () => { if (browser && !browserHasPending(ctx, browser)) res.clearCookie(name, options); };
   try {
     const done = await completeSignIn(ctx, { code: q.code, state: q.state, error: q.error, error_description: q.error_description }, { browser, face: oidcFace(res) });
-    const account = resolveOidcAccount(ctx, done.claims);
-    if (account.linked) {
-      const e = account.ended;
+    const account = resolveOidcAccount(ctx, done.claims, (linked) => {
+      const e = linked.ended;
       const ended = e ? [e.password && 'its password', e.passkeys && `${e.passkeys} passkey${e.passkeys === 1 ? '' : 's'}`, e.secondFactor && 'its second factor', e.links && `${e.links} unused link${e.links === 1 ? '' : 's'}`, e.sessions && `${e.sessions} session${e.sessions === 1 ? '' : 's'}`].filter(Boolean) : [];
       const how = e ? `; found by its ${e.by === 'edipi' ? 'EDIPI' : 'address'}, so every other way in ended${ended.length ? `: ${ended.join(', ')}` : ''}` : '';
-      audit(ctx, { actor_id: account.userId, action: account.provisioned ? 'oidc_provisioned' : 'oidc_linked', subject_id: account.userId, ip, detail: `${done.claims.iss} ${done.claims.sub}${how}`.slice(0, 300) });
-    }
+      audit(ctx, { actor_id: linked.userId, action: linked.provisioned ? 'oidc_provisioned' : 'oidc_linked', subject_id: linked.userId, ip, detail: `${done.claims.iss} ${done.claims.sub}${how}`.slice(0, 300) });
+    });
     const user = ctx.db.prepare('SELECT id, must_change_password, auth_epoch FROM users WHERE id = ? AND active = 1').get(account.userId) as { id: string; must_change_password: number; auth_epoch: number } | undefined;
     if (!user) throw new OidcError('That account is not active.', 'oidc_inactive');
     // The enterprise provider asserting the EDIPI the account carries proves it, as the card does (ADR-0009).

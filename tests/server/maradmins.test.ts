@@ -121,6 +121,48 @@ test('a message’s page is read for its text only where the deployment allows i
   } finally { await allowed.close(); }
 });
 
+test('a page that could not be reached is asked for again in about an hour, and one that always fails holds up no other message', async (t) => {
+  const warn = t.mock.method(console, 'warn', () => {});
+  // Two pages a read, and two newer messages whose pages fail every time: one answers 503, one cannot be reached.
+  const allowed = await startApp({ VANTAGE_MARADMIN_FETCH_PAGES: 'true', VANTAGE_MARADMIN_SOURCE: 'https://www.marines.mil/feed', VANTAGE_MARADMIN_PAGES_PER_SYNC: '2' });
+  try {
+    await allowed.setupOperator();
+    upsertMaradmins(allowed.ctx, [
+      { ...titleOnly('710/26', 'ANSWERS 503'), published_at: '2026-12-05T00:00:00.000Z' }, { ...titleOnly('711/26', 'TIMES OUT'), published_at: '2026-12-04T00:00:00.000Z' },
+      { ...titleOnly('712/26', 'ANNUAL TRAINING'), published_at: '2026-12-03T00:00:00.000Z' }, { ...titleOnly('713/26', 'TAKEN DOWN'), published_at: '2026-12-02T00:00:00.000Z' },
+    ]);
+    let down = true;
+    let asked: string[] = [];
+    const page = (async (url: string | URL | Request) => {
+      const n = String(url).slice(-3);
+      asked.push(n);
+      if (n === '713') return new Response('Not found', { status: 404 });
+      if (down && n === '710') return new Response('Service unavailable', { status: 503 });
+      if (down && n === '711') throw new Error('the page took too long');
+      return new Response(`<html><body>${message(`${n}/26`, 'ANNUAL TRAINING', '1. Purpose. This MARADMIN announces annual training for all Marines.')}</body></html>`, { status: 200 });
+    }) as typeof fetch;
+    const read = async () => { asked = []; const filled = await fillMessageText(allowed.ctx, page); return [filled, asked]; };
+    // Stands in for time passing: every page is as if it had been looked at that much earlier.
+    const later = (minutes: number) => {
+      for (const r of allowed.ctx.db.prepare('SELECT id, text_checked_at AS at FROM maradmins WHERE text_checked_at IS NOT NULL').all() as Array<{ id: string; at: string }>) {
+        allowed.ctx.db.prepare('UPDATE maradmins SET text_checked_at = ? WHERE id = ?').run(new Date(Date.parse(r.at) - minutes * 60_000).toISOString(), r.id);
+      }
+    };
+
+    assert.deepEqual(await read(), [0, ['710', '711']]);
+    later(70);
+    assert.deepEqual(await read(), [1, ['712', '713']], 'the older messages have their turn before the failed ones are asked for again');
+    assert.deepEqual(await read(), [0, ['710', '711']], 'asked for again once the hour is up');
+    assert.deepEqual(await read(), [0, []], 'and not before the next one is');
+    down = false;
+    later(70);
+    assert.deepEqual(await read(), [2, ['710', '711']], 'their text arrives once the source answers; the page that is gone waits out its week');
+    const said = warn.mock.calls.map((c) => c.arguments.join(' ')).filter((line) => line.includes('MARADMIN'));
+    assert.equal(said.length, 2, 'one line for each read that failed, however many pages did');
+    assert.match(said[0], /^2 MARADMIN pages could not be read.*710\/26: the page answered 503/);
+  } finally { await allowed.close(); }
+});
+
 test('the weekly digest sets apart the week’s messages that name the reader, leaves out a cancelled one, and gives the dates ahead in a message they saved', async () => {
   upsertMaradmins(app.ctx,
     [{ ...titleOnly('650/26', 'INTERIM TRAVEL GUIDANCE'), published_at: '2026-12-02T00:00:00.000Z' }, { ...titleOnly('651/26', 'TRAVEL GUIDANCE'), published_at: '2026-12-03T00:00:00.000Z' }],

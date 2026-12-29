@@ -14,6 +14,13 @@ test('the ASVS self-assessment matches what the build and the audit forwarder re
   const ci = read('.github/workflows/ci.yml');
   const sink = read('server/services/auditSink.ts');
 
+  // V14.3: what a browser keeps includes the entries logged offline, which outlast a session that ends by itself.
+  assert.match(read('src/lib/outbox.ts'), /indexedDB\.open/);
+  assert.match(row(asvs, 'V14.3'), /IndexedDB/);
+
+  // V3.5: the header is asked of a change made with a session. The sign-in routes have none yet and do not ask for it.
+  assert.doesNotMatch(row(asvs, 'V3.5'), /on every state change/);
+
   // V15.1: CI builds a CycloneDX SBOM, so the assessment may not say there is none.
   assert.match(ci, /npm sbom --sbom-format cyclonedx/);
   assert.doesNotMatch(asvs, /No SBOM yet/);

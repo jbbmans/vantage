@@ -14,7 +14,7 @@ not the target.
 - **One process.** It runs Node.js 22.18 or later, either from the image `Dockerfile` builds or as a native
   service (I-02, I-03, I-17).
 - **One database file** on a persistent volume (`VANTAGE_DB`), with attachments inside it (I-04, I-14).
-- **TLS** terminated by the enterprise reverse proxy (`TRUST_PROXY` names it), or by Vantage itself with
+- **TLS** terminated by the enterprise reverse proxy (`TRUST_PROXY` gives its IP address), or by Vantage itself with
   `CAC_MODE=direct` (I-05, I-06).
 
 The browser loads nothing from outside the deployment, and the server opens no outbound connection unless
@@ -30,8 +30,15 @@ VANTAGE_APP_URL=https://<host>     # I-16; the public-site address is the same h
 VANTAGE_DB=/data/vantage.db
 VANTAGE_SECRET=<at least 32 random characters, from the environment's secret store>
 VANTAGE_SETUP_TOKEN=<at least 24 random characters, for first-run setup only>
-TRUST_PROXY=<the address of the enterprise proxy; a hop count trusts only a proxy on a private or loopback address>
+TRUST_PROXY=<the enterprise proxy's IP address or subnet, not its name; a hop count trusts only a proxy on a private or loopback address>
+CAC_MODE=proxy                     # one of the accepted ways to sign in; see below (I-05)
+CAC_PROXY_SECRET=<at least 32 random characters, shared with the gateway that checks the card>
+VANTAGE_AUDIT_SYSLOG=tls://<collector>:6514   # I-08
 ```
+
+The two `CAC_` lines stand for whichever sign-in the enterprise approves, which is still an open question (I-05).
+`CAC_MODE=direct` with its own settings, or `VANTAGE_OIDC_ISSUER` with `VANTAGE_OIDC_CLIENT_ID` and
+`VANTAGE_OIDC_CLIENT_SECRET`, is accepted in their place. The start needs one of them.
 
 With `mcen`, these come on without being set:
 
@@ -50,6 +57,7 @@ The start fails, naming every problem at once, if any of these is set:
 - `VANTAGE_CLIENT_IP=cloudflare`;
 - `VANTAGE_EMAIL_PROVIDER=resend` or `direct`;
 - `VANTAGE_SELF_REGISTRATION=true`;
+- `VANTAGE_CLOSE_WITHOUT_PROOF=true`: on MCEN procedure work closes only once its outcome is verified;
 - `VANTAGE_CONSENT_BANNER=off`;
 - a `VANTAGE_SITE_URL` different from the application's address;
 - `VANTAGE_EMAIL_PROVIDER=smtp` with an `SMTP_URL` that is empty, is not `smtp://` or `smtps://`, or sets its own TLS
@@ -63,9 +71,19 @@ Mail to the relay goes only over TLS 1.2 or later, to a certificate that checks:
 (port 465 unless the address names one), and `smtp://` must start TLS (port 587 unless it names one). The
 certificate is checked against Node's bundled roots, not the host's store, so a relay whose certificate an enterprise
 CA signed needs that CA in `NODE_EXTRA_CA_CERTS`.
+The relay gets fifteen seconds in all to take the connection, greet and start TLS, then may be silent for two minutes
+while it scans a message. Past that the message is given up on and the mail log has it as failed.
 
 On every profile, a numeric setting that is not a whole number written in digits, within its range, stops the start
 and is named. The ranges are wide; how tight a session limit the accredited host sets is the ISSM's to decide.
+
+`VANTAGE_TIMEZONE` is the service's own time zone, used for its daily counts and where a person's own is not known:
+a name such as `America/Chicago`, and `America/New_York` when it is unset. On every profile a name that is not a time
+zone stops the start.
+
+`TRUST_PROXY` takes an IP address, a subnet, several of them with commas between, `loopback`, `linklocal`,
+`uniquelocal` or a number of hops. On every profile anything else, a host name included, stops the start before the
+database is opened.
 
 The Vantage Administrator console cannot turn self-registration or self-service Unit Instances back on.
 
@@ -89,7 +107,7 @@ Each is off until it is set. Each points at a service the enterprise names.
 
 | Need | Setting | Question |
 |---|---|---|
-| Sign-in with CAC/PIV | `CAC_MODE=proxy` (with `CAC_PROXY_SECRET`) or `direct` (with `CAC_CA_BUNDLE`, `CAC_CRL_DIR`) | I-05 |
+| Sign-in with CAC/PIV | `CAC_MODE=proxy` (with `CAC_PROXY_SECRET`) or `direct` (with `CAC_CA_BUNDLE`, `CAC_CRL_DIR` and this server's own `CAC_TLS_CERT` and `CAC_TLS_KEY`; a start that cannot read one of them is refused before the database is opened) | I-05 |
 | Sign-in with the enterprise IdP | `VANTAGE_OIDC_ISSUER`, `VANTAGE_OIDC_CLIENT_ID`, `VANTAGE_OIDC_CLIENT_SECRET` | I-05 |
 | Mail through the enterprise relay | `VANTAGE_EMAIL_PROVIDER=smtp`, `SMTP_URL`, `VANTAGE_EMAIL_FROM`, `VANTAGE_EMAIL_ALLOWED_DOMAINS` | I-15, I-37 |
 | Audit records to the SIEM | `VANTAGE_AUDIT_SYSLOG=tls://<collector>:6514` | I-08 |
@@ -127,8 +145,7 @@ one a word processor inserts) is refused.
 
 ## First start and the first administrator
 
-1. Start the service. The log line names the profile and topology. `/api/health` reports
-   `"profile": "mcen"`.
+1. Start the service. The log line names the profile and topology: look for `profile=mcen`.
 2. Open the application. First-run setup asks for `VANTAGE_SETUP_TOKEN`. It creates one account that is,
    for now, three things at once: the Lead Vantage Administrator, the first Unit Instance's Lead Unit
    Manager, and the leader of that instance's top unit. The token is inert afterwards (I-20).
@@ -137,7 +154,8 @@ one a word processor inserts) is refused.
 4. End the dual hat (ADR-0010). Platform authority should not come with a command's records:
    1. In the Unit Manager console (**People → Grant a role**), make the command's designated person a
       Lead Unit Manager. Add them to a unit first if they are not a member.
-   2. Transfer the top unit's leadership to the command's leader (**Units**, or Team in the app).
+   2. Transfer the top unit's leadership to the command's leader (**Units and teams** there, or
+      **Administration → Units** in the app).
    3. Remove your own Lead Unit Manager role (**People**). Giving up authority needs nobody else; the
       instance keeps the Lead Unit Manager you named.
 
@@ -164,7 +182,11 @@ Adding a unit never needs a source change.
   Vantage Administrator running the manifest (ADR-0010), and the run is refused before anything is
   written if it is. Someone who is not yet a member of an existing Unit Instance is seated in its top
   unit. Running the manifest again changes nothing. Every run is in the audit trail under the
-  Vantage Administrator who ran it.
+  Vantage Administrator who ran it. The script runs beside the server and leaves its imports and
+  messages alone, and `--dry-run` changes nothing. Run it from the build the server is running: a
+  newer one is refused until that build is deployed or the server is stopped, and a dry run is
+  refused where the database still has to be upgraded. With no database at `VANTAGE_DB` it says so and
+  makes none.
 - **Dedicated topology.** A new Unit Instance is a new deployment of the same build, with its own
   database and `VANTAGE_TOPOLOGY=dedicated`.
 
@@ -174,9 +196,9 @@ Adding a unit never needs a source change.
   included) and keep copies where the enterprise keeps backups (I-09). Each copy passes SQLite's integrity check
   before it counts, keeps its SHA-256 beside it as `<file>.sha256`, and is refused and removed if the file fails. A
   trail that does not verify is reported and recorded and the copy kept, since it holds what the live database holds;
-  a restore refuses it, so look at **Audit integrity** first. `node scripts/backup.ts --verify <file>` checks one again
-  at any time, and with `VANTAGE_SECRET` set checks its trail too. Each run is recorded and audited,
-  and the Vantage Administrator console (**Operations → Backups**) says when the last one was taken. Set
+  a restore refuses it, so look at **Overview → Audit chain** in the Vantage Administrator console first.
+  `node scripts/backup.ts --verify <file>` checks one again at any time, and with `VANTAGE_SECRET` set checks its
+  trail too. Each run is recorded and audited, and the Vantage Administrator console (**Database → Backups and drills**) says when the last one was taken. Set
   `VANTAGE_BACKUP_MAX_AGE_HOURS` to the enterprise's backup interval (default 168). A snapshot the host
   takes on its own is not seen by Vantage (I-28).
 - **Drill a restore with the service running.** `node scripts/restore.ts DRILL --from <file>` restores the backup into
@@ -195,10 +217,12 @@ Adding a unit never needs a source change.
   **Backup and restore → Not backups: data exports** lists them all.
 - **Upgrades keep a copy.** A start that migrates the database first keeps a checked copy of it as it was, owner-only,
   in `VANTAGE_UPGRADE_COPY_DIR` (default: beside the database), the newest `VANTAGE_UPGRADE_COPIES_KEPT` (default 3) of
-  each database's copies; a start that cannot make one stops with nothing migrated, and a start after a failed upgrade
-  keeps the copy that start took while nothing was written since, and never prunes it. Give that directory room for one more database. The
-  start then checks every table's rows, and each Unit Instance's, and records, audits and tells the Lead Unit Managers
-  about any it lost. The copy is for undoing the upgrade on this host; it does not replace the backup off it.
+  each database's finished copies. A start short of room first gives up any a stopped start left half written (it has no
+  `.sha256`), then older ones, never the newest finished one. A start that cannot make one stops with nothing migrated,
+  and a start after a failed upgrade keeps the copy that start took while nothing was written since, and never prunes
+  it. Give that directory room for one more database. The start then checks every
+  table's rows, and each Unit Instance's, and records, audits and tells the Lead Unit Managers about any it lost. The
+  copy is for undoing the upgrade on this host; it does not replace the backup off it.
 - **Each Unit Instance's operations.** **Instance operations** in the Vantage Administrator console shows
   each one's version, schema, last upgrade, health, backup freshness and last restore; its Unit Managers
   see theirs under **Operations**. `node scripts/operations-report.ts` prints the same as JSON for whatever
@@ -212,7 +236,8 @@ Adding a unit never needs a source change.
   check. Text deleted from this release on is overwritten where it lay, so it is not in the file or a
   later backup. What was deleted before stays on free pages, and in backups, until **Compact**.
   See [operations.md](operations.md#scheduled-upkeep).
-- **Moving the whole service.** Use the service archive. See
+- **Moving the whole service.** Use the service archive, which needs `VANTAGE_BROWSER_BACKUPS=true` on the old host
+  while it is exported, and never after. See
   [operations.md](operations.md#moving-the-service-to-another-host).
 
 ## Moving from the legacy site

@@ -46,7 +46,7 @@ const SECURITY: TrustPage = {
   eyebrow: 'Security',
   heading: 'Built so a record can answer for itself.',
   lede: 'What protects the work and records people keep in Vantage, how one Unit Instance is kept apart from another, and how to tell us about a weakness.',
-  updated: '2026-10-07',
+  updated: '2026-12-28',
   sections: [
     {
       id: 'glance', title: 'At a glance',
@@ -54,7 +54,7 @@ const SECURITY: TrustPage = {
         ['Passwords', '15 characters or more, hashed with PBKDF2-HMAC-SHA256'],
         ['Second factors', 'Passkeys, authenticator codes with recovery codes, or CAC/PIV'],
         ['Organization sign-in', 'OpenID Connect, including Entra ID in commercial, GCC High and DoD clouds'],
-        ['Sessions', 'End after 15 idle minutes (10 for Lead Vantage Administrators), or sooner where two Vantage Administrators set it; a background poll cannot keep one alive'],
+        ['Sessions', 'End after 15 idle minutes (10 for anyone who holds a Vantage staff role), or sooner where two Vantage Administrators set it; a background poll cannot keep one alive'],
         ['Failed sign-ins', 'Three in a row pause the account for 15 minutes; Vantage Administrators may make it fewer, never more'],
         ['Records', 'Private by default; shared with a unit only when the author chooses'],
         ['History', 'Document histories and the audit log are hash-chained and signed'],
@@ -108,13 +108,13 @@ const SECURITY: TrustPage = {
           <li>A privacy-impact data inventory is generated from the live database schema, so it cannot quietly stop being true.</li>
           <li>Every build is linted, type-checked and tested; dependencies are audited; a CycloneDX software bill of materials is published; the code is scanned with CodeQL and the image with Trivy; the base image is pinned by digest.</li>
         </ul>
-        <p>A deployment on commercial hosting, such as the public website, is not accredited for classified information or Controlled Unclassified Information; do not enter either there.</p>
+        <p>A deployment on commercial hosting, such as the public website, is not accredited for classified information or Controlled Unclassified Information. Do not enter either there, or PII such as DoD ID or Social Security numbers.</p>
       </>,
     },
     {
       id: 'report', title: 'Report a vulnerability',
       body: <>
-        <p>If you find a weakness, please tell us privately before telling anyone else. Send it through the <a href="/login?help=security">request form</a> (no account needed), or to the contact in <a href="/.well-known/security.txt">security.txt</a>. Include the version (the address <code>/api/health</code> reports it), the steps to reproduce, and what an attacker could do with it.</p>
+        <p>If you find a weakness, please tell us privately before telling anyone else. Send it through the <a href="/login?help=security">request form</a> (no account needed), or to the contact in <a href="/.well-known/security.txt">security.txt</a>. Include the version shown at the foot of this page, the steps to reproduce, and what an attacker could do with it.</p>
         <p>We will not pursue or support legal action against anyone who reports in good faith, tests only against their own account or a local copy, avoids privacy violations and disruption, and gives us reasonable time to fix the problem before disclosing it. Please do not run automated scans against this site, try to reach other people’s data, or test denial of service.</p>
       </>,
     },
@@ -128,12 +128,12 @@ const ACCESSIBILITY: TrustPage = {
   eyebrow: 'Accessibility',
   heading: 'Usable by everyone who has to use it.',
   lede: 'Vantage aims to conform to the Web Content Accessibility Guidelines (WCAG) 2.2 at Level AA, which is also the standard Section 508 points to.',
-  updated: '2026-12-10',
+  updated: '2026-12-28',
   sections: [
     {
       id: 'testing', title: 'How it is tested',
       body: <>
-        <p>Every change runs an automated accessibility check (axe-core) against the core pages, the document page, the reference and this public site, in both the light and dark themes, and the build fails on any serious or critical problem. Colour tokens are generated to clear contrast thresholds: body text 14:1 or better, muted text at least 4.5:1 on every surface it can sit on.</p>
+        <p>Every change runs an automated accessibility check (axe-core) against the core pages, the document page, the reference and this public site, in both the light and dark themes, and the build fails on any serious or critical problem. Colour tokens are generated to clear contrast thresholds: body text 11.5:1 or better on the page and on cards, muted text at least 4.5:1 on every surface it can sit on.</p>
         <p>Automated checks find only part of what matters. Vantage has not yet had an independent accessibility audit.</p>
       </>,
     },

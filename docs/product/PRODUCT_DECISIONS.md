@@ -23,11 +23,16 @@ Readiness belongs to where you stand (Career), and activities to what you did (R
 redirects, carrying its query.
 **Risk.** Moving Readiness and activities one level down costs one click for people who used them
 daily. **Verdict.** BUILD. The tabs are one click, and Today surfaces readiness gaps directly.
+**Since.** The menu since ADR-0016 is Today, then Work, Records, Personnel, Training & Development,
+Evaluations & Reports and Administration, with Help and Settings at the foot (`src/config/nav.ts`,
+`INFORMATION_ARCHITECTURE.md`).
 
 ## PD-003 · "Record", not "Records"
 
 **Decision.** The destination is Record, a person's record. The activity list inside it is "Your entries".
 **Why.** "Records" read as a database table, not as something that is yours.
+**Since.** The menu since ADR-0016 is headed Records, and the person's own record is its Overview, headed
+"Your record". The activity list is its Activities page.
 
 ## PD-004 · Claiming is not credit, and one document is one document
 
@@ -57,11 +62,15 @@ No "active time" is estimated.
 
 ## PD-007 · The first financial procedure is labelled for what it is
 
-**Decision.** The 2-Way UMT procedure is marked "SME walkthrough, not yet validated". It lists its
+**Decision.** The 2-Way UMT procedure was first marked "SME walkthrough, not yet validated". It lists its
 limitations beside it, and no system screen path is published until an SME confirms one. The
 calculation is a candidate with every input cited. The analyst makes the funding decision and must
 say why. Upward, zero and downward describe direction only. Zero and downward always require review.
 **Why.** Guessed rules in code look authoritative.
+**Since.** v0.3.0 is marked as a validated SME workflow. The product owner, one serving Financial
+Management Resource Analyst (3451), validated it on 2026-12-09. It is not an approved command SOP, and
+governing policy overrides it. The figures now make the funding call, and a zero or downward adjustment
+stops and is referred (`docs/domain/PROCEDURE_MODEL.md`). System screen paths are left out on purpose.
 
 ## PD-008 · Controls that cannot be talked past
 
@@ -69,7 +78,9 @@ say why. Upward, zero and downward describe direction only. Zero and downward al
 WARNING requires a written acknowledgement, which is stored with the submission. A procedure case
 resolves only after the original condition is verified cleared with a reference. A verified result
 without a reference is refused.
-**Open.** Whether WARNING should be passable at all is SME question Q-11.
+**Since.** Q-11 is answered: only a PASSED check permits submission, so since version 0.3.0 of the procedure a
+WARNING refuses it as a failure does, acknowledged or not (`docs/domain/SME_QUESTIONS.md`). A case still pinned to an
+earlier version keeps that version's rule until somebody moves it on the record.
 
 ## PD-009 · Drafts live with their kind; saved forms, entries from work and career plans are the owner's alone
 
@@ -133,6 +144,8 @@ blocked. An operator can turn it on where that egress is approved.
 **Decision.** The navy rail, Glacier canvas, Cobalt primary action, Inter type, cards and badges stay.
 What changed is what each screen puts first. **Status.** Awaiting review of the real running
 screens. This is not yet an approved visual direction.
+**Since.** The look was replaced on 2026-12-10 by Paper: white pages, warm grey ink and Figtree, with no navy rail
+(ADR-0064, `docs/design/DESIGN_SYSTEM.md`). What each screen puts first, and Cobalt as the default palette, stand.
 
 ## PD-015 · SQLite stays for this slice; PostgreSQL is the production target
 

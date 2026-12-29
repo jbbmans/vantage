@@ -72,10 +72,10 @@ against main's own `scopeFor`. Ties in ordering break on ids, so a scope never d
 | Duty history | `GET /api/record/duty/list` (paged by keyset cursor, per tab) and `GET /api/record/duty/summary` (totals in SQL); the review queue and deep links keep working. |
 | Analytics | `/metrics` validates its dates (at most 240 months) and stops sending every contributor (a drill reads them); drills batch their permission checks; Today survives a failed `/metrics`; the members table shows 25 with "Show all"; PDF text fitting is a binary search. |
 
-Reads that are audited (the roster, a Marine's page, reports, analytics, audit logs) are kept for 60 s and are not read
-again when the person comes back to the window, so switching tabs writes no audit entry. A Marine's page is the
-exception once its read is a minute old or a change made it stale: coming back reads it again, so a training the Marine
-took back is not still shown.
+Reads that are audited (the roster, a unit's workload, a Marine's page, reports, analytics, audit logs) are kept for
+60 s and are not read again when the person comes back to the window, so switching tabs writes no audit entry. A
+Marine's page is the exception once its read is a minute old or a change made it stale: coming back reads it again, so a
+training the Marine took back is not still shown.
 
 ### 4. Indexes in migration 039, each asserted by its read's plan
 
@@ -109,9 +109,11 @@ indexed read has an `EXPLAIN QUERY PLAN` assertion. No `ANALYZE` is run; `PRAGMA
 Server tests cover each behaviour change: authorization before limits, every new page and cursor, counts, validation,
 the plans above, statement budgets where an N+1 was removed, and the parity of `scopesFor`. Browser spec 55 runs axe with
 the WCAG 2.0, 2.1 and 2.2 A and AA tags, at every impact, on the signed-out pages, every core page, both consoles and the
-dialogs people open most, at 320, 390, 768 and 1280 px (light and dark at 390 and 1280), and fails any page that scrolls
-sideways. Spec 56 walks the keyboard: focus visible at every stop, never covered on a phone, given back by dialogs and
-the phone menu, kept by a busy button, moved to the first field a save refuses; shortcuts off and on; tabs by arrow keys.
+dialogs people open most, at 320, 390, 768 and 1280 px, and fails any page that scrolls sideways. The core pages are read
+in light and dark at 390 and 1280; the consoles in light at every width, and in the dark theme of the Ocean palette at
+1280. Each dark run checks that the page is in the look it names before axe reads it. Spec 56 walks the keyboard: focus
+visible at every stop, never covered on a phone, given back by dialogs and the phone menu, kept by a busy button, moved
+to the first field a save refuses; shortcuts off and on; tabs by arrow keys.
 
 ## Consequences
 

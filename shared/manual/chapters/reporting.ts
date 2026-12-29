@@ -128,7 +128,7 @@ export const REPORTING: ManualChapter = {
       id: 'unit-dashboard',
       title: 'The unit dashboard',
       paragraphs: [
-        '**Evaluations & Reports → Unit dashboard** shows the unit in view in figures, under five tabs: **Output**, **Documents**, **Duty**, **Training** and **Personnel**. Output counts only entries people shared with the unit, and Casework, Duty and Training only what was shared with it, for the window of dates you choose; Personnel is the roster as it stands today. A quiet figure may mean a quiet period or that nobody shared anything, and those are different problems.',
+        '**Evaluations & Reports → Unit dashboard** shows the unit in view in figures, under five tabs: **Output**, **Documents**, **Duty**, **Training** and **Personnel**. Output counts only entries people shared with the unit, and Documents, Duty and Training only what was shared with it, for the window of dates you choose; Personnel is the roster as it stands today. A quiet figure may mean a quiet period or that nobody shared anything, and those are different problems.',
       ],
       screen: 'unit-dashboard',
       workflows: [
@@ -149,6 +149,7 @@ export const REPORTING: ManualChapter = {
           troubleshooting: [
             { problem: 'Unit dashboard is not in the menu.', fix: 'It needs View shared records in the unit in view.' },
             { problem: 'The Members table opens no Marine.', fix: 'Opening a Marine’s shared record from it needs Open member records.' },
+            { problem: 'The average scores and Readiness reported are not shown.', fix: 'They count only Marines whose records you may open, which needs Open member records.' },
             { problem: 'Export unit data is not offered.', fix: 'It needs Export unit data in the unit.' },
           ],
           permissions: 'People whose role in the unit carries View shared records. Opening a Marine takes Open member records, and exporting takes Export unit data.',

@@ -8,7 +8,7 @@ import { humanize } from '@/lib/utils';
 import { personName, type PlatformAccount } from '@/lib/tenancy';
 import type { CredentialAction, CredentialApproval } from '../../../shared/api/platform';
 import type { PlatformPermission } from '../../../shared/permissions';
-import { useAct } from './useAct';
+import { useAct, usePending } from '@/lib/useAct';
 
 type AccountAction = 'unlock' | 'logout' | 'temporary-password' | 'reset-mfa' | 'deactivate' | 'reactivate' | 'sign-in';
 export const ACTION_COPY: Record<AccountAction, { title: string; body: string; confirm: string; danger?: boolean }> = {
@@ -44,22 +44,27 @@ export function useAccounts(can: (permission: PlatformPermission) => boolean) {
   const [card, setCard] = useState<{ user: PlatformAccount; edipi: string; reason: string } | null>(null);
   const [asking, setAsking] = useState<{ userId: string; name: string; action: CredentialAction; edipi: string | null; reason: string } | null>(null);
   const [deciding, setDeciding] = useState<{ approval: CredentialApproval; approve: boolean; note: string } | null>(null);
+  // One for the three dialogs that save here: only one of them is open at a time.
+  const [during, sending] = usePending(Boolean(card || asking || deciding));
   const [carrying, setCarrying] = useState<CredentialApproval | null>(null);
   const refresh = () => { refetch(); approvals.refetch(); };
 
   const saveCard = async () => {
     if (!card) return;
     const { user, edipi, reason } = card;
-    try {
-      await withSudo(() => api.platformCorrectEdipi(user.id, { edipi: edipi.trim() || null, reason: reason.trim() }));
-      toast.success(`CAC link changed: ${user.username}.`);
-      setCard(null);
-      refetch();
-    } catch (e) {
-      if (!needsApproval(e)) { toast.error(api.errorText(e)); return; }
-      setCard(null);
-      setAsking({ userId: user.id, name: personName(user), action: 'edipi', edipi: edipi.trim() || null, reason: reason.trim() });
-    }
+    await during(async (here) => {
+      try {
+        await withSudo(() => api.platformCorrectEdipi(user.id, { edipi: edipi.trim() || null, reason: reason.trim() }));
+        toast.success(`CAC link changed: ${user.username}.`);
+        if (here()) setCard(null);
+        refetch();
+      } catch (e) {
+        // Approval is asked for in this dialog's place, so only while it is still open: whoever left it is told instead.
+        if (!needsApproval(e) || !here()) { toast.error(api.errorText(e)); return; }
+        setCard(null);
+        setAsking({ userId: user.id, name: personName(user), action: 'edipi', edipi: edipi.trim() || null, reason: reason.trim() });
+      }
+    });
   };
 
   const run = async () => {
@@ -89,14 +94,14 @@ export function useAccounts(can: (permission: PlatformPermission) => boolean) {
   const ask = async () => {
     if (!asking) return;
     const { userId, action, edipi, reason } = asking;
-    const done = await act('Asked for approval. Another member of Vantage staff answers it here.', () => api.platformRequestCredentialApproval(userId, { action, reason: reason.trim(), ...(action === 'edipi' ? { edipi } : {}) }), refresh);
+    const done = await during(() => act('Asked for approval. Another member of Vantage staff answers it here.', () => api.platformRequestCredentialApproval(userId, { action, reason: reason.trim(), ...(action === 'edipi' ? { edipi } : {}) }), refresh));
     if (done) setAsking(null);
   };
 
   const decide = async () => {
     if (!deciding) return;
     const { approval, approve, note } = deciding;
-    const done = await act(approve ? 'Approved. The staff member who asked is told.' : 'Denied. The staff member who asked is told.', () => api.platformDecideCredentialApproval(approval.id, approve ? 'approve' : 'deny', note.trim()), refresh);
+    const done = await during(() => act(approve ? 'Approved. The staff member who asked is told.' : 'Denied. The staff member who asked is told.', () => api.platformDecideCredentialApproval(approval.id, approve ? 'approve' : 'deny', note.trim()), refresh));
     if (done) setDeciding(null);
   };
 
@@ -117,7 +122,7 @@ export function useAccounts(can: (permission: PlatformPermission) => boolean) {
     refresh();
   };
   return {
-    me, act, toast, q, setQ, filter, setFilter, data, isPending, error, approvals, confirm, setConfirm, temp, setTemp, card, setCard,
-    asking, setAsking, deciding, setDeciding, carrying, setCarrying, refresh, saveCard, run, ask, decide, carryOut,
+    me, act, toast, q, setQ, filter, setFilter, data, isPending, error, refetch, approvals, confirm, setConfirm, temp, setTemp, card, setCard,
+    asking, setAsking, deciding, setDeciding, carrying, setCarrying, refresh, saveCard, run, ask, decide, carryOut, sending,
   };
 }

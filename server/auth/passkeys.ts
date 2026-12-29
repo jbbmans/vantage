@@ -5,10 +5,10 @@ import {
 import type { AppContext } from '../context.ts';
 import { now } from '../lib/ids.ts';
 import { hmac, sha256 } from '../lib/crypto.ts';
-import { forbidden, HttpError } from '../lib/errors.ts';
+import { badRequest, forbidden, HttpError } from '../lib/errors.ts';
 
-/** A passkey is used on the application and on the Unit Manager console, wherever each one lives. */
-const passkeyOrigins = (ctx: AppContext) => [...new Set([ctx.config.urls.app, ctx.config.urls.console])];
+/** A passkey is used on the application, the Unit Manager console and the Vantage Administrator console, wherever each one lives. */
+const passkeyOrigins = (ctx: AppContext) => [...new Set([ctx.config.urls.app, ctx.config.urls.console, ctx.config.urls.admin])];
 
 const CHALLENGE_TTL = 5 * 60_000;
 export const MAX_CHALLENGES = 2000;
@@ -69,23 +69,32 @@ export function passkeyProfileProblem(profile: 'any' | 'device-bound', passkey: 
 }
 
 /**
- * Saves a new passkey once its response verifies. `stillAllowed` runs after that wait and before anything is written: the
- * caller's check that the session that asked is still live and still confirmed (ADR-0035). It throws to refuse.
+ * Saves a new passkey once its response verifies; a response that does not is a 400. `stillAllowed` runs after that wait
+ * and before anything is written: the caller's check that the session that asked is still live and still confirmed
+ * (ADR-0035). It throws to refuse. `added` writes the audit entry, kept with the passkey or neither is.
  */
-export async function completeRegistration(ctx: AppContext, userId: string, response: RegistrationResponseJSON, name: string, stillAllowed?: () => void) {
+export async function completeRegistration(ctx: AppContext, userId: string, response: RegistrationResponseJSON, name: string, { stillAllowed, added }: { stillAllowed: () => void; added: (name: string) => void }) {
   const pending = take(ctx, 'registration', `reg:${userId}`);
-  if (!pending) throw new Error('Passkey registration timed out. Start again.');
+  if (!pending) throw badRequest('Passkey registration timed out. Start again.');
   const verification = await verifyRegistrationResponse({
     response, expectedChallenge: pending.challenge, expectedOrigin: passkeyOrigins(ctx), expectedRPID: ctx.config.rpId, requireUserVerification: true,
-  });
-  if (!verification.verified || !verification.registrationInfo) throw new Error('The passkey could not be verified.');
+  }).catch((error: Error) => { throw badRequest(error.message); });
+  if (!verification.verified || !verification.registrationInfo) throw badRequest('The passkey could not be verified.');
   const { credential, credentialDeviceType, credentialBackedUp } = verification.registrationInfo;
   const unfit = passkeyProfileProblem(ctx.config.security.passkeyProfile, { deviceType: credentialDeviceType, backedUp: credentialBackedUp });
   if (unfit) throw new HttpError(400, unfit, 'passkey_profile');
-  stillAllowed?.();
-  ctx.db.prepare(
-    `INSERT INTO passkeys (id, user_id, public_key, counter, transports, device_type, backed_up, name, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
-  ).run(credential.id, userId, Buffer.from(credential.publicKey), credential.counter, JSON.stringify(credential.transports || []), credentialDeviceType, credentialBackedUp ? 1 : 0, name.slice(0, 80) || 'Passkey', now());
+  try {
+    ctx.db.transaction(() => {
+      stillAllowed();
+      ctx.db.prepare(
+        `INSERT INTO passkeys (id, user_id, public_key, counter, transports, device_type, backed_up, name, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
+      ).run(credential.id, userId, Buffer.from(credential.publicKey), credential.counter, JSON.stringify(credential.transports || []), credentialDeviceType, credentialBackedUp ? 1 : 0, name.slice(0, 80) || 'Passkey', now());
+      added(name);
+    }).immediate();
+  } catch (error) {
+    if (String((error as Error).message).includes('UNIQUE')) throw badRequest('That passkey is already added.');
+    throw error;
+  }
   return { id: credential.id, name };
 }
 

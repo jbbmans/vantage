@@ -52,10 +52,12 @@ const dayAfter = (d: string, n: number) => new Date(Date.parse(`${d}T00:00:00Z`)
 const upload = (token: string, data: string, filename: string) =>
   app.call('POST', '/api/me/imports', { token, raw: Buffer.from(data), headers: { 'content-type': 'text/csv', 'x-filename': filename } });
 
-// Each test's duty on a weekday of its own in March and April 2026 (3 points under version 1), so none reads as another's.
+// Each test's duty on a weekday of its own from March to May 2026 (3 points under version 1), so none is another's: one duty is
+// recorded once.
 const WEEKDAYS = ['2026-03-02', '2026-03-03', '2026-03-04', '2026-03-05', '2026-03-09', '2026-03-10', '2026-03-11', '2026-03-12', '2026-03-16', '2026-03-17', '2026-03-18', '2026-03-19',
   '2026-03-23', '2026-03-24', '2026-03-25', '2026-03-26', '2026-03-30', '2026-03-31', '2026-04-01', '2026-04-02', '2026-04-06', '2026-04-07', '2026-04-08', '2026-04-09',
-  '2026-04-13', '2026-04-14', '2026-04-15', '2026-04-16', '2026-04-20', '2026-04-21', '2026-04-22', '2026-04-23', '2026-04-27', '2026-04-28', '2026-04-29', '2026-04-30'];
+  '2026-04-13', '2026-04-14', '2026-04-15', '2026-04-16', '2026-04-20', '2026-04-21', '2026-04-22', '2026-04-23', '2026-04-27', '2026-04-28', '2026-04-29', '2026-04-30',
+  '2026-05-04', '2026-05-05', '2026-05-07', '2026-05-11', '2026-05-12', '2026-05-14', '2026-05-18', '2026-05-19', '2026-05-21', '2026-05-25', '2026-05-26', '2026-05-27'];
 let nextDay = 0;
 /** One duty as the form sends it: a DNCO in G8, 0800 to 1600, unless the test says otherwise. */
 const duty = (over: Record<string, unknown> = {}) => {
@@ -1316,7 +1318,7 @@ test('a duty’s files are part of what a reviewer decides: add one, remove one 
 
 test('an import that brings a duty with its file keeps step with the duty’s version, and so does its undo', async () => {
   // A duty moves on with each file (above). An import that makes a duty and then attaches its file leaves it one version
-  // on; its undo takes the file off first and must still find the duty as the import left it, not as one changed since.
+  // on; its undo leaves the file on the duty it takes away and must still find it as the import left it, not as one changed since.
   const giver = await app.register('rvfilesfrom', { rank_id: 'Cpl', last_name: 'Ibarra' });
   const taker = await app.register('rvfilesto', { rank_id: 'Cpl', last_name: 'Jensen' });
   await enroll(app, op.token, 'G8', giver.id);
@@ -1346,9 +1348,9 @@ test('an import that brings a duty with its file keeps step with the duty’s ve
 
   const undone = await post(taker.token, `/api/me/imports/${staged.body.id}/undo`);
   assert.equal(undone.status, 200, JSON.stringify(undone.body).slice(0, 400));
-  assert.deepEqual(undone.body.results.undone, { removed: 2, restored: 0, kept: 0 }, 'the file and its duty both come off: nothing reads as changed since');
+  assert.deepEqual(undone.body.results.undone, { removed: 1, restored: 0, kept: 0 }, 'the duty goes, with its file on it: nothing reads as changed since');
   assert.ok(rowOf('duties', made[0].id)!.deleted_at, 'the duty is in the recycle bin');
-  assert.equal((app.ctx.db.prepare("SELECT COUNT(*) AS n FROM attachments WHERE record_table = 'duties' AND record_id = ? AND deleted_at IS NULL").get(made[0].id) as { n: number }).n, 0);
+  assert.equal((app.ctx.db.prepare("SELECT COUNT(*) AS n FROM attachments WHERE record_table = 'duties' AND record_id = ? AND deleted_at IS NULL").get(made[0].id) as { n: number }).n, 1, 'so a restore brings both back');
 });
 
 test('an import’s review says where a duty really goes, and says when a duty will come in with no score', async () => {

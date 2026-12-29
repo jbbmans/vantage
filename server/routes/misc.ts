@@ -1,4 +1,5 @@
 import { Router } from 'express';
+import type { Request } from 'express';
 import type { AppContext } from '../context.ts';
 import { z } from 'zod';
 import { ingest, record } from '../services/telemetry.ts';
@@ -10,16 +11,19 @@ import { sendExport, type Authority } from '../services/exportLane.ts';
 import { scopeFor, can, PERMISSIONS, detailUnitsFor, subjectUnits } from '../authz/scope.ts';
 import { buildReport, periodBounds, subjectWhere, trackOf } from '../services/reports.ts';
 import { metricsReport, metricContributors, defaultPeriod } from '../services/metrics.ts';
-import { createDraft, listDrafts, readableDraft, listRevisions, getRevision, availableSources, saveRevision, revisionDrift, renderRevisionText, StaleSourceError } from '../services/reportStudio.ts';
+import { createDraft, listDrafts, readableDraft, listRevisions, getRevision, availableSources, citedNow, saveRevision, revisionDrift, renderRevisionText, StaleSourceError } from '../services/reportStudio.ts';
 import { buildAnalysisReport } from '../services/analytics.ts';
 import { marineStatistics } from '../services/statistics.ts';
 import { renderAnalysisPdf } from '../services/analyticsPdf.ts';
 import { renderReportPdf } from '../services/pdf.ts';
 import { manualPdf } from '../services/manualPdf.ts';
 import { VERSION } from '../version.ts';
+import { documentNumber } from '../../shared/documentName.ts';
 import { comparePeriods } from '../../shared/delta.ts';
 import { DEFAULT_PERIOD, dayKey, previousRange, rangeForPeriod } from '../../shared/metrics.ts';
 import { rangeOfDays } from '../../shared/dateRange.ts';
+import { text } from '../../shared/schemas.ts';
+import { REPORT_LIMITS } from '../../shared/api/misc.ts';
 import { checkRange, periodField, rangeDay, rangeFields } from '../lib/dateRange.ts';
 import { areasFor } from '../../shared/evaluationTracks.ts';
 import { printable } from '../../shared/writer/realize.ts';
@@ -31,8 +35,9 @@ import { periodClause } from '../services/timeframes.ts';
 import { runAiWorkflow, aiStatus, AiError, assertAiInputStillAllowed } from '../services/ai.ts';
 import { listMaradmins, maradminDetail, syncMaradmins, maradminSyncState } from '../services/maradmins.ts';
 import { audit, auditListedRecords } from '../services/audit.ts';
-import { notifyStaff } from '../services/notifications.ts';
+import { notifyStaff, recordLink } from '../services/notifications.ts';
 import { now } from '../lib/ids.ts';
+import { holdsName, namesOf } from '../lib/people.ts';
 import { zonedDay, zonedNow } from '../lib/clock.ts';
 import { listItems } from '../services/work.ts';
 import { todayOf, zoneOf } from '../lib/zone.ts';
@@ -142,7 +147,7 @@ function stillReportable(ctx: AppContext, now: Authority, userId: string, unitId
 
 // The period's days stay plain text here, so a bad one reaches the range rule, which names its field (ADR-0039).
 const draftSchema = z.object({
-  title: z.string().max(200),
+  title: text(REPORT_LIMITS.title),
   period_start: rangeDay,
   period_end: rangeDay,
   subject_id: z.string().max(64).nullable().optional(),
@@ -166,25 +171,33 @@ miscRouter.post('/studio/reports', wrap((req, res) => {
   res.status(201).json(draft satisfies ReportDraft);
 }));
 
+/** Opening a shared written report is a read of the Marine it is about: logged for anyone but them and its author. */
+function auditReportRead(req: Request, draft: ReportDraft, detail?: string) {
+  if (draft.user_id === req.user.id || draft.subject_id === req.user.id) return;
+  audit(req.ctx, { actor_id: req.user.id, action: 'view_report', entity: 'report_drafts', entity_id: draft.id, subject_id: draft.subject_id, unit_id: draft.unit_id, detail, ip: clientIp(req) });
+}
+
 miscRouter.get('/studio/reports/:id', wrap((req, res) => {
   const scope = scopeFor(req.ctx, req.user, req);
   const draft = readableDraft(req.ctx, req.user, scope, String(req.params.id));
   const revisions = listRevisions(req.ctx, draft.id);
   const latest = draft.latest_revision ? getRevision(req.ctx, draft.id, draft.latest_revision) : null;
+  auditReportRead(req, draft);
   res.json({
     draft, revisions, latest,
     sources: availableSources(req.ctx, req.user, scope, draft),
+    cited: citedNow(req.ctx, req.user, scope, draft, latest),
     drift: draft.latest_revision ? revisionDrift(req.ctx, draft.id, draft.latest_revision, latest) : [],
   } satisfies ReportDraftView);
 }));
 
 const revisionSchema = z.object({
-  title: z.string().max(200).optional(),
+  title: text(REPORT_LIMITS.title).optional(),
   period_start: rangeDay,
   period_end: rangeDay,
-  note: z.string().max(500).nullable().optional(),
+  note: text(REPORT_LIMITS.note).nullable().optional(),
   base_revision: z.coerce.number().int().nullable().optional(),
-  sections: z.array(z.object({ heading: z.string().max(200), body: z.string().max(20000), source_ids: z.array(z.string().max(64)).max(200).optional() })).max(40),
+  sections: z.array(z.object({ heading: text(REPORT_LIMITS.heading), body: text(REPORT_LIMITS.body), source_ids: z.array(z.string().max(64)).max(200).optional() })).max(40),
   sources: z.array(z.object({ table: z.string().max(40), id: z.string().max(64), version: z.coerce.number().int() })).max(400),
 });
 
@@ -206,6 +219,7 @@ miscRouter.get('/studio/reports/:id/revisions/:revision', wrap((req, res) => {
   const draft = readableDraft(req.ctx, req.user, scope, String(req.params.id));
   const revision = getRevision(req.ctx, draft.id, Number(req.params.revision));
   if (!revision) throw notFound('No such revision.');
+  auditReportRead(req, draft, `revision ${revision.revision}`);
   res.json({ draft, revision, drift: revisionDrift(req.ctx, draft.id, revision.revision, revision) } satisfies RevisionRead);
 }));
 
@@ -281,14 +295,10 @@ miscRouter.get('/metrics/contributors', wrap((req, res) => {
   if (!metricId) throw badRequest('Name the metric to open.');
   const { scope, opts } = metricTarget(req);
   const list = metricContributors(req.ctx, req.user, scope, { ...opts, metricId, month: month ?? null });
-  // Another Marine's records, listed by title and id, are a read of theirs, as any list of records is: one list_records
-  // entry for each unit they came from, at most every five minutes (auditListedRecords). Their figures alone are not.
-  if (opts.subjectId && opts.subjectId !== req.user.id) {
-    for (const table of ['activities', 'trainings'] as const) {
-      const listed = list.records.filter((r) => r.table === table).map((r) => ({ user_id: r.user_id, unit_id: r.unit_id }));
-      if (listed.length) auditListedRecords(req.ctx, req.user.id, table, listed, clientIp(req));
-    }
-  }
+  // Another Marine's records, listed by title and id, are a read of theirs, as any list of records is, whether one Marine
+  // was named or a unit's figure was opened: one list_records entry for each Marine and unit they came from, at most every
+  // five minutes, and none for the reader's own (auditListedRecords). The figures alone are not.
+  for (const table of ['activities', 'trainings'] as const) auditListedRecords(req.ctx, req.user.id, table, list.records.filter((r) => r.table === table), clientIp(req));
   res.json(list satisfies MetricContributorList);
 }));
 
@@ -311,7 +321,7 @@ miscRouter.get('/reports/delta', wrap((req, res) => {
   const trainings = req.ctx.db.prepare(`SELECT date, end_date, ongoing, hours FROM trainings WHERE ${where} AND deleted_at IS NULL AND ${t.sql}`).all(...params, ...t.params) as Array<{ date: string | null; end_date: string | null; ongoing: number; hours: number | null }>;
   const goals = req.ctx.db.prepare(`SELECT status FROM goals WHERE ${where} AND deleted_at IS NULL`).all(...params) as Array<{ status: string }>;
   const track = q.track || trackOf(req.ctx, userId);
-  res.json(comparePeriods(activities as never, range, { areas: areasFor(track), awards, trainings, goals }) satisfies Comparison);
+  res.json(comparePeriods(activities as never, range, { areas: areasFor(track), awards, trainings, goals, metrics: req.ctx.runtime.metrics }) satisfies Comparison);
 }));
 
 miscRouter.get('/reports/analysis', wrap((req, res) => {
@@ -475,24 +485,28 @@ miscRouter.get('/search', wrap((req, res) => {
   const scope = scopeFor(req.ctx, req.user, req);
   const like = `%${q.replace(/[\\%_]/g, '\\$&')}%`;
   const results: SearchResult[] = [];
-  const own = (table: string, titleCol: string, subCol: string, to: (id: string) => string, type: string) => {
+  // Each opens its record at the address a notification gives it, never the list it is in.
+  const own = (table: string, titleCol: string, subCol: string, type: string) => {
     const rows = req.ctx.db.prepare(`SELECT id, ${titleCol} AS title, ${subCol} AS subtitle FROM ${table} WHERE user_id = ? AND deleted_at IS NULL AND (${titleCol} LIKE ? ESCAPE '\\' COLLATE NOCASE) ORDER BY updated_at DESC LIMIT 6`).all(req.user.id, like) as Array<{ id: string; title: string; subtitle: string | null }>;
-    for (const r of rows) results.push({ type, id: r.id, title: r.title, subtitle: r.subtitle, to: to(r.id) });
+    for (const r of rows) results.push({ type, id: r.id, title: r.title, subtitle: r.subtitle, to: recordLink(table, r.id) });
   };
   // Cases first: a document number from an email is the most common thing anyone types here. Same scope as the queue.
   for (const w of listItems(req.ctx, req.user, scope, { q, limit: 8, sort: 'updated_at', direction: 'desc' }).items) {
-    const ref = w.reference || w.natural_key;
+    const ref = documentNumber(w);
     results.push({ type: 'work', id: w.id, title: ref && ref !== w.title ? `${ref} · ${w.title}` : w.title, subtitle: [humanStage(w), w.due_date ? `due ${w.due_date}` : null].filter(Boolean).join(' · ') || null, to: `/work/items/${w.id}` });
   }
-  own('activities', 'title', 'date', (id) => `/records/${id}`, 'activity');
-  own('tasks', 'title', 'status', (id) => `/records/tasks/${id}`, 'task');
-  own('projects', 'name', 'status', () => '/work/projects', 'project');
-  own('goals', 'title', 'status', () => '/goals', 'goal');
-  own('awards', 'name', 'status', () => '/career/awards', 'award');
-  own('trainings', 'title', 'date', () => '/career/training', 'training');
+  own('activities', 'title', 'date', 'activity');
+  own('tasks', 'title', 'status', 'task');
+  own('projects', 'name', 'status', 'project');
+  own('goals', 'title', 'status', 'goal');
+  own('awards', 'name', 'status', 'award');
+  own('trainings', 'title', 'date', 'training');
   if (scope.readableUnitIds.length) {
     const ph = scope.readableUnitIds.map(() => '?').join(',');
-    const people = req.ctx.db.prepare(`SELECT DISTINCT u.id, u.first_name, u.last_name, r.abbr AS rank_abbr FROM users u JOIN unit_members um ON um.user_id = u.id LEFT JOIN ranks r ON r.id = u.rank_id WHERE u.active = 1 AND um.unit_id IN (${ph}) AND (u.last_name LIKE ? ESCAPE '\\' COLLATE NOCASE OR u.first_name LIKE ? ESCAPE '\\' COLLATE NOCASE) LIMIT 6`).all(...scope.readableUnitIds, like, like) as Array<{ id: string; first_name: string; last_name: string; rank_abbr: string | null }>;
+    const named = holdsName(namesOf('u'), q);
+    const people = req.ctx.db.prepare(`SELECT u.id, u.first_name, u.last_name, r.abbr AS rank_abbr FROM users u LEFT JOIN ranks r ON r.id = u.rank_id
+      WHERE u.active = 1 AND u.id IN (SELECT um.user_id FROM unit_members um WHERE um.unit_id IN (${ph})) AND ${named.sql}
+      ORDER BY lower(u.last_name), lower(u.first_name), u.id LIMIT 6`).all(...scope.readableUnitIds, ...named.params) as Array<{ id: string; first_name: string; last_name: string; rank_abbr: string | null }>;
     for (const p of people) results.push({ type: 'person', id: p.id, title: `${p.rank_abbr || ''} ${p.last_name}, ${p.first_name}`.trim(), subtitle: null, to: `/team/${p.id}` });
   }
   const maradmins = req.ctx.db.prepare(`SELECT id, number, title FROM maradmins WHERE title LIKE ? ESCAPE '\\' COLLATE NOCASE OR number LIKE ? ESCAPE '\\' LIMIT 5`).all(like, like) as Array<{ id: string; number: string; title: string }>;

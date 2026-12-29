@@ -6,17 +6,21 @@ import { Button, EmptyState, Select, Skeleton } from '@/components/ui/primitives
 import { QueryFailure } from '@/components/QueryFailure';
 import { appHref } from '@/lib/links';
 import * as api from '@/lib/api';
+import { readFailed } from '@/lib/loadState';
 import type { Identity } from '@/lib/queries';
+import { NO_VALUE } from '../../shared/metrics';
 import { PERMISSIONS, has } from '../../shared/permissions';
 import type { teamConsoleUnits } from '../../shared/teamConsole';
 
 type Team = ReturnType<typeof teamConsoleUnits>[number];
+// Each of these reads is logged, so it is kept a minute and not made again on returning to the window.
+const AUDITED_READ = { staleTime: 60_000, refetchOnWindowFocus: false, retry: false } as const;
 const teamName = (team: Team) => team.unit_short || team.unit_name;
 const teamLink = (path: string, id: string) => appHref(`${path}?unit=${encodeURIComponent(id)}`);
 
 function TeamHome({ team, identity }: { team: Team; identity: Identity }) {
   const id = team.unit_id;
-  const query = useQuery({ queryKey: ['team-console-dashboard', id], queryFn: () => api.unitDashboard(id), retry: false });
+  const query = useQuery({ queryKey: ['team-console-dashboard', id], queryFn: () => api.unitDashboard(id), ...AUDITED_READ });
   const bits = identity.permissions[id] ?? 0;
   const links = [
     { label: 'Team workload', path: '/team/workload', allowed: has(bits, PERMISSIONS.VIEW_RECORDS) },
@@ -25,12 +29,12 @@ function TeamHome({ team, identity }: { team: Team; identity: Identity }) {
     { label: 'Unit access log', path: '/team/access-log', allowed: has(bits, PERMISSIONS.VIEW_AUDIT) },
   ];
   if (query.isPending) return <Skeleton className="h-64" />;
-  if (query.error || !query.data) return <QueryFailure error={query.error} onRetry={() => query.refetch()} what="The team dashboard" />;
+  if (readFailed(query) || !query.data) return <QueryFailure error={query.error} onRetry={() => query.refetch()} what="The team dashboard" />;
   const t = query.data.totals;
   return <div className="space-y-4">
     <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
       {[
-        ['Personnel', t.members], ['Open tasks', t.open_tasks], ['Counseling due', t.counseling_due], ['Readiness reported', t.readiness_reported],
+        ['Personnel', t.members], ['Open tasks', t.open_tasks], ['Counseling due', t.counseling_due], ['Readiness reported', t.readiness_reported == null ? NO_VALUE : `${t.readiness_reported}/${t.readiness_members}`],
       ].map(([label, value]) => <div className="card p-4" key={label}><p className="text-xs text-ink-3">{label}</p><p className="mt-1 text-2xl font-semibold text-ink">{value}</p></div>)}
     </div>
     <div className="card p-4"><h2 className="font-semibold">Team operations</h2><p className="mt-1 text-sm text-ink-3">Open the existing operational pages with your team's permissions. Instance settings and other teams are not part of this console.</p>
@@ -41,9 +45,9 @@ function TeamHome({ team, identity }: { team: Team; identity: Identity }) {
 
 function TeamRoster({ team }: { team: Team }) {
   const id = team.unit_id;
-  const query = useQuery({ queryKey: ['team-console-roster', id], queryFn: () => api.personnelRoster(id), retry: false });
+  const query = useQuery({ queryKey: ['team-console-roster', id], queryFn: () => api.personnelRoster(id), ...AUDITED_READ });
   if (query.isPending) return <Skeleton className="h-64" />;
-  if (query.error || !query.data) return <QueryFailure error={query.error} onRetry={() => query.refetch()} what="The team roster" />;
+  if (readFailed(query) || !query.data) return <QueryFailure error={query.error} onRetry={() => query.refetch()} what="The team roster" />;
   return <div className="card overflow-hidden">
     <ul className="divide-y divide-line">{query.data.rows.map((m) => <li key={m.id} className="flex flex-wrap items-center justify-between gap-3 p-4">
       <div className="min-w-0"><p className="font-medium">{[m.rank_abbr, m.first_name, m.last_name].filter(Boolean).join(' ')}</p><p className="text-xs text-ink-3">{m.team_label} · {m.assignment.billet || 'No billet assigned'}</p><p className="text-xs text-ink-3">{m.roles.map((r) => r.name).join(', ')}</p></div>

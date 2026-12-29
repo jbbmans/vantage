@@ -1,4 +1,4 @@
-import { expect, type APIRequestContext, type Page } from '@playwright/test';
+import { expect, type APIRequestContext, type Locator, type Page, type Route } from '@playwright/test';
 
 export const PASSWORD = 'cobalt-orbit-velvet-anchor-927';
 export const OPERATOR = { username: 'bolger', first_name: 'Evan', last_name: 'Bolger', unit_name: 'G-8 Comptroller', unit_short_name: 'G8' };
@@ -20,7 +20,14 @@ export async function wholeCaseView(page: Page) {
   await page.addInitScript(() => { try { localStorage.setItem('vantage.caseView', 'extended'); } catch { /* no storage */ } });
 }
 
+/**
+ * Leaves the page before somebody else signs in on it. A page the last person left open starts again by itself once it
+ * sees who is signed in now (src/lib/api/client.ts), and that would cut off the load the test asks for next.
+ */
+export const leavePage = (page: Page) => page.goto('about:blank');
+
 export async function loginAs(page: Page, username: string, password = PASSWORD) {
+  await leavePage(page);
   const res = await page.request.post('/api/auth/login', { headers: H, data: { username, password } });
   expect(res.ok(), await res.text()).toBeTruthy();
   const body = await res.json();
@@ -31,6 +38,7 @@ export async function loginAs(page: Page, username: string, password = PASSWORD)
 }
 
 export async function registerAs(page: Page, username: string, extra: Record<string, unknown> = {}) {
+  await leavePage(page);
   const res = await page.request.post('/api/auth/register', { headers: H, data: { username, password: PASSWORD, first_name: username.charAt(0).toUpperCase() + username.slice(1), last_name: 'Marine', rank_id: 'LCpl', ...extra } });
   expect(res.ok(), await res.text()).toBeTruthy();
   await wholeCaseView(page);
@@ -63,12 +71,45 @@ export function instanceDay(offset = 0) {
   return new Date(Date.parse(`${get('year')}-${get('month')}-${get('day')}T00:00:00Z`) - offset * 86_400_000).toISOString().slice(0, 10);
 }
 
+/**
+ * A press as a person makes it: aimed, and held for a moment. A page that moves or covers itself as a field loses the
+ * focus does so while the button is down, and Playwright's own click is over before that.
+ */
+export async function pressAndHold(page: Page, target: Locator) {
+  const at = (await target.boundingBox())!;
+  await page.mouse.move(at.x + at.width / 2, at.y + at.height / 2);
+  await page.mouse.down();
+  await page.waitForTimeout(80);
+  await page.mouse.up();
+}
+
 export async function quickLog(page: Page, text: string) {
   await page.keyboard.press('n');
   const dialog = page.getByRole('dialog', { name: 'Log activity' });
   await expect(dialog).toBeVisible();
   await dialog.getByLabel('What did you do?').fill(text);
   return dialog;
+}
+
+const longAgo: string[] = [];
+/**
+ * A document nobody holds, due so long ago that it is among the five Today lists. The suite shares one database, and five
+ * of these left behind would keep every later test's own document off that list: a spec that makes them clears them away
+ * after each test, with `test.afterEach(clearLongAgo)`.
+ */
+export async function dueLongAgo(page: Page, data: { reference: string; title: string; due_date: string }) {
+  const made = await page.request.post('/api/work/items', { headers: H, data: { unit_id: 'G8', ...data } });
+  expect(made.ok(), await made.text()).toBeTruthy();
+  const item = (await made.json()) as { id: string };
+  longAgo.push(item.id);
+  return item;
+}
+
+export async function clearLongAgo({ page }: { page: Page }) {
+  const ids = longAgo.splice(0);
+  if (!ids.length) return;
+  const gone = await page.request.post('/api/work/items/delete', { headers: H, data: { ids } });
+  expect(gone.ok(), await gone.text()).toBeTruthy();
 }
 
 /**
@@ -81,4 +122,21 @@ export async function joinUnit(leader: APIRequestContext, member: APIRequestCont
   const { code } = await made.json();
   const joined = await member.post(`/api/org/join-codes/${encodeURIComponent(code)}/join`, { headers: H });
   expect(joined.ok(), await joined.text()).toBeTruthy();
+}
+
+/**
+ * Holds the next answer to a `method` request at `path` until the function this gives back is called: a slow line, in which
+ * a dialog can be left and another opened before the first one's answer is in.
+ */
+export async function holdAnswer(page: Page, path: RegExp, { method = 'POST', answered = (route) => route.continue() }: { method?: string; answered?: (route: Route) => Promise<void> } = {}) {
+  let answer = () => {};
+  const held = new Promise<void>((resolve) => { answer = resolve; });
+  let taken = false;
+  await page.route(path, async (route) => {
+    if (taken || route.request().method() !== method) { await route.fallback(); return; }
+    taken = true;
+    await held;
+    await answered(route);
+  });
+  return () => answer();
 }

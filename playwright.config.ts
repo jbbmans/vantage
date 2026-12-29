@@ -11,11 +11,17 @@ export default defineConfig({
   fullyParallel: false,
   workers: 1,
   retries: 0,
+  // On a developer's machine .only is a way to work. In CI it would skip every other test and still pass.
+  forbidOnly: Boolean(process.env.CI),
   reporter: [['list']],
   use: {
     baseURL: `http://localhost:${port}`,
     trace: 'retain-on-failure',
     screenshot: 'only-on-failure',
+    // The app's service worker takes a page over a moment after it first loads, and page.route never sees a request made
+    // around then: the server's own answer comes in place of the test's. The worker passes every /api/ request on
+    // untouched, so a test is the same without it. 05-offline.spec.ts, whose subject it is, and the phone project keep it.
+    serviceWorkers: 'block',
     launchOptions: executablePath ? { executablePath } : {},
   },
   webServer: {
@@ -27,6 +33,6 @@ export default defineConfig({
   },
   projects: [
     { name: 'desktop', use: { ...devices['Desktop Chrome'], channel: undefined }, testIgnore: /mobile\.spec\.ts/ },
-    { name: 'mobile', use: { ...devices['Pixel 7'] }, testMatch: /mobile\.spec\.ts/ },
+    { name: 'mobile', use: { ...devices['Pixel 7'], serviceWorkers: 'allow' }, testMatch: /mobile\.spec\.ts/ },
   ],
 });

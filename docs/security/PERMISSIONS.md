@@ -95,7 +95,7 @@ their own.
 | Role | What it is for |
 |---|---|
 | Lead Unit Manager | A Unit Manager who also assigns the Unit Instance’s roles, decides whether Vantage support needs approval, and runs retention, holds and the privacy inventory. Does not read Marines’ records. |
-| Unit Manager | Runs the Unit Instance’s structure and configuration: members, units and teams, billets, unit roles, duty and training configuration, work settings, the personnel feed and its exports. Does not read Marines’ records. |
+| Unit Manager | Runs the Unit Instance’s structure and configuration: members, units and teams, billets, unit roles, duty and training configuration, work settings, the personnel feed and its exports. Reads the audit trail. Does not read Marines’ records. |
 | Records Officer | Retention schedules, legal holds, the privacy inventory and the audit trail. |
 | Unit Auditor | Reads the audit trail and the privacy inventory. Changes nothing. |
 
@@ -124,6 +124,22 @@ Three Unit Instance permissions carry a structural unit permission into every un
 | **Members** | Manage members |
 | **Units** | Manage units |
 | **Unit roles** | Manage roles |
+
+## The Team console
+
+A Fire Team Leader who holds no Unit Instance role is admitted to the Team console, at the address of the Unit Manager
+console. Admission is decided afresh from three things, all in the same unit (`shared/teamConsole.ts`):
+
+- they are a member of the unit, and it is not the top unit of its Unit Instance;
+- their billet there is Fire Team Leader. Capitals, spaces and punctuation are ignored; any other wording, Assistant
+  Fire Team Leader for one, does not count;
+- they lead the unit, or roles granted to them in that unit, above the default Marine role, carry **View shared records**, **Open member records**, **Counsel members** and **Post tasks and projects**
+  between them. A role held in a unit above it does not count.
+
+Losing any one of them closes it. It is not offered in the demonstration. Admission grants nothing: the console shows
+the team’s dashboard and roster and links to the app’s own pages, and each is read under the unit permissions the
+person already holds there. It opens no Unit Instance settings and no team they are not admitted for. Someone who also
+holds a Unit Instance role opens the Unit Manager console, which offers the Team console beside it.
 
 ## Platform permissions
 
@@ -216,12 +232,12 @@ Vantage staff only. Every route asks the person to confirm it is them, as the co
 | POST | `/api/platform/email/test` | Email | Yes | None | Sends one test message. The mail log (email_log) records it, not the audit trail. |
 | POST | `/api/platform/orgs` | Unit Instances | Yes | `organization_created` |  |
 | PATCH | `/api/platform/orgs/:orgId` | Unit Instances | Yes | `organization_updated` |  |
-| POST | `/api/platform/orgs/:orgId/status` | Unit Instances | Yes | `organization_restored`, `organization_suspended`, `organization_archived` |  |
+| POST | `/api/platform/orgs/:orgId/status` | Unit Instances | Yes | `organization_restored`, `organization_suspended`, `organization_archived`, `vantage_access_withdrawn`, `vantage_access_ended` |  |
 | POST | `/api/platform/orgs/:orgId/owner` | Unit Instances | Yes | `org_owner_named`, `platform_owner_named` |  |
 | POST | `/api/platform/demo-instances` | Unit Instances | Yes | `demo_instance_created`, `organization_created` | A Unit Instance of invented people, work and records (ADR-0076); its invented people never sign in. |
 | POST | `/api/platform/demo-instances/:orgId/people` | Unit Instances | Yes | `demo_person_added` | Only into a demonstration instance: an ordinary account each, made with a temporary password unless the email has one, and the access chosen until a date. What the access reads is invented. |
 | DELETE | `/api/platform/demo-instances/:orgId/people/:userId` | Unit Instances | Yes | `demo_access_ended`, `unit_leader_ended`, `org_role_ended`, `work_claim_released_on_departure` | The account stays the person’s. |
-| POST | `/api/platform/demo-instances/:orgId/fresh-copy` | Unit Instances | Yes | `demo_instance_refreshed`, `demo_instance_created`, `organization_created`, `organization_archived`, `unit_leader_ended`, `org_role_ended`, `work_claim_released_on_departure` | A new instance from the invented data with the same people; the old one archived, nothing deleted. |
+| POST | `/api/platform/demo-instances/:orgId/fresh-copy` | Unit Instances | Yes | `demo_instance_refreshed`, `demo_instance_created`, `organization_created`, `organization_archived`, `vantage_access_withdrawn`, `vantage_access_ended`, `unit_leader_ended`, `org_role_ended`, `work_claim_released_on_departure` | A new instance from the invented data with the same people; the old one archived, nothing deleted. |
 | POST | `/api/platform/orgs/:orgId/managers` | Unit Manager assignment | Yes | `org_role_granted`, `platform_manager_assigned` |  |
 | DELETE | `/api/platform/orgs/:orgId/managers/:userId/:role` | Unit Manager assignment | Yes | `org_role_revoked`, `platform_manager_removed` |  |
 | POST | `/api/platform/accounts/:userId/unlock` | Account support | Yes | `account_unlock` |  |
@@ -237,7 +253,7 @@ Vantage staff only. Every route asks the person to confirm it is them, as the co
 | POST | `/api/platform/credential-approvals/:id/cancel` | Account support | Yes | `credential_change_cancelled` | The requester only. |
 | POST | `/api/platform/accounts/sign-in-details` | Account support | Yes | `sign_in_details_sent` |  |
 | POST | `/api/platform/staff` | Vantage staff | Yes | `staff_role_granted` |  |
-| DELETE | `/api/platform/staff/:userId/:role` | Vantage staff | Yes | `staff_role_revoked` |  |
+| DELETE | `/api/platform/staff/:userId/:role` | Vantage staff | Yes | `staff_role_revoked`, `vantage_access_withdrawn`, `vantage_access_ended` |  |
 | POST | `/api/platform/access` | Request Vantage access | Yes | `vantage_access_requested`, `vantage_access_started` |  |
 | POST | `/api/platform/access/:id/end` | Request Vantage access | Yes | `vantage_access_withdrawn`, `vantage_access_ended` | One’s own access; another staff member’s with platform.staff. |
 | POST | `/api/platform/integrity/anchor` | Platform settings | Yes | `case_history_anchor`, `case_history_anchor_requested`, `audit_chain_anchored` |  |
@@ -275,10 +291,10 @@ One Unit Instance at a time, by its id in the path, for those who hold the Unit 
 | POST | `/api/orgs/:orgId/members/:userId/unlock` | Members | Yes | `account_unlock` |  |
 | POST | `/api/orgs/:orgId/members/:userId/logout` | Members | Yes | `force_logout`, `shared_account_notice` |  |
 | DELETE | `/api/orgs/:orgId/members/:userId` | Members | Yes | `removed_from_organization`, `unit_leader_ended`, `org_role_ended`, `work_claim_released_on_departure` |  |
-| POST | `/api/orgs/:orgId/accounts/import` | Members | Yes | `accounts_imported`, `account_imported`, `create_unit`, `unit_role_withheld` | Writes only when applied (apply=1); a plan writes nothing. |
+| POST | `/api/orgs/:orgId/accounts/import` | Members | Yes | `accounts_imported`, `account_imported`, `create_unit`, `unit_role_withheld`, `upload_rejected` | Writes only when applied (apply=1); a plan writes nothing. |
 | POST | `/api/orgs/:orgId/accounts/sign-in-details` | Members | Yes | `sign_in_details_sent` |  |
 | POST | `/api/orgs/:orgId/units/:unitId/leader` | Units | Yes | `unit_leader_set` |  |
-| POST | `/api/orgs/:orgId/personnel/sync` | Personnel feed | Yes | `personnel_sync_planned`, `personnel_sync`, `personnel_sync_update`, `personnel_profile_updated`, `personnel_separated`, `personnel_reactivated`, `personnel_restored`, `org_role_restored`, `unit_leader_set`, `unit_leader_ended`, `org_role_ended`, `work_claim_released_on_departure` | Separating a Unit Instance role holder also takes org.owners. |
+| POST | `/api/orgs/:orgId/personnel/sync` | Personnel feed | Yes | `personnel_sync_planned`, `personnel_sync`, `personnel_sync_update`, `personnel_profile_updated`, `personnel_separated`, `personnel_reactivated`, `personnel_restored`, `org_role_restored`, `unit_leader_set`, `upload_rejected`, `unit_leader_ended`, `org_role_ended`, `work_claim_released_on_departure` | Separating a Unit Instance role holder also takes org.owners. |
 | POST | `/api/orgs/:orgId/personnel/link` | Personnel feed | Yes | `personnel_link`, `personnel_unlink` | A Unit Instance role holder’s CAC is org.owners’ to change. |
 | PUT | `/api/orgs/:orgId/retention/schedule` | Retention | Yes | `retention_schedule_saved` |  |
 | POST | `/api/orgs/:orgId/retention/run` | Retention | Yes | `disposition_run` | Writes only when applied (apply=1) and something was disposed of. |
@@ -319,7 +335,7 @@ One unit at a time: a unit permission held there or above it, or carried there b
 | DELETE | `/api/org/units/:unitId` | Manage units | When it rests on Unit Instance authority | `archive_unit`, `unit_leader_ended`, `org_role_ended`, `work_claim_released_on_departure` |  |
 | POST | `/api/org/units/:unitId/owner` | The unit’s leader, or Units | When it rests on Unit Instance authority | `transfer_ownership` |  |
 | POST | `/api/org/units/:unitId/members` | Manage members | When it rests on Unit Instance authority | `add_member`, `unit_role_withheld` | Only Marines the caller already leads in the Unit Instance; anyone else is invited. |
-| POST | `/api/org/units/:unitId/members/by-username` | Manage members | When it rests on Unit Instance authority | `invite_created`, `add_member` | An active account by its exact username: an invitation in their notices, or, only for someone already in the same Unit Instance, added at once and told who did it. Never one’s own. |
+| POST | `/api/org/units/:unitId/members/by-username` | Manage members | When it rests on Unit Instance authority | `invite_created`, `add_member`, `unit_role_withheld` | An active account by its exact username: an invitation in their notices, or, only for someone already in the same Unit Instance, added at once and told who did it. Never one’s own. |
 | PUT | `/api/org/units/:unitId/members/:userId` | Manage members | When it rests on Unit Instance authority | `edit_membership` | Billet, primary unit, assignment dates, supervisor and check-in, above the Marine’s position; the Marine’s own billet and primary unit only for themselves (ADR-0017). |
 | POST | `/api/org/units/:unitId/members/:userId/responsibilities` | Manage members | When it rests on Unit Instance authority | `add_responsibility` | Above the Marine’s position; never one’s own. |
 | POST | `/api/org/responsibilities/:id/end` | Manage members | When it rests on Unit Instance authority | `end_responsibility` | MANAGE_MEMBERS in a unit of the Marine in that Unit Instance, above their position; never one’s own. |

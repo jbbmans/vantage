@@ -7,6 +7,7 @@ import { CAREER_CATEGORIES, CAREER_STATUSES } from './record.ts';
 import { isDrawnFromWork, trainingType } from './recordKinds.ts';
 import { timeframeProblems, isTimeframed, TIMEFRAMES } from './timeframe.ts';
 import { capitalize } from './metrics.ts';
+import { showsNoFigure } from './sheetValues.ts';
 import { SCORING_CONDITIONS } from './dutyScoring.ts';
 import { DUTY_STATUSES } from './duty.ts';
 import { goalSchema } from './schemas.ts';
@@ -438,19 +439,15 @@ export interface ReadRow { record: Record<string, unknown>; problem: string | nu
  */
 export function readRow(table: ImportTable, row: Record<string, string>, mapping: Record<string, string>): ReadRow {
   if (table === 'activities') {
-    const { records, problems } = applyMapping([row], mapping, { undated: true });
-    const record = (records[0] ?? {}) as unknown as Record<string, unknown>;
-    if (records.length && !record.date) record.date = null;
+    const { records, problems, refused: [refused] } = applyMapping([row], mapping, { undated: true });
+    const record = (records[0] ?? refused.read) as unknown as Record<string, unknown>;
+    if (!record.date) record.date = null;
     if (!mapping.status) delete record.status;
     if (!mapping.visibility || !record.visibility) delete record.visibility;
     for (const key of ['category', 'eval_area', 'quantity', 'unit_label', 'dollar_amount', 'dollar_type', 'result', 'organization', 'system', 'notes', 'evidence_links']) if (!mapping[key]) delete record[key];
     if (mapping.unit_id) record.unit_id = cell(row, mapping.unit_id) || null;
-    if (!records.length) {
-      // applyMapping refuses the row; read what it could so the row can be corrected.
-      const loose: Record<string, unknown> = {};
-      for (const [field, column] of Object.entries(mapping)) if (column) loose[field] = cell(row, column);
-      return { record: loose, problem: capitalize(problems[0]?.issue ?? 'unreadable row'), fieldErrors: problems[0]?.issue.includes('title') ? { title: 'Required.' } : { date: problems[0]?.issue ?? 'Unreadable.' } };
-    }
+    // A row refused holds what was read of it and the text of each cell that was not, so those cells alone are corrected.
+    if (refused) return { record: { ...record, ...refused.unread }, problem: capitalize(problems[0].issue), fieldErrors: refused.fieldErrors };
     return { record, problem: null, fieldErrors: {} };
   }
   const columns = RECORD_COLUMNS[table];
@@ -490,6 +487,7 @@ const cell = (row: Record<string, string>, header: string) => unprotectCell(Stri
 export function readCell(column: TransferColumn, raw: string): { value: unknown; error?: string } {
   // An empty set of pairs is none (a goal's filters are never null).
   if (!raw) return { value: column.kind === 'flag' ? 0 : column.kind === 'json' ? {} : column.kind === 'list' ? [] : null };
+  if ((column.kind === 'number' || column.kind === 'date' || column.kind === 'time') && showsNoFigure(raw)) return { value: null };
   switch (column.kind) {
     case 'date': { const d = toISODate(raw); return d ? { value: d } : { value: null, error: 'Not a date this reads (use YYYY-MM-DD or MM/DD/YYYY).' }; }
     case 'time': { const t = toTime(raw); return t ? { value: t } : { value: null, error: 'Not a time (use 0800 or 08:00).' }; }
@@ -575,6 +573,8 @@ export interface ImportReviewRow {
   placement: 'kept' | 'private' | 'own_unit' | null;
   /** The record here it matches; for an update, the version it was reviewed at. */
   duplicateOf?: { table: ImportTable; id: string; title: string; version?: number } | null;
+  /** The record here it matches is deleted: held back until it is restored, and no file is put on it. */
+  deleted?: boolean;
   /** Who the file says wrote it, when that is not the person. */
   author?: string | null;
   /** The record as read, for a correction. */
@@ -586,7 +586,7 @@ export interface ImportReview {
   filename: string | null; source: 'vantage_json' | 'vantage_zip' | 'csv' | 'xlsx'; size_bytes: number; created_at: string;
   committed_at: string | null; undone_at: string | null;
   /** For a Vantage file: whose it says it is, and when it was made. */
-  exported: { username: string | null; exported_at: string | null; display_name: string | null } | null;
+  exported: { username: string | null; name?: string | null; exported_at: string | null; display_name: string | null } | null;
   notes: string[];
   sheets: Array<{ name: string; table: ImportTable | 'profile' | 'skip' | 'record_type'; routedBy: 'sheet' | 'file' | 'record_type' | 'headers' | 'chosen' | 'none'; headers: string[]; mapping: Record<string, string>; rows: number }>;
   rows: ImportReviewRow[];
@@ -597,11 +597,14 @@ export interface ImportReview {
   notImported: Array<{ key: string; label: string; count: number; reason: string }>;
   placement: 'keep' | 'private';
   results: ImportResults | null;
+  /** Of an import still waiting: which review this is. The page sends it back with Import, which goes by the review it shows. */
+  stamp?: string;
 }
 
 export interface ImportResults {
   created: Record<string, number>; updated: Record<string, number>; attachments: number; profile: string[]; skipped: number;
-  undone?: { removed: number; restored: number; kept: number } | null;
+  /** `files`: taken off records that stay, left out when there were none. An undo made before files were counted apart has them in `removed`. */
+  undone?: { removed: number; restored: number; kept: number; files?: number } | null;
 }
 
 export interface ImportSummary {

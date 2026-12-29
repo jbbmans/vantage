@@ -24,6 +24,11 @@ export const queryClient = new QueryClient({
     mutations: { retry: false, networkMode: 'always' },
   },
 });
+// Where someone was in the queue is kept until they sign out, which clears this cache, and not for the usual ten minutes:
+// a document often takes longer than that to work, and there is nowhere to read it from again.
+queryClient.setQueryDefaults(['queue-return'], { gcTime: Infinity });
+// So is whether the whole of Today's list was open, for the same reason.
+queryClient.setQueryDefaults(['today-return'], { gcTime: Infinity });
 
 export type { Identity, UnitView } from '../../shared/api/me';
 
@@ -198,16 +203,22 @@ const FIGURES: ReadonlyArray<readonly unknown[]> = [
 ];
 
 // A project on its list counts the tasks and activities filed under it (ADR-0032 §1): a change to either reads it again.
+// A unit's overview counts shared activities and lists unit goals, so those two read it again; a roster change does
+// too, through invalidateRoster. Who can take a document leaves out whoever holds it, so claiming, assigning or
+// releasing one reads those names again. A Marine's page lists what they shared of every kind but projects, and its
+// Records panel counts them from the personnel record, so a change to any of those reads both again; each read is
+// logged, so the page asks for none of its own after such a change. An entry changes nothing on the roster itself, so
+// most name the personnel record alone and leave an open roster as it is.
 const AFFECTS: Record<Domain, ReadonlyArray<readonly unknown[]>> = {
-  activity: [['records', 'activities'], ['record', 'activities'], ['records', 'projects'], ...FIGURES, ['record-timeline'], ['move-candidates'], ['duty-candidates']],
-  training: [['records', 'trainings'], ['record', 'trainings'], ...FIGURES, ['career'], ['readiness'], ['record-timeline'], ['drafts']],
-  award: [['records', 'awards'], ['record', 'awards'], ['report'], ['delta'], ['analysis'], ['statistics'], ['dashboard'], ['career'], ['record-timeline'], ['drafts']],
+  activity: [['records', 'activities'], ['record', 'activities'], ['records', 'projects'], ...FIGURES, ['unit-overview'], ['record-timeline'], ['member'], ['personnel', 'record'], ['move-candidates'], ['duty-candidates']],
+  training: [['records', 'trainings'], ['record', 'trainings'], ...FIGURES, ['career'], ['readiness'], ['record-timeline'], ['member'], ['personnel', 'record'], ['drafts']],
+  award: [['records', 'awards'], ['record', 'awards'], ['report'], ['delta'], ['analysis'], ['statistics'], ['dashboard'], ['career'], ['record-timeline'], ['member'], ['personnel', 'record'], ['drafts']],
   counseling: [['records', 'counselings'], ['record', 'counselings'], ['report'], ['delta'], ['analysis'], ['statistics'], ['dashboard'], ['career'], ['record-timeline'], ['member'], ['personnel'], ['notifications'], ['counseling-revisions'], ['counseling-worksheet'], ['drafts'], ['record-summary']],
   duty: [['records', 'duties'], ['record', 'duties'], ['report'], ['statistics'], ['unit-analytics'], ['record-timeline'], ['member'], ['personnel'], ['duty-review-queue'], ['duty-reviews']],
-  goal: [['records', 'goals'], ['record', 'goals'], ['goal-contributors'], ['dashboard'], ['report'], ['statistics'], ['delta'], ['record-timeline'], ['drafts']],
-  task: [['records', 'tasks'], ['record', 'tasks'], ['records', 'projects'], ['dashboard'], ['project-work'], ['drafts']],
+  goal: [['records', 'goals'], ['record', 'goals'], ['goal-contributors'], ['dashboard'], ['unit-overview'], ['report'], ['statistics'], ['delta'], ['record-timeline'], ['member'], ['personnel', 'record'], ['drafts']],
+  task: [['records', 'tasks'], ['record', 'tasks'], ['records', 'projects'], ['dashboard'], ['member'], ['personnel', 'record'], ['project-work'], ['drafts']],
   project: [['records', 'projects'], ['record', 'projects'], ['records', 'tasks'], ['records', 'activities'], ['project-work'], ['work-items'], ['dashboard']],
-  work: [['work-items'], ['unit-analytics'], ['record-summary'], ['record-assigned'], ['record-contributions'], ['workload'], ['notifications'], ['project-work'], ['item-threads']],
+  work: [['work-items'], ['unit-analytics'], ['record-summary'], ['record-assigned'], ['record-contributions'], ['record-drafts'], ['workload'], ['notifications'], ['project-work'], ['item-threads'], ['bulk-candidates'], ['handoff-candidates']],
   draft: [['record-drafts'], ['drafts'], ['form-draft'], ['record-summary']],
   career: [['career']],
   correspondence: [['threads'], ['item-threads'], ['connectors'], ['drafts'], ['record-summary']],
@@ -222,6 +233,15 @@ export function invalidateDomains(qc: QueryClient, ...domains: Domain[]) {
     seen.add(id);
     qc.invalidateQueries({ queryKey: key as unknown[] });
   }
+}
+
+/**
+ * After someone joins, moves, leaves or changes on a unit's roster. Leaving gives the documents they held back to the
+ * queue, so what counts or lists the unit's work is read again with the roster itself, wherever it is next opened.
+ */
+export function invalidateRoster(qc: QueryClient) {
+  invalidateDomains(qc, 'work');
+  for (const key of [['personnel'], ['member'], keys.team, ['unit-overview'], ['dashboard']]) qc.invalidateQueries({ queryKey: key });
 }
 
 const STORE_DOMAIN: Record<Store, Domain> = {
@@ -248,7 +268,12 @@ export function useCreateRecord<S extends Store>(store: S) {
 }
 export function useUpdateRecord<S extends Store>(store: S) {
   const qc = useQueryClient();
-  return useMutation({ mutationFn: ({ id, patch }: { id: string; patch: unknown }) => api.updateRecord(store, id, patch), onSuccess: () => invalidateRecords(qc, store) });
+  return useMutation({
+    mutationFn: ({ id, patch }: { id: string; patch: unknown }) => api.updateRecord(store, id, patch),
+    onSuccess: () => invalidateRecords(qc, store),
+    // Refused because someone saved first: the lists hold the version just refused, and the next edit would start from it.
+    onError: (e) => { if (e instanceof api.ApiError && e.code === 'stale') invalidateRecords(qc, store); },
+  });
 }
 export function useDeleteRecord(store: Store) {
   const qc = useQueryClient();
@@ -291,7 +316,12 @@ export function usePrefs(): Prefs {
   return data?.prefs || {};
 }
 
-export function useSavePrefs() {
+/**
+ * Saves a preference and shows it at once; one the server does not take goes back to what it was. `onRefused` is for a
+ * screen where the person set it on purpose, to say so. It belongs to the hook and not to each `mutate`, whose own
+ * callbacks are dropped when another change follows or the screen closes. A save made in passing stays quiet.
+ */
+export function useSavePrefs({ onRefused }: { onRefused?: (error: unknown) => void } = {}) {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (patch: Partial<Prefs>) => api.savePrefs(patch),
@@ -305,7 +335,10 @@ export function useSavePrefs() {
       return { previous };
     },
     // Put back only over the same person: after a sign-out the cache holds nobody, or the next person to sign in.
-    onError: (_e, _p, ctx) => { if (ctx?.previous && qc.getQueryData<Identity>(keys.me)?.user.id === ctx.previous.user.id) qc.setQueryData(keys.me, ctx.previous); },
+    onError: (error, _p, ctx) => {
+      if (ctx?.previous && qc.getQueryData<Identity>(keys.me)?.user.id === ctx.previous.user.id) qc.setQueryData(keys.me, ctx.previous);
+      onRefused?.(error);
+    },
     onSettled: () => qc.invalidateQueries({ queryKey: keys.me }),
   });
 }
@@ -331,7 +364,8 @@ export const useReportDrafts = () => useInfiniteQuery({
   queryKey: keys.reportDrafts, queryFn: ({ pageParam }) => api.listReportDrafts(pageParam),
   initialPageParam: null as string | null, getNextPageParam: (last: api.ReportDraftPage) => last.next_cursor, staleTime: 30_000,
 });
-export const useReportDraft = (id: string | null) => useQuery({ queryKey: keys.reportDraft(id || ''), queryFn: () => api.reportDraft(id!), enabled: Boolean(id) });
+/** A written report, read again each time it is opened: it may have been saved on another device since it was last open here. */
+export const useReportDraft = (id: string | null) => useQuery({ queryKey: keys.reportDraft(id || ''), queryFn: () => api.reportDraft(id!), enabled: Boolean(id), refetchOnMount: 'always' });
 
 export const useReadiness = () => useQuery({ queryKey: keys.readiness, queryFn: api.readiness, staleTime: 60_000 });
 export const useFitnessReports = (enabled = true) => useQuery({ queryKey: keys.fitnessReports, queryFn: api.fitnessReports, staleTime: 60_000, enabled });
@@ -399,13 +433,14 @@ export const correspondenceKeys = {
 };
 
 export const useContacts = (enabled = true) => useQuery({ queryKey: correspondenceKeys.contacts, queryFn: api.listContacts, staleTime: 60_000, enabled });
-/** The threads the reader may read, a page at a time, with the first page's counts. */
+/** The threads the reader may read, a page at a time, with the first page's counts. The last list stays while one with other filters is read. */
 export const useThreadPages = (filters: api.ThreadListFilters) => useInfiniteQuery({
   queryKey: correspondenceKeys.threadPages(filters),
   queryFn: ({ pageParam }) => api.listThreads(filters, pageParam),
   initialPageParam: null as string | null,
   getNextPageParam: (last: api.ThreadPage) => last.next,
   staleTime: 15_000,
+  placeholderData: keepPreviousData,
 });
 /** How many threads the reader may read match `filters`, counted by the server: a page of one, for its `total`. */
 export const useThreadCount = (filters: api.ThreadListFilters, enabled = true) =>
@@ -493,13 +528,20 @@ export const useAssignedWork = () => {
   useBackgroundRefresh(caseKeys.assigned, (signal) => api.assignedWork({ signal, background: true }));
   return useQuery<AssignedItem[]>({ queryKey: caseKeys.assigned, queryFn: ({ signal }) => api.assignedWork({ signal }), staleTime: 10_000 });
 };
-export const useContributions = (params: Record<string, string | undefined> = {}) => useQuery({ queryKey: caseKeys.contributions(params), queryFn: () => api.contributions(params) });
+/** What the reader contributed to in the window, a page of documents at a time; each page says how many there are. */
+export const useContributions = (params: Record<string, string | undefined> = {}) => useInfiniteQuery({
+  queryKey: caseKeys.contributions(params),
+  queryFn: ({ pageParam }) => api.contributions(params, pageParam),
+  initialPageParam: 0,
+  getNextPageParam: (last) => last.next,
+});
 export const useRecordDrafts = (enabled = true) => useQuery({ queryKey: caseKeys.drafts, queryFn: api.recordDrafts, enabled });
 export const useDrafts = (enabled = true) => useQuery({ queryKey: keys.drafts, queryFn: api.allDrafts, enabled, staleTime: 15_000 });
 export const useFormDraft = (id: string | null | undefined) => useQuery({ queryKey: keys.formDraft(id || ''), queryFn: () => api.formDraft(id!), enabled: Boolean(id), retry: false, staleTime: 0 });
 export const useCareer = () => useQuery({ queryKey: caseKeys.career, queryFn: api.career, staleTime: 30_000 });
+/** A section's workload is an audited read, as the team list is: kept a minute, and not read again on returning to the window. */
 export const useWorkload = (unitId: string | null, params: Record<string, string | undefined> = {}) =>
-  useQuery({ queryKey: caseKeys.workload(unitId || '', params), queryFn: () => api.workload(unitId!, params), enabled: Boolean(unitId), retry: false });
+  useQuery({ queryKey: caseKeys.workload(unitId || '', params), queryFn: () => api.workload(unitId!, params), enabled: Boolean(unitId), staleTime: 60_000, refetchOnWindowFocus: false, retry: false });
 
 export function invalidateWork(qc: QueryClient, itemId?: string, ...also: Domain[]) {
   if (itemId) qc.invalidateQueries({ queryKey: caseKeys.item(itemId) });

@@ -13,7 +13,7 @@ import { appendEvent, applyProcedure, caseEventsOf, eventsFor, procedureOf, seed
 import { CLOSED_STAGES, STATE_TO_STAGE, type ProcedurePick } from '../../shared/caseModel.ts';
 import { PROCEDURES, fieldsOf, standing, suggestProcedure } from '../../shared/procedures.ts';
 import { diagnose } from '../../shared/fmra/diagnose.ts';
-import { parseMoney } from '../../shared/money.ts';
+import { toCents } from '../../shared/money.ts';
 import { methodFromText, type MethodKey } from '../../shared/fmra/methods.ts';
 import { issueReading, type SheetField } from '../../shared/caseDiagnosis.ts';
 import { zonedDay } from '../lib/clock.ts';
@@ -24,12 +24,13 @@ import { governingInstance, isWithheld } from './instanceFlags.ts';
 import { infrastructureFileProblem } from '../../shared/dataTransfer.ts';
 import { limitOf } from './limits.ts';
 import { formatFileSize } from '../../shared/attachments.ts';
+import { KEY_SEPARATOR, keyText } from '../../shared/documentName.ts';
 import type {
   ImportJobResult, ImportJobRow, NormalizedRow, PreviewReading, PreviewResult, SheetSummary, SourceFileRow, SourceKind,
 } from '../../shared/api/work.ts';
 import { headingProblem, workHeaders } from '../../shared/workColumns.ts';
 import type { Rejection } from '../../shared/api/common.ts';
-import { isDayFirstDate, isTotalsLabel, readSheetAmount, readSheetDate, readSheetQuantity, type FigureProblem } from '../../shared/sheetValues.ts';
+import { isDayFirstDate, isTotalsLabel, readSheetAmount, readSheetDate, readSheetQuantity, showsNoFigure, type FigureProblem } from '../../shared/sheetValues.ts';
 
 export type { ImportJobRow, NormalizedRow, PreviewReading, PreviewResult, Rejection, SheetSummary, SourceFileRow, SourceKind };
 
@@ -72,12 +73,15 @@ export function storedBytesFor(ctx: AppContext, userId: string): number {
 
 export function assertCapacity(ctx: AppContext, userId: string, incoming: number) {
   if (incoming >= databaseRoom(ctx.db, ctx.config.limits.maxDatabaseBytes)) {
-    throw new HttpError(507, 'The database is too close to its safety threshold to take another upload. Ask the owner to clear old sources or raise the limit.', 'database_capacity');
+    throw new HttpError(507, 'The database is too close to its safety threshold to take another upload. Ask a Vantage Administrator about its limit.', 'database_capacity');
   }
   const held = storedBytesFor(ctx, userId);
   const quota = limitOf(ctx, 'intakeBytesPerUser');
   if (held + incoming > quota) {
-    throw new HttpError(507, `You are holding ${Math.round(held / 1_048_576)} MB of uploaded workbooks, and the limit here is ${Math.round(quota / 1_048_576)} MB. Remove a source you no longer need.`, 'storage_quota');
+    // Nobody removes an upload by hand: its bytes go by age (pruneSources), or never where the deployment keeps them. A
+    // Vantage Administrator sees the limit, and only the hosting team raises it past the deployment's own.
+    const next = ctx.config.intake.retainDays ? 'Older files are cleared after a time. To upload sooner' : 'To upload more';
+    throw new HttpError(507, `You are holding ${Math.round(held / 1_048_576)} MB of uploaded workbooks, and the limit here is ${Math.round(quota / 1_048_576)} MB. ${next}, ask a Vantage Administrator about the limit.`, 'storage_quota');
   }
 }
 
@@ -137,6 +141,8 @@ export async function uploadSource(
   input: { filename: string; contentType: string; buffer: Buffer; unitId: string | null; visibility: 'private' | 'unit' },
   /** The session that sent the file: it must still be live when the scan answers (ADR-0035). */
   sessionId: string | null,
+  /** Writes the audit entry, kept with what the scan said of the file; when it cannot be, the file is not kept. */
+  recorded: (file: SourceFileRow) => void,
 ): Promise<SourceFileRow> {
   if (!ctx.config.intake.enabled) throw badRequest('Importing work is switched off on this instance.');
   if (!input.buffer.length) throw badRequest('That file is empty.');
@@ -181,15 +187,26 @@ export async function uploadSource(
   // can say which file it was; the bytes go now, rather than wait out the retention window in the database, in every
   // backup of it and in the service archive.
   const discard = verdict.verdict === 'rejected' ? ', content = zeroblob(0), byte_size = 0' : '';
-  ctx.db.prepare(`UPDATE source_files SET scan_status = ?, scan_detail = ?, scanner = ?, scanned_at = ?${discard} WHERE id = ?`)
-    .run(verdict.verdict, verdict.detail, verdict.scanner, now(), id);
+  let file: SourceFileRow;
+  try {
+    file = ctx.db.transaction(() => {
+      ctx.db.prepare(`UPDATE source_files SET scan_status = ?, scan_detail = ?, scanner = ?, scanned_at = ?${discard} WHERE id = ?`)
+        .run(verdict.verdict, verdict.detail, verdict.scanner, now(), id);
+      const kept = getSource(ctx, id)!;
+      recorded(kept);
+      return kept;
+    }).immediate();
+  } catch (error) {
+    ctx.db.prepare('DELETE FROM source_files WHERE id = ?').run(id);
+    throw error;
+  }
 
   record(ctx, 'import.uploaded', {
     format: kind === 'xlsx' ? 'xlsx' : kind === 'delimited' ? 'csv' : 'other',
     bytes: input.buffer.length,
     scan: verdict.verdict === 'clean' ? 'clean' : verdict.verdict === 'rejected' ? 'infected' : verdict.verdict === 'skipped' ? 'skipped' : 'error',
   }, { id: user.id });
-  return getSource(ctx, id)!;
+  return file;
 }
 
 export function getSource(ctx: AppContext, id: string): SourceFileRow | null {
@@ -300,9 +317,6 @@ function damagedIdentifier(value: string): string | null {
   return null;
 }
 
-/** Joins the parts of a key of several columns. A character no cell holds, so N0012 + 1 and N001 + 21 stay two keys. */
-const KEY_SEPARATOR = '\u001f';
-
 const VALID_STATES = new Set(['open', 'in_progress', 'waiting', 'resolved', 'not_applicable']);
 
 const STATE_WORDS: Record<string, string> = {
@@ -323,20 +337,40 @@ const AMOUNT_PROBLEMS: Record<FigureProblem, string> = {
   decimals: 'This amount has more than two decimal places, and a dollar figure is never rounded on the way in. The amount field will be blank.',
   large: 'This amount is too large to keep to the cent. The amount field will be blank.',
 };
+/** The columns that hold a document's lifecycle figures. Each is read as the amount is, and recorded on the case. */
+const FIGURE_TARGETS = ['commitment', 'obligation', 'delivered', 'paid'] as const;
+/**
+ * What is said beside a row whose lifecycle figure was not read. An import records what a sheet says, and a cell nobody
+ * can read says nothing: on a reimport, a figure an earlier import recorded in the case's history is not taken off it, and
+ * the reason says it stays. A case under no procedure has none recorded: it is read from its row, which a reimport replaces,
+ * so its earlier figure goes, and the reason promises nothing about it.
+ */
+const figureProblem = (why: FigureProblem, column: string) => `${{
+  unreadable: 'Unreadable figure',
+  commas: 'The commas in this figure are not thousands separators (as in 1,234.56), so it was not guessed',
+  decimals: 'This figure has more than two decimal places, and a dollar figure is never rounded on the way in',
+  large: 'This figure is too large to keep to the cent',
+}[why]}. No figure is recorded from the ${column} column, and one already recorded in the document’s history stays.`;
 const dueDateProblem = (value: string) => (isDayFirstDate(value)
   ? 'This date reads day first. Vantage reads a date of numbers month first (12/30/2026) and does not turn one round. The due date field will be blank.'
   : 'Unreadable due date. The due date field will be blank.');
+
+/** The mapped columns whose unread cells are counted, so a column nobody could read is said once. */
+type CountedField = 'amount' | 'due_date' | 'quantity' | typeof FIGURE_TARGETS[number];
 
 /**
  * When every value of a mapped column went unread, the rows say so one at a time and the pattern is easy to miss. This
  * says it once, with what the column holds and what would be read.
  */
-function columnWarnings(mapped: Record<'amount' | 'due_date' | 'quantity', { filled: number; unread: number; first: string }>): string[] {
+function columnWarnings(mapped: Record<CountedField, { filled: number; unread: number; first: string }>): string[] {
   const all = (field: keyof typeof mapped) => mapped[field].filled >= 2 && mapped[field].unread === mapped[field].filled;
   const out: string[] = [];
   if (all('due_date')) out.push(`None of the ${mapped.due_date.filled} due dates in this sheet could be read (the first is “${mapped.due_date.first.slice(0, 40)}”), so every document would come in with no due date. Vantage reads 12/30/2026, 2026-12-30, 30-Dec-2026 and December 30, 2026.`);
   if (all('amount')) out.push(`None of the ${mapped.amount.filled} amounts in this sheet could be read (the first is “${mapped.amount.first.slice(0, 40)}”), so every document would come in with no amount. Vantage reads 1234.56, 1,234.56, (1,234.56), 1,234.56- and 1,234.56 CR.`);
   if (all('quantity')) out.push(`None of the ${mapped.quantity.filled} quantities in this sheet could be read (the first is “${mapped.quantity.first.slice(0, 40)}”), so every document would come in with no quantity.`);
+  for (const target of FIGURE_TARGETS) {
+    if (all(target)) out.push(`None of the ${mapped[target].filled} ${target} figures in this sheet could be read (the first is “${mapped[target].first.slice(0, 40)}”), so none would be recorded. Vantage reads them as it reads an amount, such as 1234.56 or 1,234.56.`);
+  }
   return out;
 }
 
@@ -353,9 +387,10 @@ export function normalizeRows(rows: string[][], plan: ImportPlan): { rows: Norma
   const out: NormalizedRow[] = [];
   const rejections: Rejection[] = [];
   const seen = new Map<string, number>();
-  const mapped = { amount: { filled: 0, unread: 0, first: '' }, due_date: { filled: 0, unread: 0, first: '' }, quantity: { filled: 0, unread: 0, first: '' } };
+  const none = () => ({ filled: 0, unread: 0, first: '' });
+  const mapped: Parameters<typeof columnWarnings>[0] = { amount: none(), due_date: none(), quantity: none(), commitment: none(), obligation: none(), delivered: none(), paid: none() };
   /** Counts a mapped cell that held something, and whether it was read, for columnWarnings. */
-  const count = (field: keyof typeof mapped, value: string, read: boolean) => {
+  const count = (field: CountedField, value: string, read: boolean) => {
     mapped[field].filled += 1;
     if (read) return;
     if (!mapped[field].unread) mapped[field].first = value;
@@ -398,16 +433,27 @@ export function normalizeRows(rows: string[][], plan: ImportPlan): { rows: Norma
     const title = (fields.title || keyParts.join(' / ')).slice(0, 300);
     const state = fields.state ? (STATE_WORDS[fields.state.toLowerCase()] || (VALID_STATES.has(fields.state) ? fields.state : 'open')) : 'open';
     // Each is read exactly or left blank with the reason beside the row (shared/sheetValues.ts): never guessed or rounded.
-    const amountRead = fields.amount ? readSheetAmount(fields.amount) : null;
+    const amountRead = fields.amount && !showsNoFigure(fields.amount) ? readSheetAmount(fields.amount) : null;
     const amount = amountRead?.ok ? amountRead.amount : null;
     if (fields.amount && amountRead && !amountRead.ok) rejections.push({ source_row: sourceRow, value: fields.amount, field_warning: true, reason: AMOUNT_PROBLEMS[amountRead.why] });
-    const quantity = fields.quantity ? readSheetQuantity(fields.quantity) : null;
-    if (fields.quantity && quantity == null) rejections.push({ source_row: sourceRow, value: fields.quantity, field_warning: true, reason: 'Unreadable quantity. The quantity field will be blank.' });
-    const dueDate = fields.due_date ? readSheetDate(fields.due_date) : null;
-    if (fields.due_date && !dueDate) rejections.push({ source_row: sourceRow, value: fields.due_date, field_warning: true, reason: dueDateProblem(fields.due_date) });
-    if (fields.amount) count('amount', fields.amount, amount != null);
-    if (fields.quantity) count('quantity', fields.quantity, quantity != null);
-    if (fields.due_date) count('due_date', fields.due_date, dueDate != null);
+    // What the cell gives, or '' where it is empty or holds only a dash.
+    const given = (value: string | undefined) => (value && !showsNoFigure(value) ? value : '');
+    const quantityText = given(fields.quantity);
+    const quantity = quantityText ? readSheetQuantity(quantityText) : null;
+    if (quantityText && quantity == null) rejections.push({ source_row: sourceRow, value: quantityText, field_warning: true, reason: 'Unreadable quantity. The quantity field will be blank.' });
+    const dueText = given(fields.due_date);
+    const dueDate = dueText ? readSheetDate(dueText) : null;
+    if (dueText && !dueDate) rejections.push({ source_row: sourceRow, value: dueText, field_warning: true, reason: dueDateProblem(dueText) });
+    for (const target of FIGURE_TARGETS) {
+      const column = columnFor(plan, target);
+      const value = column ? data[column] ?? '' : '';
+      const read = showsNoFigure(value) ? null : readSheetAmount(value);
+      if (column && read && !read.ok) rejections.push({ source_row: sourceRow, value, field_warning: true, reason: figureProblem(read.why, column) });
+      if (read) count(target, value, read.ok);
+    }
+    if (fields.amount && amountRead) count('amount', fields.amount, amountRead.ok);
+    if (quantityText) count('quantity', quantityText, quantity != null);
+    if (dueText) count('due_date', dueText, dueDate != null);
 
     const normalized: Omit<NormalizedRow, 'row_hash'> = {
       source_row: sourceRow,
@@ -429,7 +475,11 @@ export function normalizeRows(rows: string[][], plan: ImportPlan): { rows: Norma
   return { rows: out, rejections, headers, column_warnings: columnWarnings(mapped) };
 }
 
-const CHANGE_FIELDS: Array<keyof NormalizedRow> = ['title', 'reference', 'due_date', 'amount', 'amount_type', 'quantity', 'unit_label', 'state'];
+/**
+ * What a reimport writes over on a case, so what it can say it changed. The state is not here: people move it, the
+ * reimport leaves it alone, and a Status the sheet did change is kept, and named, with its other columns (previewImport).
+ */
+const CHANGE_FIELDS: Array<keyof NormalizedRow> = ['title', 'reference', 'due_date', 'amount', 'amount_type', 'quantity', 'unit_label'];
 
 // Private work belongs to its owner, not a unit. Keys are unique per unit regardless of owner, so a private
 // row placed in a unit could collide with someone else's case that the preview (own rows only) never sees.
@@ -490,17 +540,24 @@ export function previewImport(ctx: AppContext, user: SessionUser, scope: Scope, 
     if (!sameReport(Object.keys(before), Object.keys(row.data))) {
       rejections.push({
         source_row: row.source_row,
-        value: row.natural_key.split(KEY_SEPARATOR).join(' / '),
+        value: keyText(row.natural_key),
         reason: `A document from a different report already uses this identifier (“${String(match.title).slice(0, 80)}”), so it was left as it is. To bring both in, key this sheet by more than one column (the document number and its line, say), or import it privately.`,
       });
       continue;
     }
     const changes = CHANGE_FIELDS.filter((f) => String(match[f] ?? '') !== String(row[f] ?? ''));
     const revisions: Array<{ field: string; from: string | null; to: string | null }> = changes.map((f) => ({ field: f, from: match[f] == null ? null : String(match[f]), to: row[f] == null ? null : String(row[f]) }));
+    // A changed column is named by its heading, unless a field above already says what it changed.
+    const columns: string[] = [];
     for (const key of new Set([...Object.keys(before), ...Object.keys(row.data)])) {
-      if ((before[key] ?? null) !== (row.data[key] ?? null)) revisions.push({ field: key, from: before[key] ?? null, to: row.data[key] ?? null });
+      if ((before[key] ?? null) === (row.data[key] ?? null)) continue;
+      revisions.push({ field: key, from: before[key] ?? null, to: row.data[key] ?? null });
+      if (!(changes as string[]).includes(plan.mapping[key] ?? '')) columns.push(key);
     }
-    willUpdate.push({ ...row, existing_id: String(match.id), claimed_by: (match.claimed_by as string | null) ?? null, changes, revisions: revisions.slice(0, 60) });
+    // The hash also covers how a column was read and the order the columns stood in. With no value changed, the sheet did not
+    // change, and whoever holds the case is not told it did.
+    if (!revisions.length) { unchanged += 1; continue; }
+    willUpdate.push({ ...row, existing_id: String(match.id), claimed_by: (match.claimed_by as string | null) ?? null, changes: [...changes, ...columns].slice(0, 60), revisions: revisions.slice(0, 60) });
   }
 
   const procedures: Record<string, number> = {};
@@ -526,7 +583,10 @@ export function runImport(
   const plan = placed(requested);
   if (idempotencyKey) {
     const prior = ctx.db.prepare('SELECT * FROM import_jobs WHERE idempotency_key = ?').get(`${user.id}:${idempotencyKey}`) as ImportJobRow | undefined;
-    if (prior) return prior;
+    // Only an import that finished is answered again with the job it made. One that failed gives its key back and the
+    // request runs: answered with the failed job, the wizard showed an import that brought in nothing as done.
+    if (prior?.status === 'completed') return prior;
+    if (prior) ctx.db.prepare('UPDATE import_jobs SET idempotency_key = NULL WHERE id = ?').run(prior.id);
   }
   const preview = previewImport(ctx, user, scope, plan, sourceId);
   const jobId = newId();
@@ -581,7 +641,7 @@ export function runImport(
       ).run(preview.total_rows, preview.will_insert.length, preview.will_update.length, preview.unchanged, preview.rejections.length, now(), now(), jobId);
     })();
   } catch (e) {
-    ctx.db.prepare(`UPDATE import_jobs SET status = 'failed', error = ?, finished_at = ?, updated_at = ? WHERE id = ?`)
+    ctx.db.prepare(`UPDATE import_jobs SET status = 'failed', idempotency_key = NULL, error = ?, finished_at = ?, updated_at = ? WHERE id = ?`)
       .run(String((e as Error).message).slice(0, 500), now(), now(), jobId);
     // A case the preview could not match (someone else's, in the same unit) already holds one of these keys.
     if ((e as { code?: string }).code === 'SQLITE_CONSTRAINT_UNIQUE') {
@@ -609,10 +669,10 @@ const valueFor = (row: NormalizedRow, plan: ImportPlan, target: MappableField) =
 const methodKey = (text: string | null): MethodKey | null => methodFromText(text);
 
 const centsOrNull = (text: string | null) => {
-  const t = String(text ?? '').trim();
-  if (!t || /^[-–\u2014]$/.test(t)) return null;
-  const parsed = parseMoney(t);
-  return parsed.ok ? parsed.cents : null;
+  const t = String(text ?? '');
+  if (showsNoFigure(t)) return null;
+  const read = readSheetAmount(t);
+  return read.ok ? toCents(read.amount) : null;
 };
 
 const SHEET_TARGETS: SheetField[] = ['commitment', 'obligation', 'delivered', 'paid', 'purchase_method', 'error_text'];
@@ -647,7 +707,7 @@ export function procedureForRow(row: NormalizedRow, plan: ImportPlan): string | 
 export function procedurePickForRow(row: NormalizedRow, plan: ImportPlan): { key: string; picked: ProcedurePick } | null {
   if (!plan.procedure) return null;
   if (plan.procedure !== 'auto') return PROCEDURES[plan.procedure] ? { key: plan.procedure, picked: 'plan' } : null;
-  const figures = (['commitment', 'obligation', 'delivered', 'paid'] as const).map((t) => centsOrNull(valueFor(row, plan, t)));
+  const figures = FIGURE_TARGETS.map((t) => centsOrNull(valueFor(row, plan, t)));
   if (figures.some((v) => v != null)) {
     const d = diagnose({ method: methodKey(valueFor(row, plan, 'purchase_method')), commitment: figures[0], obligation: figures[1], delivered: figures[2], paid: figures[3] });
     if (d.ok && d.procedure) return { key: d.procedure, picked: 'figures' };
@@ -664,7 +724,10 @@ export function seedsForRow(row: NormalizedRow, plan: ImportPlan): Seed[] {
     const raw = row.data[col] ?? '';
     if (target === 'purchase_method') { const m = methodKey(raw); if (m) seeds.push({ field, value_text: m }); continue; }
     if (target === 'error_text') { if (raw.trim()) seeds.push({ field, value_text: raw }); continue; }
-    seeds.push({ field, amount: raw, not_shown: !raw.trim() || /^[-–\u2014]$/.test(raw.trim()) });
+    if (showsNoFigure(raw)) { seeds.push({ field, not_shown: true }); continue; }
+    // A figure that cannot be read seeds nothing: its row says so (normalizeRows).
+    const read = readSheetAmount(raw);
+    if (read.ok) seeds.push({ field, amount: String(read.amount) });
   }
   if (row.amount != null) seeds.push({ field: 'hold_amount', amount: String(row.amount) });
   return seeds;
@@ -694,7 +757,26 @@ function reviseCase(ctx: AppContext, user: SessionUser, row: NormalizedRow & { e
   }
 }
 
+/**
+ * Uploads a stopped server left while the scanner was still reading them. No answer is coming for one, its sender was
+ * never given it, and its unscanned bytes would count toward their limit until they aged out, so the row goes, as
+ * uploadSource takes back an upload it cannot finish. One that anything refers to stays, and so does one a legal hold covers.
+ */
+function clearUnscannedUploads(ctx: AppContext) {
+  const LEFT = `scan_status = 'quarantined' AND NOT EXISTS (SELECT 1 FROM import_jobs j WHERE j.source_file_id = source_files.id)
+    AND NOT EXISTS (SELECT 1 FROM work_items w WHERE w.source_file_id = source_files.id) AND NOT EXISTS (SELECT 1 FROM error_snapshots s WHERE s.source_file_id = source_files.id)`;
+  const due = (ctx.db.prepare(`SELECT COUNT(*) AS n FROM source_files WHERE ${LEFT}`).get() as { n: number }).n;
+  if (!due) return;
+  const holds = holdState(ctx);
+  if (holds.instance || holds.types.has('source_files') || holds.types.has('work_items')) return;
+  const users = heldUsersClause(holds);
+  const acted = Number(ctx.db.prepare(`DELETE FROM source_files WHERE ${LEFT}${users.sql}`).run(...users.params).changes || 0);
+  if (acted) recordDispositionRun(ctx, { actorId: null, recordType: 'source_files', disposition: 'destroy', eligible: due, acted, held: due - acted, detail: 'uploads a restart cut off before the malware scanner had read them; nothing had used them' });
+}
+
+/** What a stopped server left unfinished: an upload still being scanned is cleared, and an import is failed. Answers how many imports. */
 export function reconcileInterruptedJobs(ctx: AppContext): number {
+  clearUnscannedUploads(ctx);
   const result = ctx.db.prepare(
     `UPDATE import_jobs SET status = 'failed', error = 'This import was interrupted when the server restarted. Nothing was left half-applied; run it again.', finished_at = ?, updated_at = ? WHERE status IN ('pending', 'running')`
   ).run(now(), now());

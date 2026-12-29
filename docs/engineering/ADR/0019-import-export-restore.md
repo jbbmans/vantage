@@ -78,7 +78,8 @@ The export still holds only the exporter's own data: their records, and the name
    never kept. Infrastructure backups, service archives, unit configuration files and Unit Instance structure files are
    refused by their format, each with where it does belong. One
    import waits per person; a new upload cancels the one before. One left unreviewed for
-   `VANTAGE_RECORD_IMPORT_STAGED_HOURS` (24) loses its bytes to the hourly prune.
+   `VANTAGE_RECORD_IMPORT_STAGED_HOURS` (24) loses its bytes to the hourly prune. An import cancelled, replaced or left
+   also loses its review and what was chosen and typed on it.
 2. **Detect.** A Vantage export (JSON or ZIP, personal or one record), an Excel workbook, or a CSV.
 3. **Map.** A Vantage export maps itself. A spreadsheet's sheet is routed by its name ("Awards", "PME", "Volunteer"),
    a CSV by its file name ("vantage-bolger-awards-….csv"), else by a Record Type column per row, else by its headers;
@@ -88,29 +89,37 @@ The export still holds only the exporter's own data: their records, and the name
    that is rolled back: the same schemas, timeframe rules (ADR-0018), placement rules and refusals. What the review says
    is what the import does.
 5. **Duplicate check.** A Vantage export's record already here (same id, the importer's own) is **left as it is**,
-   never overwritten; one in the recycle bin says to restore it from there. A spreadsheet's Vantage ID updates the
-   importer's own record and nobody else's. A record imported before, or the same thing already here (an activity by
-   its fingerprint; the others by what they are called and when), or twice in one file, is held back; the person may
-   include any of them but an activity.
+   never overwritten; one that was deleted is held back, and the review offers **Restore** on its row, since only
+   activities have a recycle bin on screen (a career step has no restore, and its row says so). A spreadsheet's Vantage
+   ID updates the importer's own record and nobody else's. A record imported before, or the same thing already here (an
+   activity by its fingerprint; the others by what they are called and when), or twice in one file, is held back; the
+   person may include any of them but an activity. An entry that has moved to another record type since the file was made
+   (ADR-0015), or that an earlier import read as another type, is found where it is now, says so, and is left as it is;
+   the files that came with it go on it there. An id in a spreadsheet is that sheet's own, so such a row is matched to an
+   earlier import only under the type it is read as. A row that is already here, or twice in the file, is not offered as
+   another type. What a file holds under a project comes in under the project that is here for it, and without one when
+   that project came in as something else or has been deleted.
 6. **Preview and correct.** Each row shows what it is read as, where it goes and why. The person leaves rows out,
    corrects a field the review could not read, says what a row really is ("import as"), chooses who sees the records
    ("as the file says" or "only me"), how the profile is treated, and whether files come in. Each choice re-runs the
    review.
 7. **Import** (`POST …/commit`). The run again, kept, in one transaction; each row in its own savepoint, so a row the
-   server refuses is reported and the rest go in. The commit carries the counts the person saw: if the account changed
-   in between, or a record it updates or the profile it fills was edited since the review, nothing is written (409
-   `import_changed`). The
-   record limit is checked once for all it adds (507).
+   server refuses is reported and the rest go in. The commit carries the counts the person saw and the stamp of the
+   review they were shown: if the account changed in between, a record it updates or the profile it fills was edited
+   since the review, or a later review was made whose answer never reached the page, nothing is written (409
+   `import_changed`). The record limit is checked once for all it adds (507).
 8. **Results** per record type, files and profile fields, kept on the import.
 9. **Audit.** `record_import_staged`, `…_committed`, `…_undone`, `…_cancelled`; each record created carries `import <id>`
    in its own trail. Each record an import wrote is listed in `record_import_origins`, so its page says "imported …
    from <file>".
-10. **Undo** (`POST …/undo`, once): what it created goes to the recycle bin, what it updated is put back, files it
-    attached come off, profile fields it set go back. Only where nothing changed since; a record edited after the
-    import is kept as it is and counted. A record goes back where it was only where an edit could put it now (its
-    placement, assignee, and nothing others added since crossing an instance's edge), else it is kept. Two rows of one
-    file that update one record are one change to undo. A file comes off only a record its owner may still edit, and
-    a profile field the personnel feed has taken since stays the feed's.
+10. **Undo** (`POST …/undo`, once): what it created goes to the recycle bin, and its open requests close as a delete
+    closes them; what it updated is put back, files it attached to records that stay come off, profile fields it set go
+    back. A file on a record the undo takes away stays on it, so restoring the record brings both back; files taken off
+    are counted apart from records. Only where nothing changed since; a record edited after the import is kept as it is
+    and counted. A record goes back where it was only where an edit could put it now (its placement, assignee, and
+    nothing others added since crossing an instance's edge), else it is kept. Two rows of one file that update one record
+    are one change to undo. A file comes off only a record its owner may still edit, and a profile field the personnel
+    feed has taken since stays the feed's.
 
 **Records keep their type.** An award comes back an award, a course training, a counseling a counseling. A row in
 Activities that only reads like an award or a course is offered to its owner as that type and goes in as one only when
@@ -172,6 +181,11 @@ type a version names and the instance lacks is created retired. An instance with
 
 `record_imports` (the staged file, the plan, the review and the results) and `record_import_origins` (what each import
 wrote). Both are in the infrastructure backup and the privacy inventory. Nothing already stored is read or reshaped.
+
+Once an import has gone in, its review and plan are kept without their rows, corrections or file names: its counts,
+sheets, choices and results stay. When a record it wrote is anonymized or destroyed, who the file said wrote it and
+where its files were found go too. An import that went in before this was so is emptied of its rows at the same time.
+Where a file was found also goes when the recycle-bin purge takes a file removed from a record that stays.
 
 ## Consequences
 

@@ -7,9 +7,11 @@ import { notify } from './notifications.ts';
 import { addMember, ownerRoleId, removeMember } from './org.ts';
 import { createOrganization, getOrg, setOrgStatus } from './organizations.ts';
 import { invalidateUserSessions } from '../auth/sessions.ts';
+import { zonedDateOf } from '../lib/clock.ts';
 import { hashPassword } from '../lib/crypto.ts';
 import { badRequest, conflict, notFound } from '../lib/errors.ts';
 import { newId, now } from '../lib/ids.ts';
+import { lastDayOf, zoneOf } from '../lib/zone.ts';
 import { AUDIT_ACTION_FAMILIES } from '../../shared/auditCatalog.ts';
 import {
   DEMO_DEFAULT_DAYS, DEMO_MAX_DAYS, DEMO_MAX_PEOPLE, type DemoAccess, type DemoActivity, type DemoInstance, type DemoInstances, type DemoPeopleAdded, type DemoPerson,
@@ -142,7 +144,7 @@ export async function addDemoPeople(ctx: AppContext, actor: SessionUser, orgId: 
     seen.add(p.email);
   }
   const ranks = people.map((p) => rankFor(ctx, p.rank));
-  const existing = people.map((p) => ctx.db.prepare('SELECT id, active, username FROM users WHERE lower(email) = ?').get(p.email) as { id: string; active: number; username: string } | undefined);
+  const existing = people.map((p) => ctx.db.prepare('SELECT id, active, username, timezone FROM users WHERE lower(email) = ?').get(p.email) as { id: string; active: number; username: string; timezone: string | null } | undefined);
   for (const [i, e] of existing.entries()) if (e && !e.active) throw conflict(`The account for ${people[i].email} is deactivated. Reactivate it under Accounts first.`, 'account_inactive');
   // Passwords for the accounts to make, hashed before anything is written: hashing takes a moment each.
   const passwords = people.map((_, i) => (existing[i] ? null : passphrase()));
@@ -169,12 +171,14 @@ export async function addDemoPeople(ctx: AppContext, actor: SessionUser, orgId: 
                         VALUES (?, ?, ?, ?, ?, ?, ?, 1, ?, ?)`).run(userId, username, p.email, hashes[i], p.first, p.last, ranks[i], at, at);
       }
       addMember(ctx, userId, root, { invitedBy: actor.id, primary: true, reason: 'demo' });
+      // Whatever this form gave them before goes first, so someone added again with less holds less. A role given inside
+      // the demonstration by someone else is not this form's to take.
+      ctx.db.prepare("DELETE FROM org_roles WHERE org_id = ? AND user_id = ? AND role = 'owner'").run(orgId, userId);
+      ctx.db.prepare('DELETE FROM member_roles WHERE user_id = ? AND role_id = ? AND unit_id = ?').run(userId, ownerRoleId(root), root);
       if (role) {
-        ctx.db.prepare('DELETE FROM org_roles WHERE org_id = ? AND user_id = ? AND role = ?').run(orgId, userId, role);
         ctx.db.prepare('INSERT INTO org_roles (org_id, user_id, role, granted_by, expires_at, created_at) VALUES (?, ?, ?, ?, ?, ?)').run(orgId, userId, role, actor.id, until, at);
       }
       if (leads) {
-        ctx.db.prepare('DELETE FROM member_roles WHERE user_id = ? AND role_id = ? AND unit_id = ?').run(userId, ownerRoleId(root), root);
         ctx.db.prepare('INSERT INTO member_roles (user_id, role_id, unit_id, granted_by, expires_at, created_at) VALUES (?, ?, ?, ?, ?, ?)').run(userId, ownerRoleId(root), root, actor.id, until, at);
       }
       ctx.db.prepare('DELETE FROM demo_people WHERE org_id = ? AND user_id = ?').run(orgId, userId);
@@ -182,22 +186,25 @@ export async function addDemoPeople(ctx: AppContext, actor: SessionUser, orgId: 
         .run(orgId, userId, role, leads ? 1 : 0, actor.id, at, until);
       audit(ctx, {
         actor_id: actor.id, action: 'demo_person_added', category: 'enterprise', entity: 'user', entity_id: userId, subject_id: userId, org_id: orgId,
-        detail: `${had ? 'existing account' : 'new account'} ${username}; ${input.access} until ${until.slice(0, 10)}`, ip,
+        detail: `${had ? 'existing account' : 'new account'} ${username}; ${input.access} until ${lastDayOf(ctx, actor, until)}`, ip,
       });
       added.push({ userId, name: `${p.first} ${p.last}`, username, existed: Boolean(had), password: passwords[i] });
     }
   })();
   // An account that was already signed in picks the new access up when it signs in again.
-  for (const a of added) {
-    if (!a.existed) continue;
-    invalidateUserSessions(ctx, a.userId);
-    notify(ctx, a.userId, { kind: 'unit', title: `You were added to ${org.name}`, message: `A demonstration of Vantage with invented people and work, until ${until.slice(0, 10)}. Sign in again to open it.`, actionUrl: '/', orgId });
+  for (const had of existing) {
+    if (!had) continue;
+    invalidateUserSessions(ctx, had.id);
+    notify(ctx, had.id, { kind: 'unit', title: `You were added to ${org.name}`, message: `A demonstration of Vantage with invented people and work, until ${zonedDateOf(zoneOf(ctx, had), until)}. Sign in again to open it.`, actionUrl: '/', orgId });
   }
   return { added, instance: viewOf(ctx, orgId) };
 }
 
 function endAccess(ctx: AppContext, orgId: string, userId: string, actorId: string | null) {
-  removeMember(ctx, userId, rootOf(ctx, orgId), actorId, 'removed_from_instance');
+  // Every unit of the demonstration, archived ones too: whoever made a team in it, or was moved into one, is in more than
+  // the top unit they were added to.
+  const units = ctx.db.prepare('SELECT um.unit_id FROM unit_members um JOIN units u ON u.id = um.unit_id WHERE u.org_id = ? AND um.user_id = ?').all(orgId, userId) as Array<{ unit_id: string }>;
+  for (const u of units) removeMember(ctx, userId, u.unit_id, actorId, 'removed_from_instance');
   // Whatever role the instance still holds for them goes with the membership.
   ctx.db.prepare('DELETE FROM org_roles WHERE org_id = ? AND user_id = ?').run(orgId, userId);
   ctx.db.prepare('UPDATE demo_people SET ended_at = ? WHERE org_id = ? AND user_id = ?').run(now(), orgId, userId);
@@ -216,9 +223,15 @@ export function endDemoAccess(ctx: AppContext, actor: SessionUser, orgId: string
   return viewOf(ctx, orgId);
 }
 
-/** Ends the access whose date has come: run by the expiry sweep. */
+/**
+ * Ends the access whose date has come: run by the expiry sweep. Someone whose access ended while a team of the
+ * demonstration still held them is finished here too; a membership begun since then was given to them anew, and stays.
+ */
 export function endExpiredDemoAccess(ctx: AppContext, at = now()): number {
-  const due = ctx.db.prepare("SELECT org_id, user_id FROM demo_people WHERE kind = 'added' AND ended_at IS NULL AND until IS NOT NULL AND until <= ?").all(at) as Array<{ org_id: string; user_id: string }>;
+  const due = ctx.db.prepare(`SELECT p.org_id, p.user_id FROM demo_people p WHERE p.kind = 'added' AND (
+        (p.ended_at IS NULL AND p.until IS NOT NULL AND p.until <= ?)
+        OR EXISTS (SELECT 1 FROM unit_members um JOIN units u ON u.id = um.unit_id WHERE um.user_id = p.user_id AND u.org_id = p.org_id AND um.joined_at <= p.ended_at))`)
+    .all(at) as Array<{ org_id: string; user_id: string }>;
   for (const d of due) {
     ctx.db.transaction(() => {
       endAccess(ctx, d.org_id, d.user_id, null);

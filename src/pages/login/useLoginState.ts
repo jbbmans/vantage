@@ -1,5 +1,6 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
+import { useRefusal } from '@/components/ui/primitives';
 import { useToast } from '@/components/ui/toast';
 import * as api from '@/lib/api';
 import { resolveTheme, storedTheme } from '@/lib/theme';
@@ -40,6 +41,19 @@ export function useLoginState(owners: boolean) {
     return code ? SSO_ERRORS[code] || 'Organization sign-in did not finish. Try again.' : '';
   });
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
+  const card = useRef<HTMLDivElement>(null);
+  // Focus goes to the first field to fix. A refusal that names no field is already said by the page's own alert.
+  const refuse = useRefusal(card, () => undefined);
+  const heading = useRef<HTMLHeadingElement>(null);
+  const [moved, setMoved] = useState<{ to: Mode } | null>(null);
+  /**
+   * Another step, because someone pressed for it. What the last one was refused for goes with it. The control pressed
+   * went too, so focus moves to the heading unless a field of the new form took it: none does on a touch screen.
+   */
+  const goTo = useCallback((to: Mode) => { setMode(to); setError(''); setFieldErrors({}); setMoved({ to }); }, []);
+  useEffect(() => {
+    if (moved && (!document.activeElement || document.activeElement === document.body)) heading.current?.focus();
+  }, [moved]);
   const [showPassword, setShowPassword] = useState(false);
   const [form, setForm] = useState<Record<string, string>>({
     username: '', password: '', first_name: '', last_name: '', middle_initial: '', rank_id: '', mos: '', email: '', unit_name: '', unit_short_name: '', setup_token: '', code: '', identifier: '', help_subject: '', help_body: '',
@@ -48,8 +62,9 @@ export function useLoginState(owners: boolean) {
   const [tokenInfo, setTokenInfo] = useState<LinkStatus | null>(null);
   const [theme, setTheme] = useState(() => resolveTheme(storedTheme()));
   const [consented, setConsented] = useState(() => api.consentWasAccepted());
-  // Until the notice is accepted, the forms behind it are not shown.
+  // Until the notice is accepted, the forms behind it are not shown. The button pressed goes with it, as in goTo.
   const gated = Boolean(status?.consent) && !consented;
+  const agree = () => { api.acceptConsent(); setConsented(true); setMoved({ to: mode }); };
 
   const set = (key: string) => (e: React.ChangeEvent<HTMLInputElement>) => {
     setForm((current) => ({ ...current, [key]: e.target.value }));
@@ -87,28 +102,35 @@ export function useLoginState(owners: boolean) {
     return () => window.clearInterval(timer);
   }, [reloadStatus]);
 
-  useEffect(() => {
+  // The server says of a spent link that it is spent. No answer says nothing about the link, so the page says that it
+  // could not be checked, offers to look again, and leaves the form open: the server decides when it is sent.
+  const [linkError, setLinkError] = useState('');
+  const [checking, setChecking] = useState(false);
+  const checkLink = useCallback((asked = false) => {
     const token = params.get('token') || '';
-    if (mode === 'reset' && token) api.resetStatus(token).then(setTokenInfo).catch(() => setTokenInfo({ valid: false }));
-    if (mode === 'invite' && token) {
-      api.inviteStatus(token).then((info) => {
-        setTokenInfo(info);
-        if (info.valid) {
-          setForm((current) => ({
-            ...current,
-            first_name: info.suggested.first_name || '',
-            last_name: info.suggested.last_name || '',
-            rank_id: info.suggested.rank_id || '',
-            email: info.email || '',
-          }));
-        }
-      }).catch(() => setTokenInfo({ valid: false }));
-    }
+    if (!token || (mode !== 'reset' && mode !== 'invite')) return;
+    setChecking(true);
+    const looked = mode === 'reset' ? api.resetStatus(token).then(setTokenInfo) : api.inviteStatus(token).then((info) => {
+      setTokenInfo(info);
+      // What was typed while the link could not be checked stands. An address the invitation sets is the invitation's.
+      if (info.valid) {
+        setForm((current) => ({
+          ...current,
+          first_name: current.first_name || info.suggested.first_name || '',
+          last_name: current.last_name || info.suggested.last_name || '',
+          rank_id: current.rank_id || info.suggested.rank_id || '',
+          email: info.email || current.email,
+        }));
+      }
+    });
+    // The control that asked again goes with the notice, so focus moves as it does for another step.
+    looked.then(() => { setLinkError(''); if (asked) setMoved({ to: mode }); }, (e) => setLinkError(api.errorText(e))).finally(() => setChecking(false));
   }, [mode, params]);
+  useEffect(() => { checkLink(); }, [checkLink]);
 
   return {
-    qc, toast, ranks, status, keepStatus, statusError, setStatusError, params, path, mode, setMode, securityReport, busy, setBusy, error, setError,
-    fieldErrors, setFieldErrors, showPassword, setShowPassword, form, setForm, challenge, setChallenge, tokenInfo, theme, setTheme, consented, setConsented,
+    qc, toast, ranks, status, keepStatus, statusError, setStatusError, params, path, mode, goTo, heading, securityReport, busy, setBusy, error, setError,
+    fieldErrors, setFieldErrors, card, refuse, showPassword, setShowPassword, form, setForm, challenge, setChallenge, tokenInfo, linkError, checking, checkLink, theme, setTheme, consented, agree,
     gated, set, notices, noticesAt,
   };
 }

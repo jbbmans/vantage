@@ -7,7 +7,8 @@ How work moves through a section using Vantage, and who does what.
    `created` event. Reimporting the same file changes nothing. A changed value on a claimed item is
    flagged to its holder rather than silently overwritten.
 2. **Work is claimed or assigned.** A Marine claims an open item, or a leader with reassignment
-   authority hands it to someone. It appears on that Marine's Today and in Record → Assigned at once.
+   authority hands it to someone. It appears at once on that Marine's Today and in Records → Overview,
+   under Assigned to you.
 3. **The work is researched.** On the item page the Marine records what they read: observations with
    exact amounts and where they read them, questions, findings, notes. Where a procedure applies, the
    next step and its form come first.
@@ -21,8 +22,8 @@ How work moves through a section using Vantage, and who does what.
    condition is verified cleared with a reference.
 8. **The record builds itself.** Contributions appear in the Marine's Record. A private draft can be
    prepared from their own facts and kept in their record. Nothing is submitted anywhere.
-9. **Leaders read the workload.** Team → Workload and the leader's Today show unassigned, waiting,
-   blocked, aging and overdue work, plus per-person counts with their definitions and limits.
+9. **Leaders read the workload.** Personnel → Workload and the leader's Today show unassigned,
+   waiting, blocked, aging and overdue work, plus per-person counts with their definitions and limits.
    Decisions come from there, not from a roll call.
 
 ## Roles, briefly

@@ -4,6 +4,7 @@ import { ArrowLeft, Download, Paperclip } from 'lucide-react';
 import { PageHeader, Panel, Skeleton } from '@/components/ui/primitives';
 import { QueryFailure } from '@/components/QueryFailure';
 import * as api from '@/lib/api';
+import { readFailed } from '@/lib/loadState';
 import { formatDate } from '../../shared/metrics';
 import { formatStamp } from '@/lib/utils';
 import { ATTACHMENT_TYPE_NAMES, formatFileSize } from '../../shared/attachments';
@@ -29,7 +30,7 @@ export default function TeamMessage() {
   const { id = '' } = useParams();
   const message = useQuery({ queryKey: ['team-message', id], queryFn: () => api.teamMessage(id), retry: false });
   if (message.isPending) return <div className="space-y-4"><Skeleton className="h-28" /><Skeleton className="h-64" /></div>;
-  if (message.isError) return <QueryFailure error={message.error} onRetry={() => void message.refetch()} what="This message" />;
+  if (readFailed(message) || !message.data) return <QueryFailure error={message.error} onRetry={() => void message.refetch()} what="This message" />;
   const m = message.data;
   return (
     <div className="space-y-6">
@@ -54,7 +55,7 @@ export default function TeamMessage() {
       )}
       {m.delivery && <p className="text-sm text-ink-2">{deliverySummary(m.delivery)}</p>}
       <p className="text-2xs leading-relaxed text-ink-3">Vantage keeps this message{m.files.length ? ' and its files' : ''} until {formatDate(m.keptUntil)}, unless a legal hold keeps it longer.</p>
-      <Link to="/team" className="link inline-flex items-center gap-1 text-sm"><ArrowLeft className="h-4 w-4" aria-hidden />Back to Team</Link>
+      <Link to="/team" className="link inline-flex items-center gap-1 text-sm"><ArrowLeft className="h-4 w-4" aria-hidden />Back to Personnel</Link>
     </div>
   );
 }

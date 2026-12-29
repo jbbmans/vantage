@@ -3,6 +3,7 @@ import { ROLE_TEMPLATE, PERMISSIONS, has, ALL_PERMISSIONS, NAMED_ONLY_BITS, RECO
 import { assertSameInstance, can, chainBits, isUnitOwner, orgCan, orgOfUnit, positionIn, scopeFor, type Scope } from '../authz/scope.ts';
 import { badRequest, conflict, forbidden, notFound } from '../lib/errors.ts';
 import { now, slug } from '../lib/ids.ts';
+import { lastDayOf } from '../lib/zone.ts';
 import { audit } from './audit.ts';
 import { invalidateUserSessions } from '../auth/sessions.ts';
 import { RECORD_TABLE_NAMES } from './records.ts';
@@ -168,7 +169,7 @@ export function endLeadershipOnDeparture(ctx: AppContext, userId: string, unitId
   if (unit.org_id) {
     const person = ctx.db.prepare('SELECT first_name, last_name FROM users WHERE id = ?').get(userId) as { first_name: string; last_name: string } | undefined;
     const who = person ? `${person.first_name} ${person.last_name}` : 'Its leader';
-    notifyOrg(ctx, unit.org_id, 'org.owners', { kind: 'unit', title: `${unit.short_name || unit.name} has no leader`, message: `${who} no longer belongs to it, so no longer leads it. It is led from above until a Unit Manager names its leader.`, actionUrl: '/console/units' });
+    notifyOrg(ctx, unit.org_id, 'org.owners', { kind: 'unit', title: `${unit.short_name || unit.name} has no leader`, message: `${who} no longer belongs to it, so no longer leads it. It is led from above until a Unit Manager names its leader.`, actionUrl: `/console/${unit.org_id}/units` });
   }
   return true;
 }
@@ -420,6 +421,20 @@ export function guardUnprovenOwnAccount(ctx: AppContext, actor: Pick<SessionUser
   if (unprovenReach(ctx, actor.id, targetId, chain)) throw forbidden(UNPROVEN_MESSAGE, 'unproven_own_account');
 }
 
+const nameOf = (ctx: AppContext, id: string) => {
+  const u = ctx.db.prepare('SELECT first_name, last_name FROM users WHERE id = ?').get(id) as { first_name: string; last_name: string } | undefined;
+  return u ? `${u.first_name} ${u.last_name}` : null;
+};
+
+/** Tells whoever handed out a role that somebody joined without it, and why. */
+function tellJoinedWithout(ctx: AppContext, grantorId: string, targetId: string, unitId: string, role: string, message: string): void {
+  const unit = getUnit(ctx, unitId);
+  notify(ctx, grantorId, {
+    kind: 'unit', title: `${nameOf(ctx, targetId) ?? 'A new member'} joined ${unit?.short_name || unit?.name || 'the unit'} without ${role}`,
+    message, actionUrl: '/team', orgId: orgOfUnit(ctx, unitId),
+  });
+}
+
 /**
  * A role that an invitation, a join code or an account import hands out is granted by whoever made it, to an account
  * that answered it or that they created. The same rule holds there: one that reads records waits until the account has
@@ -429,16 +444,15 @@ export function guardUnprovenOwnAccount(ctx: AppContext, actor: Pick<SessionUser
 export function mayCarryRole(ctx: AppContext, grantorId: string | null, targetId: string, unitId: string, role: { name: string; permissions: number }, actorId: string | null, { ip, tell = true }: { ip?: string; tell?: boolean } = {}): boolean {
   if (!grantorId || !(role.permissions & RECORD_READING_BITS)) return true;
   if (!unprovenReach(ctx, grantorId, targetId, { scope: scopeFor(ctx, { id: grantorId }), unitId, bits: role.permissions })) return true;
-  const unit = getUnit(ctx, unitId);
-  const nameOf = (id: string) => { const u = ctx.db.prepare('SELECT first_name, last_name FROM users WHERE id = ?').get(id) as { first_name: string; last_name: string } | undefined; return u ? `${u.first_name} ${u.last_name}` : null; };
-  const person = nameOf(targetId);
-  audit(ctx, { actor_id: actorId, action: 'unit_role_withheld', entity: 'role', subject_id: targetId, unit_id: unitId, detail: `${role.name}, from ${nameOf(grantorId) ?? grantorId}, who created or invited the account: it has not signed in with its own CAC or the organization’s sign-in`, ip });
-  if (tell) notify(ctx, grantorId, {
-    kind: 'unit', title: `${person ?? 'A new member'} joined ${unit?.short_name || unit?.name || 'the unit'} without ${role.name}`,
-    message: 'You created or invited this account, and it hasn’t signed in with its own CAC or the organization’s sign-in yet, so a role that reads records waits. Another Unit Manager or the chain of command can grant it.',
-    actionUrl: '/team', orgId: orgOfUnit(ctx, unitId),
-  });
+  audit(ctx, { actor_id: actorId, action: 'unit_role_withheld', entity: 'role', subject_id: targetId, unit_id: unitId, detail: `${role.name}, from ${nameOf(ctx, grantorId) ?? grantorId}, who created or invited the account: it has not signed in with its own CAC or the organization’s sign-in`, ip });
+  if (tell) tellJoinedWithout(ctx, grantorId, targetId, unitId, role.name, 'You created or invited this account, and it hasn’t signed in with its own CAC or the organization’s sign-in yet, so a role that reads records waits. Another Unit Manager or the chain of command can grant it.');
   return false;
+}
+
+/** An invitation answered after its role was deleted: the person joins without it, on the record, and its sender is told. */
+export function noteRoleGone(ctx: AppContext, grantorId: string | null, targetId: string, unitId: string, { ip }: { ip?: string } = {}): void {
+  audit(ctx, { actor_id: targetId, action: 'unit_role_withheld', entity: 'role', subject_id: targetId, unit_id: unitId, detail: 'the role in the invitation was deleted before it was accepted', ip });
+  if (grantorId) tellJoinedWithout(ctx, grantorId, targetId, unitId, 'the role in the invitation', 'That role was deleted after the invitation was sent. Give them another role if they need one.');
 }
 
 export function canManageRoleDefinition(ctx: AppContext, actor: SessionUser, scope: Scope, role: RoleRow): boolean {
@@ -529,7 +543,7 @@ const OWN_ENTRY_TABLES = ['activities', 'trainings'] as const;
  * Moving a Marine between teams is a removal and an enrollment in one step: the actor must manage members of
  * both teams and outrank the Marine in each. Shared entries stay with the team the work was done for (frozen,
  * as on any departure) unless the actor asks for them to move too. Roles carry over where the new team has a
- * role with the same key that the actor may grant.
+ * role with the same key that the actor may grant, each until the date it was given until.
  */
 export function moveMember(ctx: AppContext, actor: SessionUser, scope: Scope, userId: string, fromId: string, toId: string, { entries = 'stay', billet }: { entries?: 'stay' | 'move'; billet?: string | null } = {}): MoveResult {
   if (fromId === toId) throw badRequest('Pick a different team.');
@@ -547,7 +561,7 @@ export function moveMember(ctx: AppContext, actor: SessionUser, scope: Scope, us
   for (const unit of [fromId, toId]) {
     if (!isUnitOwner(ctx, actor.id, unit) && positionIn(target, unit) >= positionIn(scope, unit)) throw forbidden('You cannot move a Marine at or above your own position.', 'hierarchy');
   }
-  const held = ctx.db.prepare('SELECT r.key, r.name FROM member_roles mr JOIN roles r ON r.id = mr.role_id WHERE mr.user_id = ? AND mr.unit_id = ? AND r.is_default = 0').all(userId, fromId) as Array<{ key: string; name: string }>;
+  const held = ctx.db.prepare('SELECT r.key, r.name, mr.expires_at FROM member_roles mr JOIN roles r ON r.id = mr.role_id WHERE mr.user_id = ? AND mr.unit_id = ? AND r.is_default = 0').all(userId, fromId) as Array<{ key: string; name: string; expires_at: string | null }>;
   const roles: string[] = [];
   const rolesSkipped: string[] = [];
   const result = ctx.db.transaction(() => {
@@ -565,13 +579,16 @@ export function moveMember(ctx: AppContext, actor: SessionUser, scope: Scope, us
     for (const h of held) {
       const role = ctx.db.prepare('SELECT * FROM roles WHERE unit_id = ? AND key = ?').get(toId, h.key) as RoleRow | undefined;
       try {
+        // An acting billet or a leave period ends when it was said to, in the new team too: a move is not the decision to
+        // make it a standing one. One whose date has passed already confers nothing, whether or not the sweep has run.
+        if (h.expires_at && h.expires_at <= now()) throw notFound('That role has ended.');
         if (!role) throw notFound('No such role.');
         assertMayGrantRole(ctx, actor, scope, role, toId);
         // Carrying a role over is granting it in the new team: not one that reads records to an account the actor opened
         // that has not signed in as its own, whatever it held in the old one (ADR-0013).
         guardUnprovenOwnAccount(ctx, actor, userId, { scope, unitId: toId, bits: role.permissions });
-        ctx.db.prepare('INSERT OR IGNORE INTO member_roles (user_id, role_id, unit_id, granted_by, created_at) VALUES (?, ?, ?, ?, ?)').run(userId, role.id, toId, actor.id, now());
-        roles.push(role.name);
+        ctx.db.prepare('INSERT OR IGNORE INTO member_roles (user_id, role_id, unit_id, granted_by, created_at, expires_at) VALUES (?, ?, ?, ?, ?, ?)').run(userId, role.id, toId, actor.id, now(), h.expires_at);
+        roles.push(h.expires_at ? `${role.name} until ${lastDayOf(ctx, actor, h.expires_at)}` : role.name);
       } catch { rolesSkipped.push(h.name); }
     }
     return { entriesMoved, recordsFrozen: removed.recordsFrozen, claimsReleased: removed.claimsReleased };

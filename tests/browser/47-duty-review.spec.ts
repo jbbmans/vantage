@@ -292,6 +292,73 @@ test('a reviewer approves, returns and rejects duty waiting for review; the Mari
   await lead.context.close();
 });
 
+test('a duty decided from a Marine’s page shows its files, its discussion and its times, and a file added there does not stop the decision', async ({ page, browser }) => {
+  test.setTimeout(120_000);
+  const lead = await leader(browser);
+  await registerAs(page, unique('dutyfile'));
+  await joinUnit(lead.page.request, page.request);
+  const title = `Filed ${unique('rv')}`;
+  const duty = await stand(page, 'DNCO', title, 3);
+  const pdf = (words: string) => Buffer.from(`%PDF-1.7\n% ${words}\ntrailer<<>>\n%%EOF\n`);
+  const file = await page.request.post(`/api/records/duties/${duty.id}/attachments`, { headers: { ...H, 'content-type': 'application/pdf', 'x-vantage-filename': 'roster.pdf' }, data: pdf('synthetic roster') });
+  expect(file.ok(), await file.text()).toBeTruthy();
+  const comment = await page.request.post(`/api/records/duties/${duty.id}/comments`, { headers: H, data: { body: 'I took the last hour for the relief.' } });
+  expect(comment.ok(), await comment.text()).toBeTruthy();
+
+  const me = await (await page.request.get('/api/me')).json();
+  await lead.page.goto(`/team/${me.user?.id ?? me.id}?tab=duty`);
+  await lead.page.getByRole('row').filter({ hasText: title }).getByRole('button', { name: 'Review' }).click();
+  const open = lead.page.getByRole('dialog', { name: title });
+  const decision = open.getByRole('region', { name: 'Your decision' });
+  await expect(decision.getByRole('button', { name: /^Approve 3 points for .+$/ })).toBeVisible();
+  await expect(open.getByRole('link', { name: 'roster.pdf' })).toBeVisible();
+  await expect(open).toContainText('I took the last hour for the relief.');
+  await expect(open).toContainText(/0800.+1600/);
+  expect(await axe(lead.page), 'a duty with a file, from the Marine’s page').toEqual([]);
+
+  // A file moves the duty on, so the page reads it again and the decision after it is on the duty as it stands.
+  const reread = lead.page.waitForResponse((r) => r.request().method() === 'GET' && r.url().endsWith(`/api/records/duties/${duty.id}`));
+  await open.locator('input[type=file]').setInputFiles({ name: 'log-page.pdf', mimeType: 'application/pdf', buffer: pdf('synthetic log page') });
+  await toast(lead.page, 'Attached log-page.pdf.');
+  await reread;
+  await decision.getByRole('button', { name: /^Approve 3 points for .+$/ }).click();
+  await toast(lead.page, 'Approved for 3 points.');
+  await expect(open.getByRole('region', { name: 'Review history' })).toContainText('Approved by You');
+  await lead.context.close();
+});
+
+test('a decision with a reason typed asks before it closes, and an untouched one closes at once', async ({ page, browser }) => {
+  test.setTimeout(90_000);
+  const lead = await leader(browser);
+  await registerAs(page, unique('dutyask'));
+  await joinUnit(lead.page.request, page.request);
+  const title = `Asked ${unique('rv')}`;
+  await stand(page, 'DNCO', title, 3);
+  await lead.page.goto('/record/duty?who=review');
+  const giveBack = lead.page.getByRole('button', { name: `Return ${title} for correction` });
+  const asking = lead.page.getByRole('dialog', { name: 'Return for correction' });
+  const leave = lead.page.getByRole('dialog', { name: 'Keep what you wrote?' });
+  await giveBack.click();
+  await expect(asking).toBeVisible();
+  await closeDialogs(lead.page);
+
+  await giveBack.click();
+  await asking.getByLabel('What needs correcting').fill('The log says 1500, not 1600.');
+  await lead.page.keyboard.press('Escape');
+  await expect(leave).toContainText('This decision is not saved anywhere yet.');
+  await leave.getByRole('button', { name: 'Keep editing' }).click();
+  await expect(asking.getByLabel('What needs correcting')).toHaveValue('The log says 1500, not 1600.');
+  await asking.getByRole('button', { name: 'Cancel' }).click();
+  await leave.getByRole('button', { name: 'Discard changes' }).click();
+  await expect(lead.page.getByRole('dialog')).toHaveCount(0);
+  await giveBack.click();
+  await asking.getByLabel('What needs correcting').fill('The log says 1500, not 1600.');
+  await asking.getByRole('button', { name: 'Return it' }).click();
+  await toast(lead.page, 'Returned for correction.');
+  await expect(lead.page.getByRole('dialog')).toHaveCount(0);
+  await lead.context.close();
+});
+
 test('nobody decides their own duty by reviewing; a role that names Approve own duty, granted by someone else, lets its holder approve theirs', async ({ page, browser }) => {
   test.setTimeout(150_000);
   const lead = await leader(browser);

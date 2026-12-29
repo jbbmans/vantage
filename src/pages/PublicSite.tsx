@@ -46,8 +46,11 @@ function SiteNav() {
         <div className="ps-nav-actions">
           <a href="/login" className="ps-btn ps-btn-quiet">Sign in</a>
           <a href="/#access" className="ps-btn ps-btn-primary ps-nav-cta" data-landing="">Get access</a>
-          {/* On a phone the links fold into a menu; a <details> needs no script, so it works on the prerendered page too. */}
-          <details className="ps-nav-menu">
+          {/* On a phone the links fold into a menu; a <details> needs no script, so it works on the prerendered page too.
+              With the script, a chosen link closes it, since a link into this page loads nothing, and so does Escape. */}
+          <details className="ps-nav-menu"
+            onClick={(e) => { if ((e.target as Element).closest('a')) e.currentTarget.open = false; }}
+            onKeyDown={(e) => { if (e.key === 'Escape') { e.currentTarget.open = false; e.currentTarget.querySelector('summary')?.focus(); } }}>
             <summary aria-label="Menu"><Menu size={20} strokeWidth={1.75} aria-hidden /></summary>
             <div className="ps-nav-sheet">
               {PAGE_LINKS.map(([href, label]) => <a key={href} href={href} data-landing="">{label}</a>)}

@@ -70,10 +70,14 @@ export interface ResetStatus {
   expiresAt?: string;
 }
 
-/** What a leader's invitation carries for the person it brings in (POST /org/units/:unitId/invites). */
+/**
+ * What a leader's invitation carries for the person it brings in (POST /org/units/:unitId/invites). One sent to an account
+ * by its username (POST /org/units/:unitId/members/by-username) carries that, and no name for someone outside the Unit Instance.
+ * `revoked` marks one that was ended before anyone accepted it.
+ */
 export interface InvitePayload {
-  unit_id: string; role_id: string | null; billet: string | null;
-  first_name: string | null; last_name: string | null; rank_id: string | null;
+  unit_id: string; role_id: string | null; billet: string | null; username?: string;
+  first_name: string | null; last_name: string | null; rank_id: string | null; revoked?: boolean;
 }
 
 /** An invitation link looked at before it is accepted. */

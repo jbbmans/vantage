@@ -26,6 +26,60 @@ export function heldUsersClause(holds: HoldState, column = 'user_id'): { sql: st
   return { sql: ` AND (${column} IS NULL OR ${column} NOT IN (${list}))`, params: users, onlySql: ` AND ${column} IN (${list})` };
 }
 
+/**
+ * What each kind of record says about who wrote it, beside the Marine it is on: a column of its own, or a history kept
+ * beside it. Every other kind is written by its owner alone.
+ */
+const AUTHORS: Record<string, { columns: string[]; histories: Array<{ table: string; record: string; by: string }> }> = {
+  counselings: { columns: ['counselor_id'], histories: [{ table: 'counseling_revisions', record: 'counseling_id', by: 'amended_by' }] },
+  awards: { columns: ['recorded_by'], histories: [] },
+  duties: { columns: ['recorded_by'], histories: [{ table: 'duty_reviews', record: 'duty_id', by: 'actor_id' }] },
+};
+
+const NO_HOLD = { sql: '', params: [] as string[], onlySql: ' AND 0' };
+
+function heldWhere(users: string[], tests: string[]): { sql: string; params: string[]; onlySql: string } {
+  const held = `(${tests.join(' OR ')})`;
+  return { sql: ` AND NOT ${held}`, params: tests.flatMap(() => users), onlySql: ` AND ${held}` };
+}
+
+const listOf = (users: string[]) => users.map(() => '?').join(',');
+
+/** The tests for a record a held person owns or wrote. An author column can be empty, and an empty one is nobody's. */
+function writtenBy(table: string, users: string[]): string[] {
+  const list = listOf(users);
+  const { columns, histories } = AUTHORS[table] ?? { columns: [], histories: [] };
+  return [
+    `${table}.user_id IN (${list})`,
+    ...columns.map((c) => `(${table}.${c} IS NOT NULL AND ${table}.${c} IN (${list}))`),
+    ...histories.map((h) => `${table}.id IN (SELECT h.${h.record} FROM ${h.table} h WHERE h.${h.by} IN (${list}))`),
+  ];
+}
+
+/**
+ * The records a hold on a person keeps whole, words and all: their own, and any they wrote on somebody else's record, as
+ * its counselor, its recorder, whoever amended it or whoever reviewed it. No schedule anonymizes or destroys one until
+ * the hold is released.
+ */
+export function heldWritingClause(holds: HoldState, table: string): { sql: string; params: string[]; onlySql: string } {
+  const users = [...holds.users];
+  return users.length ? heldWhere(users, writtenBy(table, users)) : NO_HOLD;
+}
+
+/**
+ * The records a hold on a person keeps from being destroyed: the ones it keeps whole (heldWritingClause), and any that
+ * carries a comment or a file of theirs, taken off again or not. A hold keeps what its person said and filed on anyone's
+ * record (ADR-0025, ADR-0031), and destroying the record would take both with it, so the record stays until the hold is
+ * released. Anonymizing is not destroying: it redacts a record they only commented on or added a file to, and leaves
+ * their words and files on it (retention.ts).
+ */
+export function heldRecordsClause(holds: HoldState, table: string): { sql: string; params: string[]; onlySql: string } {
+  const users = [...holds.users];
+  if (!users.length) return NO_HOLD;
+  const on = (words: string, by: string) => `EXISTS (SELECT 1 FROM ${words} w WHERE w.record_table = '${table}' AND w.record_id = ${table}.id AND w.${by} IN (${listOf(users)}))`;
+  return heldWhere(users, [...writtenBy(table, users), on('comments', 'author_id'), on('attachments', 'uploaded_by')]);
+}
+
 export function recordDispositionRun(ctx: AppContext, run: { actorId: string | null; recordType: string; disposition: string; eligible: number; acted: number; held: number; detail: string; dryRun?: boolean }) {
   ctx.db.prepare(
     `INSERT INTO disposition_runs (id, actor_id, dry_run, record_type, disposition, eligible, acted, held, detail, at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`

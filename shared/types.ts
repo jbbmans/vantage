@@ -140,10 +140,13 @@ export interface Counseling extends BaseRecord {
   /** What the reader may do with its workflow, as it stands: the rule the server enforces. */
   workflow?: CounselingOptions;
   /**
-   * Whether the reader may take it out of Vantage as a document: print its worksheet, or download it as a PDF or a file.
+   * Whether the reader may take it out of Vantage as a document: print its worksheet, download it as a PDF or a file, or
+   * open the files kept with it.
    * Its Marine, its counselor, and whoever may open that Marine's records; reading it on screen takes less (ADR-0027 §6a).
    */
   takes_out?: boolean;
+  /** Whether its files are the reader's to add, describe and remove: on a final one, its counselor's, for a signed copy. */
+  manage_files?: boolean;
 }
 
 export type DateRange = { start: Date; end: Date; label?: string };
@@ -210,6 +213,12 @@ export interface PersonnelAssignment {
   billet: string | null; billet_id: string | null; assignment_start: string | null; assignment_end: string | null; joined_at: string;
   /** The reader may change it: Manage members in the unit, above the Marine there. */
   canManage: boolean;
+}
+
+/** What an assignment says now, for the fields someone else changed after a form on it was opened (409 `assignment_changed`). */
+export interface AssignmentPresent {
+  billet?: string | null; billet_id?: string | null; assignment_start?: string | null; assignment_end?: string | null;
+  supervisor?: PersonnelPersonRef | null; checked_in_on?: string | null;
 }
 
 export interface PersonnelResponsibility {
@@ -302,8 +311,11 @@ export interface PersonnelBulkResponse {
   results: Array<{ user_id: string; unit_id: string; ok: boolean; changed: string[]; code?: string; error?: string }>;
 }
 
-/** An account as a list names it: its username, name and rank. The enroll search offers these, and the Unit Instances list names its owners so. */
-export interface AccountRef { id: string; username: string; first_name: string; last_name: string; rank_abbr: string | null }
+/**
+ * An account as a list names it: its username, name and rank. The enroll search offers these, and the Unit Instances list
+ * names its owners so. No username where it is a card's number and the reader is not shown one.
+ */
+export interface AccountRef { id: string; username: string | null; first_name: string; last_name: string; rank_abbr: string | null }
 /** The enroll search's answer. `more`: others may match past what it offers or read, so typing more of a name finds them. */
 export interface DirectoryResponse {
   /** Those the enroll search offers: accounts the leader may enroll directly in the unit. */

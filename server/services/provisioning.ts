@@ -1,8 +1,10 @@
 import { z } from 'zod';
 import type { AppContext } from '../context.ts';
+import { inOneLine } from '../lib/http.ts';
 import { slug } from '../lib/ids.ts';
 import { platformRolesOf } from '../authz/platform.ts';
 import { platformPermissionsOf } from '../../shared/permissions.ts';
+import { fieldErrors } from '../../shared/schemas.ts';
 import { audit } from './audit.ts';
 import { assertCanFoundUnitInstance } from './deployment.ts';
 import { createOrganization, getOrg, nameFirstOwner, orgRoleHolders } from './organizations.ts';
@@ -46,7 +48,9 @@ function findManager(ctx: AppContext, who: string) {
 }
 
 export function provisionUnitInstance(ctx: AppContext, actor: { id: string }, input: unknown, opts: { dryRun?: boolean } = {}): ProvisionResult {
-  const manifest = unitInstanceManifest.parse(input);
+  const read = unitInstanceManifest.safeParse(input);
+  if (!read.success) throw new Error(`The manifest cannot be used. ${inOneLine(fieldErrors(read.error))} Nothing was changed.`);
+  const manifest = read.data;
   const dryRun = Boolean(opts.dryRun);
   const code = slug(String(manifest.code || manifest.short_name || manifest.name));
   if (!code) throw new Error('The manifest name produces an empty code. Give the Unit Instance a code.');

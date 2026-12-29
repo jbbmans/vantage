@@ -1,8 +1,9 @@
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Activity, ShieldCheck, Users } from 'lucide-react';
-import { Panel, Stat, Select, Skeleton, Badge, EmptyState, Progress } from '@/components/ui/primitives';
+import { Panel, Stat, Select, Skeleton, Badge, EmptyState, Progress, Button } from '@/components/ui/primitives';
 import * as api from '@/lib/api';
+import { readFailed } from '@/lib/loadState';
 import { formatNumber, NO_VALUE } from '../../shared/metrics';
 import { formatRange, humanize } from '@/lib/utils';
 import type { UsageBucket, UsageDistribution } from '../../shared/api/platform';
@@ -47,7 +48,7 @@ export default function UsageConsole() {
   const query = useQuery({ queryKey: ['admin-usage', days], queryFn: () => api.platformUsage({ days: Number(days) }), staleTime: 60_000 });
 
   if (query.isPending) return <div className="space-y-3">{[0, 1, 2].map((i) => <Skeleton key={i} className="h-32" />)}</div>;
-  if (query.isError) return <div className="card"><EmptyState icon={Activity} title="Could not read usage" description={api.errorText(query.error)} /></div>;
+  if (readFailed(query) || !query.data) return <div className="card"><EmptyState icon={Activity} title="Could not read usage" description={api.errorText(query.error)} action={<Button onClick={() => query.refetch()}>Retry</Button>} /></div>;
 
   const r = query.data.report;
   const instrumented = r.coverage.filter((c) => c.instrumented).length;

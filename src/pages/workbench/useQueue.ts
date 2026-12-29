@@ -1,20 +1,25 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useToast } from '@/components/ui/toast';
 import type { SelectedWork } from '@/components/BulkWorkDialog';
 import type { DeleteWorkResult, WorkItemListEntry } from '../../../shared/api/work';
 import type { HandoffCandidate } from '../../../shared/bulkWork';
+import { documentName, documentNumber } from '../../../shared/documentName';
+import { formatNumber } from '../../../shared/metrics';
 import { PERMISSIONS } from '../../../shared/permissions';
 import { can, useBackgroundRefresh, useIdentity, usePrefs, invalidateWork } from '@/lib/queries';
 import * as api from '@/lib/api';
 import { useMediaQuery } from '@/lib/utils';
-import { isTextEntry, shortcutsOn } from '@/lib/keyboard';
-import { COMPACT_ROW_HEIGHT, DEFAULT_QUERY, isClosedRow, PROCEDURE_FILTER, ROW_HEIGHT, STATE_LABEL, cursorIndex, readCompactRows, saveCompactRows, yesterday, type Query } from './queue';
+import { isTextEntry, onePress, shortcutsOn } from '@/lib/keyboard';
+import { COMPACT_ROW_HEIGHT, DEFAULT_QUERY, isClosedRow, PROCEDURE_FILTER, ROW_HEIGHT, STATE_LABEL, cursorIndex, readCompactRows, restoredText, saveCompactRows, yesterday, type Query } from './queue';
 
 interface QueueReturn {
-  query: Query; activeViewId: string | null; showFilters: boolean; id: string; top: number; pageY: number;
+  query: Query; activeViewId: string | null; showFilters: boolean; selected: string[]; id: string; top: number; pageY: number;
 }
+
+/** Looks at the calendar again every so often: the page draws again only when the day read has changed. */
+const watchDay = (look: () => void) => { const timer = window.setInterval(look, 15_000); return () => window.clearInterval(timer); };
 
 export function useQueueQuery() {
   const toast = useToast();
@@ -56,12 +61,19 @@ export function useQueueQuery() {
   const [viewName, setViewName] = useState('');
   const [activeViewId, setActiveViewId] = useState<string | null>(back?.activeViewId ?? null);
   const [deletingView, setDeletingView] = useState(false);
-  const [showFilters, setShowFilters] = useState(back?.showFilters ?? false);
+  // A procedure carried in on the address shows only in the Filter row, so the row starts open to say it is on.
+  const [showFilters, setShowFilters] = useState(back?.showFilters ?? Boolean(query.procedure));
+  const [selected, setSelected] = useState<Set<string>>(() => new Set(back?.selected));
   const scroller = useRef<HTMLDivElement>(null);
   const openItem = (id: string) => {
-    qc.setQueryData<QueueReturn>(key, { query, activeViewId, showFilters, id, top: scroller.current?.scrollTop ?? 0, pageY: window.scrollY });
+    qc.setQueryData<QueueReturn>(key, { query, activeViewId, showFilters, selected: [...selected], id, top: scroller.current?.scrollTop ?? 0, pageY: window.scrollY });
     navigate(`/work/items/${id}`, { state: { fromQueue: true } });
   };
+  // Rows cleared or worked after coming back are not ticked again the next time this place in the history is returned to.
+  const returnKey = useRef(key);
+  useEffect(() => {
+    qc.setQueryData<QueueReturn>(returnKey.current, (kept) => kept && { ...kept, selected: [...selected] });
+  }, [qc, selected]);
   const keysOn = shortcutsOn(usePrefs());
   // One layout or the other, never both in the DOM at once.
   const wide = useMediaQuery('(min-width: 1024px)');
@@ -71,15 +83,26 @@ export function useQueueQuery() {
     return () => window.clearTimeout(timer);
   }, [search]);
 
+  // The day that last ended, on the reader's calendar. Read outside the memo, so an open page asks for the new day's overdue.
+  const ended = useSyncExternalStore(watchDay, yesterday);
   const params = useMemo(() => ({
     simple_stage: query.state === 'in_progress' ? 'working' : query.state === 'resolved' ? 'done' : undefined,
     state: query.state === 'in_progress' || query.state === 'resolved' ? undefined : query.state || undefined, active: query.active && !query.state ? '1' : undefined, claimed: query.claimed || undefined, q: query.q || undefined,
     unit_id: query.unit_id || undefined, procedure: query.procedure || undefined, sort: query.sort, direction: query.direction,
-    limit: query.limit, offset: query.offset, due_before: query.overdue ? yesterday() : undefined,
-  }), [query]);
+    limit: query.limit, offset: query.offset, due_before: query.overdue ? ended : undefined,
+  }), [query, ended]);
 
   // The rows on screen stay while a new sort or page loads, so the header or pager button pressed keeps focus.
-  const list = useQuery({ queryKey: ['work-items', params], queryFn: ({ signal }) => api.listWorkItems(params, { signal }), staleTime: 10_000, placeholderData: keepPreviousData });
+  // Nobody asks for the list midnight brings, so that read is a background one, as the timed ones are.
+  const asked = useRef({ query, due: params.due_before });
+  const read = async (signal: AbortSignal) => {
+    const background = asked.current.query === query && asked.current.due !== params.due_before;
+    const page = await api.listWorkItems(params, { signal, background });
+    // Noted once the list has come, so a second try at midnight's list is still a background read.
+    asked.current = { query, due: params.due_before };
+    return page;
+  };
+  const list = useQuery({ queryKey: ['work-items', params], queryFn: ({ signal }) => read(signal), staleTime: 10_000, placeholderData: keepPreviousData });
   useBackgroundRefresh(['work-items', params], (signal) => api.listWorkItems(params, { signal, background: true }));
   const views = useQuery({ queryKey: ['work-views'], queryFn: api.listWorkViews, staleTime: 60_000 });
   const rows = useMemo(() => list.data?.items || [], [list.data]);
@@ -97,14 +120,13 @@ export function useQueueQuery() {
   return {
     toast, qc, identity, query, setQuery, search, setSearch, openItem, importing, setImporting, saveViewOpen, setSaveViewOpen, bulkOpen, setBulkOpen, bulkItems,
     setBulkItems, savingView, setSavingView, shareViewUnit, setShareViewUnit, viewName, setViewName, activeViewId, setActiveViewId, deletingView, setDeletingView,
-    showFilters, setShowFilters, keysOn, wide, list, views, rows, total, held, scroller, back, compact, setCompact, rowHeight,
+    showFilters, setShowFilters, selected, setSelected, keysOn, wide, list, views, rows, total, held, scroller, back, compact, setCompact, rowHeight,
   };
 }
 
-export function useQueueRows({ toast, qc, query, setQuery, search, openItem, importing, saveViewOpen, bulkOpen, deletingView, keysOn, wide, list, rows, identity, back, scroller, rowHeight }:
+export function useQueueRows({ toast, qc, query, setQuery, search, openItem, importing, saveViewOpen, bulkOpen, deletingView, keysOn, wide, list, rows, identity, back, scroller, rowHeight, selected, setSelected }:
   Pick<ReturnType<typeof useQueueQuery>, 'toast' | 'qc' | 'query' | 'setQuery' | 'search' | 'openItem' | 'importing' | 'saveViewOpen' | 'bulkOpen' | 'deletingView' | 'keysOn'
-    | 'wide' | 'list' | 'rows' | 'identity' | 'back' | 'scroller' | 'rowHeight'>) {
-  const [selected, setSelected] = useState<Set<string>>(new Set());
+    | 'wide' | 'list' | 'rows' | 'identity' | 'back' | 'scroller' | 'rowHeight' | 'selected' | 'setSelected'>) {
   // The keyboard cursor follows a case, not a row number, so a refresh that reorders or drops rows never leaves it on
   // somebody else's case. When its case leaves the list, it stays at the same place in the list.
   const [cursorAt, setCursorAt] = useState<{ id: string | null; index: number }>({ id: null, index: 0 });
@@ -137,7 +159,7 @@ export function useQueueRows({ toast, qc, query, setQuery, search, openItem, imp
       const next = new Set([...current].filter((id) => visible.has(id)));
       return next.size === current.size ? current : next;
     });
-  }, [rows, bulkOpen, list.isPending]);
+  }, [rows, bulkOpen, list.isPending, setSelected]);
 
   // Measured once the grid is drawn: on arrival the page shows skeletons, and the grid is not there yet.
   const gridShown = wide && rows.length > 0;
@@ -165,19 +187,21 @@ export function useQueueRows({ toast, qc, query, setQuery, search, openItem, imp
     }
   }, [paging, list.isPlaceholderData, rows, wide]);
 
+  const emptyCard = useRowFocus({ rows, query, list, scroller });
+
   const sortBy = (key: string) => setQuery((q) => ({ ...q, sort: key, direction: q.sort === key && q.direction === 'asc' ? 'desc' : 'asc', offset: 0 }));
 
   const toggleSelected = useCallback((id: string) => setSelected((prev) => {
     const next = new Set(prev);
     if (next.has(id)) next.delete(id); else next.add(id);
     return next;
-  }), []);
+  }), [setSelected]);
 
   const copySelection = useCallback(async () => {
     const chosen = selected.size ? rows.filter((r) => selected.has(r.id)) : rows.slice(cursor, cursor + 1);
     if (!chosen.length) return;
-    const header = ['Identifier', 'What it is', 'State', 'Due', 'Value', 'Type'].join('\t');
-    const body = chosen.map((r) => [r.reference || r.natural_key, r.title, STATE_LABEL[r.state] || r.state, r.due_date || '', r.amount ?? '', r.amount_type || ''].join('\t')).join('\n');
+    const header = ['Identifier', 'What it is', 'Stage', 'Due', 'Value', 'Type'].join('\t');
+    const body = chosen.map((r) => [documentNumber(r) ?? '', r.title, STATE_LABEL[r.state] || r.state, r.due_date || '', r.amount ?? '', r.amount_type || ''].join('\t')).join('\n');
     try {
       await navigator.clipboard.writeText(`${header}\n${body}`);
       toast.success(`${chosen.length} ${chosen.length === 1 ? 'row' : 'rows'} copied.`);
@@ -185,18 +209,14 @@ export function useQueueRows({ toast, qc, query, setQuery, search, openItem, imp
   }, [selected, rows, cursor, toast]);
 
   const { busyIds, once } = useRowLock();
-  const canClaim = (row: WorkItemListEntry) => row.owner_id === identity?.user.id || can(identity, PERMISSIONS.CLAIM_WORK, row.unit_id);
+  const { canClaim, claim, release } = useQueueClaim({ toast, identity, refresh });
   const canResolve = (row: WorkItemListEntry) => row.owner_id === identity?.user.id || can(identity, PERMISSIONS.RESOLVE_WORK, row.unit_id);
-  const claim = useCallback(async (row: WorkItemListEntry) => {
-    try { await api.claimWorkItem(row.id, row.version); toast.success(`You picked up ${row.reference || row.natural_key}. It is on your assigned list now.`); refresh(); }
-    catch (e) { toast.error(api.errorText(e)); refresh(); }
-  }, [toast, refresh]);
 
   // Done from the list, without opening the case. The server still decides: resolving is a permission, and procedure work
   // closes only once its outcome is verified, so a refusal says what is missing. A case closed by a slip of the hand
   // leaves the list at once, so its notice offers Undo: back to the stage it was at, with what the close closed.
   const done = useCallback(async (row: WorkItemListEntry) => {
-    const name = row.reference || row.natural_key;
+    const name = documentName(row);
     try {
       const closed = await api.changeStage(row.id, { stage: 'resolved', version: row.version, waiting_category: null, reason: null });
       const undo = () => { void api.undoClose(row.id, closed.version, row).then(() => toast.success(`${name} is open again.`), (e: unknown) => toast.error(api.errorText(e))).finally(refresh); };
@@ -206,15 +226,10 @@ export function useQueueRows({ toast, qc, query, setQuery, search, openItem, imp
     refresh();
   }, [toast, refresh]);
 
-  const clearSelection = useCallback(() => setSelected(new Set()), []);
+  const clearSelection = useCallback(() => setSelected(new Set()), [setSelected]);
   const { canDelete, remove, removeMany } = useQueueDelete({ toast, identity, refresh, clearSelection });
 
-  const release = useCallback(async (row: WorkItemListEntry) => {
-    try { await api.releaseWorkItem(row.id, row.version); toast.success(`${row.reference || row.natural_key} is back in the queue.`); refresh(); }
-    catch (e) { toast.error(api.errorText(e)); refresh(); }
-  }, [toast, refresh]);
-
-  const { canAssign, assign } = useQueueAssign({ toast, qc, identity, refresh, setSelected });
+  const { canAssign, assign } = useQueueAssign({ toast, identity, refresh, setSelected });
 
   // Anywhere on the page: ⌘C or Ctrl+C copies the selection and Escape clears it (neither is a single character key), and
   // Escape leaves a field. The single keys are the rows' own (onRowsKey).
@@ -235,7 +250,7 @@ export function useQueueRows({ toast, qc, query, setQuery, search, openItem, imp
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [selected, importing, saveViewOpen, bulkOpen, deletingView, copySelection]);
+  }, [selected, importing, saveViewOpen, bulkOpen, deletingView, copySelection, setSelected]);
 
   /** Moves focus to a row's link, once the row is drawn (only the rows in view are). */
   const focusRow = (index: number) => {
@@ -252,6 +267,7 @@ export function useQueueRows({ toast, qc, query, setQuery, search, openItem, imp
     // A key typed in a menu opened from a row reaches here through React though the menu is drawn outside the grid: the
     // letters there choose a name, and must not move the cursor or claim the row.
     if (!event.currentTarget.contains(target)) return;
+    if (onePress(event)) return;
     if (list.isPlaceholderData || search !== query.q || !keysOn || event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey || isTextEntry(target)) return;
     // Enter and Space on a focused link, button or checkbox do what that control does, not what the cursor row does.
     const control = target !== event.currentTarget && Boolean(target.closest('button, a[href], input, [role="button"], [role="link"], [role="checkbox"]'));
@@ -279,7 +295,7 @@ export function useQueueRows({ toast, qc, query, setQuery, search, openItem, imp
     else if (event.key === 'c') { event.preventDefault(); const row = rows[cursor]; if (!event.repeat && row && !row.claimed_by && !isClosedRow(row) && canClaim(row)) void once(row, claim); }
   };
   return {
-    selected, setSelected, setCursorAt, scroller, head, prevPage, nextPage, paging, setPaging, scrollTop, setScrollTop, viewportHeight, cursor, refresh, sortBy,
+    selected, setSelected, setCursorAt, scroller, head, emptyCard, prevPage, nextPage, paging, setPaging, scrollTop, setScrollTop, viewportHeight, cursor, refresh, sortBy,
     toggleSelected, copySelection, busyIds, canClaim, canResolve, canDelete, removeMany, onRowsKey, canAssign, assign,
     claim: (row: WorkItemListEntry) => once(row, claim), release: (row: WorkItemListEntry) => once(row, release),
     done: (row: WorkItemListEntry) => once(row, done), remove: (row: WorkItemListEntry) => once(row, remove),
@@ -320,6 +336,44 @@ function useQueuePosition(
   }, [back, rows, list.isPlaceholderData, scroller, setCursorAt, setScrollTop]);
 }
 
+/**
+ * Claiming, finishing, releasing or deleting a case can take its row out of the view, and the focus on the row with it: it
+ * falls to the page, where the queue's keys are not heard. Focus then goes to the row now in its place, or, when that was
+ * the last one, to what the page says instead. A row that stays can lose the button that was pressed (Done, once it is
+ * done): the row's own link then has the focus. Only the row that had focus does this, and only while nothing else has been
+ * focused or pressed since, so a refresh never pulls anyone back into the rows.
+ */
+function useRowFocus({ rows, query, list, scroller }: Pick<ReturnType<typeof useQueueQuery>, 'rows' | 'query' | 'list' | 'scroller'>) {
+  const held = useRef<{ id: string | null; index: number; control: Element } | null>(null);
+  const emptyCard = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const rowOf = (event: Event) => (event.target instanceof Element ? event.target.closest<HTMLElement>('[data-queue-row]') : null);
+    const onFocus = (event: Event) => {
+      const row = rowOf(event);
+      held.current = row ? { id: row.dataset.queueRow ?? null, index: Number(row.querySelector<HTMLElement>('[data-queue-index]')?.dataset.queueIndex) || 0, control: event.target as Element } : null;
+    };
+    const onPress = (event: Event) => { if (held.current && rowOf(event)?.dataset.queueRow !== held.current.id) held.current = null; };
+    document.addEventListener('focusin', onFocus);
+    document.addEventListener('pointerdown', onPress);
+    return () => { document.removeEventListener('focusin', onFocus); document.removeEventListener('pointerdown', onPress); };
+  }, []);
+  useEffect(() => {
+    const at = held.current;
+    if (!at || !list.isSuccess || list.isPlaceholderData) return;
+    const index = cursorIndex(at, rows);
+    // Only the rows in view are drawn.
+    const drawn = document.querySelector<HTMLElement>(`[data-queue-index="${index}"]`);
+    if (rows[index]?.id === at.id && (at.control.isConnected || !drawn)) { at.index = index; return; }
+    // The last row of a later page: the page before it is on its way.
+    if (!rows.length && query.offset > 0) return;
+    held.current = null;
+    if (document.activeElement !== document.body) return;
+    // For a row that is not drawn, the rows themselves take focus and hear the keys.
+    (rows.length ? drawn ?? scroller.current : emptyCard.current)?.focus({ preventScroll: true });
+  }, [rows, query.offset, list.isSuccess, list.isPlaceholderData, scroller]);
+  return emptyCard;
+}
+
 // A held key and a double tap must not submit the same version twice.
 function useRowLock() {
   const locks = useRef(new Set<string>());
@@ -334,11 +388,37 @@ function useRowLock() {
   return { busyIds, once };
 }
 
+/** Undo for a case just taken or handed out: it goes back to the queue, unless it has changed since that move. */
+const undoHold = ({ toast, refresh }: Pick<ReturnType<typeof useQueueQuery>, 'toast'> & { refresh: () => void }, row: WorkItemListEntry, version: number) => ({
+  label: 'Undo',
+  onClick: () => { void api.releaseWorkItem(row.id, version).then(() => toast.success(`${documentName(row)} is back in the queue.`), (e: unknown) => toast.error(api.errorText(e))).finally(refresh); },
+});
+
+/** Taking a case nobody holds, and putting it back. */
+function useQueueClaim({ toast, identity, refresh }: Pick<ReturnType<typeof useQueueQuery>, 'toast' | 'identity'> & { refresh: () => void }) {
+  const canClaim = (row: WorkItemListEntry) => row.owner_id === identity?.user.id || can(identity, PERMISSIONS.CLAIM_WORK, row.unit_id);
+  // Claimed by a slip, a case leaves "Open to claim" at once, so its notice offers Undo, as Today's does: the claim is released.
+  const claim = useCallback(async (row: WorkItemListEntry) => {
+    try {
+      const claimed = await api.claimWorkItem(row.id, row.version);
+      toast.success(`You picked up ${documentName(row)}. It is on your assigned list now.`, undoHold({ toast, refresh }, row, claimed.version));
+    }
+    catch (e) { toast.error(api.errorText(e)); }
+    refresh();
+  }, [toast, refresh]);
+
+  const release = useCallback(async (row: WorkItemListEntry) => {
+    try { await api.releaseWorkItem(row.id, row.version); toast.success(`${documentName(row)} is back in the queue.`); refresh(); }
+    catch (e) { toast.error(api.errorText(e)); refresh(); }
+  }, [toast, refresh]);
+  return { canClaim, claim, release };
+}
+
 /**
  * Putting work in someone's hands from the queue: one case from its row, or the selection, in one request and with no
  * form. What could not be assigned is said, and stays selected.
  */
-function useQueueAssign({ toast, qc, identity, refresh, setSelected }: Pick<ReturnType<typeof useQueueQuery>, 'toast' | 'qc' | 'identity'> & { refresh: () => void; setSelected: (ids: Set<string>) => void }) {
+function useQueueAssign({ toast, identity, refresh, setSelected }: Pick<ReturnType<typeof useQueueQuery>, 'toast' | 'identity'> & { refresh: () => void; setSelected: (ids: Set<string>) => void }) {
   // Whoever holds the case, brought it in, or may reassign work or manage records in its unit. The server holds the rule
   // and names who can take it; this only decides whether the row offers the menu.
   const canAssign = useCallback((row: WorkItemListEntry) => {
@@ -351,16 +431,17 @@ function useQueueAssign({ toast, qc, identity, refresh, setSelected }: Pick<Retu
     try {
       const result = await api.runBulkWork({ action: 'assign', items: items.map(({ id, version }) => ({ id, version })), to_user_id: person.id }, crypto.randomUUID());
       const refused = result.results.filter((r) => !r.ok);
-      if (result.succeeded) toast.success(items.length === 1 ? `${items[0].reference || items[0].natural_key} is with ${who} now.` : `${result.succeeded} ${result.succeeded === 1 ? 'document is' : 'documents are'} with ${who} now.`);
+      // A row nobody held can be taken back from the wrong person: whoever may assign one of those may release it too. One
+      // somebody held would not go back to them, and a selection may mix the two, so neither offers it.
+      const version = result.results[0]?.version;
+      const undo = !fromSelection && items.length === 1 && !items[0].claimed_by && version != null ? undoHold({ toast, refresh }, items[0], version) : undefined;
+      if (result.succeeded) toast.success(items.length === 1 ? `${documentName(items[0])} is with ${who} now.` : `${result.succeeded} ${result.succeeded === 1 ? 'document is' : 'documents are'} with ${who} now.`, undo);
       if (refused.length) toast.error(refused.length === 1 ? refused[0].message : `${refused.length} could not be assigned. ${refused[0].message}`);
       // Assigned from the selection, what went through leaves it. A row assigned from its own menu leaves the selection be.
       if (fromSelection) setSelected(new Set(refused.map((r) => r.id)));
     } catch (e) { toast.error(api.errorText(e)); }
-    // Who can take a case changes with who holds it.
-    qc.invalidateQueries({ queryKey: ['bulk-candidates'] });
-    qc.invalidateQueries({ queryKey: ['handoff-candidates'] });
     refresh();
-  }, [toast, refresh, qc, setSelected]);
+  }, [toast, refresh, setSelected]);
   return { canAssign, assign };
 }
 
@@ -374,8 +455,7 @@ function useQueueDelete({ toast, identity, refresh, clearSelection }: Pick<Retur
   const undoDelete = useCallback(async (ids: string[]) => {
     try {
       const r = await api.restoreWorkItems(ids);
-      if (r.restored.length) toast.success(r.restored.length === 1 ? 'Restored.' : `Restored ${r.restored.length}.`);
-      if (r.refused.length) toast.error(r.refused[0].reason);
+      toast[r.refused.length ? 'error' : 'success'](restoredText(r));
     }
     catch (e) { toast.error(api.errorText(e)); }
     refresh();
@@ -384,12 +464,12 @@ function useQueueDelete({ toast, identity, refresh, clearSelection }: Pick<Retur
     const n = r.deleted.length;
     const kept = r.refused.length;
     if (!n) { toast.error(r.refused[0]?.reason || 'Nothing was deleted.'); return; }
-    const said = name && n === 1 ? `Deleted ${name}.` : `Deleted ${n} ${n === 1 ? 'document' : 'documents'}.`;
+    const said = name && n === 1 ? `Deleted ${name}.` : `Deleted ${formatNumber(n)} ${n === 1 ? 'document' : 'documents'}.`;
     toast.success(`${said}${kept ? ` ${kept} ${kept === 1 ? 'is' : 'are'} not yours to delete.` : ''}`, { label: 'Undo', onClick: () => { void undoDelete(r.deleted); } });
   }, [toast, undoDelete]);
 
   const remove = useCallback(async (row: WorkItemListEntry) => {
-    try { tellDeleted(await api.deleteWorkItems({ ids: [row.id] }), row.reference || row.natural_key || row.title); }
+    try { tellDeleted(await api.deleteWorkItems({ ids: [row.id] }), documentName(row)); }
     catch (e) { toast.error(api.errorText(e)); }
     refresh();
   }, [tellDeleted, toast, refresh]);

@@ -61,15 +61,35 @@ export function isDayFirstDate(value: string): boolean {
   return first > 12 && second >= 1 && second <= 12 && calendarDay(fullYear(parts[3]), second, first) !== null;
 }
 
+/**
+ * A blank cell or a lone dash is the sheet showing no figure, which is not a zero and not a figure that cannot be read.
+ * A spreadsheet's accounting format draws the dash with its currency sign ($ -). A dash in a column of dates or times
+ * says the same: there is none.
+ */
+export const showsNoFigure = (value: string) => /^(?:(?:US\$|USD|\$)?\s*[-–\u2014])?$/i.test(value.trim());
+
 /** Why a figure was not read. */
 export type FigureProblem = 'unreadable' | 'commas' | 'decimals' | 'large';
+
+/**
+ * A figure below one that a workbook stores with an exponent (5.0000000000000003E-2 behind a cell that shows 0.05, or
+ * 1.4551915228366852E-11 where a formula nets to nothing), with its digits written out. Only the point moves, so it is
+ * the same figure. An exponent that makes a figure larger is left as it is, and so refused: a sheet that writes one may
+ * have dropped digits.
+ */
+export function writtenOut(text: string): string {
+  const small = /^(-?)(\d)(?:\.(\d+))?e-(\d{1,3})$/i.exec(text.trim());
+  if (!small || Number(small[4]) === 0) return text;
+  return `${small[1]}0.${'0'.repeat(Number(small[4]) - 1)}${small[2]}${small[3] ?? ''}`;
+}
 
 /**
  * The digits and the sign of a figure as sheets and ledgers write one. A comma is a thousands separator and nothing else
  * (1,234.56): a figure whose commas sit anywhere else (1.234,56 or 1,23) is another country's way of writing it or a slip
  * of the hand, and either way is not guessed. A minus leads or trails (1,234.56-), parentheses mean less than nothing,
- * and CR after a figure is a credit, which a ledger counts as negative, where DR is a debit. $ or USD may lead. One sign
- * at most: a figure marked negative twice is refused, not turned positive.
+ * and CR after a figure is a credit, which a ledger counts as negative, where DR is a debit. $ or USD may lead, inside
+ * the parentheses or before them, where a spreadsheet's accounting format puts it: $(1,234.56). One sign at most: a
+ * figure marked negative twice is refused, not turned positive.
  */
 function readFigure(value: string): { ok: true; negative: boolean; digits: string } | { ok: false; why: FigureProblem } {
   let text = value.trim();
@@ -80,13 +100,15 @@ function readFigure(value: string): { ok: true; negative: boolean; digits: strin
     text = (text.slice(0, found.index) + text.slice(found.index + found[0].length)).trim();
     return found;
   };
+  const parentheses = () => { if (/^\(.*\)$/.test(text)) { minus += 1; text = text.slice(1, -1).trim(); } };
   const side = take(/\s*(CR|DR)$/i);
   if (side?.[1].toUpperCase() === 'CR') minus += 1;
-  if (/^\(.*\)$/.test(text)) { minus += 1; text = text.slice(1, -1).trim(); }
+  parentheses();
   if (take(/^[-\u2212]/)) minus += 1; else take(/^\+/);
-  take(/^(?:US\$|USD|\$)/i);
+  if (take(/^(?:US\$|USD|\$)/i)) parentheses();
   if (take(/^[-\u2212]/)) minus += 1;
   if (take(/[-\u2212]$/)) minus += 1;
+  text = writtenOut(text);
   if (minus > 1 || !text || /[\se]/i.test(text)) return { ok: false, why: 'unreadable' };
   if (text.includes(',')) {
     if (!/^\d{1,3}(?:,\d{3})+(?:\.\d*)?$/.test(text)) return { ok: false, why: /^[\d.,]+$/.test(text) ? 'commas' : 'unreadable' };

@@ -4,8 +4,10 @@ import { startApp, enroll, type TestApp } from './helpers.ts';
 import { writeWorkbook, readWorkbook } from '../../server/lib/workbook.ts';
 import { listZip, readZip } from '../../server/lib/zip.ts';
 import { pruneStagedImports } from '../../server/services/recordImport.ts';
-import { forgetImportSnapshots } from '../../server/services/records.ts';
+import { forgetImportSnapshots, purgeDeleted } from '../../server/services/records.ts';
 import { removeMember } from '../../server/services/org.ts';
+import { runDisposition, saveSchedule } from '../../server/services/retention.ts';
+import { ACTIVITY_CSV_COLUMNS } from '../../shared/csv.ts';
 
 /**
  * ADR-0019: a person's records go out and come back by what they are. An award stays an award, a course a
@@ -28,7 +30,8 @@ const commit = (token: string, id: string, body: unknown = {}) => post(token, `/
 const login = async (username: string) => (await app.login(username)).body.token as string;
 const rows = (userId: string, table: string) => app.ctx.db.prepare(`SELECT * FROM ${table} WHERE user_id = ? AND deleted_at IS NULL ORDER BY created_at, rowid`).all(userId) as Array<Record<string, any>>;
 const entries = (action: string) => app.ctx.db.prepare('SELECT * FROM audit_log WHERE action = ? ORDER BY seq').all(action) as Array<Record<string, any>>;
-const expected = (review: { counts: { new: number; update: number } }) => ({ expected: { new: review.counts.new, update: review.counts.update } });
+/** What the page sends with an import: what the review on screen says it would do, and which review that is. */
+const expected = (review: { counts: { new: number; update: number }; stamp?: string }) => ({ expected: { new: review.counts.new, update: review.counts.update, stamp: review.stamp } });
 const status = (id: string) => (app.ctx.db.prepare('SELECT status FROM record_imports WHERE id = ?').get(id) as { status: string }).status;
 
 before(async () => {
@@ -237,6 +240,79 @@ test('an import never reaches another person’s import, another Unit Instance, 
   }
   assert.equal((await upload(marine.token, '', 'empty.csv')).status, 400);
   assert.equal(count(), kept, 'nothing refused is kept');
+});
+
+test('a Profile sheet’s cell that cannot be read is listed as not changed, with what it holds and why', async () => {
+  const review = async (header: string[], cells: Array<string | number>) => {
+    const staged = await upload(other.token, writeWorkbook([{ name: 'Profile', rows: [header, cells] }]), 'profile.xlsx');
+    assert.equal(staged.status, 201, JSON.stringify(staged.body).slice(0, 300));
+    await app.call('DELETE', `/api/me/imports/${staged.body.id}`, { token: other.token });
+    return Object.fromEntries((staged.body.profile?.changes ?? []).map((c: Record<string, string>) => [c.field, [c.action, c.incoming, c.reason]])) as Record<string, unknown[]>;
+  };
+  const read = await review(['PFT Score', 'CFT Score', 'MCMAP Belt', 'FITREP Period End', 'EAS', 'Rifle Qualification', 'CEUs'], ['285 pts', 290, 'Plaid', 'soon', '30/12/2030', 'Laser', '1.234,56']);
+  assert.deepEqual(read.pft_score, ['refused', '285 pts', 'Not a number.']);
+  assert.deepEqual(read.cft_score, ['fill', '290', undefined], 'the figure beside it still comes in');
+  assert.deepEqual(read.ceus, ['refused', '1.234,56', 'Not a number.'], 'another country’s figure is not read as a smaller one');
+  assert.deepEqual(read.fitrep_period_end, ['refused', 'soon', 'Not a date this reads (use YYYY-MM-DD or MM/DD/YYYY).']);
+  assert.deepEqual(read.eas, ['refused', '30/12/2030', 'Not a date this reads (use YYYY-MM-DD or MM/DD/YYYY).']);
+  assert.equal(read.mcmap_belt[0], 'refused');
+  assert.match(String(read.mcmap_belt[2]), /^“Plaid” is not one of: /);
+  assert.equal(read.rifle_qual[0], 'refused');
+  // The class the destroys and drill types give is the one that comes in, whatever its own cell said.
+  const worked = await review(['Rifle Qualification', 'Rifle Destroys', 'Rifle Drill Types'], ['Laser', 40, 3]);
+  assert.equal(worked.rifle_qual[0], 'fill', JSON.stringify(worked));
+  assert.equal(worked.rifle_qual[2], 'From the destroys and drill types.');
+  assert.deepEqual(await review(['PFT Score', 'CFT Score'], ['', '']), {}, 'an empty cell is nothing to say');
+
+  // Finishing the import writes what was read and leaves the rest alone.
+  const staged = await upload(other.token, writeWorkbook([{ name: 'Profile', rows: [['PFT Score', 'CFT Score'], ['285 pts', 290]] }]), 'profile.xlsx');
+  assert.equal((await commit(other.token, staged.body.id, expected(staged.body))).status, 200);
+  assert.deepEqual({ ...(app.ctx.db.prepare('SELECT pft_score, cft_score FROM readiness WHERE user_id = ?').get(other.id) as object) }, { pft_score: null, cft_score: 290 });
+});
+
+test('a record imported before says so under the day it was imported where its owner is', async () => {
+  const file = JSON.stringify({ format: 'vantage-personal/1', records: { awards: [{ id: 'award-from-elsewhere', name: 'Letter of Appreciation', type: 'other', status: 'approved', date: '2026-02-03' }] } });
+  const first = await upload(other.token, file, 'mine.json', 'application/json');
+  assert.equal(first.status, 201, JSON.stringify(first.body).slice(0, 300));
+  assert.equal((await commit(other.token, first.body.id, expected(first.body))).status, 200);
+  // Imported at half past eight in the evening of 27 December, Eastern time.
+  assert.equal(app.ctx.db.prepare("UPDATE record_import_origins SET created_at = '2026-12-28T01:30:00.000Z' WHERE source_id = 'award-from-elsewhere'").run().changes, 1);
+  assert.equal((await put(other.token, '/api/me/profile', { timezone: 'America/New_York' })).status, 200);
+  const again = await upload(other.token, file, 'mine.json', 'application/json');
+  assert.deepEqual(again.body.rows.map((r: { outcome: string; reason: string }) => [r.outcome, r.reason]), [['duplicate', 'Imported before, on 2026-12-27.']]);
+  await app.call('DELETE', `/api/me/imports/${again.body.id}`, { token: other.token });
+  assert.equal((await put(other.token, '/api/me/profile', { timezone: null })).status, 200);
+});
+
+test('a record deleted here is flagged in the review with a way back that its type has, and its files wait for it', async () => {
+  const course = (await post(marine.token, '/api/records/trainings', { title: 'Fiscal law refresher', date: '2026-03-04', hours: 4 })).body;
+  const file = await app.call('POST', `/api/records/trainings/${course.id}/attachments`, { token: marine.token, raw: Buffer.from('%PDF-1.4\n% the certificate\n%%EOF\n'), headers: { 'content-type': 'application/pdf', 'x-vantage-filename': 'certificate.pdf', 'x-vantage-evidence-kind': 'certificate' } });
+  assert.equal(file.status, 201, JSON.stringify(file.body));
+  const step = (await post(marine.token, '/api/record/career/steps', { title: 'Apply for the resident course', category: 'education', status: 'in_progress' })).body;
+  const zip = await app.call('GET', '/api/me/export?format=zip&sections=trainings,career,attachments', { token: marine.token, binary: true });
+  assert.equal((await app.call('DELETE', `/api/records/trainings/${course.id}`, { token: marine.token })).status, 200);
+  assert.equal((await app.call('DELETE', `/api/record/career/steps/${step.id}`, { token: marine.token })).status, 204);
+
+  const staged = await upload(marine.token, zip.buffer!, 'mine.zip', 'application/zip');
+  assert.equal(staged.status, 201, JSON.stringify(staged.body).slice(0, 300));
+  const row = (body: { rows: Array<Record<string, any>> }, id: string) => body.rows.find((r) => r.duplicateOf?.id === id)!;
+  const held = row(staged.body, course.id);
+  assert.deepEqual([held.outcome, held.include, held.toggle], ['present', false, false], JSON.stringify(held));
+  assert.doesNotMatch(held.reason, /recycle bin/, 'only activities have one on screen');
+  assert.equal(held.deleted, true);
+  const gone = row(staged.body, step.id);
+  assert.equal(gone.reason, 'You deleted it here, so it is not brought in again.');
+  // Whatever it is asked to come in as: what has no way back is the step that is here.
+  const asked = await put(marine.token, `/api/me/imports/${staged.body.id}`, { rows: { [gone.ref]: { as: 'trainings' } } });
+  assert.equal(row(asked.body, step.id).reason, 'You deleted it here, so it is not brought in again.');
+  await put(marine.token, `/api/me/imports/${staged.body.id}`, {});
+  assert.deepEqual(staged.body.attachments.problems, [], 'its file is not aimed at a deleted record');
+
+  // Restored, it reads as any record already here.
+  assert.equal((await post(marine.token, `/api/records/trainings/${course.id}/restore`)).status, 200);
+  const again = row((await put(marine.token, `/api/me/imports/${staged.body.id}`, {})).body, course.id);
+  assert.deepEqual([again.outcome, again.deleted], ['present', undefined]);
+  await app.call('DELETE', `/api/me/imports/${staged.body.id}`, { token: marine.token });
 });
 
 test('exports: selective, workbook and one category, and a record download keeps the record’s read rule', async () => {
@@ -474,6 +550,94 @@ test('an undo puts back an assignment a private update let go, keeps what dispos
   assert.equal(rows(op.id, 'trainings').find((t) => t.title === 'Network+')?.type, 'certification');
 });
 
+test('what an import says about a record goes when a schedule anonymizes or destroys the record, and its counts and its undo stay', async () => {
+  // A leader's recommendation with a file on it, and a course, both long past and shared: exported by their Marine, then
+  // brought in by another, who corrects each on the way.
+  const rec = await post(op.token, '/api/records/awards', { user_id: marine.id, name: 'Letter of Appreciation', type: 'certificate', status: 'presented', date: '2009-04-04', citation: 'As first written.' });
+  assert.equal(rec.status, 201, JSON.stringify(rec.body));
+  const course = await post(marine.token, '/api/records/trainings', { title: 'Invented course for J. Doe', date: '2009-05-05', visibility: 'unit', unit_id: 'G8' });
+  assert.equal(course.status, 201, JSON.stringify(course.body));
+  const attached = await app.call('POST', `/api/records/trainings/${course.body.id}/attachments`, { token: marine.token, raw: Buffer.from('%PDF-1.4\n% J. Doe\n%%EOF\n'), headers: { 'content-type': 'application/pdf', 'x-vantage-filename': 'roster-of-j-doe.pdf', 'x-vantage-evidence-kind': 'roster' } });
+  assert.equal(attached.status, 201, JSON.stringify(attached.body));
+  const zip = await app.call('GET', '/api/me/export?format=zip&sections=awards,trainings,attachments', { token: marine.token, binary: true });
+  const words = /Invented course|Corrected|roster-of-j-doe|Bolger/;
+  const kept = () => JSON.stringify([app.ctx.db.prepare('SELECT id, plan, review, results FROM record_imports WHERE user_id = ?').all(other.id), app.ctx.db.prepare("SELECT record_table, action, source_ref, author, before FROM record_import_origins WHERE user_id = ?").all(other.id)]);
+  const others = kept();
+  assert.doesNotMatch(others, words);
+  const bringIn = async () => {
+    const staged = await upload(other.token, zip.buffer!, 'mercer.zip', 'application/zip');
+    assert.equal(staged.status, 201, JSON.stringify(staged.body).slice(0, 300));
+    const wanted = (r: { title: string }) => r.title === 'Letter of Appreciation' || r.title === 'Invented course for J. Doe';
+    const plan = { rows: Object.fromEntries(staged.body.rows.map((r: { ref: string; title: string; as: string }) => [r.ref, wanted(r) ? { fix: r.as === 'awards' ? { citation: 'Corrected citation.' } : { notes: 'Corrected notes.' } } : { include: false }])) };
+    const read = await put(other.token, `/api/me/imports/${staged.body.id}`, plan);
+    assert.equal(read.body.counts.new, 2, JSON.stringify(read.body.rows).slice(0, 600));
+    const done = await commit(other.token, staged.body.id, { ...plan, ...expected(read.body) });
+    assert.equal(done.status, 200, JSON.stringify(done.body).slice(0, 300));
+    assert.ok(done.body.rows.some((r: { title: string }) => r.title === 'Invented course for J. Doe'), 'the answer still carries its rows, for the page that shows what went in');
+    const row = app.ctx.db.prepare('SELECT review, plan FROM record_imports WHERE id = ?').get(staged.body.id) as { review: string; plan: string };
+    assert.doesNotMatch(row.review + row.plan, words, 'what is kept of a finished import says nothing of any one record');
+    assert.deepEqual([JSON.parse(row.review).counts.new, done.body.results.attachments], [2, 1]);
+    return { id: staged.body.id as string, plan, review: done.body };
+  };
+  const copy = (table: string) => (app.ctx.db.prepare(`SELECT id FROM ${table} WHERE user_id = ? AND date < '2010-01-01' ORDER BY created_at DESC, rowid DESC`).get(other.id) as { id: string }).id;
+  const run = (disposition: 'anonymize' | 'destroy') => {
+    const types = ['awards', 'trainings', 'activities'];
+    for (const record_type of types) saveSchedule(app.ctx, 'G8', { record_type, retain_days: 5000, disposition, enabled: true }, op.id);
+    try { runDisposition(app.ctx, { orgId: 'G8', dryRun: false, actorId: op.id }); }
+    finally { for (const record_type of types) saveSchedule(app.ctx, 'G8', { record_type, retain_days: 5000, disposition, enabled: false }, op.id); }
+  };
+
+  // An anonymized copy still stands, so the same file would find it was imported before.
+  const startOver = () => { for (const table of ['awards', 'trainings']) app.ctx.db.prepare(`DELETE FROM ${table} WHERE user_id = ? AND date < '2010-01-01'`).run(other.id); };
+
+  const first = await bringIn();
+  const award = copy('awards');
+  assert.match(String((await get(other.token, `/api/records/awards/${award}`)).body.imported.author), /Bolger/, 'while it stands, the record says by whose word it came in');
+  assert.match(kept(), /roster-of-j-doe/);
+  run('anonymize');
+  assert.doesNotMatch(kept(), words);
+  const page = (await get(other.token, `/api/records/awards/${award}`)).body;
+  assert.deepEqual([page.imported.author, Boolean(page.imported.at)], [null, true], 'it was imported, and nobody is named');
+  const undone = await post(other.token, `/api/me/imports/${first.id}/undo`);
+  assert.equal(undone.status, 200, JSON.stringify(undone.body).slice(0, 300));
+  assert.deepEqual(undone.body.results.undone, { removed: 2, restored: 0, kept: 0 }, 'both records go to the recycle bin; the file went with the run');
+  assert.deepEqual(undone.body.results.created, { awards: 1, trainings: 1 });
+
+  // An import finished before its rows were left out is emptied with the record it brought in.
+  startOver();
+  const second = await bringIn();
+  app.ctx.db.prepare('UPDATE record_imports SET review = ?, plan = ? WHERE id = ?').run(JSON.stringify(second.review), JSON.stringify(second.plan), second.id);
+  assert.match(kept(), /Invented course for J\. Doe/);
+  run('destroy');
+  for (const table of ['awards', 'trainings']) assert.deepEqual(rows(other.id, table).filter((r) => r.date < '2010-01-01'), []);
+  assert.doesNotMatch(kept(), words);
+  const after = await get(other.token, `/api/me/imports/${second.id}`);
+  assert.deepEqual([after.status, after.body.rows, after.body.counts.new, after.body.results.created], [200, [], 2, { awards: 1, trainings: 1 }]);
+
+  // An imported award its owner has since moved to Activities is still known to the import as the award it was.
+  for (const disposition of ['destroy', 'anonymize'] as const) {
+    await bringIn();
+    const moved = await post(other.token, `/api/records/awards/${copy('awards')}/move`, { to: 'activities' });
+    assert.equal(moved.status, 201, JSON.stringify(moved.body));
+    run(disposition);
+    assert.equal(Boolean(app.ctx.db.prepare('SELECT 1 FROM activities WHERE id = ?').get(moved.body.id)), disposition === 'anonymize');
+    assert.doesNotMatch(kept(), words);
+  }
+
+  // An imported file its owner takes off a record that stays is let go by the recycle-bin purge, and its name with it.
+  startOver();
+  await bringIn();
+  const standing = copy('trainings');
+  const file = (app.ctx.db.prepare("SELECT id FROM attachments WHERE record_table = 'trainings' AND record_id = ?").get(standing) as { id: string }).id;
+  assert.equal((await app.call('DELETE', `/api/records/trainings/${standing}/attachments/${file}`, { token: other.token })).status, 200);
+  purgeDeleted(app.ctx);
+  assert.match(kept(), /roster-of-j-doe/, 'while the file is in the recycle bin, so is where it came from');
+  app.ctx.db.prepare('UPDATE attachments SET deleted_at = ? WHERE id = ?').run(new Date(Date.now() - 31 * 86_400_000).toISOString(), file);
+  assert.equal(purgeDeleted(app.ctx).attachments, 1);
+  assert.doesNotMatch(kept(), /roster-of-j-doe/);
+  assert.equal(rows(other.id, 'trainings').find((r) => r.id === standing)?.title, 'Invented course for J. Doe', 'the record itself stays');
+});
+
 test('an undo never takes back across an instance what others added since, two rows of one record undo as one, and undated entries and goals without filters round-trip', async () => {
   // A Marine in both Unit Instances moves a shared entry from G8 into G1 by spreadsheet; a G1 leader comments on it there.
   // The undo would carry that comment back into G8, so the entry stays where it is.
@@ -523,6 +687,78 @@ test('an undo never takes back across an instance what others added since, two r
   assert.equal(rows(other.id, 'goals').find((g) => g.title === 'Read the FMR chapter 3')?.filters, '{}');
 });
 
+test('an entry whose end date came without its date is corrected on the review by adding the date, whatever other columns its file has', async () => {
+  // Every column an export has, and one row with a title and an end date written as a spreadsheet writes it.
+  const said: Record<string, string> = { Title: 'Reconciled the travel vouchers', 'End Date': '5/4/2026' };
+  const csv = `${ACTIVITY_CSV_COLUMNS.map((c) => c.header).join(',')}\n${ACTIVITY_CSV_COLUMNS.map((c) => said[c.header] ?? '').join(',')}\n`;
+  const staged = await upload(other.token, csv, 'log.csv', 'text/csv');
+  assert.equal(staged.status, 201, JSON.stringify(staged.body).slice(0, 300));
+  const [row] = staged.body.rows;
+  assert.equal(row.outcome, 'problem', JSON.stringify(row));
+  assert.ok(row.fieldErrors.date, JSON.stringify(row));
+  const plan = { rows: { [row.ref]: { fix: { date: '2026-05-01' } } } };
+  const fixed = await put(other.token, `/api/me/imports/${staged.body.id}`, plan);
+  assert.equal(fixed.status, 200, JSON.stringify(fixed.body).slice(0, 300));
+  assert.equal(fixed.body.rows[0].outcome, 'new', JSON.stringify(fixed.body.rows[0]));
+  assert.equal((await commit(other.token, staged.body.id, { ...plan, ...expected(fixed.body) })).status, 200);
+  const saved = rows(other.id, 'activities').find((a) => a.title === 'Reconciled the travel vouchers');
+  assert.deepEqual([saved?.date, saved?.end_date], ['2026-05-01', '2026-05-04']);
+});
+
+test('an entry refused for one cell is corrected on the review by that cell alone, and the rest of the row is read as it is on any other', async () => {
+  // Every column an export has, most of them empty, the end date as a spreadsheet writes it, and one cell that stops the row.
+  const cases: Array<{ said: Record<string, string>; wrong: string; fix: Record<string, unknown>; title: string; saved: [string, string, number | null] }> = [
+    { said: { Title: 'Unreadable day', Date: '13/45/2026', 'End Date': '5/4/2026', 'Transaction Value': '$1,200.50' }, wrong: 'date', fix: { date: '2026-05-01' }, title: 'Unreadable day', saved: ['2026-05-01', '2026-05-04', 1200.5] },
+    { said: { Title: '', Date: '5/1/2026', 'End Date': '5/4/2026' }, wrong: 'title', fix: { title: 'Title left empty' }, title: 'Title left empty', saved: ['2026-05-01', '2026-05-04', null] },
+    { said: { Title: 'Unreadable value', Date: '5/1/2026', 'End Date': '5/4/2026', 'Transaction Value': '12abc' }, wrong: 'dollar_amount', fix: { dollar_amount: 12 }, title: 'Unreadable value', saved: ['2026-05-01', '2026-05-04', 12] },
+    { said: { Title: 'Unreadable end', Date: '5/1/2026', 'End Date': 'the fourth' }, wrong: 'end_date', fix: { end_date: '2026-05-04' }, title: 'Unreadable end', saved: ['2026-05-01', '2026-05-04', null] },
+    { said: { Title: 'Ends before it starts', Date: '5/9/2026', 'End Date': '5/4/2026' }, wrong: 'end_date', fix: { end_date: '2026-05-11' }, title: 'Ends before it starts', saved: ['2026-05-09', '2026-05-11', null] },
+  ];
+  for (const { said, wrong, fix, title, saved } of cases) {
+    const csv = `${ACTIVITY_CSV_COLUMNS.map((c) => c.header).join(',')}\n${ACTIVITY_CSV_COLUMNS.map((c) => (said[c.header]?.includes(',') ? `"${said[c.header]}"` : said[c.header] ?? '')).join(',')}\n`;
+    const staged = await upload(other.token, csv, 'log.csv', 'text/csv');
+    assert.equal(staged.status, 201, JSON.stringify(staged.body).slice(0, 300));
+    const [row] = staged.body.rows;
+    assert.equal(row.outcome, 'problem', `${title}: ${JSON.stringify(row)}`);
+    assert.deepEqual(Object.keys(row.fieldErrors), [wrong], `${title}: the review names the field to correct`);
+    const plan = { rows: { [row.ref]: { fix } } };
+    const fixed = await put(other.token, `/api/me/imports/${staged.body.id}`, plan);
+    assert.equal(fixed.body.rows[0].outcome, 'new', `${title}: ${JSON.stringify(fixed.body.rows[0])}`);
+    assert.equal((await commit(other.token, staged.body.id, { ...plan, ...expected(fixed.body) })).status, 200);
+    const stored = rows(other.id, 'activities').find((a) => a.title === title);
+    assert.deepEqual([stored?.date, stored?.end_date, stored?.dollar_amount], saved, title);
+  }
+});
+
+test('an import goes by the review its person was shown: one made and never seen stops it, and the review asked for next lets it in', async () => {
+  const me = await app.register('reviewer');
+  await enroll(app, op.token, 'G8', me.id);
+  me.token = await login('reviewer');
+  const task = (await post(me.token, '/api/records/tasks', { title: 'Close out the IDIQ' })).body;
+  const shown = await upload(me.token, `Vantage ID,Title\n${task.id},Close out the BPA\n`, 'vantage-reviewer-tasks-2026-10-28.csv', 'text/csv');
+  assert.equal(shown.body.rows[0].outcome, 'update', JSON.stringify(shown.body.rows[0]));
+  assert.ok(shown.body.stamp, 'the review says which one it is');
+  // The task is edited in another tab. Then a choice is changed on the review, the server reviews the import again, with
+  // the edit in it, and the connection drops before the answer: the page still shows the first review.
+  assert.equal((await put(me.token, `/api/records/tasks/${task.id}`, { title: 'Close out the IDIQ and file it' })).status, 200);
+  const unseen = await put(me.token, `/api/me/imports/${shown.body.id}`, { placement: 'private' });
+  assert.equal(unseen.status, 200);
+  assert.notEqual(unseen.body.stamp, shown.body.stamp);
+  const refused = await commit(me.token, shown.body.id, { placement: 'private', ...expected(shown.body) });
+  assert.equal(refused.status, 409, JSON.stringify(refused.body).slice(0, 300));
+  assert.equal(refused.body.code, 'import_changed');
+  assert.match(refused.body.error, /^Nothing was imported: this page shows an earlier review than the last one made\. Review it again\.$/);
+  const title = () => (app.ctx.db.prepare('SELECT title FROM tasks WHERE id = ?').get(task.id) as { title: string }).title;
+  assert.equal(title(), 'Close out the IDIQ and file it', 'nothing written over the edit');
+  assert.equal(status(shown.body.id), 'staged');
+  // Reading the import, as the page does for an answer it lost, makes no review: it is still held to the one last shown.
+  assert.equal((await get(me.token, `/api/me/imports/${shown.body.id}`)).body.stamp, unseen.body.stamp);
+  // The page asks for the review again and shows it: now the person has seen what it would write over.
+  const again = await put(me.token, `/api/me/imports/${shown.body.id}`, { placement: 'private' });
+  assert.equal((await commit(me.token, shown.body.id, { placement: 'private', ...expected(again.body) })).status, 200);
+  assert.equal(title(), 'Close out the BPA');
+});
+
 test('a refused row never hides a valid twin, an export’s own name says its category, a read-in type never overwrites, an edit after the review stops the import, and a frozen record keeps its files', async () => {
   const me = await app.register('castillo');
   await enroll(app, op.token, 'G8', me.id);
@@ -551,6 +787,8 @@ test('a refused row never hides a valid twin, an export’s own name says its ca
   const retitle = await upload(me.token, `Vantage ID,Title\n${task.id},Draft the fiscal SOP\n`, 'vantage-castillo-tasks-2026-10-28.csv', 'text/csv');
   assert.equal(retitle.body.rows[0].outcome, 'update', JSON.stringify(retitle.body.rows[0]));
   assert.equal((await put(me.token, `/api/records/tasks/${task.id}`, { title: 'Draft the G8 SOP' })).status, 200);
+  // Reading it again, as the page does when an import's answer is lost, is not reviewing it: the edit still stops it.
+  assert.equal((await get(me.token, `/api/me/imports/${retitle.body.id}`)).status, 200);
   const refused = await commit(me.token, retitle.body.id, expected(retitle.body));
   assert.equal(refused.status, 409, JSON.stringify(refused.body));
   assert.equal(refused.body.code, 'import_changed');
@@ -577,6 +815,193 @@ test('a refused row never hides a valid twin, an export’s own name says its ca
   assert.deepEqual(undone.body.results.undone, { removed: 0, restored: 0, kept: 2 });
   const files = app.ctx.db.prepare("SELECT original_name FROM attachments WHERE record_table = 'activities' AND record_id = ? AND deleted_at IS NULL").all(copy.id) as Array<{ original_name: string }>;
   assert.deepEqual(files.map((f) => f.original_name), ['range-card.pdf']);
+});
+
+test('an undone import leaves its files on the records it takes away, so a restore brings them back, and takes them off the records that stay', async () => {
+  const giver = await app.register('rangefrom');
+  await enroll(app, op.token, 'G8', giver.id);
+  giver.token = await login('rangefrom');
+  const titles = ['Range card, removed', 'Range card, edited since'];
+  for (const title of titles) {
+    const entry = (await post(giver.token, '/api/records/activities', { title, date: '2026-07-08' })).body;
+    assert.equal((await app.call('POST', `/api/records/activities/${entry.id}/attachments`, { token: giver.token, raw: Buffer.from(`%PDF-1.4\n% ${title}\n%%EOF\n`), headers: { 'content-type': 'application/pdf', 'x-vantage-filename': 'range-card.pdf' } })).status, 201);
+  }
+  const bring = async (data: Buffer, name: string) => {
+    const staged = await upload(marine.token, data, name);
+    assert.equal(staged.status, 201, JSON.stringify(staged.body).slice(0, 300));
+    assert.equal((await commit(marine.token, staged.body.id, expected(staged.body))).status, 200);
+    return staged.body.id as string;
+  };
+  const zip = (await app.call('GET', '/api/me/export?format=zip&sections=activities,attachments', { token: giver.token, binary: true })).buffer!;
+  const here = (title: string) => rows(marine.id, 'activities').find((a) => a.title === title)!;
+  const files = async (id: string) => (await get(marine.token, `/api/records/activities/${id}/attachments`)).body.attachments.map((f: { original_name: string }) => f.original_name);
+
+  // Both records came with the import. One is edited since, so it stays, without the file the import put on it.
+  const first = await bring(zip, 'range-cards.zip');
+  const [gone, stays] = titles.map((t) => here(t).id as string);
+  assert.equal((await put(marine.token, `/api/records/activities/${stays}`, { notes: 'Checked against the roster.' })).status, 200);
+  const undone = await post(marine.token, `/api/me/imports/${first}/undo`);
+  assert.equal(undone.status, 200, JSON.stringify(undone.body).slice(0, 300));
+  assert.deepEqual(undone.body.results.undone, { removed: 1, restored: 0, kept: 1, files: 1 });
+  assert.deepEqual(await files(stays), []);
+  assert.equal((await post(marine.token, `/api/records/activities/${gone}/restore`)).status, 200);
+  assert.deepEqual(await files(gone), ['range-card.pdf'], 'back with its file, as after an ordinary delete');
+
+  // Imported again, the ZIP's file goes onto the record that stayed. That record is not this import's, so the file comes off it.
+  const second = await bring(zip, 'range-cards.zip');
+  assert.deepEqual(await files(stays), ['range-card.pdf']);
+  assert.deepEqual((await post(marine.token, `/api/me/imports/${second}/undo`)).body.results.undone, { removed: 0, restored: 0, kept: 0, files: 1 });
+  assert.deepEqual(await files(stays), []);
+});
+
+test('an entry moved to another record type since the file was made is not brought in again, and still says it was imported', async () => {
+  const marineIn = await app.register('movedsince');
+  await enroll(app, op.token, 'G8', marineIn.id);
+  const token = await login('movedsince');
+  const title = 'Received the Navy Achievement Medal at formation';
+  const entry = (await post(token, '/api/records/activities', { title, date: '2026-06-02' })).body;
+  assert.equal((await app.call('POST', `/api/records/activities/${entry.id}/attachments`, { token, raw: Buffer.from('%PDF-1.4\n% citation\n%%EOF\n'), headers: { 'content-type': 'application/pdf', 'x-vantage-filename': 'citation.pdf' } })).status, 201);
+  const file = JSON.stringify((await get(token, '/api/me/export?format=json&sections=activities')).body);
+  const zip = (await app.call('GET', '/api/me/export?format=zip&sections=activities,attachments', { token, binary: true })).buffer!;
+  const review = async (as: string, data: string | Buffer = file) => {
+    const staged = await upload(as, data, data === file ? 'my-record.json' : 'my-record.zip');
+    assert.equal(staged.status, 201, JSON.stringify(staged.body).slice(0, 300));
+    return staged.body;
+  };
+  const toAwards = async (as: string, id: string) => {
+    const res = await post(as, `/api/records/activities/${id}/move`, { to: 'awards' });
+    assert.equal(res.status, 201, JSON.stringify(res.body));
+    return res.body.id as string;
+  };
+  const found = (r: { outcome: string; duplicateOf?: { table: string; id: string } | null }) => [r.outcome, r.duplicateOf?.table, r.duplicateOf?.id];
+
+  // While it is here as an activity it does not come in, so it is not offered as an award either: that would be a second copy.
+  const [plain] = (await review(token)).rows;
+  assert.deepEqual([plain.outcome, plain.suggestion], ['present', null]);
+
+  // Written here, exported, then moved to Awards: the file's row, or a sheet's row with its id, is the award already here.
+  const award = await toAwards(token, entry.id);
+  const [row] = (await review(token)).rows;
+  assert.deepEqual(found(row), ['present', 'awards', award], JSON.stringify(row));
+  assert.equal(row.reason, 'Already in Vantage, under Awards. This row does not change it.');
+  const sheet = await upload(token, `Vantage ID,Title,Date\n${entry.id},${title},2026-06-02\n`, 'activities.csv', 'text/csv');
+  assert.deepEqual(found(sheet.body.rows[0]), ['present', 'awards', award], JSON.stringify(sheet.body.rows[0]));
+
+  // Imported into an account that never held it, then moved: the export again finds it, its file goes on it where it is
+  // now, and its page still says where it came from.
+  const { token: elsewhere, id: otherId } = await app.register('movedthere');
+  const first = await review(elsewhere);
+  assert.equal((await commit(elsewhere, first.id, expected(first))).status, 200);
+  const moved = await toAwards(elsewhere, rows(otherId, 'activities')[0].id);
+  const again = await review(elsewhere, zip);
+  assert.deepEqual(found(again.rows[0]), ['duplicate', 'awards', moved], JSON.stringify(again.rows[0]));
+  assert.match(again.rows[0].reason, /^Imported before, on .*\. It is under Awards now\.$/);
+  assert.equal((await commit(elsewhere, again.id, expected(again))).body.results.attachments, 1);
+  assert.deepEqual((await get(elsewhere, `/api/records/awards/${moved}/attachments`)).body.attachments.map((f: { original_name: string }) => f.original_name), ['citation.pdf']);
+  assert.deepEqual([rows(otherId, 'activities').length, rows(otherId, 'awards').length], [0, 1], 'one record of it');
+  assert.equal((await get(elsewhere, `/api/records/awards/${moved}`)).body.imported?.filename, 'my-record.json');
+
+  // Read as an award the first time, the same file finds that award the next time.
+  const { token: third, id: thirdId } = await app.register('readasaward');
+  const asked = await review(third);
+  const chosen = await put(third, `/api/me/imports/${asked.id}`, { rows: { [asked.rows[0].ref]: { as: 'awards' } } });
+  assert.equal((await commit(third, asked.id, { rows: { [asked.rows[0].ref]: { as: 'awards' } }, ...expected(chosen.body) })).status, 200);
+  const [kept] = rows(thirdId, 'awards');
+  assert.deepEqual(found((await review(third)).rows[0]), ['duplicate', 'awards', kept.id]);
+
+  // Deleted since, it is still not brought in again: the review offers it back from where it is.
+  assert.equal((await app.call('DELETE', `/api/records/awards/${award}`, { token })).status, 200);
+  const [binned] = (await review(token)).rows;
+  assert.deepEqual([...found(binned), binned.deleted], ['present', 'awards', award, true], JSON.stringify(binned));
+});
+
+test('a row that is already an activity here is offered as nothing else, and a project that came in as a task holds nothing up', async () => {
+  const marineIn = await app.register('sheettwice');
+  await enroll(app, op.token, 'G8', marineIn.id);
+  const token = await login('sheettwice');
+  const title = 'Received the Navy Achievement Medal at formation';
+  const review = async (data: string, name: string, type = 'text/csv') => {
+    const staged = await upload(token, data, name, type);
+    assert.equal(staged.status, 201, JSON.stringify(staged.body).slice(0, 300));
+    return staged.body;
+  };
+
+  // The same sheet twice, and the same row twice in one sheet: read as an award it would be a second record of one thing.
+  const sheet = `Title,Date\n${title},2026-06-02\n${title},2026-06-02\n`;
+  const first = await review(sheet, 'activities.csv');
+  assert.deepEqual(first.rows.map((r: { outcome: string; suggestion: { to: string } | null }) => [r.outcome, r.suggestion?.to ?? null]), [['new', 'awards'], ['duplicate', null]]);
+  assert.equal((await commit(token, first.id, expected(first))).status, 200);
+  const again = await review(sheet, 'activities.csv');
+  assert.deepEqual(again.rows.map((r: { outcome: string; suggestion: unknown }) => [r.outcome, r.suggestion]), [['duplicate', null], ['duplicate', null]]);
+
+  // A row that corrects an activity by its Vantage ID corrects it: read as an award it would change nothing.
+  const id = rows(marineIn.id, 'activities')[0].id as string;
+  const fix = await review(`Vantage ID,Title,Date,Result\n${id},${title},2026-06-02,Presented by the G-8\n`, 'activities.csv');
+  assert.deepEqual(fix.rows.map((r: { outcome: string; suggestion: unknown }) => [r.outcome, r.suggestion]), [['update', null]]);
+
+  // A project the person brought in as a task, or has deleted since, is no project here, so what a later export files
+  // under it comes in without one instead of being refused.
+  const author = await app.register('projectowner');
+  const project = (await post(author.token, '/api/records/projects', { name: 'Close out FY25' })).body;
+  const exported = async () => JSON.stringify((await get(author.token, '/api/me/export?format=json&sections=projects,activities')).body);
+  const before = await exported();
+  assert.equal((await post(author.token, '/api/records/activities', { title: 'Reconciled 14 ULOs', date: '2026-06-03', project_id: project.id })).status, 201);
+  const after = await exported();
+  for (const [name, as] of [['projecttask', 'tasks'], ['projectgone', 'projects']] as const) {
+    const reader = await app.register(name);
+    const asked = (await upload(reader.token, before, 'my-record.json')).body;
+    const chosen = { rows: { [asked.rows[0].ref]: { as } } };
+    const planned = await put(reader.token, `/api/me/imports/${asked.id}`, chosen);
+    assert.equal((await commit(reader.token, asked.id, { ...chosen, ...expected(planned.body) })).status, 200);
+    if (as === 'projects') assert.equal((await app.call('DELETE', `/api/records/projects/${rows(reader.id, 'projects')[0].id}`, { token: reader.token })).status, 200);
+    const later = (await upload(reader.token, after, 'my-record.json')).body;
+    const entry = later.rows.find((r: { from: string }) => r.from === 'activities');
+    assert.deepEqual([entry.outcome, entry.reason], ['new', null], `${name}: ${JSON.stringify(later.rows)}`);
+  }
+});
+
+test('undoing an import closes the open requests on what it takes away, as a delete does, and a restore opens them again', async () => {
+  const staged = await upload(marine.token, 'Title,Date,Visibility,Unit ID\nWalked the ULO listing with the comptroller,2026-07-09,unit,G8\n', 'shared log.csv', 'text/csv');
+  assert.equal(staged.status, 201, JSON.stringify(staged.body).slice(0, 300));
+  assert.equal((await commit(marine.token, staged.body.id, expected(staged.body))).status, 200);
+  const entry = rows(marine.id, 'activities').find((a) => a.title === 'Walked the ULO listing with the comptroller')!;
+  assert.deepEqual([entry.visibility, entry.unit_id], ['unit', 'G8'], 'shared with the unit, as its file says');
+  const asked = await post(marine.token, `/api/records/activities/${entry.id}/requests`, { kind: 'clarification_request', addressee_id: op.id, body: 'Is this the listing from June?' });
+  assert.equal(asked.status, 201, JSON.stringify(asked.body));
+  const request = () => (app.ctx.db.prepare('SELECT state FROM comments WHERE id = ?').get(asked.body.id) as { state: string }).state;
+  const told = () => app.ctx.db.prepare('SELECT 1 FROM notifications WHERE user_id = ? AND dedupe_key = ?').get(op.id, `request:${asked.body.id}`);
+  assert.equal(request(), 'open');
+  assert.ok(told(), 'the person asked is told');
+
+  assert.equal((await post(marine.token, `/api/me/imports/${staged.body.id}/undo`)).body.results.undone.removed, 1);
+  assert.equal(request(), 'closed', 'nobody can answer on a record in the bin');
+  assert.equal(told(), undefined, 'and its unread notice is taken back');
+
+  assert.equal((await post(marine.token, `/api/records/activities/${entry.id}/restore`)).status, 200);
+  assert.equal(request(), 'open');
+  assert.ok(told());
+});
+
+test('what a person chose and typed on the review goes with an import cancelled, replaced or left waiting', async () => {
+  const plan = (id: string) => (app.ctx.db.prepare('SELECT plan FROM record_imports WHERE id = ?').get(id) as { plan: string }).plan;
+  const waiting = async (name: string) => {
+    const staged = await upload(other.token, 'Title,Date\nCounted the vault,07/99/2026\n', name, 'text/csv');
+    assert.equal(staged.status, 201, JSON.stringify(staged.body).slice(0, 300));
+    const ref = staged.body.rows[0].ref as string;
+    assert.equal((await put(other.token, `/api/me/imports/${staged.body.id}`, { rows: { [ref]: { fix: { title: 'Counted the vault with the relief', date: '2026-07-09' } } } })).status, 200);
+    assert.match(plan(staged.body.id), /with the relief/);
+    return staged.body.id as string;
+  };
+  const cancelled = await waiting('cancelled.csv');
+  assert.equal((await app.call('DELETE', `/api/me/imports/${cancelled}`, { token: other.token })).status, 200);
+  assert.equal(plan(cancelled), '{}', 'cancelled');
+  const replaced = await waiting('replaced.csv');
+  const left = await waiting('left.csv');
+  assert.equal(status(replaced), 'cancelled');
+  assert.equal(plan(replaced), '{}', 'replaced by a new upload');
+  app.ctx.db.prepare("UPDATE record_imports SET updated_at = '2020-01-01T00:00:00.000Z' WHERE id = ?").run(left);
+  assert.equal(pruneStagedImports(app.ctx), 1);
+  assert.equal(plan(left), '{}', 'left past its time');
 });
 
 test('a profile edited after the review stops the import, the feed’s fields stay on undo, a counselor’s spreadsheets hold only their own records, and a file named with two dots restores', async () => {

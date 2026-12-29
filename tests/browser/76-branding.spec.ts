@@ -1,17 +1,18 @@
 import { test, expect, type Page } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
 import { crc32, deflateSync } from 'node:zlib';
-import { ensureSetup, confirmSudoIfAsked, joinUnit, loginAs, registerAs, unique, OPERATOR } from './fixtures';
+import { clearLongAgo, dueLongAgo, ensureSetup, confirmSudoIfAsked, joinUnit, loginAs, registerAs, unique, OPERATOR, PASSWORD } from './fixtures';
 
 /**
  * Branding, bounded (ADR-0078): a Vantage Administrator chooses the service's palette and uploads its mark, and the
  * sign-in page shows both to a device that never chose; a Unit Manager chooses the Unit Instance's palette and text
- * size, and a member's app follows them until the member chooses their own, then follows again. The suite shares one
- * server, so each test puts the brand back as it found it.
+ * size, and a member's app follows them until the member chooses their own, then follows again. Both consoles follow the
+ * same choices as the app. The suite shares one server, so each test puts the brand back as it found it.
  */
 
 test.use({ contextOptions: { reducedMotion: 'reduce' } });
 test.beforeEach(async ({ request }) => { await ensureSetup(request); });
+test.afterEach(clearLongAgo);
 
 const H = { 'x-vantage-client': '1' };
 const serious = (violations: Array<{ impact?: string | null; id: string; nodes: unknown[] }>) => violations.filter((v) => v.impact === 'serious' || v.impact === 'critical').map((v) => `${v.id} (${v.nodes.length})`);
@@ -70,6 +71,10 @@ test('a Vantage Administrator chooses the service’s palette and mark, and a ne
     await page.getByRole('dialog', { name: 'Remove the mark?' }).getByRole('button', { name: 'Remove' }).click();
     await toast(page, 'Mark removed.');
     await expect(page.getByText('None. Vantage’s own mark shows instead.')).toBeVisible();
+    await page.getByRole('button', { name: 'History of mark' }).click();
+    const removed = page.getByRole('table', { name: 'History of mark' }).getByRole('row').nth(1).getByRole('cell');
+    await expect(removed.nth(2), 'never the file’s fingerprint').toHaveText('A mark');
+    await expect(removed.nth(3)).toHaveText('No mark');
   } finally {
     await page.request.delete('/api/platform/brand/mark', { headers: H });
     await page.request.put('/api/platform/runtime', { headers: H, data: { accent: null, density: null, textSize: null } });
@@ -88,6 +93,9 @@ test('a Unit Manager brands the Unit Instance; a member follows it, chooses thei
     await page.goto('/console/G8/branding');
     await confirmSudoIfAsked(page);
     await expect(page.getByRole('heading', { name: 'Branding', level: 1 })).toBeVisible();
+    // With no mark of the Unit Instance's own, the view switcher shows letters, never Vantage's mark: the page says so.
+    await expect(page.getByText('None. The view switcher shows the first letters of the unit’s name instead.')).toBeVisible();
+    await expect(page.getByText('Vantage’s own mark')).toHaveCount(0);
     await page.getByRole('group', { name: 'Palette' }).getByRole('button', { name: /^Forest/ }).click();
     await toast(page, 'Palette saved.');
     await page.getByRole('tablist', { name: 'Text size' }).getByRole('tab', { name: 'Large' }).click();
@@ -110,11 +118,218 @@ test('a Unit Manager brands the Unit Instance; a member follows it, chooses thei
     await expect.poll(() => root(member, 'data-accent'), { message: 'their own choice comes first' }).toBe('violet');
     await member.getByRole('button', { name: /^Follow your Unit Instance/ }).click();
     await expect.poll(() => root(member, 'data-accent'), { message: 'and Follow goes back to the Unit Instance’s' }).toBe('forest');
-    await member.getByRole('tablist', { name: 'Text size' }).getByRole('tab', { name: 'Standard' }).click();
+    // The arrow keys only move along the sizes; the page keeps the size it has until one is pressed.
+    const sizes = member.getByRole('tablist', { name: 'Text size' });
+    await sizes.getByRole('tab', { name: 'Follow (Large)' }).focus();
+    await member.keyboard.press('ArrowRight');
+    await expect(sizes.getByRole('tab', { name: 'Standard' })).toBeFocused();
+    await expect(sizes.getByRole('tab', { name: 'Follow (Large)' })).toHaveAttribute('aria-selected', 'true');
+    expect(await root(member, 'data-text-size')).toBe('large');
+    await member.keyboard.press('Enter');
     await expect.poll(() => root(member, 'data-text-size')).toBe(null);
+
+    await page.getByRole('button', { name: 'Remove' }).click();
+    const removing = page.getByRole('dialog', { name: 'Remove the mark?' });
+    await expect(removing).toContainText('The first letters of the unit’s name show in its place. You can upload it again at any time.');
+    await removing.getByRole('button', { name: 'Remove' }).click();
+    await toast(page, 'Mark removed.');
+    await member.reload();
+    await expect(member.getByTestId('view-switcher')).toBeVisible();
+    await expect(member.getByTestId('view-switcher').locator('img')).toHaveCount(0);
+    await expect(member.getByTestId('view-switcher').locator('.view-badge'), 'the letters the page promised').toHaveText('G8');
   } finally {
     await page.request.delete('/api/orgs/G8/brand/mark', { headers: H });
     await page.request.put('/api/orgs/G8/brand', { headers: H, data: { accent: null, density: null, textSize: null } });
     await context.close();
+  }
+});
+
+test('Appearance names whose choice each of palette, density and text size follows', async ({ page, browser }) => {
+  await loginAs(page, OPERATOR.username);
+  const sudo = await page.request.post('/api/auth/sudo', { headers: H, data: { password: PASSWORD } });
+  expect(sudo.ok(), await sudo.text()).toBeTruthy();
+  const put = async (path: string, data: Record<string, unknown>) => {
+    const res = await page.request.put(path, { headers: H, data });
+    expect(res.ok(), await res.text()).toBeTruthy();
+  };
+  const context = await browser.newContext({ reducedMotion: 'reduce' });
+  const member = await context.newPage();
+  await registerAs(member, unique('follows'));
+  await joinUnit(page.request, member.request);
+  try {
+    await put('/api/platform/runtime', { accent: 'teal', density: null, textSize: null });
+    await put('/api/orgs/G8/brand', { accent: null, density: null, textSize: null });
+    await member.goto('/settings?tab=appearance');
+    // The Unit Instance chose nothing, so what is followed is the service's.
+    await expect(member.getByRole('button', { name: /^Follow/ })).toHaveText(/^Follow Vantage\s*Teal now$/);
+    await expect(member.getByText('Follow uses what Vantage chose, and changes when they do.')).toBeVisible();
+
+    // One choice of the Unit Instance's own is that one's alone.
+    await put('/api/orgs/G8/brand', { density: 'compact' });
+    await member.reload();
+    await expect(member.getByText('Follow uses what your Unit Instance chose for density and what Vantage chose for text size, and changes when they do.')).toBeVisible();
+    await expect(member.getByRole('button', { name: /^Follow/ })).toHaveText(/^Follow Vantage\s*Teal now$/);
+  } finally {
+    await put('/api/platform/runtime', { accent: null, density: null, textSize: null });
+    await put('/api/orgs/G8/brand', { accent: null, density: null, textSize: null });
+    await context.close();
+  }
+});
+
+test('Large makes the text itself larger, in the app, the queue’s rows and the phone’s tab bar, and nothing scrolls sideways', async ({ page }) => {
+  test.setTimeout(120_000);
+  await loginAs(page, OPERATOR.username);
+  const held = (await (await page.request.get('/api/me/prefs')).json()).textSize ?? null;
+  const choose = async (textSize: string | null) => {
+    const res = await page.request.put('/api/me/prefs', { headers: H, data: { textSize } });
+    expect(res.ok(), await res.text()).toBeTruthy();
+  };
+  const reference = unique('SIZE-');
+  await dueLongAgo(page, { title: 'Synthetic size check with a title long enough to need a second line in the column it stands in, and a third', reference, due_date: '1999-01-01' });
+  const size = (selector: string) => page.locator(selector).first().evaluate((el) => { const c = getComputedStyle(el); return [parseFloat(c.fontSize), parseFloat(c.lineHeight)]; });
+  /** The font size and line height of what a person reads, on the page of the person's own look. */
+  const measure = async () => {
+    await page.setViewportSize({ width: 1366, height: 768 });
+    await page.goto('/work/queue');
+    await page.getByLabel('Search the queue').fill(reference);
+    await expect(page.locator('main [data-queue-row]')).toHaveCount(1);
+    const row = page.locator('main [data-queue-row]');
+    const queue = {
+      body: await size('body'), title: await size('h1'), tag: await size('main .chip'), rowTitle: await size('main [data-queue-row] .line-clamp-2.leading-snug'),
+      field: await size('main input[type="text"], main input[type="search"], main .field'),
+    };
+    // The rows are drawn a window at a time, each taken to be as tall as the next: what is in one must not stretch it.
+    expect(Math.floor((await row.boundingBox())!.height), 'a row keeps the height the list counts on').toBe(52);
+    const lines = await row.locator('.line-clamp-2.leading-snug').evaluate((el) => ({ lines: el.clientHeight / parseFloat(getComputedStyle(el).lineHeight), width: el.clientWidth / parseFloat(getComputedStyle(el).fontSize) }));
+    expect(lines.lines, 'the title keeps both its lines').toBeCloseTo(2, 1);
+    await page.getByLabel(/^Compact rows/).check();
+    await expect.poll(async () => Math.floor((await row.boundingBox())?.height ?? 0), { message: 'and so does a compact row' }).toBe(36);
+    await page.getByLabel(/^Compact rows/).uncheck();
+    for (const width of [390, 320]) {
+      await page.setViewportSize({ width, height: 844 });
+      for (const path of ['/', '/work/queue', '/settings?tab=appearance']) {
+        await page.goto(path);
+        await expect(page.getByRole('heading', { level: 1 }).first()).toBeVisible();
+        await page.waitForLoadState('networkidle');
+        expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth), `${path}: no sideways scroll at ${width}px`).toBeLessThanOrEqual(1);
+        if (!path.startsWith('/settings')) continue;
+        for (const name of ['Theme', 'Density', 'Text size']) {
+          const choices = page.getByRole('tablist', { name, exact: true });
+          await choices.getByRole('tab').last().focus();
+          const edge = await choices.evaluate((el) => el.getBoundingClientRect().right - el.closest('.card')!.getBoundingClientRect().right);
+          expect(edge, `${name} stays in its panel at ${width}px, and scrolls there`).toBeLessThan(0);
+        }
+      }
+    }
+    const tab = page.locator('.tabbar-item');
+    expect(await tab.evaluateAll((items) => items.filter((el) => el.scrollWidth > el.clientWidth).map((el) => el.textContent)), 'every tab’s label fits at 320px').toEqual([]);
+    // A field on a phone is at least 16px, so the browser does not zoom into it.
+    return { ...queue, titleWidth: lines.width, tab: await size('.tabbar-item'), phoneField: (await size('select, input.field, button[role="combobox"]'))[0] };
+  };
+  try {
+    await choose('standard');
+    const standard = await measure();
+    expect(standard.body).toEqual([14, 21]);
+    expect(standard.tag).toEqual([12, 17]);
+    expect(standard.phoneField).toBe(16);
+    await choose('large');
+    const large = await measure();
+    expect(await root(page, 'data-text-size')).toBe('large');
+    expect(large.body, 'body text').toEqual([15.75, 23.625]);
+    expect(large.tag, 'a tag').toEqual([13.5, 19.125]);
+    for (const part of ['title', 'rowTitle', 'field', 'tab'] as const) expect(large[part][0] / standard[part][0], part).toBeCloseTo(1.125, 3);
+    expect(large.phoneField).toBe(18);
+    // The title's column grows with its letters: it holds about as many of them, give or take one.
+    expect(large.titleWidth).toBeGreaterThan(standard.titleWidth * 0.9);
+  } finally {
+    await choose(held);
+  }
+});
+
+test('both consoles open in the Unit Instance’s palette, density and text size, in light and dark, until the person chooses their own', async ({ page, browser }) => {
+  test.setTimeout(180_000);
+  await loginAs(page, OPERATOR.username);
+  const held = await (await page.request.get('/api/me/prefs')).json();
+  const put = async (path: string, data: Record<string, unknown>) => {
+    const res = await page.request.put(path, { headers: H, data });
+    expect(res.ok(), await res.text()).toBeTruthy();
+  };
+  // Signed in, in a browser that has never opened the app: nothing it left in storage can stand in for the console's own work.
+  const { cookies } = await page.context().storageState();
+  try {
+    await put('/api/me/prefs', { theme: 'light', accent: null, density: null, textSize: null });
+    await put('/api/orgs/G8/brand', { density: 'compact', textSize: 'large' });
+    await page.goto('/console/G8/branding');
+    await page.getByRole('group', { name: 'Palette' }).getByRole('button', { name: /^Forest/ }).click();
+    await toast(page, 'Palette saved.');
+    await expect.poll(() => root(page, 'data-accent'), { message: 'the page that saves a palette shows it' }).toBe('forest');
+    for (const path of ['/console/G8/branding', '/admin/branding']) {
+      await put('/api/me/prefs', { theme: 'light', accent: null, density: null, textSize: null });
+      const context = await browser.newContext({ reducedMotion: 'reduce', storageState: { cookies, origins: [] } });
+      try {
+        const desk = await context.newPage();
+        const heading = desk.getByRole('heading', { name: 'Branding', level: 1 });
+        await desk.goto(path);
+        await expect(heading).toBeVisible();
+        await expect.poll(() => root(desk, 'data-accent'), { message: `${path} follows the Unit Instance’s palette` }).toBe('forest');
+        expect(await root(desk, 'data-density'), `${path} follows its density`).toBe('compact');
+        expect(await root(desk, 'data-text-size'), `${path} follows its text size`).toBe('large');
+        expect(await desk.evaluate(() => getComputedStyle(document.documentElement).fontSize), 'and the text is larger').toBe('18px');
+
+        for (const theme of ['light', 'dark']) {
+          await put('/api/me/prefs', { theme });
+          await desk.reload();
+          await expect(heading).toBeVisible();
+          await expect.poll(() => root(desk, 'data-theme')).toBe(theme);
+          await axe(desk, `${path} in ${theme}`);
+        }
+        await desk.setViewportSize({ width: 390, height: 844 });
+        expect(await desk.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth), `${path}: no sideways scroll at 390px`).toBeLessThanOrEqual(1);
+        await desk.setViewportSize({ width: 1280, height: 800 });
+
+        // Before the server has said who this is, the page already stands in the look it had, so it does not resize as it opens.
+        let answer = () => {};
+        const waiting = new Promise<void>((resolve) => { answer = resolve; });
+        await desk.route('**/api/me', async (route) => { await waiting; await route.fallback(); });
+        await desk.reload({ waitUntil: 'domcontentloaded' });
+        expect(await root(desk, 'data-accent'), `${path} starts in the palette it had`).toBe('forest');
+        expect(await root(desk, 'data-text-size'), `${path} starts in the text size it had`).toBe('large');
+        answer();
+        await expect(heading).toBeVisible();
+
+        await put('/api/me/prefs', { accent: 'violet', density: 'comfortable', textSize: 'standard' });
+        await desk.reload();
+        await expect.poll(() => root(desk, 'data-accent'), { message: `${path}: their own choice comes first` }).toBe('violet');
+        expect(await root(desk, 'data-density')).toBe('comfortable');
+        expect(await root(desk, 'data-text-size')).toBe(null);
+      } finally {
+        await context.close();
+      }
+    }
+  } finally {
+    await page.request.put('/api/me/prefs', { headers: H, data: { theme: held.theme ?? 'system', accent: held.accent ?? null, density: held.density ?? null, textSize: held.textSize ?? null } });
+    await page.request.put('/api/orgs/G8/brand', { headers: H, data: { accent: null, density: null, textSize: null } });
+  }
+});
+
+test('a page opened first on a device set to dark is dark from its first paint, in the app and in both consoles', async ({ browser }) => {
+  for (const path of ['/login', '/console', '/admin']) {
+    const context = await browser.newContext({ colorScheme: 'dark', reducedMotion: 'reduce' });
+    try {
+      const page = await context.newPage();
+      // Every theme the page puts on, in order: the first is what it paints with before its script has loaded.
+      await page.addInitScript(() => {
+        const seen: string[] = [];
+        (window as unknown as { themes: string[] }).themes = seen;
+        new MutationObserver((records) => {
+          for (const record of records) if (record.target === document.documentElement) seen.push(document.documentElement.getAttribute('data-theme') ?? '');
+        }).observe(document, { attributes: true, attributeFilter: ['data-theme'], subtree: true });
+      });
+      await page.goto(path, { waitUntil: 'load' });
+      const themes = await page.evaluate(() => (window as unknown as { themes: string[] }).themes);
+      expect(themes[0], `${path} put on ${themes.join(', then ')}`).toBe('dark');
+    } finally {
+      await context.close();
+    }
   }
 });

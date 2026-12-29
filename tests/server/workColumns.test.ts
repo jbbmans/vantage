@@ -46,3 +46,11 @@ test('the sample UMT headers match the built-in import, with Office kept as a so
   assert.equal(mixed['UMT Amount'], 'keep');
   assert.equal(mixed.Description, 'title');
 });
+
+test('rows copied from the queue are read back by their own headings, and a Status column comes before a Stage one', () => {
+  const copied = ['Identifier', 'What it is', 'Stage', 'Due', 'Value', 'Type'];
+  assert.deepEqual(guessWorkColumns(copied), { Identifier: 'reference', 'What it is': 'title', Stage: 'state', Due: 'due_date', Value: 'amount', Type: 'amount_type' });
+  const both = guessWorkColumns(['Document Number', 'Stage', 'Status']);
+  assert.equal(both.Status, 'state');
+  assert.equal(both.Stage, 'keep');
+});

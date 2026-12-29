@@ -1,8 +1,10 @@
-import { RefreshCw } from 'lucide-react';
-import { Badge, Button, EmptyState, Panel, Skeleton } from '@/components/ui/primitives';
+import { Badge, Panel, Skeleton } from '@/components/ui/primitives';
 import { Table } from '@/components/common';
+import { Failed } from '@/components/Failed';
 import * as api from '@/lib/api';
+import { readFailed } from '@/lib/loadState';
 import { formatStamp } from '@/lib/utils';
+import { CheckAgain } from './CheckAgain';
 import { useAdmin } from './useAdmin';
 import { NO_VALUE } from '../../shared/metrics';
 import type { SodInstance, SodPerson } from '../../shared/api/platform';
@@ -29,12 +31,12 @@ function Finding({ id, title, explain, count, children, head }: { id: string; ti
 export function SeparationOfDuties() {
   const { data, isPending, error, refetch, isFetching } = useAdmin('separation-of-duties', api.platformSeparationOfDuties);
   if (isPending) return <Skeleton className="h-64" />;
-  if (error || !data) return <div className="card"><EmptyState title="Could not load" description={api.errorText(error)} action={<Button onClick={() => refetch()}>Retry</Button>} /></div>;
+  if (readFailed({ data, error }) || !data) return <Failed error={error} retry={() => refetch()} />;
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <p className="text-sm text-ink-2">Checked {formatStamp(data.checkedAt)}. Nothing here is refused by Vantage; each is for a person to look at, and to change where the authority is held.</p>
-        <Button size="sm" variant="ghost" onClick={() => refetch()} loading={isFetching}><RefreshCw className="h-3.5 w-3.5" />Check again</Button>
+        <CheckAgain query={{ refetch, isFetching }} />
       </div>
       <Finding id="platform-and-instance" title="Vantage staff with a Unit Instance role" count={data.platformAndInstance.length}
         explain="The service’s authority and a command’s in one account."

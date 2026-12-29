@@ -8,14 +8,17 @@ import { record } from './telemetry.ts';
 import { badRequest, conflict, forbidden, notFound } from '../lib/errors.ts';
 import { newId, now } from '../lib/ids.ts';
 import { zonedDay } from '../lib/clock.ts';
-import { appendEvent, caseView, assertMayResolveCase, isReturn, tellReturned, caseClosed, SELF_RESOLVED_DETAIL } from './cases.ts';
+import { appendEvent, caseView, changeStage, assertMayResolveCase, isReturn, tellReturned, caseClosed, SELF_RESOLVED_DETAIL } from './cases.ts';
 import { notify, retractNotice } from './notifications.ts';
 import { closeRequests, reopenRequests, whoActs } from './comments.ts';
+import { hasLeftUnit } from './membership.ts';
 import { orgOfUnit } from '../authz/scope.ts';
 import { summariesFor } from './caseDiagnosis.ts';
 import { STAGES, STATE_TO_STAGE, type SimpleStage, type Stage } from '../../shared/caseModel.ts';
+import { KEY_SEPARATOR, TYPED_KEY, documentNumber } from '../../shared/documentName.ts';
 import type { WorkItemDetail, WorkItemRow } from '../../shared/caseView.ts';
-import type { ClearQueuePreview, DeletedWorkEntry, DeleteWorkResult, RestoreWorkResult, WorkActionResult, WorkActionRow, WorkItemList, WorkQueueEntry, WorkView, WorkViewRow } from '../../shared/api/work.ts';
+import { actionNoteProblem } from '../../shared/api/work.ts';
+import type { ClearQueuePreview, DeletedWork, DeleteWorkResult, RestoreWorkResult, WorkActionResult, WorkActionRow, WorkItemList, WorkQueueEntry, WorkView, WorkViewRow } from '../../shared/api/work.ts';
 import { zoneOf } from '../lib/zone.ts';
 import { parse } from '../lib/http.ts';
 import { activitySchema } from '../../shared/schemas.ts';
@@ -31,19 +34,21 @@ const CLOSED_STATES = new Set<string>(['resolved', 'not_applicable']);
 
 const hydrate = <T extends WorkItemRow>(row: T): Omit<T, 'data'> & { data: Record<string, string> } => ({ ...row, data: JSON.parse(row.data || '{}') as Record<string, string> });
 
+/** What says whose a case is, and so who may read it, hold it or give it to somebody. */
+type Standing = Pick<WorkItemRow, 'visibility' | 'unit_id' | 'owner_id' | 'claimed_by'>;
 const shared = (row: Pick<WorkItemRow, 'visibility' | 'unit_id'>) => row.visibility === 'unit' && Boolean(row.unit_id);
 /** Work a unit shares, as against one person's own list. */
 export const sharedWithUnit = shared;
-const stillHere = (scope: Scope, row: WorkItemRow) => !shared(row) || isMember(scope, row.unit_id);
+const stillHere = (scope: Scope, row: Standing) => !shared(row) || isMember(scope, row.unit_id);
 
-export function readable(scope: Scope, user: SessionUser, row: WorkItemRow): boolean {
+export function readable(scope: Scope, user: SessionUser, row: Standing): boolean {
   if (shared(row)) return isMember(scope, row.unit_id);
   return row.owner_id === user.id || row.claimed_by === user.id;
 }
 
-const mine = (scope: Scope, user: SessionUser, row: WorkItemRow) => row.owner_id === user.id && stillHere(scope, row);
-const holder = (scope: Scope, user: SessionUser, row: WorkItemRow) => row.claimed_by === user.id && stillHere(scope, row);
-const bit = (scope: Scope, row: WorkItemRow, flag: number) => (row.unit_id ? can(scope, flag, row.unit_id) : false);
+const mine = (scope: Scope, user: SessionUser, row: Standing) => row.owner_id === user.id && stillHere(scope, row);
+const holder = (scope: Scope, user: SessionUser, row: Standing) => row.claimed_by === user.id && stillHere(scope, row);
+const bit = (scope: Scope, row: Standing, flag: number) => (row.unit_id ? can(scope, flag, row.unit_id) : false);
 
 export const mayClaim = (scope: Scope, user: SessionUser, row: WorkItemRow) =>
   mine(scope, user, row) || bit(scope, row, PERMISSIONS.CLAIM_WORK);
@@ -52,7 +57,7 @@ export const mayResolve = (scope: Scope, user: SessionUser, row: WorkItemRow) =>
   mine(scope, user, row) || bit(scope, row, PERMISSIONS.RESOLVE_WORK);
 
 /** Handing a case to somebody, or freeing one somebody is sitting on. */
-export const mayReassign = (scope: Scope, user: SessionUser, row: WorkItemRow) =>
+export const mayReassign = (scope: Scope, user: SessionUser, row: Standing) =>
   mine(scope, user, row) || bit(scope, row, PERMISSIONS.REASSIGN_WORK) || bit(scope, row, PERMISSIONS.MANAGE_RECORDS);
 
 export const mayEditFields = (scope: Scope, user: SessionUser, row: WorkItemRow) =>
@@ -145,8 +150,9 @@ export function listItems(ctx: AppContext, user: SessionUser, scope: Scope, opts
     const input = opts.q.trim().replace(/^−/, '-');
     const money = /^(?:[-+]?[\d$,(]|USD)/i.test(input) && /[.$,()]/.test(input) ? parseMoney(input) : null;
     const amount = money?.ok ? ' OR w.amount = ?' : '';
-    where.push("(lower(w.title) LIKE ? ESCAPE '\\' OR lower(w.natural_key) LIKE ? ESCAPE '\\' OR lower(COALESCE(w.reference, '')) LIKE ? ESCAPE '\\'" + amount + ")");
-    params.push(needle, needle, needle);
+    // A document a sheet knows by several columns is looked for by its number as it is shown (keyText).
+    where.push("(lower(w.title) LIKE ? ESCAPE '\\' OR lower(replace(w.natural_key, ?, ' / ')) LIKE ? ESCAPE '\\' OR lower(COALESCE(w.reference, '')) LIKE ? ESCAPE '\\'" + amount + ")");
+    params.push(needle, KEY_SEPARATOR, needle, needle);
     if (money?.ok) params.push(money.cents / 100);
   }
 
@@ -212,12 +218,13 @@ export function claimItem(ctx: AppContext, user: SessionUser, scope: Scope, id: 
     if (!readable(scope, user, row)) throw forbidden('That work is not yours to claim.');
     if (replayedWorkRequest(ctx, user, id, request, 'claimed')) return hydrate(row);
     if (!mayClaim(scope, user, row)) throw forbidden('You can see this work but you are not cleared to pick it up.');
-    if (expectedVersion != null && row.version !== expectedVersion) throw conflict('This row changed while you were looking at it. Reload and try again.');
+    // Before the version: a claim that lost to another is always on an old version, and whose row it is now says more.
     if (row.claimed_by && row.claimed_by !== user.id) {
       const holder = ctx.db.prepare('SELECT first_name, last_name FROM users WHERE id = ?').get(row.claimed_by) as { first_name: string; last_name: string } | undefined;
       throw conflict(holder ? `${holder.first_name} ${holder.last_name} already picked this up.` : 'Someone else already picked this up.');
     }
     if (CLOSED_STATES.has(row.state)) throw conflict('This work is already closed.');
+    if (expectedVersion != null && row.version !== expectedVersion) throw conflict('This row changed while you were looking at it. Reload and try again.');
     // Claiming what you already hold changes nothing, and must not add a second entry to the sealed history.
     if (row.claimed_by === user.id) return hydrate(row);
     const at = now();
@@ -294,7 +301,7 @@ export function createItem(
     `INSERT INTO work_items (id, unit_id, owner_id, visibility, source_file_id, import_job_id, natural_key, row_hash, source_row,
                              title, reference, due_date, amount, amount_type, quantity, unit_label, state, data, project_id, version, created_at, updated_at)
      VALUES (?, ?, ?, ?, NULL, NULL, ?, '', NULL, ?, ?, ?, NULL, NULL, NULL, NULL, 'open', '{}', ?, 1, ?, ?)`
-  ).run(id, unitId, user.id, visibility, `manual:${id}`, title, input.reference?.trim() || null, input.due_date || null, projectId, at, at);
+  ).run(id, unitId, user.id, visibility, `${TYPED_KEY}${id}`, title, input.reference?.trim() || null, input.due_date || null, projectId, at, at);
   ctx.db.prepare("UPDATE work_items SET stage = 'not_started' WHERE id = ?").run(id);
   appendEvent(ctx, { item: { id, unit_id: unitId }, actorId: user.id, kind: 'created', body: { origin: 'typed' } });
   audit(ctx, { actor_id: user.id, action: 'work_created', entity: 'work_items', entity_id: id, unit_id: unitId });
@@ -348,22 +355,47 @@ export function releaseStaleClaims(ctx: AppContext, afterHours?: number): number
   return stale.length;
 }
 
+/** Puts back in the queue one unit case held by somebody who has left the unit, and says on its history why the claim ended. */
+function releaseDeparted(ctx: AppContext, row: WorkItemRow, holderId: string, actorId: string | null) {
+  ctx.db.prepare(
+    `UPDATE work_items SET claimed_by = NULL, claimed_at = NULL,
+            stage = CASE WHEN state = 'in_progress' AND COALESCE(stage, 'researching') = 'researching' THEN 'not_started' ELSE stage END,
+            state = CASE WHEN state = 'in_progress' AND COALESCE(stage, 'researching') = 'researching' THEN 'open' ELSE state END,
+            version = version + 1, updated_at = ? WHERE id = ?`
+  ).run(now(), row.id);
+  appendEvent(ctx, { item: row, actorId, kind: 'claim_expired', subjectId: holderId, body: { reason: 'left_unit' } });
+  audit(ctx, { actor_id: actorId, action: 'work_claim_released_on_departure', entity: 'work_items', entity_id: row.id, subject_id: holderId, unit_id: row.unit_id });
+}
+
+/** What somebody leaving a unit held there and had not finished. A closed case keeps who held it, as an ordinary release leaves it. */
 export function releaseClaimsOnDeparture(ctx: AppContext, userId: string, unitId: string, actorId: string | null): number {
   const held = ctx.db.prepare(
-    `SELECT * FROM work_items WHERE claimed_by = ? AND unit_id = ? AND visibility = 'unit' AND deleted_at IS NULL`
+    `SELECT * FROM work_items WHERE claimed_by = ? AND unit_id = ? AND visibility = 'unit' AND deleted_at IS NULL
+        AND state NOT IN ('resolved', 'not_applicable')`
   ).all(userId, unitId) as WorkItemRow[];
-  const at = now();
-  for (const row of held) {
-    ctx.db.prepare(
-      `UPDATE work_items SET claimed_by = NULL, claimed_at = NULL,
-              stage = CASE WHEN state = 'in_progress' AND COALESCE(stage, 'researching') = 'researching' THEN 'not_started' ELSE stage END,
-              state = CASE WHEN state = 'in_progress' AND COALESCE(stage, 'researching') = 'researching' THEN 'open' ELSE state END,
-              version = version + 1, updated_at = ? WHERE id = ?`
-    ).run(at, row.id);
-    appendEvent(ctx, { item: row, actorId, kind: 'claim_expired', subjectId: userId, body: { reason: 'left_unit' } });
-    audit(ctx, { actor_id: actorId, action: 'work_claim_released_on_departure', entity: 'work_items', entity_id: row.id, subject_id: userId, unit_id: unitId });
-  }
+  for (const row of held) releaseDeparted(ctx, row, userId, actorId);
   return held.length;
+}
+
+/**
+ * Open work that has just come back to the queue in the hands of somebody who left the unit meanwhile. A departure
+ * releases what the person holds that day, and this is the same release for a case that was out of its reach then.
+ * Returns whether the claim was released.
+ */
+function releaseIfHolderLeft(ctx: AppContext, id: string, actorId: string): boolean {
+  const row = reload(ctx, id);
+  if (!row.claimed_by || !row.unit_id || !shared(row) || CLOSED_STATES.has(row.state) || !hasLeftUnit(ctx, row.claimed_by, row.unit_id)) return false;
+  releaseDeparted(ctx, row, row.claimed_by, actorId);
+  return true;
+}
+
+/** Moves a case from its stage (changeStage), and puts one reopened after its holder left the unit back in the queue. */
+export function moveItemStage(ctx: AppContext, user: SessionUser, scope: Scope, id: string, body: unknown): WorkItemRow {
+  return ctx.db.transaction(() => {
+    const wasClosed = CLOSED_STATES.has(reload(ctx, id).state);
+    const moved = changeStage(ctx, user, scope, id, body);
+    return wasClosed && releaseIfHolderLeft(ctx, id, user.id) ? reload(ctx, id) : moved;
+  })();
 }
 
 export interface ItemPatch {
@@ -424,6 +456,7 @@ export function updateItem(ctx: AppContext, user: SessionUser, scope: Scope, id:
         if (CLOSED_STATES.has(row.state) && !closing) appendEvent(ctx, { item: row, actorId: user.id, kind: 'reopened', body: {} });
         // A case closed or reopened here is in the trail as one moved from its stage is (ADR-0040), once the change is made.
         if (closing || reopening) after.push(() => audit(ctx, { actor_id: user.id, action: closing ? 'work_closed' : 'work_reopened', entity: 'work_items', entity_id: id, unit_id: row.unit_id, detail: facts?.selfResolved ? `${toStage}; ${SELF_RESOLVED_DETAIL}` : toStage }));
+        if (reopening) after.push(() => { releaseIfHolderLeft(ctx, id, user.id); });
       }
     }
 
@@ -520,6 +553,9 @@ export function recordAction(
         return { action: prior, item: hydrate(row), activity_id: prior.activity_id, replayed: true };
       }
     }
+    // Refused, never cut to fit: the end of a note is often the outcome, and the entry is what an evaluation cites.
+    const noteProblem = actionNoteProblem(note?.length ?? 0, Boolean(input.draft_record));
+    if (noteProblem) throw badRequest(noteProblem, { fieldErrors: { note: noteProblem } });
     if (quantity != null && !Number.isFinite(quantity)) throw badRequest('The amount of work done is not a number.');
     if (dollarAmount != null && !Number.isFinite(dollarAmount)) throw badRequest('The value is not a number.');
     if (dollarAmount != null && !input.dollar_type) throw badRequest('Say what kind of value this is. An unlabelled amount cannot be counted.');
@@ -537,7 +573,7 @@ export function recordAction(
       const drafted = parse(activitySchema, {
         title: `${row.title}`.slice(0, 300), date: occurredAt, category: input.category || null, eval_area: input.eval_area || null,
         quantity, unit_label: input.unit_label || row.unit_label || null, dollar_amount: dollarAmount, dollar_type: input.dollar_type || null,
-        result: note ? note.slice(0, 2000) : null,
+        result: note,
       });
       activityId = newId();
       ctx.db.prepare(
@@ -573,7 +609,10 @@ export function recordAction(
         throw conflict('This work follows a procedure. Verify the original condition cleared, then resolve it from the document.', 'verification_required');
       }
       const fromStage = (row as WorkItemRow & { stage?: string | null }).stage || STATE_TO_STAGE[row.state];
-      ctx.db.prepare(`UPDATE work_items SET state = 'resolved', stage = 'resolved', waiting_category = NULL, waiting_since = NULL, resolved_at = ?, version = version + 1, updated_at = ? WHERE id = ?`).run(at, at, itemId);
+      // From a page that still shows it open, the case may be resolved already: when it was, and its dollars' month, stay.
+      // One that arrived closed in a sheet has no day of its own on file, and is not resolved today by an action on it.
+      const resolvedAt = row.state === 'resolved' ? row.resolved_at : at;
+      ctx.db.prepare(`UPDATE work_items SET state = 'resolved', stage = 'resolved', waiting_category = NULL, waiting_since = NULL, resolved_at = ?, version = version + 1, updated_at = ? WHERE id = ?`).run(resolvedAt, at, itemId);
       if (fromStage !== 'resolved') caseClosed(ctx, user, row as never, 'resolved');
       if (fromStage !== 'resolved') {
         appendEvent(ctx, { item: row, actorId: user.id, kind: 'stage_changed', body: { from: fromStage, to: 'resolved', reason: null } });
@@ -639,6 +678,8 @@ export function deleteView(ctx: AppContext, user: SessionUser, id: string) {
 
 /** How long a deleted case can be restored: the queue's undo. After that it stays out of every list for good. */
 export const DELETE_UNDO_DAYS = 30;
+/** How many of them the Deleted list shows at once; it says how many there are in all. */
+const DELETED_LISTED = 500;
 const undoCutoff = () => new Date(Date.now() - DELETE_UNDO_DAYS * 86_400_000).toISOString();
 const isUniqueClash = (e: unknown) => /UNIQUE constraint failed/i.test(String((e as Error)?.message ?? ''));
 
@@ -669,7 +710,7 @@ export function deleteItems(ctx: AppContext, user: SessionUser, scope: Scope, id
       if (!mayReassign(scope, user, row)) { result.refused.push({ id, reason: 'Deleting it is not yours to do.' }); continue; }
       ctx.db.prepare('UPDATE work_items SET deleted_at = ?, version = version + 1, updated_at = ? WHERE id = ? AND deleted_at IS NULL').run(at, at, id);
       closeRequests(ctx, 'work_items', id, user.id);
-      audit(ctx, { actor_id: user.id, action: 'work_deleted', entity: 'work_items', entity_id: id, unit_id: row.unit_id, detail: row.reference || row.natural_key || row.title, ip });
+      audit(ctx, { actor_id: user.id, action: 'work_deleted', entity: 'work_items', entity_id: id, unit_id: row.unit_id, detail: documentNumber(row), ip });
       if (heldByAnother(row, user)) {
         const orgId = orgOfUnit(ctx, row.unit_id);
         const key = `${row.claimed_by}:${orgId ?? 'none'}`;
@@ -724,60 +765,108 @@ export function clearQueuePreview(ctx: AppContext, user: SessionUser, scope: Sco
   };
 }
 
+/** A case just brought back: the row as it was while deleted, and whether its claim was released because its holder left. */
+interface BroughtBack { row: WorkItemRow; released: boolean }
+
 /**
  * A holder of open work that was deleted, once all of it from that deletion is back: one who has not yet read that it
  * went is never told, and one who has is told it is back. While some of it is still deleted the first notice stands.
+ * One who has left the unit is not told it is back: it is no longer theirs, and they cannot open it.
+ * `back` is everything one restore brought back, so each holder is looked at once for each deletion and Unit Instance.
  */
-function tellRestored(ctx: AppContext, user: SessionUser, row: WorkItemRow) {
-  if (!heldByAnother(row, user) || !row.deleted_at) return;
-  const orgId = orgOfUnit(ctx, row.unit_id);
-  const stillGone = (ctx.db.prepare(`SELECT unit_id FROM work_items WHERE deleted_at = ? AND claimed_by = ? AND state NOT IN ('resolved', 'not_applicable')`)
-    .all(row.deleted_at, row.claimed_by) as Array<{ unit_id: string | null }>).some((other) => orgOfUnit(ctx, other.unit_id) === orgId);
-  if (stillGone) return;
-  const key = deletedNoticeKey(row.deleted_at, orgId);
-  retractNotice(ctx, row.claimed_by, key);
-  const read = ctx.db.prepare('SELECT 1 FROM notifications WHERE user_id = ? AND dedupe_key = ?').get(row.claimed_by, key);
-  if (read) notify(ctx, row.claimed_by, { kind: 'work_moved', title: `${whoActs(user)} restored the work you held`, actionUrl: '/work', actorId: user.id, orgId, dedupeKey: `work-restored:${row.deleted_at}:${orgId ?? 'none'}` });
+function tellRestored(ctx: AppContext, user: SessionUser, back: readonly BroughtBack[]) {
+  const holders = new Map<string, { holder: string; deletedAt: string; orgId: string | null; keeps: boolean }>();
+  for (const { row, released } of back) {
+    if (!heldByAnother(row, user) || !row.deleted_at) continue;
+    const orgId = orgOfUnit(ctx, row.unit_id);
+    const key = `${row.claimed_by}|${row.deleted_at}|${orgId ?? ''}`;
+    const seen = holders.get(key);
+    if (!seen) holders.set(key, { holder: row.claimed_by, deletedAt: row.deleted_at, orgId, keeps: !released });
+    else if (!released) seen.keeps = true;
+  }
+  for (const { holder, deletedAt, orgId, keeps } of holders.values()) {
+    const stillGone = (ctx.db.prepare(`SELECT DISTINCT unit_id FROM work_items WHERE deleted_at = ? AND claimed_by = ? AND state NOT IN ('resolved', 'not_applicable')`)
+      .all(deletedAt, holder) as Array<{ unit_id: string | null }>).some((other) => orgOfUnit(ctx, other.unit_id) === orgId);
+    if (stillGone) continue;
+    const key = deletedNoticeKey(deletedAt, orgId);
+    retractNotice(ctx, holder, key);
+    if (!keeps) continue;
+    const read = ctx.db.prepare('SELECT 1 FROM notifications WHERE user_id = ? AND dedupe_key = ?').get(holder, key);
+    if (read) notify(ctx, holder, { kind: 'work_moved', title: `${whoActs(user)} restored the work you held`, actionUrl: '/work', actorId: user.id, orgId, dedupeKey: `work-restored:${deletedAt}:${orgId ?? 'none'}` });
+  }
 }
+
+const duplicateRow = () => conflict('The same sheet row is in the queue again as another document. Delete that one first, then restore this one.', 'duplicate');
+
+/**
+ * Whether a private sheet row is already back as another case. The index that keeps a key unique is by unit, and private
+ * imports have none, so nothing in the database would refuse the second one. The match is the one an import makes.
+ */
+const importedAgainPrivately = (ctx: AppContext, row: WorkItemRow) => row.visibility === 'private' && !row.unit_id
+  && Boolean(ctx.db.prepare(`SELECT 1 FROM work_items WHERE owner_id = ? AND visibility = 'private' AND unit_id IS NULL AND natural_key = ? AND deleted_at IS NULL`).get(row.owner_id, row.natural_key));
 
 /**
  * Brings a deleted case back, as it was, within DELETE_UNDO_DAYS of its deletion: the requests its deletion closed are
- * open again, and its holder hears what tellRestored says.
+ * open again. A holder who left the unit meanwhile no longer holds it. The caller tells the holder (tellRestored).
  */
-export function restoreItem(ctx: AppContext, user: SessionUser, scope: Scope, id: string, ip?: string): WorkItemRow {
+function bringBack(ctx: AppContext, user: SessionUser, scope: Scope, id: string, ip?: string): BroughtBack {
   const row = ctx.db.prepare('SELECT * FROM work_items WHERE id = ? AND deleted_at IS NOT NULL').get(id) as WorkItemRow | undefined;
   if (!row || !readable(scope, user, row)) throw notFound('No such deleted document.');
   if (!mayReassign(scope, user, row)) throw forbidden('Restoring it is not yours to do.');
   if ((row.deleted_at ?? '') < undoCutoff()) throw conflict(`It was deleted more than ${DELETE_UNDO_DAYS} days ago, so it cannot be restored.`, 'restore_expired');
   try {
-    ctx.db.transaction(() => {
+    return ctx.db.transaction(() => {
+      if (importedAgainPrivately(ctx, row)) throw duplicateRow();
       ctx.db.prepare('UPDATE work_items SET deleted_at = NULL, version = version + 1, updated_at = ? WHERE id = ?').run(now(), id);
       reopenRequests(ctx, 'work_items', id, row.deleted_at!, user.id);
-      tellRestored(ctx, user, row);
-      audit(ctx, { actor_id: user.id, action: 'work_restored', entity: 'work_items', entity_id: id, unit_id: row.unit_id, detail: row.reference || row.natural_key || row.title, ip });
+      const released = releaseIfHolderLeft(ctx, id, user.id);
+      audit(ctx, { actor_id: user.id, action: 'work_restored', entity: 'work_items', entity_id: id, unit_id: row.unit_id, detail: documentNumber(row), ip });
+      return { row, released };
     })();
   } catch (e) {
-    if (isUniqueClash(e)) throw conflict('The same sheet row is in the queue again as another document. Delete that one first, then restore this one.', 'duplicate');
+    if (isUniqueClash(e)) throw duplicateRow();
     throw e;
   }
+}
+
+/** Restores one deleted case, and its holder hears what tellRestored says. */
+export function restoreItem(ctx: AppContext, user: SessionUser, scope: Scope, id: string, ip?: string): WorkItemRow {
+  ctx.db.transaction(() => tellRestored(ctx, user, [bringBack(ctx, user, scope, id, ip)]))();
   return getItem(ctx, id)!;
 }
 
-/** Restores several deleted cases at once (the undo after a delete), each on its own terms; one refused stops none of the rest. */
+/**
+ * Restores several deleted cases at once (the undo after a delete), each on its own terms; one refused stops none of the
+ * rest. Their holders are told at the end, once each. What came back is back by then, so a notice that fails is logged
+ * and does not turn a restored case into a refused one.
+ */
 export function restoreItems(ctx: AppContext, user: SessionUser, scope: Scope, ids: readonly string[], ip?: string): RestoreWorkResult {
   const result: RestoreWorkResult = { restored: [], refused: [] };
+  const back: BroughtBack[] = [];
   for (const id of [...new Set(ids)]) {
-    try { restoreItem(ctx, user, scope, id, ip); result.restored.push(id); }
+    try { back.push(bringBack(ctx, user, scope, id, ip)); result.restored.push(id); }
     catch (e) { result.refused.push({ id, reason: (e as Error).message }); }
   }
+  try { ctx.db.transaction(() => tellRestored(ctx, user, back))(); }
+  catch (e) { console.error('Restoring work: telling the people who held it failed:', (e as Error).message); }
   return result;
 }
 
-/** The cases the reader deleted or could restore, newest first, from the last DELETE_UNDO_DAYS. */
-export function listDeleted(ctx: AppContext, user: SessionUser, scope: Scope): DeletedWorkEntry[] {
-  const rows = ctx.db.prepare('SELECT * FROM work_items WHERE deleted_at IS NOT NULL AND deleted_at >= ? ORDER BY deleted_at DESC LIMIT 1000').all(undoCutoff()) as WorkItemRow[];
-  return rows.filter((r) => readable(scope, user, r) && mayReassign(scope, user, r)).slice(0, 500).map((r) => ({
+/**
+ * The cases the reader deleted or could restore, newest first, from the last DELETE_UNDO_DAYS. The query already narrows to
+ * the reader's own work and the units they may restore in: a limit over everybody's deletions would let a queue cleared
+ * elsewhere hide theirs. The filter after it still decides each row, so the total is counted after it, over all of them,
+ * and the query reads what the filter and the list need and no sheet data.
+ */
+export function listDeleted(ctx: AppContext, user: SessionUser, scope: Scope): DeletedWork {
+  const units = scope.unitIds.filter((id) => can(scope, PERMISSIONS.REASSIGN_WORK, id) || can(scope, PERMISSIONS.MANAGE_RECORDS, id));
+  const shared = units.length ? ` OR (visibility = 'unit' AND unit_id IN (${units.map(() => '?').join(',')}))` : '';
+  const rows = ctx.db.prepare(`SELECT id, reference, natural_key, title, amount, unit_id, visibility, owner_id, claimed_by, deleted_at FROM work_items WHERE deleted_at IS NOT NULL AND deleted_at >= ? AND (owner_id = ? OR claimed_by = ?${shared}) ORDER BY deleted_at DESC`)
+    .all(undoCutoff(), user.id, user.id, ...units) as Array<Standing & Pick<WorkItemRow, 'id' | 'reference' | 'natural_key' | 'title' | 'amount' | 'deleted_at'>>;
+  const theirs = rows.filter((r) => readable(scope, user, r) && mayReassign(scope, user, r));
+  const items = theirs.slice(0, DELETED_LISTED).map((r) => ({
     id: r.id, reference: r.reference, natural_key: r.natural_key, title: r.title, amount: r.amount, unit_id: r.unit_id, deleted_at: r.deleted_at!,
     restorable_until: new Date(Date.parse(r.deleted_at!) + DELETE_UNDO_DAYS * 86_400_000).toISOString(),
   }));
+  return { items, total: theirs.length };
 }

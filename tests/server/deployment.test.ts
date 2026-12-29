@@ -1,9 +1,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { PROJECT_ROOT, loadConfig } from '../../server/config.ts';
 import { applyRuntimeLocks, installTopologyGuard, outboundConnections } from '../../server/services/deployment.ts';
+import { createMailer } from '../../server/services/email.ts';
 import { exportInstance, importInstance } from '../../server/services/exports.ts';
 import { metaSet } from '../../server/db/index.ts';
 import { loadRuntime } from '../../server/runtime.ts';
@@ -69,6 +70,7 @@ test('MCEN refuses every public-internet service of the legacy site, and names t
     [{ VANTAGE_EMAIL_PROVIDER: 'resend' }, /VANTAGE_EMAIL_PROVIDER=resend/],
     [{ VANTAGE_EMAIL_PROVIDER: 'direct', VANTAGE_EMAIL_FROM: 'Vantage <no-reply@example.mil>' }, /VANTAGE_EMAIL_PROVIDER=direct/],
     [{ VANTAGE_SELF_REGISTRATION: 'true' }, /VANTAGE_SELF_REGISTRATION=true/],
+    [{ VANTAGE_CLOSE_WITHOUT_PROOF: 'true' }, /VANTAGE_CLOSE_WITHOUT_PROOF=true/],
     [{ VANTAGE_CONSENT_BANNER: 'off' }, /VANTAGE_CONSENT_BANNER=off/],
     [{ VANTAGE_SITE_URL: 'https://www.example.mil' }, /VANTAGE_SITE_URL/],
     [{ VANTAGE_PUBLIC_URL: 'https://www.example.mil' }, /VANTAGE_PUBLIC_URL/],
@@ -82,6 +84,26 @@ test('MCEN refuses every public-internet service of the legacy site, and names t
     const message = (e as Error).message;
     for (const name of ['VANTAGE_INDEXNOW', 'VANTAGE_CLIENT_IP', 'VANTAGE_EMAIL_PROVIDER']) assert.match(message, new RegExp(name));
   }
+});
+
+test('a time zone that does not exist stops the start and is named, and an empty one keeps the default', () => {
+  for (const zone of ['America/Chigaco', 'Central', ' ']) assert.throws(() => mcen({ VANTAGE_TIMEZONE: zone }), /VANTAGE_TIMEZONE must be a time zone name, such as America\/Chicago\./, JSON.stringify(zone));
+  for (const zone of ['America/Chicago', 'UTC']) assert.equal(mcen({ VANTAGE_TIMEZONE: zone }).timezone, zone);
+  assert.equal(mcen({ VANTAGE_TIMEZONE: '' }).timezone, 'America/New_York');
+  assert.equal(mcen().timezone, 'America/New_York');
+});
+
+test('a mail relay written as no address a relay has stops the start before the database is opened, and the setting is named', () => {
+  const legacy = (extra: Record<string, string>) => prod({ VANTAGE_PUBLIC_URL: 'https://vantage.example.com', ...extra }).email;
+  const read = (SMTP_URL: string) => legacy({ VANTAGE_EMAIL_PROVIDER: 'smtp', SMTP_URL }).smtpUrl;
+  // The mailer refused these too, but only once the database had been opened and upgraded, and in its own terms.
+  for (const wrong of ['relay.example.com:587', 'relay.example.com', 'http://relay.example.com', 'smtp://relay.example.com:port', '//relay.example.com']) {
+    assert.throws(() => read(wrong), /^Error: SMTP_URL must be the mail relay's address, such as smtp:\/\/relay\.example\.com:587 /, wrong);
+  }
+  assert.throws(() => read('mailer:hunter2-secret@relay.example.com'), (e: Error) => !e.message.includes('hunter2'), 'a password in the address stays out of the log');
+  for (const right of ['smtp://relay.example.com:587', 'smtps://mailer:50%off@relay.example.com:465', 'smtp://relay.example.com?ignoreTLS=true', 'SMTP://relay.example.com', '']) assert.equal(read(right), right);
+  assert.equal(read(' smtp://relay.example.com:587 '), 'smtp://relay.example.com:587');
+  assert.equal(legacy({ SMTP_URL: 'relay.example.com:587' }).provider, 'none', 'a setting mail does not use stops nothing');
 });
 
 test('a document without a public site keeps nothing of the public build', () => {
@@ -175,6 +197,35 @@ test('the outbound inventory names each destination without its credentials', as
   } finally { await app.close(); }
 });
 
+test('email is off in the outbound inventory while the provider’s key or relay address is missing', async () => {
+  const app = await startApp();
+  try {
+    const email = (over: Partial<typeof app.ctx.config.email>) => {
+      const config = { ...app.ctx.config, email: { ...app.ctx.config.email, ...over } };
+      return outboundConnections({ ...app.ctx, config, mailer: createMailer(config, app.ctx.db) }).find((c) => c.id === 'email');
+    };
+    assert.equal(email({ provider: 'resend', resendApiKey: '' })?.enabled, false, 'no key, so nothing can be sent');
+    assert.equal(email({ provider: 'resend', resendApiKey: 're_test' })?.enabled, true);
+    assert.equal(email({ provider: 'smtp', smtpUrl: '' })?.enabled, false, 'no relay address either');
+    assert.equal(email({ provider: 'direct' })?.enabled, true, 'direct delivery needs neither');
+    // The test suite's outbox opens no connection.
+    assert.equal(email({ provider: 'memory' })?.enabled, false);
+  } finally { await app.close(); }
+});
+
+test('the update page is set up on every address the deployment guide gives Vantage', () => {
+  const guide = readFileSync(join(PROJECT_ROOT, 'docs', 'deploy-render.md'), 'utf8');
+  const section = (heading: string) => guide.split(`\n## ${heading}`)[1]?.split('\n## ')[0] ?? '';
+  const addresses = new Set([...section('Custom domains').matchAll(/^\| .*?\|/gm)].flatMap(([cell]) => cell.match(/[a-z]+\.vantageusmc\.com/g) ?? []));
+  assert.deepEqual([...addresses].sort(), ['admin.vantageusmc.com', 'dev.vantageusmc.com', 'secure.vantageusmc.com', 'www.vantageusmc.com']);
+  const setUp = section('The page shown during a deploy');
+  for (const address of ['vantageusmc.com', ...addresses]) assert.ok(setUp.includes(`\`${address}/*\``), `no route for ${address}`);
+  // Only the app registers the worker kept in the browser, so the consoles get the page from these routes alone.
+  const registers = (file: string) => readFileSync(join(PROJECT_ROOT, 'src', file), 'utf8').includes('serviceWorker.register');
+  assert.deepEqual(['main.tsx', 'public-main.tsx', 'console-main.tsx', 'admin-main.tsx'].map(registers), [true, false, false, false]);
+  assert.match(setUp, /the public page and the two consoles do not\s+register one/);
+});
+
 test('a dedicated deployment holds one Unit Instance, whichever path tries to found a second', async () => {
   const app = await startApp({ VANTAGE_TOPOLOGY: 'dedicated' });
   try {
@@ -239,4 +290,25 @@ test('a deployed MCEN instance refuses to start with a weak posture, and names e
   // The suite's own MCEN instances are not deployments, and other profiles are not held to it.
   assert.doesNotThrow(() => loadConfig({ NODE_ENV: 'test', VANTAGE_TEST: '1', VANTAGE_DEPLOYMENT_PROFILE: 'mcen' } as NodeJS.ProcessEnv));
   assert.doesNotThrow(() => prod({ VANTAGE_PUBLIC_URL: 'https://legacy.example.com', VANTAGE_APP_URL: '', VANTAGE_IDLE_MINUTES: '60' }));
+});
+
+test('the minimum configuration the MCEN page gives starts once its placeholders are filled, and the page lists what is refused', () => {
+  const page = readFileSync(join(PROJECT_ROOT, 'docs/deploy-mcen.md'), 'utf8');
+  const block = /## The minimum MCEN configuration\n[\s\S]*?```sh\n([\s\S]*?)```/.exec(page)?.[1];
+  assert.ok(block, 'the page has the block');
+  const filled: Record<string, string> = {
+    VANTAGE_APP_URL: 'https://vantage.example.mil', VANTAGE_SECRET: 's'.repeat(32), VANTAGE_SETUP_TOKEN: 't'.repeat(24), TRUST_PROXY: '10.20.30.40',
+    CAC_PROXY_SECRET: 'p'.repeat(32), VANTAGE_AUDIT_SYSLOG: 'tls://siem.example.mil:6514',
+  };
+  const env: Record<string, string> = {};
+  for (const line of block.split('\n').map((l) => l.replace(/(^|\s+)#.*$/, '')).filter(Boolean)) {
+    const [, name, value] = /^([A-Z0-9_]+)=(.*)$/.exec(line) ?? assert.fail(`not a setting: ${line}`);
+    env[name!] = /<[^>]*>/.test(value!) ? filled[name!] ?? assert.fail(`no value to fill ${name} with`) : value!;
+  }
+  assert.equal(loadConfig(env as NodeJS.ProcessEnv).deployment.profile, 'mcen');
+  // Sign-in is one of several accepted ways: the enterprise provider in place of the card settings starts too.
+  const { CAC_MODE: _mode, CAC_PROXY_SECRET: _secret, ...rest } = env;
+  assert.doesNotThrow(() => loadConfig({ ...rest, VANTAGE_OIDC_ISSUER: 'https://login.example.mil/tenant', VANTAGE_OIDC_CLIENT_ID: 'vantage', VANTAGE_OIDC_CLIENT_SECRET: 'x'.repeat(24) } as NodeJS.ProcessEnv));
+  const refused = /## What MCEN refuses\n([\s\S]*?)\n## /.exec(page)?.[1] ?? '';
+  assert.match(refused, /`VANTAGE_CLOSE_WITHOUT_PROOF=true`/);
 });

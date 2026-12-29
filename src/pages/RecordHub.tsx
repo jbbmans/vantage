@@ -1,15 +1,18 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { AlertTriangle, ArrowRight, BookOpenCheck, CheckCircle2, FileText, Info, Lock, PenLine, Plus, Trash2, Users } from 'lucide-react';
-import { Badge, Button, EmptyState, Field, Input, PageHeader, Panel, Skeleton, Textarea, Tooltip } from '@/components/ui/primitives';
+import { AlertTriangle, ArrowRight, BookOpenCheck, FileText, Info, Lock, PenLine, Plus, Trash2, Users } from 'lucide-react';
+import { Badge, Button, EmptyState, PageHeader, Panel, Skeleton, Tooltip } from '@/components/ui/primitives';
 import { ConfirmDialog } from '@/components/ui/Dialog';
 import { useToast } from '@/components/ui/toast';
 import { DateText, DescriptionList, useParam } from '@/components/common';
+import { EmptyList, PagedFooter, RefreshFailed, usePagedRows } from '@/components/PagedList';
 import { DraftMeta, lostFrom } from '@/components/FormDrafts';
+import { plainClick } from '@/components/shell/helpers';
 import { StageBadge, WorkRow } from '@/components/work';
 import { useAssignedWork, useContributions, useDrafts, useFormDraft, useRecordDrafts, useRecordSummary, invalidateDomains } from '@/lib/queries';
 import * as api from '@/lib/api';
+import { readFailed } from '@/lib/loadState';
 import { cn, formatRange, humanize, timeAgo } from '@/lib/utils';
 import DateRangePicker from '@/components/DateRangePicker';
 import { windowDays, writeWindow } from '@/lib/periodParams';
@@ -19,9 +22,11 @@ import { CUSTOM_PERIOD } from '../../shared/dateRange';
 import { DRAFT_ACTIVE_DAYS, DRAFT_KIND_LABELS, DRAFT_KINDS, type DraftItem } from '../../shared/drafts';
 import { QueryFailure } from '@/components/QueryFailure';
 import { usePlace } from '@/lib/place';
+import { useModulesOff } from '@/lib/useNav';
 import { placeName } from '@/config/nav';
-import type { RecordDraft, RecordSummary } from '../../shared/api/record';
+import type { RecordSummary } from '../../shared/api/record';
 import RecordTabs from './records/RecordTabs';
+import { DraftEditor } from './records/DraftEditor';
 import { Figures } from '@/components/ui/Figures';
 
 const recordSeed = windowSeed(RECORD_WINDOW);
@@ -60,7 +65,7 @@ export default function RecordHub({ section }: { section: RecordSection }) {
           <div className="flex flex-wrap items-center gap-2"><DateRangePicker label="Reporting window" presets={RECORD_WINDOW.options} seed={recordSeed} value={range} ignored={range.ignored} onChange={range.set} className="w-40" /></div>
         </div>
       )}
-      {section === 'overview' && (summary.isError ? <QueryFailure error={summary.error} what="Your Record" onRetry={() => summary.refetch()} /> : <Overview summary={summary.data} loading={summary.isPending} kept={kept} onTimeline={onTimeline} />)}
+      {section === 'overview' && (readFailed(summary) ? <QueryFailure error={summary.error} what="Your Record" onRetry={() => summary.refetch()} /> : <Overview summary={summary.data} loading={summary.isPending} kept={kept} onTimeline={onTimeline} />)}
       {section === 'contributions' && <Contributions params={params} />}
       {section === 'drafts' && <Drafts />}
     </div>
@@ -83,12 +88,16 @@ function Figure({ label, value, definition, to }: { label: string; value: number
 
 /** Evidence of what the Marine can do, read from the cases they worked. It stays true without Vantage in the room. */
 function Practiced() {
-  const { data, isPending } = useQuery({ queryKey: ['record', 'practice'], queryFn: api.recordPractice, staleTime: 60_000 });
-  const rows = data?.procedures || [];
+  const practice = useQuery({ queryKey: ['record', 'practice'], queryFn: api.recordPractice, staleTime: 60_000 });
+  const rows = practice.data?.procedures || [];
+  // No way to a page the person's Unit Instance does not offer (ADR-0079).
+  const referenceOn = !useModulesOff().has('reference');
   return (
     <Panel title="What you can do" subtitle="Procedures you have worked, from the document histories. Yours to cite, and to keep practising." padded={false}
-      action={<Link to="/reference?tab=diagnose" className="text-xs text-accent hover:underline">Practise reading balances</Link>}>
-      {isPending ? <Skeleton className="m-4 h-20" /> : !rows.length ? (
+      action={referenceOn && <Link to="/reference?tab=diagnose" className="text-xs text-accent hover:underline">Practise reading balances</Link>}>
+      {practice.isPending ? <Skeleton className="m-4 h-20" /> : readFailed(practice) ? (
+        <QueryFailure className="" error={practice.error} what="Your procedures" onRetry={() => practice.refetch()} />
+      ) : !rows.length ? (
         <EmptyState title="No procedures worked yet" description="Work a document through its procedure and it is counted here: how many you acted on, and how many reached a verified outcome." />
       ) : (
         <ul className="stagger divide-y divide-line">
@@ -111,6 +120,7 @@ function Practiced() {
 
 function Overview({ summary, loading, kept, onTimeline }: { summary: RecordSummary | undefined; loading: boolean; /** The window, as the links from here carry it. */ kept: string; /** The window's days, for the Timeline. */ onTimeline: string }) {
   const assigned = useAssignedWork();
+  const trainingOn = !useModulesOff().has('training');
   if (loading || !summary) return <div className="grid gap-3 sm:grid-cols-3">{[0, 1, 2].map((i) => <Skeleton key={i} className="h-28" />)}</div>;
   const c = summary.contributions;
   const d = summary.definitions;
@@ -131,7 +141,7 @@ function Overview({ summary, loading, kept, onTimeline }: { summary: RecordSumma
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
         <Panel title="Assigned to you" subtitle="Claimed work lands here at once. Holding work is not credit for it." padded={false}
           action={<Link to="/work/queue" className="text-xs text-accent hover:underline">Find more work</Link>}>
-          {assigned.isPending ? <Skeleton className="m-4 h-20" /> : assigned.isError ? (
+          {assigned.isPending ? <Skeleton className="m-4 h-20" /> : readFailed(assigned) ? (
             <QueryFailure className="" error={assigned.error} what="Your assigned work" onRetry={() => assigned.refetch()} />
           ) : !assigned.data?.length ? (
             <EmptyState title="Nothing assigned" description="Claim an item from the queue and it appears here immediately." />
@@ -143,7 +153,7 @@ function Overview({ summary, loading, kept, onTimeline }: { summary: RecordSumma
           {/* On the panel itself: a bordered card for each would be a box in a box (ADR-0066). */}
           <Figures items={[
             { label: 'Activities', value: summary.personal.activities, to: '/record/activities' },
-            { label: 'Training', value: summary.personal.trainings, to: '/career/training' },
+            { label: 'Training', value: summary.personal.trainings, to: trainingOn ? '/career/training' : undefined },
             { label: 'Open drafts', value: summary.personal.open_drafts, to: '/record/drafts' },
           ]} />
           <div className="mt-4 flex flex-wrap gap-2">
@@ -158,37 +168,47 @@ function Overview({ summary, loading, kept, onTimeline }: { summary: RecordSumma
   );
 }
 
+const contributionId = (id: string) => `contribution-${id}`;
+/** How many of a document's entries its card lists. */
+const ENTRIES_SHOWN = 5;
+
 function Contributions({ params }: { params: { from: string; to: string } }) {
   const list = useContributions(params);
+  const { rows, showMore } = usePagedRows(list, contributionId);
   if (list.isPending) return <Skeleton className="h-64" />;
-  if (list.isError) return <QueryFailure error={list.error} what="Your contributions" onRetry={() => list.refetch()} />;
-  if (!list.data?.length) {
-    return <div className="card"><EmptyState icon={BookOpenCheck} title="No recorded contributions in this window" description="Research, submissions and verifications you record on work show up here, attributed to you, even after the work moves on." action={<Button asChild><Link to="/work">Go to Work</Link></Button>} /></div>;
+  if (readFailed(list)) return <QueryFailure error={list.error} what="Your contributions" onRetry={() => list.refetch()} />;
+  if (!rows.length) {
+    return <EmptyList list={list}><EmptyState icon={BookOpenCheck} title="No recorded contributions in this window" description="Research, submissions and verifications you record on work show up here, attributed to you, even after the work moves on." action={<Button asChild><Link to="/work">Go to Work</Link></Button>} /></EmptyList>;
   }
   return (
-    <ul className="space-y-3">
-      {list.data.map((row) => (
-        <li key={row.item.id} className="card p-4">
-          <div className="flex flex-wrap items-start justify-between gap-2">
-            <div className="min-w-0">
-              <p className="flex flex-wrap items-center gap-2">
-                {row.item.open ? <Link to={`/work/items/${row.item.id}`} className="fig font-semibold text-ink hover:underline">{row.item.reference || 'Work item'}</Link> : <span className="fig font-semibold text-ink">{row.item.reference || 'Work item'}</span>}
-                <StageBadge stage={row.item.stage} />
-                {row.resolved && <Badge tone="good">You resolved it</Badge>}
-              </p>
-              <p className="mt-0.5 truncate text-sm text-ink-2">{row.item.title}</p>
+    <>
+      <RefreshFailed list={list} />
+      <ul className="space-y-3">
+        {rows.map((row) => (
+          <li key={row.id} id={contributionId(row.id)} tabIndex={-1} className="card p-4">
+            <div className="flex flex-wrap items-start justify-between gap-2">
+              <div className="min-w-0">
+                <p className="flex flex-wrap items-center gap-2">
+                  {row.item.open ? <Link to={`/work/items/${row.item.id}`} className="fig font-semibold text-ink hover:underline">{row.item.reference || row.item.title}</Link> : <span className="fig font-semibold text-ink">{row.item.reference || row.item.title}</span>}
+                  <StageBadge stage={row.item.stage} />
+                  {row.resolved && <Badge tone="good">You resolved it</Badge>}
+                </p>
+                {row.item.reference && <p className="mt-0.5 truncate text-sm text-ink-2">{row.item.title}</p>}
+              </div>
+              <p className="text-xs text-ink-3">last {timeAgo(row.last_at)}</p>
             </div>
-            <p className="text-xs text-ink-3">last {timeAgo(row.last_at)}</p>
-          </div>
-          <p className="mt-2 text-xs text-ink-3">{[row.research && `${row.research} research`, row.submitted && `${row.submitted} submitted`, row.verified && `${row.verified} verified`].filter(Boolean).join(' · ')}</p>
-          <ol className="mt-2 space-y-1 border-l border-line pl-3">
-            {row.events.slice(0, 5).map((e) => (
-              <li key={e.id} className="text-sm text-ink-2"><span className="mr-2 text-xs text-ink-3"><DateText value={e.occurred_at} /></span>{e.summary}</li>
-            ))}
-          </ol>
-        </li>
-      ))}
-    </ul>
+            <p className="mt-2 text-xs text-ink-3">{[row.research && `${row.research} research`, row.submitted && `${row.submitted} submitted`, row.verified && `${row.verified} verified`].filter(Boolean).join(' · ')}</p>
+            <ol className="mt-2 space-y-1 border-l border-line pl-3">
+              {row.events.slice(0, ENTRIES_SHOWN).map((e) => (
+                <li key={e.id} className="text-sm text-ink-2"><span className="mr-2 text-xs text-ink-3"><DateText value={e.occurred_at} /></span>{e.summary}</li>
+              ))}
+            </ol>
+            {row.events_total > ENTRIES_SHOWN && <p className="mt-1 pl-3 text-xs text-ink-3">Showing the newest {ENTRIES_SHOWN} of {row.events_total} entries.</p>}
+          </li>
+        ))}
+      </ul>
+      <PagedFooter list={list} shown={rows.length} noun="documents" order="newest first" more="More contributions" onMore={showMore} className="card mt-3" />
+    </>
   );
 }
 
@@ -215,9 +235,19 @@ function Drafts() {
     if (id) n.set(which, id);
     return n;
   }, { replace: true });
-  const [confirm, setConfirm] = useState<DraftItem | null>(null);
+  // Another draft takes the place of the entry being worded, here or on the page it is finished on, so words nobody saved
+  // are asked about first.
+  const [unsaved, setUnsaved] = useState(false);
+  const [next, setNext] = useState<{ which: 'open' | 'read'; id: string } | { href: string } | null>(null);
+  const go = (which: 'open' | 'read', id: string) => { if (unsaved && id !== openId) setNext({ which, id }); else show(which, id); };
+  const leave = () => { setNext(null); if (next) { if ('href' in next) navigate(next.href); else show(next.which, next.id); } };
+  /** A link away from this page asks as well. In a new tab it takes nothing away, so it opens as any link does. */
+  const away = (e: React.MouseEvent, href: string) => { if (unsaved && plainClick(e)) { e.preventDefault(); setNext({ href }); } };
+  const [confirm, setConfirm] = useState<Discarding | null>(null);
   const editor = useRef<HTMLDivElement>(null);
   const open = (entries.data || []).find((d) => d.id === openId) || null;
+  // Opened by its link while the entries could not be read: it may well be there, so the page says so and offers them again.
+  const unread = Boolean(openId) && !open && readFailed(entries);
   // Read here too, so this page knows when the form it reads has arrived (the same query as the panel's).
   const reading = useFormDraft(readId || null);
   const focused = useRef<string | null>(null);
@@ -235,14 +265,14 @@ function Drafts() {
   }, [openId, readId, open?.id, reading.data?.id, all.isPending]);
 
   if (all.isPending) return <Skeleton className="h-64" />;
-  if (all.isError) return <QueryFailure error={all.error} what="Your drafts" onRetry={() => all.refetch()} />;
+  if (readFailed(all)) return <QueryFailure error={all.error} what="Your drafts" onRetry={() => all.refetch()} />;
   const data = all.data!;
   const privacy = (
     <p className="mb-3 flex items-start gap-2 text-xs text-ink-3"><Lock className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden />
-      <span>Saved forms and entries drawn from your work are yours alone. No leader, reviewer or administrator can open them, and nothing is sent anywhere. Counselings, report packages and correspondence say below who else can read them.</span>
+      <span>Saved forms and entries drawn from your work are yours alone. No leader, reviewer or administrator can open them, and nothing is sent anywhere. Counselings, written reports and correspondence say below who else can read them.</span>
     </p>
   );
-  if (!data.total && !open) return (
+  if (!data.total && !open && !unread) return (
     <div>
       {privacy}
       <div className="card"><EmptyState icon={PenLine} title="No drafts" description="Anything you save as a draft waits here until you finish it."
@@ -255,14 +285,18 @@ function Drafts() {
   const shown = data.items.filter((d) => active === 'all' || d.kind === active);
   const waiting = shown.filter((d) => d.waiting);
   const resting = shown.filter((d) => !d.waiting);
-  const side = Boolean(open || readId);
+  const side = Boolean(open || unread || readId);
   const discard = async () => {
     const d = confirm;
     if (!d) return;
     try {
-      if (d.source === 'form') await api.discardFormDraft(d.id); else await api.deleteDraft(d.id);
+      if (d.source === 'form') await api.discardFormDraft(d.id, d.version); else await api.deleteDraft(d.id);
       toast.success('Draft discarded.');
-    } catch (e) { if (!(e instanceof api.ApiError && e.status === 404)) { toast.error(api.errorText(e)); return; } }
+    } catch (e) {
+      // Saved again in another window since it was read here: it is read again, to be decided on as it is now.
+      if (lostFrom(e)?.why === 'changed') invalidateDomains(qc, 'draft');
+      if (!(e instanceof api.ApiError && e.status === 404)) { toast.error(api.errorText(e)); return; }
+    }
     if (d.id === openId) setOpenId('');
     if (d.id === readId) setReadId('');
     invalidateDomains(qc, 'draft');
@@ -271,7 +305,8 @@ function Drafts() {
     <li key={d.key} className={cn('flex flex-wrap items-start justify-between gap-x-3 gap-y-1.5 px-4 py-3', (d.id === openId || d.id === readId) && 'bg-accent-soft/50')}>
       <span className="min-w-0 flex-1">
         <span className="block text-xs font-medium text-ink-3">{DRAFT_KIND_LABELS[d.kind].one}{d.place && d.place !== DRAFT_KIND_LABELS[d.kind].many ? ` · ${d.place}` : ''}</span>
-        <DraftTitle d={d} onOpen={() => show('open', d.id)} onRead={() => show('read', d.id)} />
+        <DraftTitle d={d} onOpen={() => go('open', d.id)} onRead={() => go('read', d.id)}
+          onAway={(e) => away(e, d.href)} />
         {d.about && <span className="block text-xs text-ink-2">For {d.about}</span>}
         <span className="mt-0.5 flex items-center gap-1 text-xs text-ink-3">{d.readers === 'Only you' ? <Lock className="h-3 w-3 shrink-0" aria-hidden /> : <Users className="h-3 w-3 shrink-0" aria-hidden />}{d.readers}</span>
         <DraftMeta d={d} />
@@ -306,7 +341,9 @@ function Drafts() {
       </div>
       {side && (
         <div ref={editor} className="min-w-0">
-          {open ? <DraftEditor key={open.id + open.version} draft={open} onChanged={() => invalidateDomains(qc, 'draft')} onDelete={() => setConfirm({ key: `entry:${open.id}`, id: open.id, source: 'entry', kind: 'entry', title: open.title } as DraftItem)} />
+          {open ? <DraftEditor key={open.id} draft={open} onUnsaved={setUnsaved} leaving={Boolean(next)} onStay={() => setNext(null)} onLeave={leave} onAway={away}
+            onChanged={() => invalidateDomains(qc, 'draft')} onDelete={() => setConfirm({ key: `entry:${open.id}`, id: open.id, source: 'entry', kind: 'entry', title: open.title } as DraftItem)} />
+            : unread ? <QueryFailure error={entries.error} what="This draft" onRetry={() => entries.refetch()} />
             : readId ? <SavedFormView id={readId} onClose={() => setReadId('')} onDiscard={(d) => setConfirm(d)} /> : null}
         </div>
       )}
@@ -317,20 +354,23 @@ function Drafts() {
 }
 
 /** A draft's title, as the way to finish it: an entry is worded here, a form its author can no longer send is read here, and the rest open where they are finished. */
-function DraftTitle({ d, onOpen, onRead }: { d: DraftItem; onOpen: () => void; onRead: () => void }) {
+function DraftTitle({ d, onOpen, onRead, onAway }: { d: DraftItem; onOpen: () => void; onRead: () => void; onAway: (e: React.MouseEvent) => void }) {
   const cls = 'mt-0.5 block text-left text-sm font-medium text-ink hover:underline';
   if (d.source === 'entry') return <button type="button" className={cls} onClick={onOpen}>{d.title}</button>;
   if (d.source === 'form' && !d.can_submit) return <button type="button" className={cls} onClick={onRead}>{d.title}<span className="sr-only"> (read it here)</span></button>;
-  return <Link to={d.href} className={cls}>{d.title}<span className="sr-only">, open it in {d.place}</span></Link>;
+  return <Link to={d.href} className={cls} onClick={onAway}>{d.title}<span className="sr-only">, open it in {d.place}</span></Link>;
 }
 
+/** A draft about to be discarded: a saved form read here says which version was read, and one only listed does not. */
+type Discarding = DraftItem & { version?: number };
+
 /** A saved form read where it is kept: what was saved in it, for one its author may no longer send, with Discard. */
-function SavedFormView({ id, onClose, onDiscard }: { id: string; onClose: () => void; onDiscard: (d: DraftItem) => void }) {
+function SavedFormView({ id, onClose, onDiscard }: { id: string; onClose: () => void; onDiscard: (d: Discarding) => void }) {
   const q = useFormDraft(id);
   if (q.isPending) return <Skeleton className="h-48" />;
   // Only a draft that is gone is said to be; offline or a server error, it can be tried again.
-  if (q.error && lostFrom(q.error)?.why !== 'gone') return <QueryFailure error={q.error} what="This draft" onRetry={() => q.refetch()} />;
-  if (q.error || !q.data) return <div className="card"><EmptyState title="That draft is no longer here" description="It was sent or discarded." action={<Button onClick={onClose}>Close</Button>} /></div>;
+  if (readFailed(q) && lostFrom(q.error)?.why !== 'gone') return <QueryFailure error={q.error} what="This draft" onRetry={() => q.refetch()} />;
+  if (readFailed(q) || !q.data) return <div className="card"><EmptyState title="That draft is no longer here" description="It was sent or discarded." action={<Button onClick={onClose}>Close</Button>} /></div>;
   const d = q.data;
   const values = d.kind === 'personnel_change' ? ((d.payload as { changes?: Record<string, unknown> }).changes || {}) : d.payload;
   const items = Object.entries(values).filter(([k, v]) => v !== null && v !== '' && typeof v !== 'object' && k !== 'unit_id' && k !== 'user_id')
@@ -343,70 +383,8 @@ function SavedFormView({ id, onClose, onDiscard }: { id: string; onClose: () => 
       <div className="mt-3">{items.length ? <DescriptionList items={items} /> : <p className="text-sm text-ink-3">Nothing filled in.</p>}</div>
       <div className="mt-4 flex flex-wrap justify-end gap-2">
         <Button variant="ghost" onClick={onClose}>Close</Button>
-        <Button variant="danger" onClick={() => onDiscard({ key: `form:${d.id}`, id: d.id, source: 'form', kind: d.kind, title: d.title } as DraftItem)}><Trash2 className="h-4 w-4" aria-hidden />Discard</Button>
+        <Button variant="danger" onClick={() => onDiscard({ key: `form:${d.id}`, id: d.id, source: 'form', kind: d.kind, title: d.title, version: d.version } as Discarding)}><Trash2 className="h-4 w-4" aria-hidden />Discard</Button>
       </div>
-    </section>
-  );
-}
-
-function DraftEditor({ draft, onChanged, onDelete }: { draft: RecordDraft; onChanged: () => void; onDelete: () => void }) {
-  const toast = useToast();
-  const navigate = useNavigate();
-  const qc = useQueryClient();
-  const [title, setTitle] = useState(draft.title);
-  const [wording, setWording] = useState(draft.wording);
-  const [busy, setBusy] = useState(false);
-  useEffect(() => { setTitle(draft.title); setWording(draft.wording); }, [draft.title, draft.wording]);
-  // Kept, it is an entry in the record and is changed there (ADR-0030): this is what was kept, to read.
-  const kept = Boolean(draft.activity_id);
-  const dirty = !kept && (title !== draft.title || wording !== draft.wording);
-
-  const save = async () => {
-    setBusy(true);
-    try { await api.updateDraft(draft.id, { title, wording, version: draft.version }); toast.success('Saved.'); onChanged(); }
-    catch (e) { toast.error(api.errorText(e)); }
-    finally { setBusy(false); }
-  };
-  const keep = async () => {
-    setBusy(true);
-    try {
-      if (dirty) await api.updateDraft(draft.id, { title, wording, version: draft.version });
-      const kept = await api.saveDraftToRecord(draft.id);
-      toast.success('Kept in your record as a private entry.', kept?.activity_id ? { label: 'Open it', onClick: () => navigate(`/records/${kept.activity_id}`) } : undefined);
-      invalidateDomains(qc, 'draft', 'activity');
-    } catch (e) { toast.error(api.errorText(e)); }
-    finally { setBusy(false); }
-  };
-
-  return (
-    <section className="card p-4 sm:p-5" aria-labelledby="entry-draft-heading">
-      <h2 id="entry-draft-heading" data-editor-heading tabIndex={-1} className="mb-3 text-base font-semibold text-ink focus:outline-none">Entry from your work</h2>
-      {kept && <p role="note" className="mb-3 rounded-md border border-line bg-surface-2 px-3 py-2 text-xs text-ink-2">This is in your record now. Change the entry there; this draft is what was kept.</p>}
-      <Field label="Title"><Input value={title} readOnly={kept} onChange={(e) => setTitle(e.target.value)} /></Field>
-      <div className="mt-4">
-        <h3 className="text-sm font-semibold text-ink">Facts from your recorded work</h3>
-        <p className="text-xs text-ink-3">Taken from your own entries. These are not edited here; each points to the entry it came from.</p>
-        <ul className="mt-2 space-y-1.5">
-          {draft.facts.map((f) => (
-            <li key={f.source.event_id} className="flex items-start gap-2 text-sm text-ink-2"><CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-good" aria-hidden /><span><span className="mr-2 text-xs text-ink-3"><DateText value={f.date} /></span>{f.text}</span></li>
-          ))}
-        </ul>
-        {draft.work_item_id && <Link to={`/work/items/${draft.work_item_id}`} className="mt-2 inline-flex items-center gap-1 text-xs text-accent hover:underline">Open the work <ArrowRight className="h-3 w-3" /></Link>}
-      </div>
-      <div className="mt-4">
-        <Field label="Wording" hint={draft.wording_source === 'template' && !dirty ? 'Suggested wording assembled from the facts above. Edit it before you use it.' : draft.wording_source === 'ai' ? 'An AI draft. Check every word against the facts.' : 'Your wording.'}>
-          <Textarea rows={5} value={wording} readOnly={kept} onChange={(e) => setWording(e.target.value)} />
-        </Field>
-      </div>
-      <div className="mt-4 flex flex-wrap items-center justify-between gap-2">
-        <Button variant="ghost" onClick={onDelete}><Trash2 className="h-4 w-4" />Delete</Button>
-        <span className="flex flex-wrap gap-2">
-          {kept
-            ? <><Badge tone="good">In your record</Badge><Button asChild><Link to={`/records/${draft.activity_id}`}>Open the entry<ArrowRight className="h-4 w-4" aria-hidden /></Link></Button></>
-            : <><Button loading={busy} disabled={!dirty} onClick={save}>Save draft</Button><Button variant="primary" loading={busy} onClick={keep}><BookOpenCheck className="h-4 w-4" />Keep in my record</Button></>}
-        </span>
-      </div>
-      <p className="mt-3 text-xs text-ink-3">Nothing is sent to JEPES, a FITREP system or a supervisor. Keeping it adds a private entry to your own record.</p>
     </section>
   );
 }

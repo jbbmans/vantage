@@ -2,12 +2,13 @@ import type { AppContext, SessionUser } from '../context.ts';
 import { whoActs } from '../context.ts';
 import { now } from '../lib/ids.ts';
 import { badRequest, conflict, notFound } from '../lib/errors.ts';
+import { stillAtItsPath } from '../db/index.ts';
 import { upgradeHistory, updateUpgrade, type UpgradeRecord } from '../db/upgrades.ts';
-import { audit } from './audit.ts';
+import { audit, recentChainCheck, verifyAuditChain, type ChainCheck } from './audit.ts';
 import { backupHistory, markBackupsAudited } from './backupLog.ts';
 import { drillHistory, markDrillsAudited, type DrillRecord } from './drillLog.ts';
 import { notify, notifyOrg, notifyStaff } from './notifications.ts';
-import { chainPoint, checkLineage, markRestoreAudited, restoreHistory, writeLineageFile, type RestoreRecord } from './restoreLog.ts';
+import { chainPoint, checkLineage, lineageFinding, markRestoreAudited, readLineage, restoreHistory, writeLineageFile, type RestoreRecord } from './restoreLog.ts';
 import type { RestoreStatus } from '../../shared/api/platform.ts';
 
 /**
@@ -33,17 +34,21 @@ const copied = (record: UpgradeRecord) => (record.copy
 export function auditUpgrades(ctx: AppContext) {
   for (const record of upgradeHistory(ctx.db).filter((r) => !r.audited)) {
     const schema = `schema ${record.schema.from} to ${record.schema.to}`;
+    // Rows a migration said it would remove are named in the service's entry; they are no Unit Instance's loss.
+    const losses = record.instances.map((i) => ({ org_id: i.org_id, changes: i.changes.filter((c) => !c.intended) })).filter((i) => i.changes.length > 0);
     ctx.db.transaction(() => {
       if (record.status === 'failed') {
         audit(ctx, { actor_id: null, action: 'upgrade_failed', entity: 'schema', entity_id: String(record.failed?.id ?? record.schema.to), detail: `${record.failed?.name ?? 'a migration'} failed under ${record.version} at ${record.at} and was rolled back; the database stayed at schema ${record.schema.to}${copied(record)}: ${record.failed?.error ?? 'no error recorded'}`.slice(0, 1000) });
       } else {
         const lost = record.service.filter((c) => !c.intended);
+        const removed = record.service.filter((c) => c.intended);
         const lossy = record.status === 'changed';
+        const kept = removed.length ? `no table lost rows but those a migration removed on purpose: ${lossText(removed)}` : 'no table lost rows';
         audit(ctx, {
           actor_id: null, action: lossy ? 'upgrade_rows_lost' : 'upgrade_verified', entity: 'schema', entity_id: String(record.schema.to),
-          detail: `${schema} under ${record.version}, ${record.checked} tables counted before and after in ${record.ms} ms: ${lossy ? `fewer rows in ${lost.length ? lossText(lost) : `${record.instances.length} Unit Instances`}` : 'no table lost rows'}${copied(record)}`,
+          detail: `${schema} under ${record.version}, ${record.checked} tables counted before and after in ${record.ms} ms: ${lossy ? `fewer rows in ${lost.length ? lossText(lost) : `${losses.length} Unit Instances`}` : kept}${copied(record)}`,
         });
-        for (const instance of record.instances) {
+        for (const instance of losses) {
           audit(ctx, { actor_id: null, action: 'upgrade_rows_lost', category: 'enterprise', entity: 'schema', entity_id: String(record.schema.to), org_id: instance.org_id, detail: `${schema} under ${record.version} left this Unit Instance with fewer rows: ${lossText(instance.changes)}` });
         }
       }
@@ -52,8 +57,8 @@ export function auditUpgrades(ctx: AppContext) {
     if (record.status === 'verified') continue;
     const title = record.status === 'failed' ? `An upgrade of Vantage failed at ${record.failed?.name ?? 'a migration'}` : `The upgrade to schema ${record.schema.to} left fewer rows`;
     notifyStaff(ctx, 'platform.view', { kind: 'system', title, message: 'Review it on the Database page before relying on the data.', actionUrl: '/admin/database', dedupeKey: `upgrade:${record.id}` });
-    for (const instance of record.instances) {
-      notifyOrg(ctx, instance.org_id, 'org.owners', { kind: 'system', title: 'A Vantage upgrade changed your Unit Instance’s records', message: `Some tables hold fewer rows than before the upgrade to schema ${record.schema.to}. Vantage staff have been told.`, actionUrl: '/console/operations', dedupeKey: `upgrade:${record.id}:${instance.org_id}` });
+    for (const instance of losses) {
+      notifyOrg(ctx, instance.org_id, 'org.owners', { kind: 'system', title: 'A Vantage upgrade changed your Unit Instance’s records', message: `Some tables hold fewer rows than before the upgrade to schema ${record.schema.to}. Vantage staff have been told.`, actionUrl: `/console/${instance.org_id}/operations`, dedupeKey: `upgrade:${record.id}:${instance.org_id}` });
     }
   }
 }
@@ -172,10 +177,15 @@ export function auditRestores(ctx: AppContext) {
       markRestoreAudited(ctx.db, r.id);
     }).immediate();
     const title = detected ? 'The Vantage database was replaced outside the restore command' : 'The Vantage database was restored from a backup';
-    notifyStaff(ctx, 'platform.view', { kind: 'system', title, message: `${restoreSummary(r)}${r.undone?.count ? ` ${r.undone.count} changes to accounts, authority or holds made after it are undone; review them under Backup and restore.` : ''}`, actionUrl: '/admin/data', dedupeKey: `restore:${r.id}` });
+    const undone = r.undone?.count ? ` ${r.undone.count} changes to accounts, authority or holds made after it are undone` : '';
+    const dedupeKey = `restore:${r.id}`;
+    // What was undone is listed on Backup and restore, for those who hold the backups. The other staff are sent to
+    // Instance operations, which shows the restore; the key keeps the first from being told again as one of them.
+    notifyStaff(ctx, 'platform.data', { kind: 'system', title, message: `${restoreSummary(r)}${undone && `${undone}; review them under Backup and restore.`}`, actionUrl: '/admin/data', dedupeKey });
+    notifyStaff(ctx, 'platform.view', { kind: 'system', title, message: `${restoreSummary(r)}${undone && `${undone}.`}`, actionUrl: '/admin/instances', dedupeKey });
     for (const org of instances) {
       const own = r.lost?.instances?.[org.id];
-      notifyOrg(ctx, org.id, 'org.owners', { kind: 'system', title: `${org.name} went back to an earlier state`, message: `${restoreSummary(r)}${own ? ` ${own} of your Unit Instance’s audited actions after it are undone; check the roles, members and holds you changed since.` : ''}`, actionUrl: '/console/operations', dedupeKey: `restore:${r.id}:${org.id}` });
+      notifyOrg(ctx, org.id, 'org.owners', { kind: 'system', title: `${org.name} went back to an earlier state`, message: `${restoreSummary(r)}${own ? ` ${own} of your Unit Instance’s audited actions after it are undone; check the roles, members and holds you changed since.` : ''}`, actionUrl: `/console/${org.id}/operations`, dedupeKey: `restore:${r.id}:${org.id}` });
     }
     if (actor) notify(ctx, actor, { kind: 'system', title: 'The restore you authorized is in place', message: restoreSummary(r), actionUrl: '/admin/data', dedupeKey: `restore-by:${r.id}` });
   }
@@ -195,16 +205,63 @@ export function detectReplacement(ctx: Pick<AppContext, 'db' | 'config'>) {
   return found;
 }
 
-/** Notes the newest audit entry beside the database, when it changed since the last note. */
+/**
+ * Notes the newest audit entry beside the database, when it changed since the last note. A server whose file is no longer
+ * at its path notes it only while the lineage there is still its own database's. After a reset the lineage is gone, or is
+ * the new database's, and noting the old one would have the next start take the operator's own reset for a replacement.
+ * After a copy put over the file by hand the lineage is still there, and the work done since is what the copy lacks.
+ *
+ * A trail that no longer holds the entry the lineage names leaves the lineage as it is: written over, the next start
+ * would have nothing to compare. A start, an import and starting over have changed the trail on purpose, and force it.
+ */
 export function writeLineage(ctx: AppContext, { force = false } = {}) {
   const file = keeps(ctx);
   if (!file) return null;
   const point = chainPoint(ctx.db);
+  if (!stillAtItsPath(ctx.db) && readLineage(file)?.database_id !== point.database_id) return null;
   const key = `${point.database_id}|${point.seq}|${point.hash}`;
-  if (!force && lastWritten.get(ctx)?.key === key) return null;
+  if (!force && (lastWritten.get(ctx)?.key === key || lineageConflict(ctx))) return null;
   const lineage = writeLineageFile(file, point);
   lastWritten.set(ctx, { key, at: lineage.at });
   return lineage;
+}
+
+const CONFLICTS = {
+  other_database: 'the audit entry last noted beside the database is another database’s',
+  missing_entry: 'the audit trail does not hold the entry last noted beside the database',
+  different_entry: 'the audit trail holds a different entry from the one last noted beside the database',
+} as const;
+
+/**
+ * How the trail contradicts the lineage kept beside the database, or null. A database whose file is no longer at its
+ * path is not compared: the lineage there may be the file's that took its place.
+ */
+export function lineageConflict(ctx: AppContext): string | null {
+  const lineage = readLineage(keeps(ctx));
+  const finding = lineage && stillAtItsPath(ctx.db) ? lineageFinding(ctx.db, lineage) : null;
+  return finding ? CONFLICTS[finding] : null;
+}
+
+/**
+ * The chain's check beside the lineage's: a chain proves the entries it holds, not that none before them is gone, so a
+ * trail is called intact only when it also holds the entry last noted. An import checks the chain it brings by itself.
+ */
+function againstLineage<Chain extends ChainCheck>(ctx: AppContext, chain: Chain): Chain {
+  const reason = chain.ok ? lineageConflict(ctx) : null;
+  return reason ? { ...chain, ok: false, reason } : chain;
+}
+
+/** A fresh check of the whole trail, as the integrity page and the maintenance task run it. */
+export const verifyAuditTrail = (ctx: AppContext) => againstLineage(ctx, verifyAuditChain(ctx));
+/** The same with the chain's answer of the last minute, as the health report and the console's pages show it. */
+export const recentTrailCheck = (ctx: AppContext) => againstLineage(ctx, recentChainCheck(ctx));
+
+/** The scheduled job's run, in a sentence: a lineage that is not kept, or a database file that is gone, is not a quiet minute. */
+export function runLineageJob(ctx: AppContext): string {
+  if (!keeps(ctx)) return 'Not written: this service keeps no lineage.';
+  const wrote = Boolean(writeLineage(ctx));
+  if (stillAtItsPath(ctx.db)) return wrote ? 'Lineage brought up to date.' : lineageConflict(ctx) ? 'Left as it was: the audit trail does not hold the entry it names.' : 'Nothing new to write.';
+  return `${wrote ? 'Lineage brought up to date, but' : 'Not written:'} the database file was removed or replaced while the service was running, so work saved since then is lost when it stops.`;
 }
 
 /** For the operations views: the restores this database records, newest first, and whether its lineage is kept. */

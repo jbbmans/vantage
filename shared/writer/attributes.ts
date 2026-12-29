@@ -44,7 +44,12 @@ const ADVISING = new Set(['recommend', 'assess', 'evaluate', 'forecast', 'advise
 
 // Words that point at an attribute whatever the verb. Kept narrow: a cue has to name the thing, not hint at it.
 const EVALUATION_DUTY = /\b(?:JEPES|FITREPs?|fitness reports?|pro(?:ficiency)?\s*(?:\/|&|and)\s*con(?:duct)?|command input|MROW|MRO worksheets?|reporting senior|reviewing officer|(?:marked|wrote|submitted|completed|reviewed)\s+(?:\d+\s+)?(?:\w+\s+){0,2}evaluations)\b/i;
-const PME = /\b(?:PME|MarineNet|DEP|distance education|resident course|(?:\w+\s+)?course|academy|seminar|college|degree|credits?|certificat(?:e|ion)s?|curriculum|EWS|SNCOA|correspondence|professional reading|reading list)\b/i;
+const PME = /\b(?:PME|MarineNet|DEP|distance education|resident course|(?:\w+\s+)?course|academy|seminar|college|degree|curriculum|EWS|SNCOA|professional reading|reading list)\b/i;
+// A finance clerk processes credits and certifications and an admin clerk routes correspondence, so these three name
+// study only beside a verb that gains one. With no verb at all, only a certificate does ("Hazmat certification").
+const STUDY_WORD = /\b(?:credits?|certificat(?:e|ion)s?|(?<!pieces? of )correspondence)\b/i;
+const CERTIFICATE = /\bcertificat(?:e|ion)s?\b/i;
+const GAINING = new Set(['complete', 'finish', 'receive', 'achieve']);
 const WELL_BEING = /\b(?:checked (?:on|in with)|welfare|well-being|wellbeing|famil(?:y|ies)|barracks|sponsor(?:ed|ship)?|housing|pay (?:problems?|issues?)|morale|suicide|safety brief|liberty brief|leave plans?)\b/i;
 const UNDER_STRESS = /\b(?:no[- ]notice|short[- ]notice|\d+[- ]hours? (?:window|deadline|turnaround|notice)|within \d+ hours|overnight|surge|crisis|emergenc(?:y|ies)|under fire|combat|casualt(?:y|ies)|mass casualty|deployed|in theater|while short[- ]handed|understaffed)\b/i;
 const COURAGE = /\b(?:reported (?:a |the |an )?(?:safety|misconduct|fraud|hazard|violation|discrepanc)|stood up (?:for|to)|intervened|refused to (?:sign|certify|approve)|raised (?:a |the )?(?:safety )?concern|rescued|saved (?:a|the|his|her|their) life|life[- ]?saving|first aid|CPR)\b/i;
@@ -69,8 +74,10 @@ export function attributesOf(input: { text: string; kind: VerbKind | null; lemma
   if (EVALUATION_DUTY.test(text)) cues.push('Evaluations');
   if (COURAGE.test(text)) cues.push('Courage');
   // A course the Marine took, not one they taught.
-  const studied = (category === 'Training & PME' || kind === 'learn' || kind === 'qualify' || PME.test(text)) && !teaching && kind !== 'communicate';
-  if (studied && (kind === 'learn' || category === 'Training & PME' || (PME.test(text) && (plain || kind === 'qualify')))) cues.push('Professional Military Education (PME)');
+  const gained = kind === 'learn' || kind === 'qualify' || GAINING.has(lemma ?? '') || /^obtain/i.test(text);
+  const pme = PME.test(text) || (gained && STUDY_WORD.test(text)) || (!kind && CERTIFICATE.test(text));
+  const studied = (category === 'Training & PME' || kind === 'learn' || kind === 'qualify' || pme) && !teaching && kind !== 'communicate';
+  if (studied && (kind === 'learn' || category === 'Training & PME' || (pme && (plain || kind === 'qualify')))) cues.push('Professional Military Education (PME)');
   if (WELL_BEING.test(text) && (plain || kind === 'care' || kind === 'plan')) cues.push('Ensuring Well-Being of Subordinates');
   if (EXAMPLE.test(text) && plain) cues.push('Setting the Example');
 

@@ -34,7 +34,9 @@ What main held before this decision (at `327eac1`):
 - **A report package** is its own working draft.
 - **Correspondence** not sent is its own thread, in state `draft`.
 - **An entry from work** is its own `record_drafts` row, as before. Three things change:
-  - one case gives one open draft. Asking again opens the one already started instead of making a second copy;
+  - one case gives one open draft. Asking again opens the one already started instead of making a second copy. Its facts
+    are read from the case's history again when it is asked for, opened or kept, and the suggested wording follows them;
+    wording or a title the person changed is left as it is;
   - it is drawn only from a case its author can still open (`readable`, `server/services/work.ts`). Someone who has
     left the case's unit gets 404, as for a case that does not exist, and cannot read its title or who else worked on
     it. Main ignored the scope here. An entry they already drew stays theirs.
@@ -79,7 +81,8 @@ change to those columns.
 Rejected:
 - **A draft stage on each record table**, for the reasons above.
 - **Browser-only drafts** (`src/lib/drafts.ts`, session storage): lost when the tab closes and at sign-out, and not listed
-  anywhere else. That storage still holds unsaved text for the Quick Log and is cleared at sign-out.
+  anywhere else. That storage still holds unsaved text for the Quick Log, with the fields corrected in it, and is
+  cleared at sign-out.
 
 ### 3. A saved form is its author's alone
 
@@ -130,6 +133,10 @@ returned.
 
 It is removed only if exactly one row is removed (`draft_gone` otherwise). A second send of the same draft, from a
 retry or another window, finds no draft and creates nothing.
+
+**Discarding from a form that has read the draft checks that version too.** One saved since in another window is kept,
+and its author is offered it (`draft_changed`, with the current copy). There is no recycle bin for a draft, so nothing
+they have not seen there goes with it. A list names no version, and discards the draft as it stands.
 
 **The server never turns an id in a saved form's values into a name or a place.** A saved form's values are checked
 loosely. The kind's own route checks them strictly when the form is sent. So reading a name or a unit for an assignee,
@@ -185,6 +192,8 @@ no longer applies. Every run records a disposition run, including those a hold s
   - While Save draft is on its way, nothing else can be chosen: the form closes when it is saved.
   - A draft its author may no longer send cannot be saved again, so Save draft is not offered; the check says the
     changes will be lost.
+  - An edit of an existing record, or a new one of a kind with no drafts, asks too, with Keep editing and Discard
+    changes. A form nobody changed closes without asking.
   - If Save draft finds the draft gone or changed, the check closes and the form says what happened.
 - **Opening a draft.**
   - A page opens one of its own drafts from `?draft=<id>`. The form is seeded once, and the draft's id and version are

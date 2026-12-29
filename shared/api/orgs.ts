@@ -131,7 +131,8 @@ export type OrgOperations = Omit<InstanceOperations, 'upgrade' | 'flags'> & {
 // Roles and members
 
 export interface OrgRoleHolder {
-  user_id: string; username: string; first_name: string; last_name: string; rank_abbr: string | null; role: OrgRole;
+  /** No username where it is a card's number: anyone who may open the Unit Manager console reads this list. */
+  user_id: string; username: string | null; first_name: string; last_name: string; rank_abbr: string | null; role: OrgRole;
   granted_by: string | null; granted_by_name: string | null; expires_at: string | null; created_at: string; member: boolean;
 }
 export interface OrgRoles { holders: OrgRoleHolder[]; catalog: OrgCatalog }
@@ -216,6 +217,8 @@ export interface RosterDivergence {
   accountsWithoutRoster: Array<{ id: string; username: string; edipi: string; first_name: string; last_name: string }>;
   accountsWithoutEdipi: Array<{ id: string; username: string; first_name: string; last_name: string }>;
   rosterWithoutAccount: Array<{ edipi: string; last_name: string; first_name: string; rank_id: string | null; unit_code: string | null }>;
+  /** How many each list has in all: a list carries the first five hundred. */
+  counts: Record<'accountsWithoutRoster' | 'accountsWithoutEdipi' | 'rosterWithoutAccount', number>;
 }
 export interface FieldChange { field: string; from: string | null; to: string | null }
 /** A roster sync plan as the server summarises it (summarizePlan in server/services/personnel.ts). */
@@ -228,7 +231,8 @@ export interface SyncPlanSummary {
   creates: Array<{ edipi: string; name: string; rank_id: string | null; unit_code: string | null }>;
   updates: Array<{ edipi: string; name: string; changes: FieldChange[] }>;
   separations: Array<{ edipi: string; name: string; hasAccount: boolean; listed: boolean }>;
-  conflicts: Array<{ edipi: string; reason: string }>;
+  /** `name` is there wherever Vantage knows it, from the roster or the row itself. */
+  conflicts: Array<{ edipi: string; name?: string; reason: string }>;
   rejected: Array<{ line: number; reason: string }>;
 }
 export type PersonnelSync = { applied: false; plan: SyncPlanSummary } | { applied: true; runId: string; plan: SyncPlanSummary };
@@ -261,6 +265,12 @@ export interface LegalHold {
   /** The organization the hold is for; none for a platform-wide hold, which covers every organization. */
   org_id: string | null;
 }
+/** An open hold as its Unit Instance reads it: the rank and name of the person it covers. A platform-wide hold names only a member there. */
+export interface OrgHold extends LegalHold { subject_name: string | null }
+/** Someone a hold may name. `left`: they have left the Unit Instance, which still keeps what they shared there. */
+export interface HoldPerson { id: string; rank: string | null; name: string; left?: true }
+/** The people a name found. `more`: others matched too, so typing more of a name may find them. */
+export interface HoldPeople { people: HoldPerson[]; more: boolean }
 /** What a hold can keep: every kind of record, and the saved forms, work, files and team messages beside them. */
 export type HoldableType = RecordTable | 'work_items' | 'source_files' | 'form_drafts' | 'team_messages';
 /** One run of a schedule, or of the whole disposition when a hold stopped it, as disposition_runs keeps it. */
@@ -268,7 +278,7 @@ export interface DispositionRun {
   id: string; actor_id: string | null; dry_run: number; record_type: string; disposition: string; eligible: number; acted: number; held: number;
   detail: string | null; at: string; org_id: string | null;
 }
-export interface OrgRetention { schedules: RetentionSchedule[]; retainableTypes: RecordTable[]; holdableTypes: readonly HoldableType[]; holds: LegalHold[]; history: DispositionRun[] }
+export interface OrgRetention { schedules: RetentionSchedule[]; retainableTypes: RecordTable[]; holdableTypes: readonly HoldableType[]; holds: OrgHold[]; history: DispositionRun[] }
 export interface DispositionLine {
   record_type: string;
   disposition: Disposition;
@@ -300,7 +310,7 @@ export interface UnitRoles { roles: UnitRole[]; template: RoleTemplate[] }
 export interface EnterpriseControls {
   version: string;
   signIn: { cac: boolean; cacRequired: boolean; organizationSignIn: boolean; passwords: boolean };
-  sessions: { idleMinutes: number; consoleIdleMinutes: number; absoluteHours: number; reconfirmMinutes: number };
+  sessions: { idleMinutes: number; staffIdleMinutes: number; absoluteHours: number; reconfirmMinutes: number };
   attachments: { enabled: boolean; maxMegabytes: number; types: number };
   audit: { tamperEvident: boolean; forwarded: boolean };
   features: { ai: boolean; email: boolean; maradmins: boolean };

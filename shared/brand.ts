@@ -25,7 +25,7 @@ export const MARK_PATHS = {
 
 export type MarkVariant = 'primary' | 'reversed' | 'monochrome' | 'white';
 
-/** Fills for each ground. Reversed is for the navy rail and other dark panels; white is one colour on blue or a photograph. */
+/** Fills for each ground. Reversed is for dark panels; white is one colour on blue or a photograph. */
 export const MARK_FILLS: Record<MarkVariant, Record<keyof typeof MARK_PATHS, string>> = {
   primary: { v: BRAND.ink, sight: BRAND.blue },
   reversed: { v: BRAND.lightInk, sight: BRAND.sky },
@@ -71,6 +71,19 @@ export function faviconSvg(): string {
     '</svg>',
     '',
   ].join('\n');
+}
+
+/** Every SVG kept under public/, by its path there. `npm run icons` writes these, and a test holds the files to them. */
+export function brandSvgs() {
+  return {
+    'mark.svg': markSvg('primary'),
+    'brand/mark-reversed.svg': markSvg('reversed'),
+    'brand/mark-monochrome.svg': markSvg('monochrome'),
+    'brand/mark-white.svg': markSvg('white'),
+    'brand/lockup.svg': lockupSvg('primary'),
+    'brand/lockup-reversed.svg': lockupSvg('reversed'),
+    'favicon.svg': faviconSvg(),
+  };
 }
 
 /**

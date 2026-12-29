@@ -1,4 +1,5 @@
 import { useEffect } from 'react';
+import { isWithdrawn } from './loadState.ts';
 
 export interface RecentItem { to: string; title: string; kind: 'entry' | 'case' | 'marine' }
 
@@ -37,10 +38,14 @@ export function useRememberVisit(userId: string | undefined, item: RecentItem | 
   }, [userId, to, title, kind]);
 }
 
-/** Drops something this person can no longer open (deleted, or their access changed). */
-export function useForgetVisit(userId: string | undefined, to: string, gone: boolean) {
+/**
+ * Drops something this person can no longer open: its read answered 403 or 404, or its page knows it has `gone` (deleted
+ * or moved). A read that failed for any other reason, with no connection or on a server error, drops nothing.
+ */
+export function useForgetVisit(userId: string | undefined, to: string, error: unknown, gone = false) {
+  const forget = gone || isWithdrawn(error);
   useEffect(() => {
-    if (!userId || !gone) return;
+    if (!userId || !forget) return;
     try { localStorage.setItem(keyFor(userId), JSON.stringify(recentVisits(userId).filter((r) => r.to !== to))); } catch { /* private mode */ }
-  }, [userId, to, gone]);
+  }, [userId, to, forget]);
 }

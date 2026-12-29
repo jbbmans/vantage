@@ -1,11 +1,11 @@
 import express, { Router } from 'express';
 import { z } from 'zod';
 import { wrap, parse, clientIp } from '../lib/http.ts';
-import { badRequest, unauthorized } from '../lib/errors.ts';
+import { badRequest, conflict, unauthorized } from '../lib/errors.ts';
 import { sessionStands } from '../auth/sessions.ts';
 import { freshAuthority } from '../auth/fresh.ts';
 import { infrastructureFileProblem } from '../../shared/dataTransfer.ts';
-import { isoDate } from '../../shared/schemas.ts';
+import { isoDate, text } from '../../shared/schemas.ts';
 import { requireAuth } from '../auth/middleware.ts';
 import { scopeFor } from '../authz/scope.ts';
 import { audit } from '../services/audit.ts';
@@ -17,9 +17,10 @@ import {
 import {
   listConnectors, createConnector, ownedConnector, deleteConnector, authorizationPlan,
   publicView, syncMailbox, MICROSOFT_CLOUDS, READ_ONLY_SCOPES,
-  mailboxAvailability, startAuthorization, completeAuthorization, accessTokenFor, disconnectConnector, graphFetcher, graphHostFor,
+  mailboxAvailability, startAuthorization, completeAuthorization, accessTokenFor, disconnectConnector, graphFetcher, graphHostFor, holdsSignIn,
 } from '../services/connectors.ts';
 import { limitOf } from '../services/limits.ts';
+import { CONTACT_LIMITS, MAILBOX_LABEL_MAX, MESSAGE_TEXT_MAX, THREAD_SUBJECT_MAX } from '../../shared/api/correspondence.ts';
 import type {
   AuthorizationStart, ConnectorAuthorization, ConnectorDisconnected, ConnectorsResponse, ConnectorView, ContactRow, ImportResult,
   SyncResult, ThreadDetail, ThreadLinkResult, ThreadMessageRow, ThreadPage, ThreadRow, ThreadSummary,
@@ -34,11 +35,10 @@ correspondenceRouter.get('/connectors/callback', (req, res) => {
   requireAuth(req, res, (err?: unknown) => {
     if (err) return back('mailbox=signed_out');
     const q = req.query as Record<string, string | undefined>;
-    completeAuthorization(req.ctx, req.user, { code: q.code, state: q.state, error: q.error, error_description: q.error_description })
-      .then((connector) => {
-        audit(req.ctx, { actor_id: req.user.id, action: 'authorize_connector', entity: 'connectors', entity_id: connector.id, detail: `${connector.cloud}`, ip: clientIp(req) });
-        back(`mailbox=connected&connector=${encodeURIComponent(connector.id)}`);
-      })
+    completeAuthorization(req.ctx, req.user, { code: q.code, state: q.state, error: q.error, error_description: q.error_description }, (connector) => {
+      audit(req.ctx, { actor_id: req.user.id, action: 'authorize_connector', entity: 'connectors', entity_id: connector.id, detail: `${connector.cloud}`, ip: clientIp(req) });
+    })
+      .then((connector) => back(`mailbox=connected&connector=${encodeURIComponent(connector.id)}`))
       .catch((e: { code?: string }) => back(`mailbox=failed&reason=${encodeURIComponent(String(e?.code || 'error').slice(0, 60))}`));
   });
 });
@@ -46,12 +46,12 @@ correspondenceRouter.get('/connectors/callback', (req, res) => {
 correspondenceRouter.use(requireAuth);
 
 const contactSchema = z.object({
-  name: z.string().max(200),
-  email: z.string().max(255).nullable().optional(),
-  organization: z.string().max(200).nullable().optional(),
-  role: z.string().max(120).nullable().optional(),
-  phone: z.string().max(60).nullable().optional(),
-  notes: z.string().max(4000).nullable().optional(),
+  name: text(CONTACT_LIMITS.name),
+  email: text(CONTACT_LIMITS.email).nullable().optional(),
+  organization: text(CONTACT_LIMITS.organization).nullable().optional(),
+  role: text(CONTACT_LIMITS.role).nullable().optional(),
+  phone: text(CONTACT_LIMITS.phone).nullable().optional(),
+  notes: text(CONTACT_LIMITS.notes).nullable().optional(),
   visibility: z.enum(['private', 'unit']).optional(),
   unit_id: z.string().max(64).nullable().optional(),
   // The version the editor read; a change made since is refused rather than overwritten (ADR-0035).
@@ -91,7 +91,7 @@ correspondenceRouter.get('/threads', wrap((req, res) => {
 }));
 
 const threadSchema = z.object({
-  subject: z.string().max(500),
+  subject: text(THREAD_SUBJECT_MAX),
   unit_id: z.string().max(64).nullable().optional(),
   visibility: z.enum(['private', 'unit']).optional(),
   contact_id: z.string().max(64).nullable().optional(),
@@ -127,8 +127,8 @@ correspondenceRouter.post('/threads/:id/state', wrap((req, res) => {
 
 const messageSchema = z.object({
   direction: z.enum(['outbound', 'inbound']).default('outbound'),
-  subject: z.string().max(500).nullable().optional(),
-  body_text: z.string().max(100_000).nullable().optional(),
+  subject: text(THREAD_SUBJECT_MAX).nullable().optional(),
+  body_text: text(MESSAGE_TEXT_MAX).nullable().optional(),
   from_name: z.string().max(200).nullable().optional(),
   from_email: z.string().max(255).nullable().optional(),
   to_emails: z.array(z.string().max(255)).max(100).optional(),
@@ -138,7 +138,7 @@ const messageSchema = z.object({
 
 correspondenceRouter.post('/threads/:id/messages', wrap((req, res) => {
   const q = parse(messageSchema, req.body);
-  res.status(201).json(addMessage(req.ctx, req.user, scopeFor(req.ctx, req.user, req), String(req.params.id), q as never) satisfies ThreadMessageRow);
+  res.status(201).json(addMessage(req.ctx, req.user, scopeFor(req.ctx, req.user, req), String(req.params.id), q as never, clientIp(req)) satisfies ThreadMessageRow);
 }));
 
 // Links: one thread, many pieces of work.
@@ -196,14 +196,19 @@ correspondenceRouter.post('/messages/import', wrap((req, _res, next) => { assert
   // (as an attachment's upload is, ADR-0025).
   if (!sessionStands(req.ctx, req.sessionId, req.user.id)) throw unauthorized();
   const scope = scopeFor(req.ctx, req.user);
-  const result = importEml(req.ctx, req.user, scope, buffer, {
-    ...emlTarget(req),
-    contactId: req.get('x-contact-id') || null,
-    direction: req.get('x-direction') === 'outbound' ? 'outbound' : 'inbound',
-  });
-  if (!result.replayed) {
-    audit(req.ctx, { actor_id: req.user.id, action: 'import_email', entity: 'thread_messages', entity_id: String(result.message.id), unit_id: result.thread.unit_id, ip: clientIp(req) });
-  }
+  // The message and its entry together, or neither: this handler waited, so no transaction stands around it (wrap).
+  const result = req.ctx.db.transaction(() => {
+    const stored = importEml(req.ctx, req.user, scope, buffer, {
+      ...emlTarget(req),
+      contactId: req.get('x-contact-id') || null,
+      direction: req.get('x-direction') === 'outbound' ? 'outbound' : 'inbound',
+      ip: clientIp(req),
+    });
+    if (!stored.replayed) {
+      audit(req.ctx, { actor_id: req.user.id, action: 'import_email', entity: 'thread_messages', entity_id: String(stored.message.id), unit_id: stored.thread.unit_id, ip: clientIp(req) });
+    }
+    return stored;
+  }).immediate();
   res.status(result.replayed ? 200 : 201).json(result satisfies ImportResult);
 }));
 
@@ -219,7 +224,7 @@ correspondenceRouter.get('/connectors', wrap((req, res) => {
 const connectorSchema = z.object({
   provider: z.string().max(40).optional(),
   cloud: z.string().max(20),
-  account_label: z.string().max(200),
+  account_label: text(MAILBOX_LABEL_MAX),
 });
 
 correspondenceRouter.post('/connectors', wrap((req, res) => {
@@ -255,7 +260,7 @@ correspondenceRouter.post('/connectors/:id/disconnect', wrap((req, res) => {
 
 correspondenceRouter.post('/connectors/:id/sync', wrap(async (req, res) => {
   const connector = ownedConnector(req.ctx, req.user, String(req.params.id));
-  if (connector.status !== 'connected') {
+  if (!holdsSignIn(connector.status)) {
     res.status(409).json({
       error: 'This mailbox is not authorized yet, so there is nothing to sync. Vantage has no sign-in for it.',
       code: 'connector_not_authorized',
@@ -276,8 +281,10 @@ correspondenceRouter.post('/connectors/:id/sync', wrap(async (req, res) => {
       graphHost: graphHostFor(req.ctx, connector),
       // After each page from Microsoft, on the session and scope as they are then (ADR-0035).
       stillAllowed: () => assertPlacement(freshAuthority(req.ctx, req.sessionId, req.user.id).scope, unitId, visibility),
+      recorded: (r, finished) => {
+        audit(req.ctx, { actor_id: req.user.id, action: 'sync_mailbox', entity: 'connectors', entity_id: connector.id, detail: `${r.stored} stored, ${r.skipped} already held${finished ? '' : '; stopped before the end'}`, ip: clientIp(req) });
+      },
     });
-    audit(req.ctx, { actor_id: req.user.id, action: 'sync_mailbox', entity: 'connectors', entity_id: connector.id, detail: `${result.stored} stored, ${result.skipped} already held`, ip: clientIp(req) });
     res.json(result satisfies SyncResult);
   } catch (e) {
     if ((e as { reauthorize?: boolean }).reauthorize) {
@@ -286,6 +293,9 @@ correspondenceRouter.post('/connectors/:id/sync', wrap(async (req, res) => {
       res.status(409).json({ error: 'Microsoft stopped accepting this mailbox connection. Authorize it again.', code: 'connector_reauthorize' });
       return;
     }
+    // Microsoft failing is answered as it is while a sign-in is renewed: a refusal with the reason, not a fault here.
+    const told = (e as { told?: string }).told;
+    if (told) throw conflict(told, 'connector_unreachable');
     throw e;
   }
 }));

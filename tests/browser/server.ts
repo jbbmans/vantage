@@ -1,5 +1,5 @@
 import { createServer } from 'node:http';
-import { existsSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { loadConfig, PROJECT_ROOT } from '../../server/config.ts';
 import { createApp, createContext, registerJobs } from '../../server/app.ts';
@@ -80,12 +80,27 @@ let jobsRegistered = false;
 // The host's answer while a deploy restarts the service: every request but the switch itself gets a bare 502 page, as
 // Render's own does, until the spec turns it off again (05-offline). Test server only.
 let restarting = false;
+// A later release's service worker: the built one under another build's name, which is all a browser needs to install it
+// and drop the last build's files (05-offline). Test server only.
+let nextBuild = false;
 
 const server = createServer((req, res) => {
   if (req.url?.startsWith('/api/__test/restarting')) {
     restarting = req.url.endsWith('=on');
     res.setHeader('content-type', 'application/json');
     res.end(JSON.stringify({ restarting }));
+    return;
+  }
+  if (req.url?.startsWith('/api/__test/next-build')) {
+    nextBuild = req.url.endsWith('=on');
+    res.setHeader('content-type', 'application/json');
+    res.end(JSON.stringify({ nextBuild }));
+    return;
+  }
+  if (nextBuild && req.url === '/sw.js') {
+    res.setHeader('content-type', 'text/javascript');
+    res.setHeader('cache-control', 'no-cache');
+    res.end(readFileSync(join(PROJECT_ROOT, 'dist/sw.js'), 'utf8').replace(/const VERSION = '([^']+)'/, "const VERSION = '$1-next'"));
     return;
   }
   if (restarting) { res.statusCode = 502; res.setHeader('content-type', 'text/html'); res.end('<html><body>Bad Gateway</body></html>'); return; }

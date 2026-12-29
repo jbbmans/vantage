@@ -24,6 +24,16 @@ export function ownsKeys(target: EventTarget | null): boolean {
   return Boolean(node && typeof node.closest === 'function' && node.closest(OWNS_KEYS));
 }
 
+/**
+ * A key held down is one press. Where a button gives way to another in its place, its repeats would press that one too:
+ * Claim, then the Release that follows it, then Claim again. In a field of text it goes on writing lines.
+ */
+export function onePress(event: Pick<KeyboardEvent, 'key' | 'repeat' | 'target' | 'preventDefault'>): boolean {
+  if (event.key !== 'Enter' || !event.repeat || isTextEntry(event.target)) return false;
+  event.preventDefault();
+  return true;
+}
+
 /** Whether this keyboard has a Command key (an Apple computer). Everywhere else the same shortcuts are on Ctrl. */
 const appleKeyboard = (): boolean => typeof navigator !== 'undefined' && /Mac|iPhone|iPad|iPod/i.test(navigator.platform || navigator.userAgent || '');
 /**

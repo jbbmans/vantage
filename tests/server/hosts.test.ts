@@ -1,5 +1,7 @@
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
+import crypto from 'node:crypto';
+import { isoCBOR } from '@simplewebauthn/server/helpers';
 import { startApp, PASSWORD, type TestApp } from './helpers.ts';
 import { sharedDomain } from '../../server/config.ts';
 
@@ -85,7 +87,7 @@ test('the console is for Unit Managers only, on its own host, and answers only t
   const refused = await at(CONSOLE, 'POST', '/api/auth/login', { body: { username: 'rivera', password: PASSWORD } });
   assert.equal(refused.status, 403);
   assert.equal(refused.body.code, 'console_owners_only');
-  assert.match(refused.body.error, /secure\.vantage\.test/, 'and is told where to go instead');
+  assert.equal(refused.body.error, `The Vantage Administrator console is for Vantage staff, and the Unit Manager console is for authorized Unit Instance managers and Fire Team Leaders. Sign in at http://${APP} instead.`, 'the address serves both consoles, so it speaks of both and says where to go instead');
 
   const signedIn = await at(CONSOLE, 'POST', '/api/auth/login', { body: { username: 'bolger', password: PASSWORD } });
   assert.equal(signedIn.status, 200, JSON.stringify(signedIn.body));
@@ -154,14 +156,61 @@ test('with a host of its own, the Vantage Administrator console is the only face
     assert.equal((await call(ADMIN, 'GET', '/admin/orgs')).location, `http://${ADMIN}/orgs`, 'its own host serves it at the root');
     const refused = await call(ADMIN, 'POST', '/api/auth/login', { body: { username: 'owner2', password: PASSWORD } });
     assert.equal(refused.status, 403, 'an organization owner is not Vantage staff');
+    assert.equal(refused.body.error, `The Vantage Administrator console is for Vantage staff. Sign in at http://${APP} instead.`, 'a host of one console speaks of that one alone');
     const staff = await call(ADMIN, 'POST', '/api/auth/login', { body: { username: 'bolger', password: PASSWORD } });
     assert.equal(staff.status, 200, JSON.stringify(staff.body));
     assert.equal((await call(ADMIN, 'GET', '/api/platform/overview', { token: staff.body.token })).status, 200);
     assert.equal((await call(ADMIN, 'GET', '/api/orgs/G8/overview', { token: staff.body.token })).status, 404, 'the Vantage Administrator console does not answer for an organization');
 
+    await call(APP, 'POST', '/api/auth/register', { body: { username: 'rivera', password: PASSWORD, first_name: 'Ana', last_name: 'Rivera' } });
+    const turnedAway = await call(CONSOLE, 'POST', '/api/auth/login', { body: { username: 'rivera', password: PASSWORD } });
+    assert.equal(turnedAway.status, 403);
+    assert.match(turnedAway.body.error, /^The Unit Manager console is for authorized Unit Instance managers and Fire Team Leaders\./, 'the console is named as its sign-in screen names it');
+
     const console = await call(CONSOLE, 'POST', '/api/auth/login', { body: { username: 'owner2', password: PASSWORD } });
     assert.equal(console.status, 200, 'the Lead Unit Manager signs in to the Unit Manager console');
     assert.equal((await call(CONSOLE, 'GET', '/api/platform/overview', { token: console.body.token })).status, 404, 'where the platform’s API does not answer');
     assert.equal((await call(CONSOLE, 'GET', '/api/orgs/G8/overview', { token: console.body.token })).status, 200);
+  } finally { await own.close(); }
+});
+
+/** A software authenticator holding one P-256 passkey for an account: it answers a sign-in challenge as a browser at `origin` would send it. */
+function softwarePasskey(on: TestApp, userId: string) {
+  const { publicKey, privateKey } = crypto.generateKeyPairSync('ec', { namedCurve: 'P-256' });
+  const jwk = publicKey.export({ format: 'jwk' }) as { x: string; y: string };
+  const cosePublicKey = isoCBOR.encode(new Map<number, number | Uint8Array>([[1, 2], [3, -7], [-1, 1], [-2, Buffer.from(jwk.x, 'base64url')], [-3, Buffer.from(jwk.y, 'base64url')]]));
+  const id = crypto.randomBytes(16).toString('base64url');
+  on.ctx.db.prepare("INSERT INTO passkeys (id, user_id, public_key, counter, transports, device_type, backed_up, name, created_at) VALUES (?, ?, ?, 0, '[]', 'singleDevice', 0, 'Key', ?)").run(id, userId, Buffer.from(cosePublicKey), new Date().toISOString());
+  return (challenge: string, origin: string) => {
+    const clientDataJSON = Buffer.from(JSON.stringify({ type: 'webauthn.get', challenge, origin, crossOrigin: false }));
+    // User present and verified; a counter of zero, as an authenticator that keeps none sends.
+    const authenticatorData = Buffer.concat([crypto.createHash('sha256').update(on.ctx.config.rpId).digest(), Buffer.from([0x05]), Buffer.alloc(4)]);
+    const signature = crypto.sign('sha256', Buffer.concat([authenticatorData, crypto.createHash('sha256').update(clientDataJSON).digest()]), privateKey);
+    return { id, rawId: id, type: 'public-key', clientExtensionResults: {}, response: { clientDataJSON: clientDataJSON.toString('base64url'), authenticatorData: authenticatorData.toString('base64url'), signature: signature.toString('base64url') } };
+  };
+}
+
+test('staff sign in with a passkey on the Vantage Administrator console’s own host, and an address the deployment does not use is refused', async () => {
+  const ADMIN = 'admin.vantage.test';
+  const own = await startApp({ VANTAGE_SITE_URL: `http://${SITE}`, VANTAGE_APP_URL: `http://${APP}`, VANTAGE_CONSOLE_URL: `http://${CONSOLE}`, VANTAGE_ADMIN_URL: `http://${ADMIN}`, TRUST_PROXY: 'true', VANTAGE_STAFF_SECOND_FACTOR: 'true' });
+  const on = (host: string, path: string, body: unknown, token?: string) => own.call('POST', path, { body, token, headers: { 'x-forwarded-host': host, 'x-vantage-client': '1' } });
+  try {
+    const setup = await on(APP, '/api/auth/setup', { username: 'bolger', password: PASSWORD, first_name: 'Evan', last_name: 'Bolger', unit_name: 'G-8 Comptroller', unit_short_name: 'G8' });
+    assert.equal(setup.status, 200, JSON.stringify(setup.body));
+    const staffId = (own.ctx.db.prepare("SELECT id FROM users WHERE username = 'bolger'").get() as { id: string }).id;
+    const answer = softwarePasskey(own, staffId);
+    const signIn = async (host: string, origin: string) => {
+      const asked = await on(host, '/api/auth/passkey/options', { username: 'bolger' });
+      assert.equal(asked.status, 200, JSON.stringify(asked.body));
+      return on(host, '/api/auth/passkey/verify', { key: asked.body.key, response: answer(asked.body.options.challenge, origin) });
+    };
+    // The password alone is refused to staff who hold a passkey, and the refusal sends them to the passkey.
+    assert.equal((await on(ADMIN, '/api/auth/login', { username: 'bolger', password: PASSWORD })).body.code, 'second_factor_required');
+    const staff = await signIn(ADMIN, `http://${ADMIN}`);
+    assert.equal(staff.status, 200, JSON.stringify(staff.body));
+    assert.equal((await own.call('GET', '/api/platform/overview', { token: staff.body.token, headers: { 'x-forwarded-host': ADMIN } })).status, 200);
+    assert.equal((await signIn(APP, `http://${APP}`)).status, 200, 'and in the application as before');
+    const elsewhere = await signIn(ADMIN, 'http://other.vantage.test');
+    assert.deepEqual([elsewhere.status, elsewhere.body.code], [401, 'passkey_failed'], 'an address the deployment does not name is not one of its own');
   } finally { await own.close(); }
 });

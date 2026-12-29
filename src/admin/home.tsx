@@ -75,7 +75,7 @@ const HEALTH: Record<HealthStatus, [string, Tone]> = { ok: ['Healthy', 'good'], 
 function HealthStrip({ health }: { health: PlatformOverview['health'] }) {
   const [label, tone] = HEALTH[health.status];
   return (
-    <Panel title={<span className="flex items-center gap-2"><HeartPulse className="h-4 w-4 text-ink-3" aria-hidden />Health <Badge tone={tone}>{label}</Badge></span>} action={<Link className="link text-sm" to="/operations">Operations</Link>}>
+    <Panel title={<span className="flex flex-wrap items-center gap-2"><HeartPulse className="h-4 w-4 text-ink-3" aria-hidden />Health <Badge tone={tone}>{label}</Badge></span>} action={<Link className="link text-sm" to="/operations">Operations</Link>}>
       {!health.attention.length ? <p className="text-sm text-ink-2">Every check passes.</p> : (
         <ul className="space-y-1 text-sm">{health.attention.map((c) => <li key={c.id}><Badge tone={c.status === 'fail' ? 'bad' : 'warn'}>{c.label}</Badge> <span className="text-ink-2">{c.summary}</span></li>)}</ul>
       )}
@@ -270,7 +270,7 @@ function AuditForwarding({ status }: { status?: AuditForwardingStatus }) {
         ? <p className="mt-1 text-xs text-warn">None. Somebody holding this server and its secret could rewrite the chain unseen. Set VANTAGE_AUDIT_SYSLOG to your SIEM, or VANTAGE_AUDIT_STDOUT=true where the platform keeps container logs.</p>
         : <ul className="mt-1 space-y-0.5 text-xs text-ink-2">
             {status.stdout && <li>Standard output, one JSON line per record</li>}
-            {status.syslog && <li><Badge tone={status.syslog.lastError ? 'warn' : 'good'}>{status.syslog.lastError ? 'Retrying' : 'Sending'}</Badge> <span className="fig">{status.syslog.target} · {status.syslog.sent} sent{status.syslog.queued ? ` · ${status.syslog.queued} waiting` : ''}{status.syslog.dropped ? ` · ${status.syslog.dropped} dropped` : ''}</span>{status.syslog.lastError && <span className="block text-warn">{status.syslog.lastError}</span>}</li>}
+            {status.syslog && <li><Badge tone={status.syslog.lastError || status.syslog.late || !status.syslog.connected ? 'warn' : 'good'}>{status.syslog.lastError ? 'Retrying' : status.syslog.late ? 'Waiting' : status.syslog.connected ? 'Sending' : 'Not connected'}</Badge> <span className="fig">{status.syslog.target} · {status.syslog.sent} sent{status.syslog.queued ? ` · ${status.syslog.queued} waiting` : ''}{status.syslog.dropped ? ` · ${status.syslog.dropped} dropped` : ''}</span>{status.syslog.lastError && <span className="block text-warn">{status.syslog.lastError}</span>}</li>}
           </ul>}
     </div>
   );
@@ -286,7 +286,7 @@ function CaseHistories() {
     <div className="mt-3 border-t border-line pt-3">
       <p className="text-sm text-ink-2">Document histories</p>
       {result && <p className="mt-1 text-sm"><Badge tone={result.ok ? 'good' : 'bad'}>{result.ok ? 'Intact' : 'Broken'}</Badge> <span className="fig text-ink-2">{result.checked} checked{result.unsealed ? ` · ${result.unsealed} from before sealing` : ''}</span></p>}
-      {result && !result.ok && <ul className="mt-1 space-y-0.5 text-xs text-bad">{result.broken.map((b) => <li key={b.work_item_id}><a className="link" href={`/work/items/${b.work_item_id}`}>Document {b.work_item_id.slice(0, 8)}</a>: {b.reason}</li>)}</ul>}
+      {result && !result.ok && <ul className="mt-1 space-y-0.5 text-xs text-bad">{result.broken.map((b) => <li key={b.work_item_id}><a className="link" href={appHref(`/work/items/${b.work_item_id}`)}>Document {b.work_item_id.slice(0, 8)}</a>: {b.reason}</li>)}</ul>}
       <div className="mt-2 flex flex-wrap gap-2"><Button size="sm" onClick={check} loading={busy}><ShieldCheck className="h-3.5 w-3.5" />Check them</Button><Button size="sm" variant="ghost" onClick={anchor}>Anchor now</Button></div>
     </div>
   );

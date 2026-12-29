@@ -14,7 +14,7 @@ export function DataTab() {
         <div className="mt-3 space-y-2"><Note tone="warn">{SLOA.limit}</Note><Note>{SLOA.translation}</Note></div>
       </Section>
       <Section title="Identifiers and what generates them" lede={JON} cite={{ chapter: '5.2', pages: '65-68, 78' }}>
-        <DataTable head={['Method', 'Identifier', 'Generator or mapping', 'Owner']} rows={GENERATORS.map((g) => [g.methods.map((k) => METHODS[k as MethodKey].short).join(', '), g.identifier, g.generator, g.owner])} minWidth={720} />
+        <DataTable label="Identifiers and what generates them" head={['Method', 'Identifier', 'Generator or mapping', 'Owner']} rows={GENERATORS.map((g) => [g.methods.map((k) => METHODS[k as MethodKey].short).join(', '), g.identifier, g.generator, g.owner])} minWidth={720} />
         <p className="mt-3 text-xs text-ink-3">FCCCB: {FCCCB}</p>
       </Section>
       <div className="grid gap-5 lg:grid-cols-2">

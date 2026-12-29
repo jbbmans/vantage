@@ -126,3 +126,12 @@ test('the guidance pages name the case diagnoser\'s terms without loading the di
     assert.ok(!graph.has('shared/caseDiagnosis.ts'), `${page} loads the diagnoser: ${graph.get('shared/caseDiagnosis.ts')?.join(' -> ')}`);
   }
 });
+
+test('the service starts with the date functions it uses, not the whole of the library', () => {
+  // The package's own front page loads every function it has, some three hundred files: half a second of each start of
+  // the service, of an operator script and of a test file.
+  const graph = startupGraph('server/index.ts');
+  assert.ok(graph.has('shared/metrics.ts') && graph.has('date-fns'), 'the walk followed the server to the modules that use it');
+  const whole = [...graph.keys()].filter((f) => /^(?:server|shared)\//.test(f) && staticImports(readFileSync(join(ROOT, f), 'utf8')).includes('date-fns'));
+  assert.deepEqual(whole, [], `import date-fns/format and the like in ${whole.join(', ')}`);
+});

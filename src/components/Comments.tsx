@@ -6,6 +6,7 @@ import { ConfirmDialog } from '@/components/ui/Dialog';
 import { useToast } from '@/components/ui/toast';
 import { QueryFailure } from '@/components/QueryFailure';
 import * as api from '@/lib/api';
+import { readFailed } from '@/lib/loadState';
 import { discussionKey, keys, useDiscussion, useIdentity } from '@/lib/queries';
 import { cn } from '@/lib/utils';
 import { isRequestKind, type Discussion as DiscussionRead, type DiscussionEntry } from '../../shared/workflowMessages';
@@ -99,7 +100,7 @@ function DiscussionPanel({ host, canModerate = false, between, privateNow = fals
         : count ? `${count} ${count === 1 ? 'remark' : 'remarks'}` : 'Ask a question, or leave a note for whoever picks this up'}
     >
       {thread.isPending ? <Skeleton className="h-16" />
-        : thread.isError ? <QueryFailure error={thread.error} onRetry={() => void thread.refetch()} what="This discussion" className="rounded-xl ring-1 ring-inset ring-line" />
+        : readFailed(thread) ? <QueryFailure error={thread.error} onRetry={() => void thread.refetch()} what="This discussion" className="rounded-xl ring-1 ring-inset ring-line" />
           : (
             <>
               {top.length > 0 ? (

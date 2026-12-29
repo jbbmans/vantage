@@ -22,4 +22,4 @@ export interface OkId extends Ok { id: string }
 export interface ActivityImportResult { created: number; updated: number; duplicates: number; duplicateRows: number[]; elsewhere: number }
 
 /** One entry a goal counted (GET /api/records/goals/:id/contributors): by title, day and amount. */
-export interface GoalContributor { table: string; id: string; date: string; title: string; value: number; unit: string }
+export interface GoalContributor { table: string; id: string; date: string; title: string; value: number; unit: string; /** Whether it is the reader's own: a course opens only for the Marine who took it. */ own: boolean }

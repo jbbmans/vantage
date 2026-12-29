@@ -1,5 +1,5 @@
 import Database from 'better-sqlite3';
-import { mkdirSync, existsSync, renameSync, chmodSync } from 'node:fs';
+import { mkdirSync, existsSync, renameSync, chmodSync, statSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { metaGet, upgradeHistory } from './upgrades.ts';
 import { copyBeforeUpgrade, databaseState, sameState, type UpgradeCopy, type UpgradeCopyOptions } from './copies.ts';
@@ -20,6 +20,23 @@ export interface OpenOptions {
    * scratch copy already, as the restore drill's is; a start always keeps one.
    */
   upgradeCopy?: UpgradeCopyOptions | false;
+}
+
+/** The file at a path, by its device and inode, or null when there is none. */
+function fileAt(path: string): string | null {
+  const stat = statSync(path, { bigint: true, throwIfNoEntry: false });
+  return stat ? `${stat.dev}:${stat.ino}` : null;
+}
+
+const openedFile = new WeakMap<Db, string | null>();
+
+/**
+ * Whether the file at this connection's path is still the one it opened. A file erased or put in another's place while
+ * the service runs leaves the connection reading and writing the one it opened, which nothing else can reach any more.
+ */
+export function stillAtItsPath(db: Db): boolean {
+  const opened = openedFile.get(db);
+  return !opened || fileAt(db.name) === opened;
 }
 
 export function openDatabase(path: string, options: OpenOptions = {}): Db {
@@ -60,6 +77,7 @@ export function openDatabase(path: string, options: OpenOptions = {}): Db {
     try { chmodSync(path, 0o600); } catch { /* as above */ }
     from = 0;
   }
+  if (path !== ':memory:') openedFile.set(db, fileAt(path));
   db.pragma('journal_mode = WAL');
   db.pragma('foreign_keys = ON');
   db.pragma('busy_timeout = 5000');

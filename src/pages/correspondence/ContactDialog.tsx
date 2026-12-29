@@ -5,6 +5,7 @@ import { Dialog } from '@/components/ui/Dialog';
 import { useToast } from '@/components/ui/toast';
 import { can, useIdentity, correspondenceKeys } from '@/lib/queries';
 import * as api from '@/lib/api';
+import { CONTACT_LIMITS } from '../../../shared/api/correspondence';
 import { PERMISSIONS } from '../../../shared/permissions';
 
 const emptyContact = { name: '', email: '', organization: '', role: '', phone: '', notes: '', visibility: 'unit' as 'unit' | 'private', unit_id: '' };
@@ -52,12 +53,12 @@ export function ContactDialog({ open, onOpenChange, contact, units, defaultUnit,
       footer={<><Button variant="ghost" onClick={() => onOpenChange(false)}>Cancel</Button><Button variant="primary" loading={busy} onClick={save}>Save contact</Button></>}
     >
       <div className="space-y-3">
-        <Field label="Name" required><Input autoFocus value={d.name} onChange={(e) => set('name', e.target.value)} /></Field>
+        <Field label="Name" required><Input autoFocus value={d.name} maxLength={CONTACT_LIMITS.name} onChange={(e) => set('name', e.target.value)} /></Field>
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-          <Field label="Email"><Input value={d.email} onChange={(e) => set('email', e.target.value)} /></Field>
-          <Field label="Phone"><Input value={d.phone} onChange={(e) => set('phone', e.target.value)} /></Field>
-          <Field label="Organization"><Input value={d.organization} onChange={(e) => set('organization', e.target.value)} placeholder="DFAS" /></Field>
-          <Field label="Role"><Input value={d.role} onChange={(e) => set('role', e.target.value)} placeholder="Budget analyst" /></Field>
+          <Field label="Email"><Input value={d.email} maxLength={CONTACT_LIMITS.email} onChange={(e) => set('email', e.target.value)} /></Field>
+          <Field label="Phone"><Input value={d.phone} maxLength={CONTACT_LIMITS.phone} onChange={(e) => set('phone', e.target.value)} /></Field>
+          <Field label="Organization"><Input value={d.organization} maxLength={CONTACT_LIMITS.organization} onChange={(e) => set('organization', e.target.value)} placeholder="DFAS" /></Field>
+          <Field label="Role"><Input value={d.role} maxLength={CONTACT_LIMITS.role} onChange={(e) => set('role', e.target.value)} placeholder="Budget analyst" /></Field>
         </div>
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <Field label="Who can see it" hint={delegated ? 'only the person who added it can make it private' : undefined}>
@@ -65,7 +66,7 @@ export function ContactDialog({ open, onOpenChange, contact, units, defaultUnit,
           </Field>
           {d.visibility === 'unit' && <Field label="Unit"><Select value={d.unit_id} onValueChange={(v) => set('unit_id', v)} options={unitChoices.map((u) => ({ value: u, label: u }))} /></Field>}
         </div>
-        <Field label="Notes"><Textarea rows={2} value={d.notes} onChange={(e) => set('notes', e.target.value)} /></Field>
+        <Field label="Notes"><Textarea rows={2} value={d.notes} maxLength={CONTACT_LIMITS.notes} onChange={(e) => set('notes', e.target.value)} /></Field>
       </div>
     </Dialog>
   );

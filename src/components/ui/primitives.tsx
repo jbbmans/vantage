@@ -23,18 +23,18 @@ const SIZES = { xs: 'h-6 px-2 text-xs gap-1 rounded-sm', sm: 'h-7 px-2.5 text-xs
 export interface ButtonProps extends React.ButtonHTMLAttributes<HTMLButtonElement> { variant?: keyof typeof VARIANTS; size?: keyof typeof SIZES; asChild?: boolean; loading?: boolean }
 /**
  * A button. While `loading`, it keeps focus and ignores presses (aria-disabled, not the native disabled): a focused button
- * that became disabled would drop focus to the page while its request ran (WCAG 2.4.3). Native `disabled` is for `disabled`.
+ * that became disabled would drop focus to the page while its request ran (WCAG 2.4.3). Native `disabled` is for `disabled`,
+ * and waits while the button works: many a caller's own `disabled` is true for as long as its request runs.
  */
-export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button({ className, variant = 'default', size = 'md', asChild = false, loading = false, children, disabled, onClick, ...props }, ref) {
+export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button({ className, variant = 'default', size = 'md', asChild = false, loading: busy = false, children, disabled, onClick, ...props }, ref) {
   const Comp: any = asChild ? Slot : 'button';
-  const busy = loading && !disabled;
   return (
-    <Comp ref={ref} type={asChild ? undefined : (props.type || 'button')} disabled={disabled}
+    <Comp ref={ref} type={asChild ? undefined : (props.type || 'button')} disabled={disabled && !busy}
       className={cn('tap inline-flex shrink-0 items-center justify-center border font-medium leading-none tracking-[0] transition-[background-color,border-color,box-shadow,filter,transform] duration-150 disabled:pointer-events-none disabled:opacity-45', busy && 'cursor-progress opacity-70', VARIANTS[variant], SIZES[size], className)} {...props}
       aria-disabled={busy || props['aria-disabled'] || undefined} aria-busy={busy || undefined} data-loading={busy || undefined}
       // A press while busy does nothing, not even submit its form (an Enter in a field presses the form's submit button).
       onClick={busy ? (e: React.MouseEvent<HTMLButtonElement>) => { e.preventDefault(); e.stopPropagation(); } : onClick}>
-      {asChild ? children : <>{loading && <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden />}{children}</>}
+      {asChild ? children : <>{busy && <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden />}{children}</>}
     </Comp>
   );
 });
@@ -51,13 +51,15 @@ export const Textarea = forwardRef<HTMLTextAreaElement, React.TextareaHTMLAttrib
 });
 
 const CONTROL_TYPES = new Set(['input', 'select', 'textarea']);
+/** An icon beside the control, hidden from assistive technology, is not the control. */
+const isDecoration = (el: React.ReactElement) => Boolean((el.props as { 'aria-hidden'?: boolean })['aria-hidden']);
 
 function applyToControl(node: React.ReactElement<any>, extra: Record<string, unknown>): React.ReactNode {
   if (typeof node.type === 'string' && !CONTROL_TYPES.has(node.type)) {
     const kids = React.Children.toArray(node.props.children);
     let done = false;
     const next = kids.map((child) => {
-      if (done || !React.isValidElement(child)) return child;
+      if (done || !React.isValidElement(child) || isDecoration(child)) return child;
       const applied = applyToControl(child as React.ReactElement<any>, extra);
       if (applied !== child) done = true;
       return applied;
@@ -68,7 +70,7 @@ function applyToControl(node: React.ReactElement<any>, extra: Record<string, unk
     const kids = React.Children.toArray(node.props.children);
     let done = false;
     const next = kids.map((child) => {
-      if (done || !React.isValidElement(child)) return child;
+      if (done || !React.isValidElement(child) || isDecoration(child)) return child;
       const applied = applyToControl(child as React.ReactElement<any>, extra);
       if (applied !== child) done = true;
       return applied;
@@ -87,6 +89,8 @@ export function Field({ label, hint, error, children, className, required }: { l
   const described = [children.props['aria-describedby'], hint ? hintId : null, error ? errorId : null].filter(Boolean).join(' ');
   if (described) extra['aria-describedby'] = described;
   if (error) extra['aria-invalid'] = true;
+  // The asterisk is only drawn, so the control says it too. Not the native attribute: the form checks its own fields.
+  if (required) extra['aria-required'] = true;
   return (
     <div className={cn('min-w-0', className)}>
       <div className="mb-1.5 flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5">
@@ -185,7 +189,7 @@ export function Panel({ title, subtitle, action, children, className, bodyClassN
         // pushes the page wider than a phone (WCAG 1.4.10). The title keeps at least 8rem beside them before that happens.
         <header className="panel-head flex flex-wrap items-center justify-between gap-x-3 gap-y-2 px-5 py-3.5">
           <div className="min-w-0 flex-1 basis-32">
-            {title && <h2 className="truncate text-[16px] font-semibold leading-snug tracking-[-0.01em] text-ink">{title}</h2>}
+            {title && <h2 className="truncate text-[1rem] font-semibold leading-snug tracking-[-0.01em] text-ink">{title}</h2>}
             {subtitle && <p className="mt-0.5 text-xs leading-relaxed text-ink-3">{subtitle}</p>}
           </div>
           {action && <div className="flex min-w-0 max-w-full flex-wrap items-center gap-2">{action}</div>}
@@ -196,11 +200,16 @@ export function Panel({ title, subtitle, action, children, className, bodyClassN
   );
 }
 
-export function EmptyState({ icon: Icon, title, description, action, className }: { icon?: React.ComponentType<{ className?: string }>; title: string; description?: React.ReactNode; action?: React.ReactNode; className?: string }) {
+export function EmptyState({ icon: Icon, title, description, action, className, page = false }: {
+  icon?: React.ComponentType<{ className?: string }>; title: string; description?: React.ReactNode; action?: React.ReactNode; className?: string;
+  /** All that the page holds, so its title is the page's heading. */
+  page?: boolean;
+}) {
+  const Title = page ? 'h1' : 'p';
   return (
     <div className={cn('flex flex-col items-center justify-center px-4 py-12 text-center', className)}>
       {Icon && <div className="mb-4 flex h-11 w-11 items-center justify-center rounded-lg bg-surface-2 text-ink-3 shadow-[inset_0_0_0_1px_rgb(var(--line))]"><Icon className="h-[18px] w-[18px]" /></div>}
-      <p className="text-lg font-semibold tracking-[-0.015em] text-ink">{title}</p>
+      <Title className="text-lg font-semibold tracking-[-0.015em] text-ink">{title}</Title>
       {description && <p className="mt-1.5 max-w-sm text-base leading-relaxed text-ink-3">{description}</p>}
       {action && <div className="mt-4 flex flex-wrap justify-center gap-2">{action}</div>}
     </div>
@@ -224,28 +233,35 @@ export function Stat({ label, value, hint, tone, to, icon: Icon }: { label: stri
   return to ? <a href={to} onClick={(e) => { e.preventDefault(); window.dispatchEvent(new CustomEvent('vantage:navigate', { detail: to })); }} className="block h-full">{body}</a> : body;
 }
 
-export function Segmented<T extends string>({ value, onChange, options, className, label, size = 'md', disabled = false }: { value: T; onChange: (v: T) => void; options: Array<{ value: T; label: React.ReactNode; ariaLabel?: string; id?: string; controls?: string; /** The name a tutorial step shows this tab by (ADR-0034). */ 'data-tutorial'?: string }>; className?: string; label?: string; size?: 'sm' | 'md'; disabled?: boolean }) {
+/**
+ * A strip of choices. The arrow keys choose as they move, which suits a view. Where a choice is saved the moment it is
+ * made, pass `immediate`: the arrow keys only move focus, and Enter, Space or a press chooses, so nothing passed on the
+ * way is saved. While `saving`, the strip ignores presses and keeps focus, as a Button does while `loading`.
+ */
+export function Segmented<T extends string>({ value, onChange, options, className, label, size = 'md', disabled = false, immediate = false, saving = false }: { value: T; onChange: (v: T) => void; options: Array<{ value: T; label: React.ReactNode; ariaLabel?: string; id?: string; controls?: string; /** The name a tutorial step shows this tab by (ADR-0034). */ 'data-tutorial'?: string }>; className?: string; label?: string; size?: 'sm' | 'md'; disabled?: boolean; immediate?: boolean; saving?: boolean }) {
   const refs = React.useRef<Array<HTMLButtonElement | null>>([]);
   const move = (from: number, key: string) => {
-    if (disabled) return false;
+    if (disabled || saving) return false;
     let next: number | null = null;
     if (key === 'ArrowRight' || key === 'ArrowDown') next = (from + 1) % options.length;
     else if (key === 'ArrowLeft' || key === 'ArrowUp') next = (from - 1 + options.length) % options.length;
     else if (key === 'Home') next = 0; else if (key === 'End') next = options.length - 1;
     if (next == null) return false;
-    onChange(options[next].value); refs.current[next]?.focus();
+    if (!immediate) onChange(options[next].value);
+    refs.current[next]?.focus();
     return true;
   };
+  const off = disabled || saving;
   // One tab is always the way in, even when the value matches none of them.
   const entry = options.some((o) => o.value === value) ? value : options[0]?.value;
   return (
-    <div role="tablist" aria-label={label} className={cn('inline-flex max-w-full shrink-0 rounded-lg bg-surface-2 p-[3px] shadow-[inset_0_0_0_1px_rgb(var(--line))] scroll-x scroll-x-quiet', disabled && 'opacity-60', className)}>
+    <div role="tablist" aria-label={label} className={cn('inline-flex max-w-full shrink-0 rounded-lg bg-surface-2 p-[3px] shadow-[inset_0_0_0_1px_rgb(var(--line))] scroll-x scroll-x-quiet', off && 'opacity-60', className)}>
       {options.map((o, i) => {
         const active = o.value === value;
         return (
-          <button key={o.value} ref={(el) => { refs.current[i] = el; }} type="button" role="tab" id={o.id} data-tutorial={o['data-tutorial']} aria-controls={o.controls} aria-selected={active} aria-label={o.ariaLabel} tabIndex={o.value === entry ? 0 : -1} disabled={disabled}
-            onClick={() => onChange(o.value)} onKeyDown={(e) => { if (move(i, e.key)) e.preventDefault(); }}
-            className={cn('shrink-0 whitespace-nowrap rounded-md font-medium transition-[color,background-color,box-shadow] duration-200', size === 'sm' ? 'px-2 py-1 text-xs' : 'px-3 py-1.5 text-base', active ? 'bg-surface text-ink shadow-[0_0_0_1px_rgb(var(--line-strong)),0_1px_1px_rgb(var(--shadow-rgb)/.06)]' : 'text-ink-3 hover:text-ink', disabled && 'cursor-not-allowed hover:text-ink-3')}>
+          <button key={o.value} ref={(el) => { refs.current[i] = el; }} type="button" role="tab" id={o.id} data-tutorial={o['data-tutorial']} aria-controls={o.controls} aria-selected={active} aria-label={o.ariaLabel} tabIndex={o.value === entry ? 0 : -1} disabled={disabled} aria-disabled={saving || undefined}
+            onClick={() => { if (!saving) onChange(o.value); }} onKeyDown={(e) => { if (move(i, e.key)) e.preventDefault(); }}
+            className={cn('shrink-0 whitespace-nowrap rounded-md font-medium transition-[color,background-color,box-shadow] duration-200', size === 'sm' ? 'px-2 py-1 text-xs' : 'px-3 py-1.5 text-base', active ? 'bg-surface text-ink shadow-[0_0_0_1px_rgb(var(--line-strong)),0_1px_1px_rgb(var(--shadow-rgb)/.06)]' : 'text-ink-3 hover:text-ink', off && 'cursor-not-allowed hover:text-ink-3')}>
             {o.label}
           </button>
         );
@@ -379,8 +395,8 @@ export function Switch({ checked, onChange, label, description, disabled }: { ch
         {description && <span className="mt-0.5 block text-xs leading-relaxed text-ink-3">{description}</span>}
       </span>
       <button type="button" role="switch" aria-checked={checked} disabled={disabled} onClick={() => onChange(!checked)}
-        className={cn('relative mt-0.5 h-5 w-9 shrink-0 rounded-full border transition-colors', checked ? 'border-accent bg-accent' : 'border-line-strong bg-surface-3', disabled && 'opacity-50')}>
-        <span className={cn('absolute top-[2px] h-[14px] w-[14px] rounded-full shadow-card transition-[left] duration-150', checked ? 'left-[18px] bg-accent-ink' : 'left-[2px] bg-surface')} />
+        className={cn('relative mt-0.5 h-5 w-9 shrink-0 rounded-full border transition-colors', checked ? 'border-accent bg-accent' : 'border-control bg-surface', disabled && 'opacity-50')}>
+        <span className={cn('absolute top-[2px] h-[14px] w-[14px] rounded-full shadow-card transition-[left] duration-150', checked ? 'left-[18px] bg-accent-ink' : 'left-[2px] bg-control')} />
       </button>
     </label>
   );

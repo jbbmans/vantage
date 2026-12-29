@@ -6,7 +6,7 @@ import { audit, verifyAuditChain } from './audit.ts';
 import { hmac } from '../lib/crypto.ts';
 import { sanitizeEmailHtml } from '../lib/sanitizeHtml.ts';
 import { loadRuntime } from '../runtime.ts';
-import { appendRestore, chainPoint } from './restoreLog.ts';
+import { appendRestore, chainPoint, settleDroppedMail } from './restoreLog.ts';
 import { SERVICE_ARCHIVE_FORMAT, dataExportProblem } from '../../shared/dataTransfer.ts';
 import { nextTurn, type Spool } from '../lib/spool.ts';
 import { writeLineage } from './recovery.ts';
@@ -89,6 +89,8 @@ const HOST_META = [
   'writer_lease',
   // How far this host's audit forwarding has got (server/services/auditSink.ts).
   'audit_forward_cursor',
+  // When this database's scheduled jobs first ran (server/services/operations.ts).
+  'long_jobs_since',
 ] as const;
 
 /**
@@ -98,6 +100,14 @@ const HOST_META = [
  * old host's processes' (ADR-0054); a run started by hand is in the trail as job_run.
  */
 export const NOT_EXPORTED = ['sessions', 'tokens', 'passkey_challenges', 'email_queue', 'connector_auth_states', 'oidc_states', 'demo_workspaces', 'credential_approvals', 'limit_approvals', 'job_runs'] as const;
+
+/**
+ * What a person entered that is not one of the record tables: the queue and its files, drafts, correspondence, fitness
+ * reports and career steps. An import empties these too, so a host that holds any of them is not a fresh one. Case
+ * guidance, course sources and catalogs, and filed error reports are left out: an operator may have put those on file
+ * before loading the archive.
+ */
+const WORK_TABLES = ['work_items', 'source_files', 'report_drafts', 'record_drafts', 'form_drafts', 'contacts', 'threads', 'fitness_reports', 'career_steps'] as const;
 
 /** The whole service, read at once so the archive is one consistent snapshot (it is imported back): every table's rows. */
 function instanceSnapshot(ctx: AppContext) {
@@ -158,13 +168,13 @@ export function importInstance(ctx: AppContext, archive: { format?: string; key_
   const archiveSchema = Number((archive.tables.meta || []).find((m) => m.key === 'schema_version')?.value ?? 0);
   if (archiveSchema > SCHEMA_VERSION) throw new Error(`This archive is at schema ${archiveSchema}, newer than this build's ${SCHEMA_VERSION}. Import it with the build that exported it, or a later one.`);
   if (!(archive.tables.audit_log || []).length) throw new Error('This archive holds no audit trail. A Vantage instance archive always carries the trail it was exported with; export it again from the source instance.');
-  // A fresh instance is its first run and nothing more: one account, one Unit Instance, and no record of any kind. Every
-  // table the archive replaces is emptied, the trail with them, so one that holds anything else is never taken for fresh.
+  // A fresh instance is its first run: one account, one Unit Instance, and no record or work of any kind. Every table the
+  // archive replaces is emptied, the trail with them, so one that holds a person's work is never taken for fresh.
   const count = (sql: string) => (ctx.db.prepare(sql).get() as { n: number }).n;
   const users = count('SELECT COUNT(*) AS n FROM users');
   const instances = count('SELECT COUNT(*) AS n FROM organizations');
-  const records = RECORD_TABLE_NAMES.some((table) => ctx.db.prepare(`SELECT 1 FROM ${table} LIMIT 1`).get());
-  if (users > 1 || instances > 1 || records) throw new Error('Import only into a fresh instance (one operator account, one Unit Instance, no records).');
+  const entered = [...RECORD_TABLE_NAMES, ...WORK_TABLES].some((table) => ctx.db.prepare(`SELECT 1 FROM ${table} LIMIT 1`).get());
+  if (users > 1 || instances > 1 || entered) throw new Error('Import only into a fresh instance (one operator account, one Unit Instance, no records or work).');
   // Read now: the archive replaces this host's accounts, and the importer's may not be among the ones it brings.
   const importer = ctx.db.prepare('SELECT username, first_name, last_name FROM users WHERE id = ?').get(actorId) as { username: string; first_name: string; last_name: string } | undefined;
   const replaced = chainPoint(ctx.db);
@@ -248,6 +258,7 @@ export function importInstance(ctx: AppContext, archive: { format?: string; key_
       if (unmessaged) backfillWorkflowMessages(ctx.db);
       // An archive from before announcements had their own table brings its one announcement in its settings.
       carryLegacyAnnouncement(ctx.db);
+      settleDroppedMail(ctx.db);
       // An archive from before the history opens a period for each membership it holds, as migration 018 does.
       openMissingMembershipPeriods(ctx.db);
       membershipHistoryTriggers(ctx.db);

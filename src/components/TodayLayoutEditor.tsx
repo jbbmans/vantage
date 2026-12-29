@@ -14,11 +14,13 @@ const panelOf = (id: TodayPanelId) => TODAY_PANELS.find((p) => p.id === id)!;
 
 /**
  * Today's panels, each shown or hidden and moved up or down within its part of the page (ADR-0080). It changes only the
- * layout it is given; where the change is kept is its page's business. Focus stays with a panel as it moves.
+ * layout it is given; where the change is kept is its page's business. Focus stays with a panel as it moves,
+ * and its new place is said.
  */
 export function TodayLayoutEditor({ layout, onChange, disabled }: { layout: TodayLayout; onChange: (layout: TodayLayout) => void; disabled?: boolean }) {
   const root = useRef<HTMLDivElement>(null);
   const refocus = useRef<string | null>(null);
+  const [moved, setMoved] = useState<TodayPanelId | null>(null);
   const order = layout.order.join(',');
   useEffect(() => {
     const want = refocus.current;
@@ -32,7 +34,12 @@ export function TodayLayoutEditor({ layout, onChange, disabled }: { layout: Toda
     if (on) hidden.delete(id); else hidden.add(id);
     onChange({ ...layout, hidden: TODAY_PANEL_IDS.filter((p) => hidden.has(p)) });
   };
-  const move = (id: TodayPanelId, by: -1 | 1) => { refocus.current = `${id}:${by < 0 ? 'up' : 'down'}`; onChange(movePanel(layout, id, by)); };
+  const move = (id: TodayPanelId, by: -1 | 1) => { refocus.current = `${id}:${by < 0 ? 'up' : 'down'}`; setMoved(id); onChange(movePanel(layout, id, by)); };
+  /** Where a panel is among those listed with it, hidden ones too. */
+  const placeOf = (id: TodayPanelId) => {
+    const beside = layout.order.filter((other) => zoneOf(other) === zoneOf(id));
+    return `${panelOf(id).label}, ${beside.indexOf(id) + 1} of ${beside.length}`;
+  };
   return (
     <div ref={root} className="space-y-4">
       <p className="text-xs text-ink-3">What needs you always leads the page. The welcome message and Getting started are put away from their own cards.</p>
@@ -62,6 +69,7 @@ export function TodayLayoutEditor({ layout, onChange, disabled }: { layout: Toda
           </section>
         );
       })}
+      <p role="status" className="sr-only">{moved && placeOf(moved)}</p>
     </div>
   );
 }
@@ -83,15 +91,21 @@ export interface TodayLayoutSource {
 /** A console's Dashboard layout page: the layout its people see where they have not arranged their own, saved whole or followed. */
 export function TodayLayoutPanel({ source }: { source: TodayLayoutSource }) {
   const toast = useToast(); const qc = useQueryClient();
-  const [draft, setDraft] = useState<TodayLayout>(source.saved ?? source.follow.layout);
+  // The arrangement being made here, or null while the page shows what is kept.
+  const [edited, setEdited] = useState<TodayLayout | null>(null);
   const [busy, setBusy] = useState(false);
   const kept = source.saved ?? source.follow.layout;
+  const draft = edited ?? kept;
   const changed = !sameLayout(draft, kept);
+  // A layout put back from the history takes the place of the one on the page, which would otherwise be left over as a
+  // change to save, and saving it would take the restore back.
+  const { restore } = source.history;
+  const history: HistorySource = { ...source.history, restore: restore && { ...restore, onRestored: () => { setEdited(null); restore.onRestored?.(); } } };
   const keep = async (layout: TodayLayout | null, said: string) => {
     setBusy(true);
     try {
       await withSudo(() => source.save(layout));
-      if (!layout) setDraft(source.follow.layout);
+      if (!layout) setEdited(source.follow.layout);
       toast.success(said);
       void qc.invalidateQueries({ queryKey: keys.me });
       source.onChanged?.();
@@ -101,16 +115,16 @@ export function TodayLayoutPanel({ source }: { source: TodayLayoutSource }) {
   return (
     <Panel title="Today’s layout" subtitle={source.subtitle} className="max-w-3xl">
       <p className="mb-3 text-sm text-ink-2">{source.saved ? 'This layout is chosen here.' : `This follows ${source.follow.whose} layout until you save one here.`} A person who arranges their own Today keeps theirs.</p>
-      <TodayLayoutEditor layout={draft} onChange={setDraft} disabled={!source.editable || busy} />
+      <TodayLayoutEditor layout={draft} onChange={setEdited} disabled={!source.editable || busy} />
       {source.editable && (
         <div className="mt-4 flex flex-wrap gap-2">
           <Button variant="primary" size="sm" loading={busy} disabled={busy || (!changed && source.saved !== null)} onClick={() => void keep(draft, 'Today’s layout saved.')}><Save className="h-4 w-4" aria-hidden />Save layout</Button>
           {source.saved && <Button size="sm" disabled={busy} onClick={() => void keep(null, `Today follows ${source.follow.whose} layout again.`)}><RotateCcw className="h-4 w-4" aria-hidden />Follow {source.follow.whose} layout</Button>}
-          {changed && <Button size="sm" variant="ghost" disabled={busy} onClick={() => setDraft(kept)}>Undo changes</Button>}
+          {changed && <Button size="sm" variant="ghost" disabled={busy} onClick={() => setEdited(null)}>Undo changes</Button>}
         </div>
       )}
       <LastChanged change={source.latest} className="mt-3 text-xs text-ink-3" />
-      <HistoryDisclosure subject="Today’s layout" {...source.history} />
+      <HistoryDisclosure subject="Today’s layout" {...history} />
     </Panel>
   );
 }

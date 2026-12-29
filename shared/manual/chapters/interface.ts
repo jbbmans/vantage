@@ -37,8 +37,8 @@ export const INTERFACE: ManualChapter = {
           ['Personnel → Workload and Evaluations & Reports → Unit dashboard', 'People who read the shared records of the unit in view.'],
           ['Work → Error reports', 'People who read the shared records of the unit in view, where the module is on.'],
           ['Administration → Invitations, Roles, Units and Access log', 'People whose roles let them invite members, manage roles, manage units or read the access log, each page for its own permission.'],
-          ['Administration → Unit Manager console', 'People who hold a role in a Unit Instance.'],
-          ['Administration → Vantage Administrator console', 'Vantage Administrators.'],
+          ['Administration → Unit Manager console', 'People who hold a role in a Unit Instance. A Fire Team Leader without one has an entry here that opens the Team console, for their assigned team.'],
+          ['Administration → Vantage Administrator console', 'People who hold a Vantage role.'],
           ['Training & Development → MARADMINs', 'Everyone, where the deployment receives Marine Administrative Messages (MARADMINs).'],
         ],
       },
@@ -47,7 +47,8 @@ export const INTERFACE: ManualChapter = {
       id: 'today',
       title: 'Today',
       paragraphs: [
-        '**Today** is the first page after sign-in and the first entry in the menu. Its main column opens with **Needs you**: the work, questions and reviews waiting on you, in the order to take them. A leader sees the figures of the section in view above it. The other panels sit beside it and below it, and each can be shown, hidden and moved for yourself.',
+        '**Today** is the first page after sign-in and the first entry in the menu. At its top, tiles start the usual work: **Log what you did**, **Add a task**, **Pick up work** and, for a leader, **Hand out work**. They stay where they are: **Arrange** does not hide or move them.',
+        'Under the tiles, the main column opens with **Needs you**: the work, questions and reviews waiting on you, in the order to take them. A leader sees the figures of the section in view above it. The other panels sit beside it and below it, and each can be shown, hidden and moved for yourself.',
         'In your first weeks, a **Your first week** card at the top lists the first things to do, such as protecting your sign-in and checking your profile. Each step ticks itself off when it is done, and the card’s close button puts it away.',
       ],
       table: {
@@ -93,7 +94,7 @@ export const INTERFACE: ManualChapter = {
       paragraphs: [
         'The top bar holds the actions you need on every page. Search finds records, people and pages and is described in chapter 3. **Log activity** opens Quick Log, where you record a piece of work in one sentence; chapter 6 explains it.',
         'The bell shows how many notices you have not read. Notices tell you what happened on records you are part of: a question or a review asked of you, a decision on your record, a mention. A notice says what happened and where; what anyone wrote stays on the record itself. Notices are kept for 180 days.',
-        'Your name at the bottom of the menu opens the account menu. It holds **Your profile**, **Settings**, the switch between the light and dark theme, **Keyboard shortcuts**, **What’s new** (what changed in recent versions), **Ask for help** and **Sign out**. People who hold a role in a Unit Instance also see **Unit Manager console**, and Vantage Administrators see **Vantage Administrator console**.',
+        'Your name at the bottom of the menu opens the account menu. It holds **Your profile**, **Settings**, the switch between the light and dark theme, **Keyboard shortcuts**, **What’s new** (what changed in recent versions), **Ask for help** and **Sign out**. People who hold a role in a Unit Instance also see **Unit Manager console**, a Fire Team Leader without one sees the entry that opens the Team console, and people who hold a Vantage role see **Vantage Administrator console**.',
       ],
       screen: 'account-menu',
       workflows: [

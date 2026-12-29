@@ -431,6 +431,27 @@ test('a project cannot move out from under work filed in another Unit Instance, 
   assert.equal(moved.body.code, 'cross_instance');
 });
 
+test('assigned work and the workload name a project only to someone who may read it', async () => {
+  const filed = async (name: string, visibility: string) => {
+    const project = await post(reyes.token, '/api/records/projects', { name, visibility, unit_id: visibility === 'unit' ? 'FISCAL' : null });
+    assert.equal(project.status, 201, JSON.stringify(project.body));
+    const made = await post(reyes.token, '/api/work/items', { title: `Filed under ${name}`, visibility: 'unit', unit_id: 'FISCAL', due_date: '2001-01-01', project_id: project.body.id });
+    assert.equal(made.status, 201, JSON.stringify(made.body));
+    assert.equal((await post(g8marine.token, `/api/work/items/${made.body.id}/claim`)).status, 200);
+    return made.body.id as string;
+  };
+  const own = await filed('Reyes transition plan', 'private');
+  const shared = await filed('Reyes shared tracker', 'unit');
+  const named = (rows: Array<{ id: string; project_name: string | null }>) => [own, shared].map((id) => {
+    const row = rows.find((r) => r.id === id);
+    assert.ok(row, 'the document is listed');
+    return row.project_name;
+  });
+  assert.deepEqual(named((await get(g8marine.token, '/api/record/assigned')).body), [null, 'Reyes shared tracker']);
+  assert.deepEqual(named((await get(op.token, '/api/work/workload?unit_id=G8')).body.attention), [null, 'Reyes shared tracker']);
+  assert.deepEqual(named((await get(reyes.token, '/api/work/workload?unit_id=G8')).body.attention), ['Reyes transition plan', 'Reyes shared tracker'], 'its owner still sees the name');
+});
+
 test('a counselor cannot carry a counseling across by taking it out of every unit first', async () => {
   const counseling = await post(reyes.token, '/api/records/counselings', { user_id: g8marine.id, date: '2026-09-07', type: 'quarterly', summary: 'Second quarterly counseling in G8.', unit_id: 'FISCAL', visibility: 'unit', stage: 'draft' });
   assert.equal(counseling.status, 201, JSON.stringify(counseling.body));

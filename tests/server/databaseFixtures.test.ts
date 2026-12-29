@@ -1,10 +1,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import Database from 'better-sqlite3';
-import { existsSync, mkdtempSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readdirSync, rmSync, statSync, truncateSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { BUILD_MIGRATIONS, SCHEMA_VERSION, copyFilePrivate, metaGet, openDatabase, type Migration } from '../../server/db/index.ts';
+import { BUILD_MIGRATIONS, SCHEMA_VERSION, copyFilePrivate, metaGet, metaSet, openDatabase, type Migration } from '../../server/db/index.ts';
 import { copyTagOf, readChecksumFile, sha256File, upgradeCopiesIn } from '../../server/db/copies.ts';
 import { upgradeHistory } from '../../server/db/upgrades.ts';
 import { normalizeSql, schemaFingerprint, schemaShape, tableDefinitions } from '../../server/db/schemaShape.ts';
@@ -168,6 +168,7 @@ test('only the newest copies of each database are kept, the one just made always
     // A copy of this database stamped later than now (a clock once set wrong) never makes a start prune the copy it made.
     const later = `vantage-before-upgrade-14-to-${SCHEMA_VERSION}-20991231T000000000-${copyTagOf(mine.path)}.db`;
     writeFileSync(join(copies, later), 'a copy from a wrong clock');
+    writeFileSync(join(copies, `${later}.sha256`), 'its checksum');
     const made: string[] = [];
     for (let i = 0; i < 3; i += 1) {
       putBack(v5, mine.path);
@@ -192,6 +193,59 @@ test('only the newest copies of each database are kept, the one just made always
   } finally {
     for (const d of [copies, other.dir, mine.dir]) rmSync(d, { recursive: true, force: true });
   }
+});
+
+test('a disk too short for the copy gives up this database\u2019s older copies first, never the newest nor one a failed start named', () => {
+  const copies = mkdtempSync(join(tmpdir(), 'vantage-copies-'));
+  const v5 = fixture('v5.0.0');
+  const { dir, path } = onDisk(v5);
+  const MB = 1_048_576;
+  const room = statSync(path).size + 2 * MB;
+  const [named, second, third, newest] = ['01', '02', '03', '04'].map((day) => `vantage-before-upgrade-13-to-14-202611${day}T080000000-${copyTagOf(path)}.db`);
+  const others = `vantage-before-upgrade-13-to-14-20261001T080000000-${copyTagOf(join(dir, 'other.db'))}.db`;
+  /** A start of the last build's database with these copies there, on a disk with this much free beside them; `cut` names one a killed start left half written. */
+  const start = (there: string[], free: number, cut?: string, keep = 10) => {
+    putBack(v5, path);
+    const d = new Database(path);
+    metaSet(d, 'upgrade_history', JSON.stringify([{ id: 'failed-start', at: '2026-11-01T08:00:00.000Z', from: 14, to: SCHEMA_VERSION, status: 'failed', copy: { file: named } }]));
+    d.close();
+    for (const f of readdirSync(copies)) rmSync(join(copies, f));
+    for (const f of there) { writeFileSync(join(copies, f), ''); truncateSync(join(copies, f), room); if (f !== cut) writeFileSync(join(copies, `${f}.sha256`), ''); }
+    const held = () => readdirSync(copies).reduce((sum, f) => sum + statSync(join(copies, f)).size, 0);
+    const size = held() + free;
+    const disk = () => ({ bsize: 1, bavail: size - held() });
+    openDatabase(path, { upgradeCopy: { dir: copies, keep, disk } }).close();
+  };
+  try {
+    start([others, named, second, third, newest], MB / 2);
+    const left = upgradeCopiesIn(copies, path);
+    assert.deepEqual(left.slice(0, 3), [named, third, newest], 'the oldest that may go went, and no more than the copy needed');
+    assert.equal(left.length, 4, 'the start took its copy');
+    assert.ok(!existsSync(join(copies, `${second}.sha256`)));
+    assert.ok(existsSync(join(copies, others)), 'another database\u2019s copy stays');
+
+    // Nothing may go: refused as before, with every copy still there.
+    assert.throws(() => start([named, newest], MB / 2), /MB free where the copy needs about \d+ MB\..*Nothing was migrated/s);
+    assert.deepEqual(upgradeCopiesIn(copies, path), [named, newest]);
+    // Nor is one given up when all that may go would still leave too little.
+    assert.throws(() => start([second, newest], -4 * MB), /Nothing was migrated/);
+    assert.deepEqual(upgradeCopiesIn(copies, path), [second, newest]);
+    // A copy cut off partway holds nothing to go back to, however late its stamp: it goes, and the finished one stays.
+    start([third, newest], MB / 2, newest);
+    const kept = upgradeCopiesIn(copies, path);
+    assert.equal(kept[0], third, 'the finished copy is still there');
+    assert.ok(!kept.includes(newest), 'the half-written one made the room');
+    assert.equal(kept.length, 2, 'the start took its copy');
+    // With room, none goes before the new one is made.
+    start([second, third, newest], room);
+    assert.equal(upgradeCopiesIn(copies, path).length, 4);
+    // Nor does one cut off partway take a finished one's place among those kept, although there was room for them all.
+    start([second, third, newest], room, newest, 2);
+    const two = upgradeCopiesIn(copies, path);
+    assert.equal(two.length, 2);
+    assert.equal(two[0], third, 'the newest finished copy is kept beside the new one');
+    assert.ok(!two.includes(newest), 'the half-written one is not counted, and goes');
+  } finally { for (const d of [copies, dir]) rmSync(d, { recursive: true, force: true }); }
 });
 
 test('a start after a failed upgrade keeps the copy that start took, so restarts never prune away the database as it was', () => {
@@ -219,6 +273,60 @@ test('a start after a failed upgrade keeps the copy that start took, so restarts
     try { assert.equal(upgradeHistory(db).at(-1)!.copy?.file, kept[0]); } finally { db.close(); }
     assert.deepEqual(upgradeCopiesIn(copies, path), kept);
   } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('a failed upgrade offers the build before it only while the schema is still that build\u2019s', (t) => {
+  const said = t.mock.method(console, 'error', () => {});
+  t.mock.method(console, 'warn', () => {});
+  /** What each of two starts says when this migration fails on a database at schema 14, and the schema it is left at. */
+  const starts = (id: number, { trail, before }: { trail?: { ok: false; reason: string }; before?: (path: string) => void } = {}) => {
+    const { dir, path } = onDisk(fixture('v5.0.0'));
+    const copies = join(dir, 'copies');
+    try {
+      const d = new Database(path);
+      for (const on of ['INSERT', 'UPDATE']) d.exec(`CREATE TRIGGER refuse_${on.toLowerCase()} BEFORE ${on} ON meta WHEN NEW.key = 'schema_version' AND NEW.value = '${id}' BEGIN SELECT RAISE(ABORT, 'this database is refused'); END`);
+      d.close();
+      return [1, 2].map((start) => {
+        if (start === 2) before?.(path);
+        said.mock.resetCalls();
+        assert.throws(() => openDatabase(path, { upgradeCopy: { dir: copies, keep: 1, ...(trail ? { trail: () => trail } : {}) } }), /this database is refused/);
+        const h = new Database(path, { readonly: true });
+        try { return { message: String(said.mock.calls.at(-1)?.arguments[0]), copy: upgradeHistory(h).at(-1)!.copy!.file, schema: metaGet(h, 'schema_version') }; } finally { h.close(); }
+      });
+    } finally { rmSync(dir, { recursive: true, force: true }); }
+  };
+  const offered = /or run the build this database last ran/;
+
+  // Migrations 15 to 29 have run, so the build at schema 14 refuses the database until the copy is put back. A later
+  // start runs no migration at all before it fails, and that build still refuses it.
+  for (const { message, copy, schema } of starts(30)) {
+    assert.equal(schema, '29');
+    assert.ok(message.includes(`Restore the copy taken before the upgrade, ${copy}`), message);
+    assert.doesNotMatch(message, offered);
+    assert.match(message, /The build this database last ran refuses schema 29/);
+  }
+  // Nothing has run yet: the database is as that build left it.
+  for (const { message, copy, schema } of starts(15)) {
+    assert.equal(schema, '14');
+    assert.ok(message.includes(copy), message);
+    assert.match(message, offered);
+  }
+  // A copy a restore would refuse is still said to be one, and that build is the quickest way back while it can run.
+  for (const { message } of starts(15, { trail: { ok: false, reason: 'entry 3 was changed' } })) {
+    assert.match(message, /restore the last backup whose trail verifies, or run the build this database last ran/);
+  }
+  for (const { message } of starts(30, { trail: { ok: false, reason: 'entry 3 was changed' } })) {
+    assert.match(message, /restore the last backup whose trail verifies/);
+    assert.doesNotMatch(message, offered);
+  }
+  // A host that restarts it all night outlasts the history, which then no longer says where the upgrade began.
+  const allNight = (path: string) => {
+    const h = new Database(path);
+    try { metaSet(h, 'upgrade_history', JSON.stringify(Array.from({ length: 50 }, () => ({ ...upgradeHistory(h).at(-1)!, schema: { from: 29, to: 29 } })))); } finally { h.close(); }
+  };
+  const { message } = starts(30, { before: allNight })[1];
+  assert.match(message, /Restore the copy taken before the upgrade/);
+  assert.doesNotMatch(message, offered);
 });
 
 test('a start after a failed upgrade takes a copy of its own once anything was written since, and keeps the failed start\u2019s', () => {

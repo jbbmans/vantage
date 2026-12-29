@@ -22,8 +22,8 @@ import type { AuditForwardingStatus } from '../../shared/api/platform.ts';
  * the table in order and sent. So an outage drops nothing however long it lasts, and a restart resumes where the last
  * process stopped. Syslog has no acknowledgement, and a write into a connection whose far end has just gone succeeds
  * locally, so a record counts as sent only once its write was flushed and the connection then stayed up for a moment
- * (CONFIRM_AFTER_MS). Anything short of that is sent again after reconnecting: delivery is at least once, and a
- * collector tells a repeat by its id.
+ * (CONFIRM_AFTER_MS). Anything short of that is sent again after reconnecting, and so is what was counted lately on a
+ * connection that ends in an error (UNANSWERED_MS). A collector tells a repeat by its id.
  */
 
 export interface ForwardedAudit {
@@ -43,6 +43,17 @@ const BATCH = 500;
 export const FORWARD_CURSOR_KEY = 'audit_forward_cursor';
 /** How long a connection must outlive a flushed write before the record counts as sent. */
 export const CONFIRM_AFTER_MS = 1_000;
+/**
+ * How far back a connection that ends in an error is sent again. When a path goes dead without a reset, writes go on
+ * succeeding here until the operating system gives up on the data nobody answered. Linux by default takes about 16
+ * minutes, and its last retry can add two more.
+ */
+const UNANSWERED_MS = 20 * 60_000;
+/**
+ * How long a record may wait before forwarding needs attention. A collector that keeps its connection open and stops
+ * reading loses nothing and never ends the connection, so the wait is the only sign of it.
+ */
+const LATE_AFTER_MS = 5 * 60_000;
 const FORWARD_COLUMNS = 'id, at, action, actor_id, entity, entity_id, subject_id, unit_id, detail, ip, prev_hash, entry_hash, org_id, category';
 /** RFC 5424 facility 13 is "log audit"; severity 5 is notice. */
 const PRI = 13 * 8 + 5;
@@ -55,12 +66,28 @@ export function syslogLine(entry: ForwardedAudit, appName: string): string {
   return `<${PRI}>1 ${entry.at} ${HOST} ${app} ${process.pid} ${msgId} - ${JSON.stringify({ type: 'vantage.audit', ...entry })}`;
 }
 
+/** The certificates a tls:// collector is checked against, where the operator named a file of them. A scheme reads the same in capitals. */
+const collectorCa = (cfg: AuditConfig): Buffer | undefined => (cfg.syslogCa && /^tls:/i.test(cfg.syslog ?? '') ? readFileSync(cfg.syslogCa) : undefined);
+
+/**
+ * The server's own start is refused where the collector's CA file cannot be read: no record would ever leave the host,
+ * and nothing about the running service would look wrong. Only the start asks this. A restore, a recovery or another
+ * script loads the same settings and must work from an account that cannot read the file. A collector that is down is
+ * not asked about at all: what it misses waits in the audit table.
+ */
+export function requireCollectorCa(cfg: AuditConfig) {
+  try { collectorCa(cfg); } catch (e) { throw new Error(`VANTAGE_AUDIT_SYSLOG_CA must name a file this account can read: ${(e as Error).message}`, { cause: e }); }
+}
+
 class SyslogSink {
   readonly target: string;
   readonly transport: 'udp' | 'tcp' | 'tls';
   private readonly host: string;
   private readonly port: number;
-  private readonly ca: Buffer | undefined;
+  private readonly cfg: AuditConfig;
+  /** Read once and kept, so a file replaced or taken away later does not stop a connection that worked. */
+  private ca: Buffer | undefined;
+  private caRead = false;
   private readonly appName: string;
   private udp: UdpSocket | null = null;
   private stream: Socket | null = null;
@@ -76,6 +103,10 @@ class SyslogSink {
   private persistTimer: NodeJS.Timeout | null = null;
   /** Flushed on the current connection, oldest first, waiting out CONFIRM_AFTER_MS. */
   private flushed: Array<{ seq: number; at: number }> = [];
+  /** Highest rowid ever counted as sent, so a repeat is not counted again. */
+  private countedTo = 0;
+  /** What was counted within UNANSWERED_MS, oldest first: where the cursor stood before each step, and the step's last write. */
+  private counted: Array<{ from: number; at: number }> = [];
   private settleTimer: NodeJS.Timeout | null = null;
   private readonly db: Db;
   sent = 0;
@@ -89,9 +120,21 @@ class SyslogSink {
     this.transport = url.protocol.replace(':', '') as SyslogSink['transport'];
     this.host = url.hostname;
     this.port = Number(url.port) || (this.transport === 'tls' ? 6514 : 514);
-    this.ca = cfg.syslogCa ? readFileSync(cfg.syslogCa) : undefined;
+    this.cfg = cfg;
+    this.readCa();
     this.appName = cfg.appName;
     if (this.transport !== 'udp') this.restore();
+  }
+
+  /**
+   * False, with the reason kept for the console, while the CA file cannot be read. The records wait as they do for a
+   * collector that is down. The reason names the setting and not the path: staff who may not see the host's paths read it.
+   */
+  private readCa(): boolean {
+    if (this.caRead) return true;
+    try { this.ca = collectorCa(this.cfg); this.caRead = true; }
+    catch (e) { this.lastError = `The file VANTAGE_AUDIT_SYSLOG_CA names cannot be read (${(e as NodeJS.ErrnoException).code ?? 'unknown error'}).`; }
+    return this.caRead;
   }
 
   /** Where the last process stopped, if it was sending to this collector. */
@@ -100,17 +143,18 @@ class SyslogSink {
       const saved = JSON.parse(metaGet(this.db, FORWARD_CURSOR_KEY) || 'null') as { target?: string; seq?: number } | null;
       const newest = (this.db.prepare('SELECT COALESCE(MAX(rowid), 0) AS n FROM audit_log').get() as { n: number }).n;
       // A cursor past the table's end is from another database (a restored copy): nothing it points at is here.
-      if (saved && saved.target === this.target && Number.isInteger(saved.seq) && saved.seq! <= newest) { this.confirmed = this.written = saved.seq!; this.started = true; }
+      if (saved && saved.target === this.target && Number.isInteger(saved.seq) && saved.seq! <= newest) { this.confirmed = this.written = this.countedTo = saved.seq!; this.started = true; }
     } catch { /* no cursor yet */ }
   }
 
   /** True when a cursor for this collector was found: there may be records the last process never got out. */
   get resumed() { return this.started; }
 
-  /** Records written to the audit table that the collector has not confirmed yet. */
-  get queued() {
-    if (this.transport === 'udp' || !this.started) return 0;
-    try { return (this.db.prepare('SELECT COUNT(*) AS n FROM audit_log WHERE rowid > ?').get(this.confirmed) as { n: number }).n; } catch { return 0; }
+  /** Records written to the audit table that the collector has not confirmed yet, and when the oldest was written. */
+  get waiting(): { n: number; since: string | null } {
+    const none = { n: 0, since: null };
+    if (this.transport === 'udp' || !this.started) return none;
+    try { return this.db.prepare('SELECT COUNT(*) AS n, MIN(at) AS since FROM audit_log WHERE rowid > ?').get(this.confirmed) as { n: number; since: string | null }; } catch { return none; }
   }
 
   get connected() { return this.transport === 'udp' ? Boolean(this.udp) : Boolean(this.stream && !this.connecting); }
@@ -127,7 +171,7 @@ class SyslogSink {
     if (!this.started) {
       const seq = (this.db.prepare('SELECT rowid AS seq FROM audit_log WHERE id = ?').get(entry.id) as { seq: number } | undefined)?.seq;
       if (seq === undefined) return;
-      this.confirmed = this.written = seq - 1;
+      this.confirmed = this.written = this.countedTo = seq - 1;
       this.started = true;
       this.persist();
     }
@@ -167,14 +211,32 @@ class SyslogSink {
     this.settleTimer = null;
     if (!this.stream || this.stream.destroyed) return;
     const due = Date.now() - CONFIRM_AFTER_MS;
+    const from = this.countedTo;
     let moved = false;
+    let last = 0;
     while (this.flushed.length && this.flushed[0].at <= due) {
-      const { seq } = this.flushed.shift()!;
-      this.sent += 1;
+      const { seq, at } = this.flushed.shift()!;
+      if (seq > this.countedTo) { this.sent += 1; this.countedTo = seq; last = at; }
       if (seq > this.confirmed) { this.confirmed = seq; moved = true; }
     }
+    // Only the first count is noted, so a path that keeps failing repeats a record for UNANSWERED_MS and no longer.
+    if (this.countedTo > from) this.counted.push({ from, at: last });
+    this.forgetOld();
     if (moved) this.persistSoon();
     if (this.flushed.length) this.settleSoon();
+  }
+
+  private forgetOld() {
+    const since = Date.now() - UNANSWERED_MS;
+    while (this.counted.length && this.counted[0].at < since) this.counted.shift();
+  }
+
+  /** After an error: what was counted lately may never have arrived, so the cursor goes back over it. */
+  private goBack() {
+    this.forgetOld();
+    if (!this.counted.length || this.counted[0].from >= this.confirmed) return;
+    this.confirmed = this.counted[0].from;
+    this.persistSoon();
   }
 
   private settleSoon() {
@@ -208,6 +270,7 @@ class SyslogSink {
     // clock lands here too.
     const wait = this.retryAt - Date.now();
     if (wait > 0) { this.retryLater(wait); return; }
+    if (!this.readCa()) { this.retryLater(); return; }
     this.connecting = true;
     const onReady = () => { this.connecting = false; this.lastError = null; this.pump(); };
     const socket = this.transport === 'tls'
@@ -215,7 +278,8 @@ class SyslogSink {
       : tcpConnect({ host: this.host, port: this.port }, onReady);
     socket.unref();
     socket.setKeepAlive(true);
-    socket.on('error', (e) => { this.lastError = e.message; });
+    let failed = false;
+    socket.on('error', (e) => { failed = true; this.lastError = e.message; });
     // The far end closing its side is the connection ending: nothing more is written into it.
     socket.on('end', () => socket.destroy());
     socket.on('close', () => {
@@ -224,9 +288,11 @@ class SyslogSink {
       this.blocked = false;
       // Whatever this connection was handed and did not keep long enough to count goes again on the next one.
       this.flushed = [];
+      // A connection the far end closed was being answered, so what was counted on it stands.
+      if (failed) this.goBack(); else this.counted = [];
       this.written = this.confirmed;
       this.retryAt = Date.now() + 5_000;
-      if (this.queued) this.retryLater();
+      if (this.waiting.n) this.retryLater();
     });
     this.stream = socket;
   }
@@ -272,12 +338,14 @@ export function forwardAudit(ctx: AppContext, entry: ForwardedAudit) {
   }
 }
 
-export function auditForwardingStatus(ctx: AppContext): AuditForwardingStatus {
+export function auditForwardingStatus(ctx: AppContext, at = Date.now()): AuditForwardingStatus {
   const cfg = ctx.config.audit;
   const sink = sinkFor(ctx);
+  const waiting = sink?.waiting ?? { n: 0, since: null };
+  const late = waiting.since !== null && at - Date.parse(waiting.since) > LATE_AFTER_MS;
   return {
     stdout: cfg.stdout,
-    syslog: sink ? { target: sink.target, transport: sink.transport, connected: sink.connected, sent: sink.sent, dropped: sink.dropped, queued: sink.queued, lastError: sink.lastError } : null,
+    syslog: sink ? { target: sink.target, transport: sink.transport, connected: sink.connected, sent: sink.sent, dropped: sink.dropped, queued: waiting.n, waitingSince: waiting.since, late, lastError: sink.lastError } : null,
   };
 }
 

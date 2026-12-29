@@ -6,14 +6,14 @@ import type {
   ActivityImportScreen, CareerSummaryFilters, CareerTable, ImportScreenRow, OwnActivities, ProjectChoices, RecordListCount, RecordListFilters, RecordListPage, RecordListSummaries, RecordListTable,
   TaskCountFilters,
 } from '../../../shared/recordLists';
-import type { CareerOverview, CareerStep, Contribution, DraftFromWork, DutyPage, DutySummary, RecordDraft, RecordPractice, RecordSummary, SavedDraft } from '../../../shared/api/record';
+import type { CareerOverview, CareerStep, ContributionPage, DraftFromWork, DutyPage, DutySummary, RecordDraft, RecordPractice, RecordSummary, SavedDraft } from '../../../shared/api/record';
 import { api, qs, request } from './client.ts';
 
 export const recordPractice = () => api.get<RecordPractice>('/record/practice');
 export const recordSummary = (params: Record<string, string | undefined> = {}) => api.get<RecordSummary>(`/record/summary?${qs(params)}`);
 export const assignedWork = (options: { background?: boolean; signal?: AbortSignal } = {}) =>
   request<AssignedItem[]>('GET', '/record/assigned', undefined, { signal: options.signal, ...(options.background ? { headers: { 'x-vantage-background': '1' } } : {}) });
-export const contributions = (params: Record<string, string | undefined> = {}) => api.get<Contribution[]>(`/record/contributions?${qs(params)}`);
+export const contributions = (params: Record<string, string | undefined> = {}, offset?: number) => api.get<ContributionPage>(`/record/contributions?${qs({ ...params, offset: offset || undefined })}`);
 export const recordTimeline = (params: Record<string, string | undefined> = {}) => api.get<TimelineResponse>(`/record/timeline?${qs(params)}`);
 export const moveCandidates = () => api.get<MoveCandidatesResponse>('/record/move-candidates');
 // Duty (ADR-0023): what the form records it with, for oneself or a Marine one may record it for, and the activities that read like duty.

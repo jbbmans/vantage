@@ -9,7 +9,7 @@ import type { Tone } from './landingCopy';
  * shows.
  */
 
-const TABS = [['today', 'Today'], ['queue', 'Work queue'], ['proc', 'Procedures'], ['log', 'Quick Log'], ['rec', 'Records'], ['rep', 'Report Studio']] as const;
+const TABS = [['today', 'Today'], ['queue', 'Work queue'], ['proc', 'Procedures'], ['log', 'Quick Log'], ['rec', 'Records'], ['rep', 'Written reports']] as const;
 type TabId = (typeof TABS)[number][0];
 
 const TODAY: Array<[string, Tone, string, string]> = [
@@ -75,10 +75,10 @@ function TodayPanel() {
         <div className="ps-d-bar">Finance section /<b>Today</b></div>
         <div className="ps-d-pad">
           <div className="ps-d-stats">
-            <div><span>Needs you</span><b>7</b></div>
+            <div><span>Unassigned</span><b>4</b></div>
             <div><span>Overdue</span><b className="is-red">1</b></div>
-            <div><span>Waiting on others</span><b>5</b></div>
-            <div><span>Resolved this week</span><b className="is-green">14</b></div>
+            <div><span>Blocked</span><b>1</b></div>
+            <div><span>Waiting</span><b>5</b></div>
           </div>
           <div className="ps-d-sub">Needs you, in one order</div>
           <div className="ps-d-list">
@@ -147,7 +147,7 @@ function ProcPanel({ step, onStep }: { step: number; onStep: (i: number) => void
           </div>
         </div>
       </div>
-      <Desc title="Twelve guided procedures" text="From the 2-Way UMT to closing out an award, every step is cited, with conditional branches, evidence gates and exact-cent calculations." more="The 2-Way UMT is a validated workflow, checked by a serving Financial Management Resource Analyst. Only a PASSED funds check lets you submit. Choose any step." />
+      <Desc title="Twelve guided procedures" text="From the 2-Way UMT to closing out an award, every step is cited, with conditional branches, evidence gates and exact-cent calculations." more="The 2-Way UMT was validated by one serving Financial Management Resource Analyst, the product owner. It is not an approved command SOP. Only a PASSED funds check lets you submit. Choose any step." />
     </>
   );
 }
@@ -214,10 +214,10 @@ function ReportPanel() {
           <span className="ps-d-rev">Revision 1 · Dec 1<small>First draft</small></span>
           <span className="ps-fill" />
           <b>Export</b>
-          <span className="ps-d-chips"><Tag tone="gray">Text</Tag><Tag tone="gray">CSV</Tag><Tag tone="gray">PDF</Tag></span>
+          <span className="ps-d-chips"><Tag tone="gray">Text</Tag></span>
         </div>
       </div>
-      <Desc title="Report Studio" text="Reports kept with their revisions, exported as text, CSV or PDF." more="Every PDF is tagged for screen readers, keeps its text inside its boxes, and carries its handling marking on every page." />
+      <Desc title="Written reports" text="Reports kept with their revisions, exported as text." more="Every PDF from the Report library is tagged for screen readers, keeps its text inside its boxes, and carries its handling marking on every page." />
     </>
   );
 }

@@ -1,4 +1,5 @@
 import { Skeleton } from '@/components/ui/primitives';
+import { Failed } from '@/components/Failed';
 import { TodayLayoutPanel, type TodayLayoutSource } from '@/components/TodayLayoutEditor';
 import * as api from '@/lib/api';
 import { useAdmin } from './useAdmin';
@@ -13,10 +14,11 @@ const SETTINGS = ['todayLayout'] as const;
  * chosen one. A setting with a history, like any other.
  */
 export function TodayPage() {
-  const { data, isPending, refetch } = useAdmin('overview', api.platformOverview);
+  const { data, isPending, error, refetch } = useAdmin('overview', api.platformOverview);
   const latest = usePlatformLatest(SETTINGS);
   const can = usePlatformCan();
-  if (isPending || !data?.runtime) return <Skeleton className="h-64" />;
+  if (isPending) return <Skeleton className="h-64" />;
+  if (!data?.runtime) return <Failed error={error} retry={() => refetch()} />;
   const source: TodayLayoutSource = {
     saved: data.runtime.todayLayout ?? null,
     follow: { layout: DEFAULT_TODAY_LAYOUT, whose: 'Vantage’s' },

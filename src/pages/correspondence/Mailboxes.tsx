@@ -7,6 +7,8 @@ import { useToast } from '@/components/ui/toast';
 import { DateText } from '@/components/common';
 import { useConnectors, correspondenceKeys } from '@/lib/queries';
 import * as api from '@/lib/api';
+import { readFailed } from '@/lib/loadState';
+import { MAILBOX_LABEL_MAX } from '../../../shared/api/correspondence';
 
 const MAILBOX_RETURN: Record<string, string> = {
   signed_out: 'Your Vantage session ended during the Microsoft sign-in. Sign in again and authorize the mailbox again.',
@@ -76,7 +78,7 @@ export function Mailboxes() {
               options={(connectors.data?.clouds || []).map((c) => ({ value: c.value, label: c.label }))}
             />
           </Field>
-          <Field label="Mailbox address" required hint="the sign-in must match it"><Input type="email" value={label} onChange={(e) => setLabel(e.target.value)} placeholder="g8.budget@usmc.mil" /></Field>
+          <Field label="Mailbox address" required hint="the sign-in must match it"><Input type="email" value={label} maxLength={MAILBOX_LABEL_MAX} onChange={(e) => setLabel(e.target.value)} placeholder="g8.budget@usmc.mil" /></Field>
           <Button variant="primary" size="sm" loading={busy === 'add'} onClick={add}><Plug className="h-3.5 w-3.5" />Add mailbox</Button>
           <p className="text-xs leading-relaxed text-ink-3">
             Vantage asks for {(connectors.data?.scopes || []).join(', ') || 'read-only'} and nothing else, and refuses a grant that is broader. It never
@@ -86,7 +88,7 @@ export function Mailboxes() {
       </Panel>
 
       <Panel title="Mailboxes">
-        {connectors.isPending ? <Skeleton className="h-20" /> : connectors.isError ? (
+        {connectors.isPending ? <Skeleton className="h-20" /> : readFailed(connectors) ? (
           <EmptyState icon={ShieldAlert} title="Mailboxes could not load" description={api.errorText(connectors.error)} action={<Button size="sm" onClick={() => connectors.refetch()}>Try again</Button>} />
         ) : connectors.data?.connectors.length ? (
           <ul className="space-y-2">
@@ -106,7 +108,8 @@ export function Mailboxes() {
                       </p>
                     </div>
                     <div className="flex flex-wrap gap-1.5">
-                      {c.status === 'connected' ? (
+                      {/* A failed sync keeps the sign-in, so it is tried again rather than authorized again. */}
+                      {c.status === 'connected' || c.status === 'error' ? (
                         <>
                           <Button size="xs" loading={busy === `sync:${id}`} onClick={() => act(`sync:${id}`, async () => {
                             const r = await api.syncConnector(id, { visibility: 'private' });

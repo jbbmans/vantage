@@ -3,6 +3,7 @@ import { issueToken, revokeTokens } from '../auth/tokens.ts';
 import { SIGN_IN_SUBJECT, signInMessage } from './mailMessages.ts';
 import { notSentMessage } from './email.ts';
 import { audit } from './audit.ts';
+import { restoreHistory } from './restoreLog.ts';
 import type { SignInAudience, SignInResult } from '../../shared/api/orgs.ts';
 
 /**
@@ -27,7 +28,11 @@ const IN_ORG = 'AND u.id IN (SELECT um.user_id FROM unit_members um JOIN units u
 /** Every active member of the organization but the sender, split by whether there is an address to send to. */
 export function signInAudience(ctx: AppContext, actorId: string, orgId: string): SignInAudience {
   const rows = ctx.db.prepare(`${ACCOUNT_SQL} ${IN_ORG} AND u.id <> ? ORDER BY u.last_name COLLATE NOCASE, u.first_name COLLATE NOCASE`).all(orgId, actorId) as Account[];
-  const shape = (a: Account) => ({ id: a.id, username: a.username, name: `${a.rank_abbr ? `${a.rank_abbr} ` : ''}${a.last_name}, ${a.first_name}`, email: a.email, last_login_at: a.last_login_at, must_change_password: Boolean(a.must_change_password), sent_at: a.sent_at });
+  // A restore, or an archive loaded here, ends every open link: details sent before it still count only for whoever
+  // signed in with them. One put back by hand kept the links in its file.
+  const restoredAt = restoreHistory(ctx.db).filter((r) => r.method !== 'detected').at(-1)?.at;
+  const sentAt = (a: Account) => (restoredAt && a.sent_at && a.sent_at < restoredAt && !(a.last_login_at && a.last_login_at > a.sent_at) ? null : a.sent_at);
+  const shape = (a: Account) => ({ id: a.id, username: a.username, name: `${a.rank_abbr ? `${a.rank_abbr} ` : ''}${a.last_name}, ${a.first_name}`, email: a.email, last_login_at: a.last_login_at, must_change_password: Boolean(a.must_change_password), sent_at: sentAt(a) });
   return {
     emailEnabled: ctx.mailer.enabled,
     provider: ctx.mailer.provider,
@@ -75,13 +80,16 @@ export async function sendSignInDetails(ctx: AppContext, sender: SessionUser, us
   const { token } = issueToken(ctx, 'reset', { userId: account.id, email: account.email, ttlMinutes: SIGN_IN_LINK_HOURS * 60, createdBy: sender.id, payload: { purpose: 'sign_in', ip: ip ?? null } });
   const url = `${ctx.config.urls.app}/reset?token=${encodeURIComponent(token)}`;
   const mail = composeSignInMail(ctx, account, sender, url, expiresAt);
-  const result = await ctx.mailer.send({ to: account.email, subject: mail.subject, text: mail.text, html: mail.html, kind: 'sign_in', userId: account.id, orgId, actorId: sender.id });
-  // An undelivered link is one nobody should hold.
-  if (!result.ok) revokeTokens(ctx, 'reset', account.id);
-  const status = !result.ok ? 'failed' : result.queued ? 'queued' : 'sent';
-  // The Unit Manager, and the Unit Instance's trail, get what they can act on; a provider's own words stay in the mail log.
-  const shown = result.ok ? null : notSentMessage(result, 'The sign-in details');
-  // Sent by Vantage support (no Unit Instance) it is enterprise administration; by a Unit Manager, unit administration.
-  audit(ctx, { actor_id: sender.id, action: 'sign_in_details_sent', category: orgId ? undefined : 'enterprise', entity: 'user', entity_id: account.id, subject_id: account.id, org_id: orgId, detail: `${account.username}; ${status}${shown ? `; ${shown.slice(0, 200)}` : ''}`, ip });
-  return { id: account.id, status, ...(shown ? { error: shown } : {}) };
+  // The entry says how the mail went, so it follows it. A link the mail log or the trail cannot name opens nothing.
+  try {
+    const result = await ctx.mailer.send({ to: account.email, subject: mail.subject, text: mail.text, html: mail.html, kind: 'sign_in', userId: account.id, orgId, actorId: sender.id, linkExpiresAt: expiresAt.toISOString() });
+    // An undelivered link is one nobody should hold.
+    if (!result.ok) revokeTokens(ctx, 'reset', account.id);
+    const status = !result.ok ? 'failed' : result.queued ? 'queued' : 'sent';
+    // The Unit Manager, and the Unit Instance's trail, get what they can act on; a provider's own words stay in the mail log.
+    const shown = result.ok ? null : notSentMessage(result, 'The sign-in details');
+    // Sent by Vantage support (no Unit Instance) it is enterprise administration; by a Unit Manager, unit administration.
+    audit(ctx, { actor_id: sender.id, action: 'sign_in_details_sent', category: orgId ? undefined : 'enterprise', entity: 'user', entity_id: account.id, subject_id: account.id, org_id: orgId, detail: `${account.username}; ${status}${shown ? `; ${shown.slice(0, 200)}` : ''}`, ip });
+    return { id: account.id, status, ...(shown ? { error: shown } : {}) };
+  } catch (error) { revokeTokens(ctx, 'reset', account.id); throw error; }
 }

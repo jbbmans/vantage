@@ -11,6 +11,7 @@ import { keys, useIdentity, usePrefs } from '@/lib/queries';
 import { usePeriodParam } from '@/lib/usePeriodParam';
 import { periodQuery } from '@/lib/periodParams';
 import * as api from '@/lib/api';
+import { readFailed } from '@/lib/loadState';
 import { formatStamp } from '@/lib/utils';
 import { DEFAULT_PERIOD, PERIOD_OPTIONS, formatDate, NO_VALUE, type PeriodKey } from '../../shared/metrics';
 import { REPORT_FILE_LABELS } from '../../shared/reportCatalog';
@@ -91,7 +92,7 @@ export default function MarineStatisticsView({ userId, instances = [], picker = 
         )}
         {files.length > 0 && <div className="sm:ml-auto"><DownloadMenu choices={files} label="Export statistics" /></div>}
       </div>
-      {query.isPending ? <Skeleton className="h-96" /> : query.isError ? <QueryFailure error={query.error} onRetry={() => query.refetch()} what="The statistics" /> : s && (
+      {query.isPending ? <Skeleton className="h-96" /> : readFailed(query) ? <QueryFailure error={query.error} onRetry={() => query.refetch()} what="The statistics" /> : s && (
         <>
           <p className="flex items-start gap-2 rounded-md border border-line bg-surface-2 px-3 py-2 text-xs text-ink-2">
             <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-ink-3" aria-hidden />

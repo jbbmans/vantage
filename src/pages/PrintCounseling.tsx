@@ -3,6 +3,7 @@ import { useQuery } from '@tanstack/react-query';
 import { useParams, useSearchParams } from 'react-router-dom';
 import { ArrowLeft, Download, Printer } from 'lucide-react';
 import { Button, EmptyState, Skeleton } from '@/components/ui/primitives';
+import { isWithdrawn } from '@/lib/loadState';
 import { useToast } from '@/components/ui/toast';
 import { withSudo } from '@/components/SudoDialog';
 import { CounselingWorksheet } from '@/components/Counseling';
@@ -20,7 +21,7 @@ export default function PrintCounseling() {
   const toast = useToast();
   const revision = Number(search.get('revision')) || null;
   const autoprint = search.get('autoprint') === '1';
-  const { data: doc, error, isPending } = useQuery({ queryKey: ['counseling-worksheet', id, 'print', revision], queryFn: () => api.counselingWorksheet(id, { revision, purpose: 'print' }), staleTime: Infinity, gcTime: 0, refetchOnWindowFocus: false, retry: false });
+  const { data: doc, error, isPending, refetch } = useQuery({ queryKey: ['counseling-worksheet', id, 'print', revision], queryFn: () => api.counselingWorksheet(id, { revision, purpose: 'print' }), staleTime: Infinity, gcTime: 0, refetchOnWindowFocus: false, retry: false });
   const [downloading, setDownloading] = useState(false);
   const printed = useRef(false);
   // The reader's own EDIPI box is empty: they type it first, and it saves to their profile (ADR-0033). Print and the PDF
@@ -58,7 +59,7 @@ export default function PrintCounseling() {
       )}
       <main id="main" className="report-print-sheet cw-sheet">
         {isPending ? <div aria-busy="true"><h1 className="sr-only">Preparing the worksheet</h1><Skeleton className="h-10 w-72" /><Skeleton className="mt-4 h-64" /></div>
-          : error || !doc ? <><h1 className="sr-only">Worksheet not available</h1><EmptyState title="Could not prepare the worksheet" description={api.errorText(error)} /></>
+          : error || !doc ? <><h1 className="sr-only">Worksheet not available</h1><EmptyState title="Could not prepare the worksheet" description={api.errorText(error)} action={isWithdrawn(error) ? undefined : <Button onClick={() => refetch()}>Try again</Button>} /></>
             : <CounselingWorksheet doc={doc} variant="print" />}
       </main>
     </div>

@@ -12,6 +12,7 @@ import { Appearance } from './settings/Appearance';
 import { NotificationsTab } from './settings/NotificationsTab';
 import { DataTab } from './settings/DataTab';
 import { SETTINGS_SECTIONS } from '@/config/settingsSections';
+import { isCardUsername } from '../../shared/cardUsername';
 
 const SECTIONS = SETTINGS_SECTIONS;
 
@@ -32,7 +33,7 @@ export default function Settings() {
   return (
     <div className="page page-narrow">
       {/* The page is Settings, as the menu and the tab name it; whose settings they are is the line beneath. */}
-      <PageHeader eyebrow="Settings" title="Settings" lede={`${identity.user.first_name} ${identity.user.last_name} · @${identity.user.username}${identity.user.rank ? ` · ${identity.user.rank.name}` : ''}`} />
+      <PageHeader eyebrow="Settings" title="Settings" lede={`${identity.user.first_name} ${identity.user.last_name}${isCardUsername(identity.user.username) ? '' : ` · @${identity.user.username}`}${identity.user.rank ? ` · ${identity.user.rank.name}` : ''}`} />
       {identity.user.must_change_password ? <div className="mb-4 rounded-lg border border-warn/40 bg-warn/10 px-3 py-2 text-sm text-ink">You signed in with a temporary password. Set a new one under Security before doing anything else.</div> : null}
       <Tabs value={shown} onChange={setTab} className="mb-4" label="Settings sections" panel={panel} tabs={SECTIONS} />
       <TabPanel id={panel} value={shown}>

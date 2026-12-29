@@ -84,7 +84,8 @@ export function buildFinancial(ctx: AppContext, user: SessionUser, t: ReportTarg
       'Amounts are added as each document records them. A document does not say what kind of amount it holds, so read totals with the documents behind them.',
       'A document is in the period when it was open on any day of it. Open now, the amount open, overdue and age are as of today.',
       ...(openRead.cut ? [`Only the ${LIMIT_WORDS} open documents due soonest are in the tables and the median age; the figures for open now count every one.`] : []),
-      ...(liveRead.cut ? [cutNote('documents open in the period')] : []),
+      // A document still open is in every period that ends today, so when those alone pass the cap no shorter one helps.
+      ...(liveRead.cut ? [cutNote('documents open in the period', { dated: !openRead.cut })] : []),
     ],
     filters: procedureFilter(q),
   };

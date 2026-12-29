@@ -3,16 +3,18 @@ import type { AppContext, SessionUser } from '../context.ts';
 import { can, PERMISSIONS, positionIn, scopeFor, scopesFor, isUnitOwner, orgOfUnit, detailUnitsFor, subtreeIds, unitTree, seatedLeader, sameInstance, type Scope } from '../authz/scope.ts';
 import { badRequest, conflict, forbidden, notFound, HttpError, isBoundaryRefusal } from '../lib/errors.ts';
 import { newId, now } from '../lib/ids.ts';
+import { chosenUsername, holdsName, namesOf } from '../lib/people.ts';
 import { audit } from './audit.ts';
 import { notify } from './notifications.ts';
 import { getUnit, moveMember, primaryOrgOf, setPrimaryUnit } from './org.ts';
 import { membershipHistory, noteMembershipChangesBy } from './membership.ts';
 import { sourcedFieldsFor } from './personnel.ts';
+import { BULK_PERSONNEL_LIMIT } from '../../shared/bulkWork.ts';
 import { isoDate } from '../../shared/schemas.ts';
 import { ORG_ROLES, type OrgRole } from '../../shared/permissions.ts';
 import { timeframeProblems, type TimeframedTable } from '../../shared/timeframe.ts';
 import type {
-  AccountStatus, PersonnelAssignment, PersonnelBulkResponse, PersonnelEvent, PersonnelInstance, PersonnelPersonRef, PersonnelRecordResponse,
+  AccountStatus, AssignmentPresent, PersonnelAssignment, PersonnelBulkResponse, PersonnelEvent, PersonnelInstance, PersonnelPersonRef, PersonnelRecordResponse,
   PersonnelResponsibility, PersonnelRosterResponse, PersonnelRosterRow,
 } from '../../shared/types.ts';
 import type { SupervisorCandidates } from '../../shared/api/org.ts';
@@ -446,15 +448,15 @@ const SUPERVISOR_CHOICES = 10;
 export function supervisorCandidates(ctx: AppContext, scope: Scope, unitId: string, q: string, exceptId: string | null): SupervisorCandidates {
   if (!can(scope, PERMISSIONS.MANAGE_MEMBERS, unitId)) throw forbidden('You cannot manage members in that unit.');
   const orgId = orgOfUnit(ctx, unitId);
-  const term = q.trim().toLowerCase().slice(0, 40);
-  if (!orgId || term.length < 2) return { results: [], more: false };
-  const pattern = `${term.replace(/[\\%_]/g, '\\$&')}%`;
+  const typed = q.trim().slice(0, 60);
+  if (!orgId || typed.length < 2) return { results: [], more: false };
+  const named = holdsName(`${namesOf('u')} || ' ' || coalesce(${chosenUsername('u')}, '')`, typed, { begins: true });
   const units = scope.viewableUnitIds.filter((u) => scope.unitOrg[u] === orgId);
   const rows = ctx.db.prepare(`SELECT DISTINCT u.id, u.first_name, u.last_name, r.abbr AS rank_abbr, r.sort FROM users u LEFT JOIN ranks r ON r.id = u.rank_id
       JOIN unit_members um ON um.user_id = u.id
      WHERE u.active = 1 AND um.unit_id IN (SELECT value FROM json_each(?)) AND u.id IS NOT ?
-       AND (u.last_name LIKE ? ESCAPE '\\' COLLATE NOCASE OR u.first_name LIKE ? ESCAPE '\\' COLLATE NOCASE OR u.username LIKE ? ESCAPE '\\')
-     ORDER BY r.sort DESC, u.last_name, u.first_name, u.id LIMIT ?`).all(JSON.stringify(units), exceptId, pattern, pattern, pattern, SUPERVISOR_CHOICES + 1)
+       AND ${named.sql}
+     ORDER BY r.sort DESC, u.last_name, u.first_name, u.id LIMIT ?`).all(JSON.stringify(units), exceptId, ...named.params, SUPERVISOR_CHOICES + 1)
     .map((row) => { const { sort: _sort, ...ref } = row as PersonnelPersonRef & { sort: number | null }; return ref; });
   return { results: rows.slice(0, SUPERVISOR_CHOICES), more: rows.length > SUPERVISOR_CHOICES };
 }
@@ -471,8 +473,26 @@ export const assignmentSchema = z.object({
   supervisor_id: z.string().max(64).nullish(),
   checked_in_on: day.optional(),
   reason: z.string().trim().max(200).nullish(),
+  /** What the form showed for the fields it changes, when it says: one that has moved since is refused, not replaced. */
+  was: z.object({
+    billet: z.string().max(200).nullable(), billet_id: z.string().max(64).nullable(), assignment_start: day, assignment_end: day,
+    supervisor_id: z.string().max(64).nullable(), checked_in_on: day,
+  }).partial().optional(),
 });
 export type AssignmentChange = z.infer<typeof assignmentSchema>;
+
+type AssignmentValues = Record<keyof NonNullable<AssignmentChange['was']>, string | null>;
+/** What is compared as one: a billet is its title and its place on the unit's list together. */
+const COMPARED: ReadonlyArray<ReadonlyArray<keyof AssignmentValues>> = [['billet', 'billet_id'], ['assignment_start'], ['assignment_end'], ['supervisor_id'], ['checked_in_on']];
+/**
+ * The fields this change sets that someone else changed after its form was opened (ADR-0017 §5): the second of two
+ * leaders is told what the first set and decides again, rather than replacing it unseen. A field that already holds
+ * what is asked for is no conflict, so a request sent again after a lost answer goes through.
+ */
+function movedSince(was: Partial<AssignmentValues>, current: AssignmentValues, wanted: { [K in keyof AssignmentValues]: string | null | undefined }): Array<keyof AssignmentValues> {
+  const differs = (said: string | null | undefined, f: keyof AssignmentValues) => said !== undefined && (said || null) !== (current[f] || null);
+  return COMPARED.filter((group) => group.some((f) => differs(wanted[f], f)) && group.some((f) => wanted[f] !== undefined && differs(was[f], f))).flat();
+}
 
 /** Fields only someone else may change: one's own billet and primary unit stay one's own to correct. */
 const OTHERS_ONLY = ['billet_id', 'assignment_start', 'assignment_end', 'supervisor_id', 'checked_in_on'] as const;
@@ -523,6 +543,22 @@ export function changeAssignment(ctx: AppContext, c: ChangeContext, unitId: stri
   const mark = personnelMark(ctx);
   const since = now();
   ctx.db.transaction(() => {
+    const rec = orgId && (supervisor !== undefined || body.checked_in_on !== undefined)
+      ? ctx.db.prepare('SELECT supervisor_id, checked_in_on FROM personnel_records WHERE org_id = ? AND user_id = ?').get(orgId, userId) as { supervisor_id: string | null; checked_in_on: string | null } | undefined
+      : undefined;
+    if (body.was) {
+      const fields = movedSince(body.was, { ...current, supervisor_id: rec?.supervisor_id ?? null, checked_in_on: rec?.checked_in_on ?? null },
+        { billet, billet_id: billetId, assignment_start: body.assignment_start, assignment_end: body.assignment_end, supervisor_id: supervisor, checked_in_on: body.checked_in_on });
+      if (fields.length) {
+        const present: AssignmentPresent = {};
+        for (const f of fields) {
+          if (f === 'supervisor_id') present.supervisor = peopleById(ctx, [rec?.supervisor_id]).get(rec?.supervisor_id ?? '') ?? null;
+          else if (f === 'checked_in_on') present.checked_in_on = rec?.checked_in_on ?? null;
+          else present[f] = current[f];
+        }
+        throw conflict('Someone changed this assignment after you opened it, so nothing was saved. Open it again to see what it says now.', 'assignment_changed', { current: present });
+      }
+    }
     const sets: string[] = []; const vals: unknown[] = [];
     const put = (column: string, value: unknown, was: unknown) => { if (value !== undefined && value !== was) { sets.push(`${column} = ?`); vals.push(value); changed.push(column); } };
     put('billet', billet, current.billet);
@@ -540,7 +576,6 @@ export function changeAssignment(ctx: AppContext, c: ChangeContext, unitId: stri
     }
     if (body.primary && !current.is_primary) { setPrimaryUnit(ctx, userId, unitId); changed.push('primary'); }
     if (orgId && (supervisor !== undefined || body.checked_in_on !== undefined)) {
-      const rec = ctx.db.prepare('SELECT supervisor_id, checked_in_on FROM personnel_records WHERE org_id = ? AND user_id = ?').get(orgId, userId) as { supervisor_id: string | null; checked_in_on: string | null } | undefined;
       const next = {
         supervisor_id: supervisor === undefined ? rec?.supervisor_id ?? null : supervisor,
         checked_in_on: body.checked_in_on === undefined ? rec?.checked_in_on ?? null : body.checked_in_on,
@@ -662,7 +697,7 @@ export function endSupervisionsOf(ctx: AppContext, userId: string, actorId: stri
 
 export const BULK_ACTIONS = ['supervisor', 'checked_in', 'assignment_start', 'assignment_end', 'billet', 'responsibility', 'move'] as const;
 export const bulkSchema = z.object({
-  items: z.array(z.object({ user_id: z.string().max(64), unit_id: z.string().max(64) })).min(1, 'Choose at least one Marine.').max(200, 'At most 200 Marines at once.'),
+  items: z.array(z.object({ user_id: z.string().max(64), unit_id: z.string().max(64) })).min(1, 'Choose at least one Marine.').max(BULK_PERSONNEL_LIMIT, `At most ${BULK_PERSONNEL_LIMIT} Marines at once.`),
   action: z.enum(BULK_ACTIONS),
   /** A user id (supervisor), a date (checked_in, assignment_start, assignment_end), a billet id, a responsibility's title or a unit id (move); null clears. */
   value: z.string().trim().max(80).nullable(),

@@ -21,8 +21,8 @@ export default function Login({ serverError, onRetry, variant = 'app' }: { serve
   const faceName = variant === 'admin' ? 'Vantage Administrator console' : 'Unit Manager console';
   const loginState = useLoginState(owners);
   const {
-    ranks, status, keepStatus, statusError, setStatusError, mode, setMode, securityReport, busy, error, setError, fieldErrors, showPassword, setShowPassword,
-    form, setForm, tokenInfo, theme, setConsented, gated, set, notices, noticesAt,
+    ranks, status, keepStatus, statusError, setStatusError, mode, goTo, heading: headingRef, securityReport, busy, error, setError, fieldErrors, card, showPassword, setShowPassword,
+    form, setForm, tokenInfo, linkError, checking, checkLink, theme, agree, gated, set, notices, noticesAt,
   } = loginState;
   const {
     noPassword, submitLogin, submitMfa, submitSetup, submitRegister, submitForgot, submitHelp, submitReset, submitInvite, cac, organization, passkey, toggleTheme,
@@ -37,7 +37,8 @@ export default function Login({ serverError, onRetry, variant = 'app' }: { serve
     setup: ['First launch', 'Set up Vantage', 'Create the first Lead Vantage Administrator account and the first Unit Instance. This only happens once.'],
     register: ['Join Vantage', 'Create your account', 'Then join your unit with a join code or invitation from your leader.'],
     forgot: ['Account recovery', 'Reset your password', 'Enter your username or email. If email is configured, a one-time link follows.'],
-    reset: tokenInfo?.purpose === 'sign_in'
+    reset: noPassword ? ['Account recovery', 'Passwords are off', 'This link was made to choose a password, and Vantage does not use one here.']
+      : tokenInfo?.purpose === 'sign_in'
       ? ['Welcome to Vantage', 'Choose your password', `You sign in as ${tokenInfo.username}. Choose a password to finish; you are signed in as soon as it is saved.`]
       : ['Account recovery', 'Choose a new password', tokenInfo?.email ? `Resetting the account for ${tokenInfo.email}.` : 'This link works once and expires after 30 minutes.'],
     help: ['Account recovery', 'Ask for help', 'Tell the people who run Vantage here what is wrong. You need no account to ask, and nobody will ever ask for your password.'],
@@ -76,16 +77,16 @@ export default function Login({ serverError, onRetry, variant = 'app' }: { serve
             <span>{owners ? faceName : status?.displayName && status.displayName !== 'Vantage' ? 'Powered by Vantage' : 'Performance · Productivity · Readiness'}</span>
           </div>
 
-          <div className="auth-card">
+          <div ref={card} className="auth-card">
             {mode !== 'login' && mode !== 'setup' && (
-              <button type="button" onClick={() => { setMode('login'); setError(''); }} className="auth-back">
+              <button type="button" onClick={() => goTo('login')} className="auth-back">
                 <ArrowLeft /> Back to sign in
               </button>
             )}
 
             <div className="auth-heading-block">
               <p className="auth-eyebrow">{heading[mode][0]}</p>
-              <h1 id="auth-heading">{heading[mode][1]}</h1>
+              <h1 id="auth-heading" ref={headingRef} tabIndex={-1} className="outline-none">{heading[mode][1]}</h1>
               <p>{heading[mode][2]}</p>
             </div>
 
@@ -109,32 +110,39 @@ export default function Login({ serverError, onRetry, variant = 'app' }: { serve
             {api.signOutPending() && <div role="status" className="auth-notice warn compact">You are signed out on this device. Vantage could not reach the server to end your session there. It ends it as soon as the connection returns, and the session ends on its own once idle.</div>}
             {error && <div role="alert" className="auth-notice error compact">{error}</div>}
 
-            {gated && <ConsentForm status={status} setConsented={setConsented} />}
+            {!gated && linkError && (mode === 'invite' || (mode === 'reset' && !noPassword)) && (
+              <div role="alert" className="auth-notice error">
+                <WifiOff /><span>This link could not be checked. {linkError}</span>
+                <Button size="xs" loading={checking} onClick={() => checkLink(true)}>Retry</Button>
+              </div>
+            )}
+
+            {gated && <ConsentForm status={status} agree={agree} />}
 
             {!gated && (mode === 'login' || mode === 'invite') && noPassword && (
-              <OrganizationSignIn status={status} busy={busy} offline={offline} organization={organization} cac={cac} owners={owners} setMode={setMode} />
+              <OrganizationSignIn status={status} busy={busy} offline={offline} organization={organization} cac={cac} owners={owners} goTo={goTo} />
             )}
 
             {!gated && mode === 'login' && !noPassword && (
               <PasswordSignIn
-                submitLogin={submitLogin} fieldErrors={fieldErrors} form={form} set={set} passwordInput={passwordInput} setMode={setMode} status={status} owners={owners}
+                submitLogin={submitLogin} fieldErrors={fieldErrors} form={form} set={set} passwordInput={passwordInput} goTo={goTo} status={status} owners={owners}
                 busy={busy} offline={offline} organization={organization} passkey={passkey} cac={cac}
               />
             )}
 
             {!gated && mode === 'mfa' && (
-              <MfaForm submitMfa={submitMfa} form={form} set={set} busy={busy} />
+              <MfaForm submitMfa={submitMfa} form={form} set={set} setForm={setForm} setError={setError} busy={busy} />
             )}
 
             {!gated && (mode === 'setup' || mode === 'register' || (mode === 'invite' && !noPassword)) && (
               <AccountForm
-                mode={mode} submitSetup={submitSetup} submitRegister={submitRegister} submitInvite={submitInvite} tokenInfo={tokenInfo} setMode={setMode} setError={setError}
+                mode={mode} submitSetup={submitSetup} submitRegister={submitRegister} submitInvite={submitInvite} tokenInfo={tokenInfo} goTo={goTo}
                 status={status} fieldErrors={fieldErrors} form={form} set={set} ranks={ranks} setForm={setForm} passwordInput={passwordInput} gated={gated} busy={busy}
               />
             )}
 
             {!gated && mode === 'forgot' && (
-              <ForgotForm submitForgot={submitForgot} form={form} set={set} status={status} busy={busy} setMode={setMode} />
+              <ForgotForm submitForgot={submitForgot} form={form} set={set} fieldErrors={fieldErrors} status={status} busy={busy} goTo={goTo} />
             )}
 
             {!gated && mode === 'help' && (
@@ -142,7 +150,7 @@ export default function Login({ serverError, onRetry, variant = 'app' }: { serve
             )}
 
             {!gated && mode === 'reset' && (
-              <ResetForm submitReset={submitReset} tokenInfo={tokenInfo} fieldErrors={fieldErrors} passwordInput={passwordInput} form={form} busy={busy} />
+              <ResetForm submitReset={submitReset} noPassword={noPassword} tokenInfo={tokenInfo} fieldErrors={fieldErrors} passwordInput={passwordInput} form={form} busy={busy} />
             )}
           </div>
 

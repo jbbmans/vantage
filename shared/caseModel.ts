@@ -100,6 +100,15 @@ export type EventKind = EntryKind | SystemKind;
 /** Research: finding out what is true. Counted as research contribution. */
 export const RESEARCH_KINDS: readonly EventKind[] = ['question', 'observation', 'finding', 'decision', 'note', 'calculation', 'action_recorded'];
 
+/**
+ * Bookkeeping: what moving, holding or importing a document writes down. No list of what a person did counts these. A sheet
+ * imported again writes source_revised in the importer's name on every document it changed, which is not work on them.
+ */
+export const NOT_CONTRIBUTION_KINDS: readonly EventKind[] = [
+  'claimed', 'released', 'assigned', 'claim_expired', 'created', 'procedure_applied', 'source_revised',
+  'stage_changed', 'waiting_started', 'waiting_ended', 'reopened',
+];
+
 export const EVENT_LABEL: Record<EventKind, string> = {
   question: 'Question', observation: 'Observation', finding: 'Finding', decision: 'Decision', note: 'Note',
   action_prepared: 'Prepared (not submitted)', action_submitted: 'Submitted', external_event: 'System reported',

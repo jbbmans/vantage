@@ -692,3 +692,33 @@ test('a Marine’s timezone is their own setting: a leader who keeps their profi
   assert.equal(zone().timezone, null);
 });
 
+
+test('a change made from a form opened before someone else changed the same field is refused, and names what the record says now', async () => {
+  // The unit's leader and a Unit Manager both opened Delta's assignment: no supervisor, billet typed in.
+  const path = `/api/org/units/G8/members/${delta.id}`;
+  await put(op.token, path, { supervisor_id: null, billet: 'Acting Clerk', checked_in_on: null });
+  const edits = () => audits('edit_membership').length;
+  assert.deepEqual((await put(op.token, path, { supervisor_id: charlie.id, was: { supervisor_id: null } })).body.changed, ['supervisor']);
+  const before = edits();
+  const late = await put(manager.token, path, { supervisor_id: bravo.id, was: { supervisor_id: null } });
+  assert.equal(late.status, 409, JSON.stringify(late.body));
+  assert.equal(late.body.code, 'assignment_changed');
+  assert.deepEqual(Object.keys(late.body.current), ['supervisor'], 'only what differs');
+  assert.equal(late.body.current.supervisor.id, charlie.id);
+  assert.equal(record(delta.id)!.supervisor_id, charlie.id, 'the first change stands');
+  assert.equal(edits(), before, 'and nothing was recorded as edited');
+  // Another field merges; the same choice, or the same request sent again after a lost answer, is no conflict; and one
+  // who has seen what the record says now may replace it.
+  assert.deepEqual((await put(manager.token, path, { checked_in_on: '2026-10-05', was: { checked_in_on: null } })).body.changed, ['checked_in']);
+  assert.deepEqual((await put(manager.token, path, { supervisor_id: charlie.id, was: { supervisor_id: null } })).body.changed, []);
+  assert.deepEqual((await put(manager.token, path, { supervisor_id: bravo.id, was: { supervisor_id: charlie.id } })).body.changed, ['supervisor']);
+
+  // A billet is its title and its place on the list together: the same title from the list is another billet.
+  const typed = { billet: 'Acting Clerk', billet_id: null };
+  assert.equal((await put(op.token, path, { billet_id: billetId, was: typed })).status, 200);
+  const retitled = await put(manager.token, path, { billet: 'Disbursing Clerk', assignment_end: '2027-12-31', was: { ...typed, assignment_end: null } });
+  assert.equal(retitled.status, 409, JSON.stringify(retitled.body));
+  assert.deepEqual(retitled.body.current, { billet: 'Disbursing Clerk', billet_id: billetId });
+  assert.deepEqual([member(delta.id, 'G8')!.billet_id, member(delta.id, 'G8')!.assignment_end], [billetId, null], 'refused whole');
+  assert.deepEqual((await put(manager.token, path, { billet_id: billetId, was: typed })).body.changed, []);
+});

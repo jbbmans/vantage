@@ -73,6 +73,8 @@ test('browser backups can be turned off, and when on every other owner hears abo
     const res = await closed.call('GET', '/api/platform/export', { token: op.token });
     assert.equal(res.status, 403);
     assert.equal(res.body.code, 'browser_backups_off');
+    assert.match(res.body.error, /VANTAGE_BROWSER_BACKUPS=true/, 'no script writes the archive, so the refusal names the setting that allows it');
+    assert.doesNotMatch(res.body.error, /on the server/);
   } finally { await closed.close(); }
 
   const open = await startApp();

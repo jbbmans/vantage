@@ -8,6 +8,8 @@ import { newId, now } from '../lib/ids.ts';
 import { canRead, finalCounselings, readableClause } from '../authz/records.ts';
 import { isRecordTable, hydrate } from './records.ts';
 import { trackOf } from './reports.ts';
+import { recordPeriodClause } from './timeframes.ts';
+import { counselingTypeLabel } from '../../shared/counseling.ts';
 import type { RecordTable } from '../../shared/schemas.ts';
 import type { ReportDraft, ReportRevision, RevisionListing, SavedSection, Section, SourceRef, SourceSnapshot, StaleSource } from '../../shared/api/misc.ts';
 
@@ -147,10 +149,11 @@ export function listDrafts(ctx: AppContext, user: SessionUser, scope: Scope, opt
 export const SOURCE_LIMIT = 400;
 
 /**
- * The records an author may cite in a package, newest first: the subject's, in the package's period, that the author
- * may read, final if a counseling, and of the package's Unit Instance when it is placed in a unit. Each of those is
- * decided in the read itself, before it is cut to SOURCE_LIMIT, so records one could never cite do not crowd out the
- * ones one may (ADR-0008, ADR-0027). The same checks run again on each row as it is offered.
+ * The records an author may cite in a package, newest first: the subject's, in the package's period by the one rule for
+ * that (ADR-0018: any day of a record, an award by its award date, a counseling by its one day), that the author may
+ * read, final if a counseling, and of the package's Unit Instance when it is placed in a unit. Each of those is decided
+ * in the read itself, before it is cut to SOURCE_LIMIT, so records one could never cite do not crowd out the ones one
+ * may (ADR-0008, ADR-0027). The same checks run again on each row as it is offered.
  */
 export function availableSources(ctx: AppContext, user: SessionUser, scope: Scope, draft: ReportDraft): SourceSnapshot[] {
   const out: SourceSnapshot[] = [];
@@ -158,8 +161,9 @@ export function availableSources(ctx: AppContext, user: SessionUser, scope: Scop
   const citable = citableIn(ctx, draft);
   for (const table of ['activities', 'trainings', 'awards', 'counselings'] as RecordTable[]) {
     const readable = readableClause(ctx, scope, user.id, 't', { counselor: table === 'counselings' });
-    const where = ['t.user_id = ?', 't.deleted_at IS NULL', 't.date >= ?', 't.date <= ?', readable.clause];
-    const params: unknown[] = [draft.subject_id, draft.period_start, draft.period_end, ...readable.params];
+    const period = recordPeriodClause(table, 't', draft.period_start, draft.period_end);
+    const where = ['t.user_id = ?', 't.deleted_at IS NULL', period.sql, readable.clause];
+    const params: unknown[] = [draft.subject_id, ...period.params, ...readable.params];
     if (table === 'counselings') where.push(finalCounselings('t'));
     // A unit with no Unit Instance matches no other unit, as sameInstance has it: only records placed in no unit remain.
     if (draft.unit_id) {
@@ -176,10 +180,32 @@ export function availableSources(ctx: AppContext, user: SessionUser, scope: Scop
   return out.sort((a, b) => String(b.date || '').localeCompare(String(a.date || '')));
 }
 
+/**
+ * The records a saved revision cites as they stand now, whether or not the list above still reaches them: one whose date
+ * was corrected to outside the period is still cited, and its author keeps, updates or removes it. The list's other
+ * checks hold, so a record the reader may no longer open is left out, and the revision's own snapshot stands for it.
+ */
+export function citedNow(ctx: AppContext, user: SessionUser, scope: Scope, draft: ReportDraft, saved: ReportRevision | null): SourceSnapshot[] {
+  if (!saved) return [];
+  const rows = citedRows(ctx, saved.source_snapshots);
+  const citable = citableIn(ctx, draft);
+  return saved.source_snapshots.flatMap((snap) => {
+    const row = rows.get(`${snap.table}:${snap.id}`);
+    return row && String(row.user_id) === draft.subject_id && canRead(scope, user.id, row as never) && citable(row) && settled(row) ? [snapshotOf(snap.table, row)] : [];
+  });
+}
+
+/**
+ * What a cited record is called: an activity's or course's title, an award's name, and a counseling by its kind, since it
+ * has neither. Never by its summary, which a shared report or its export would then carry.
+ */
+const titleOf = (table: RecordTable, row: Record<string, unknown>) =>
+  table === 'counselings' ? `${counselingTypeLabel(row.type as string | null)} counseling` : String(row.title || row.name || '');
+
 function snapshotOf(table: RecordTable, row: Record<string, unknown>): SourceSnapshot {
   return {
     table, id: String(row.id), version: Number(row.version) || 1,
-    title: String(row.title || row.name || ''), date: (row.date as string | null) ?? null,
+    title: titleOf(table, row), date: (row.date as string | null) ?? null,
     user_id: String(row.user_id),
     quantity: row.quantity == null ? null : Number(row.quantity),
     unit_label: (row.unit_label as string | null) ?? null,
@@ -239,7 +265,7 @@ export function saveRevision(ctx: AppContext, user: SessionUser, scope: Scope, d
     const current = getDraft(ctx, draftId);
     if (!current) throw notFound('That report is gone.');
     if (input.base_revision != null && current.latest_revision !== input.base_revision) {
-      throw conflict(`This report is now at revision ${current.latest_revision}. Reload it before saving again.`);
+      throw conflict(`This report is now at revision ${current.latest_revision}. Copy what you have written, then reload the report before saving again.`);
     }
 
     const stale: StaleSource[] = [];
@@ -260,7 +286,7 @@ export function saveRevision(ctx: AppContext, user: SessionUser, scope: Scope, d
       cited.push(row);
       const actual = Number(row.version) || 1;
       if (actual !== Number(ref.version)) {
-        stale.push({ table: ref.table, id: ref.id, title: String(row.title || ''), expected_version: Number(ref.version), actual_version: actual, reason: 'Its facts changed after this wording was written.' });
+        stale.push({ table: ref.table, id: ref.id, title: titleOf(ref.table, row), expected_version: Number(ref.version), actual_version: actual, reason: 'Its facts changed after this wording was written.' });
         continue;
       }
       snapshots.push(snapshotOf(ref.table, row));

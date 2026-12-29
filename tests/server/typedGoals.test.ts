@@ -75,6 +75,34 @@ test('a goal to reduce something reads the opposite way from a goal to increase 
   } finally { await fresh.close(); }
 });
 
+test('a goal to reduce something is not met before anything is logged toward it', async () => {
+  const fresh = await startApp();
+  try {
+    const owner = await fresh.setupOperator();
+    const make = async (body: Record<string, unknown>) => {
+      const res = await fresh.call('POST', '/api/records/goals', {
+        token: owner.token,
+        body: { title: 'Get the aged backlog under fifty', status: 'active', visibility: 'private', period_start: day(-30), period_end: day(30), direction: 'decrease', baseline_value: 100, target_value: 50, unit_label: 'aged items', ...body },
+      });
+      assert.equal(res.status, 201, JSON.stringify(res.body));
+      return res.body;
+    };
+    const tracked = await make({ metric_id: 'quantity:aged item' });
+    assert.deepEqual([tracked.progress.current, tracked.progress.percent, tracked.progress.met, tracked.progress.outcomes], [100, 0, false, 0]);
+    assert.equal(tracked.current_value, 100, 'every list of goals reads the figure it starts from');
+    assert.match(tracked.progress.basis, /Nothing has counted yet, so it stands where it starts\.$/);
+
+    await fresh.call('POST', '/api/records/activities', { token: owner.token, body: { title: 'Backlog remaining', visibility: 'private', date: day(-1), quantity: 90, unit_label: 'aged items' } });
+    const read = (await fresh.call('GET', `/api/records/goals/${tracked.id}`, { token: owner.token })).body.progress;
+    assert.deepEqual([read.current, read.percent, read.met, read.outcomes], [90, 20, false, 1]);
+    assert.doesNotMatch(read.basis, /Nothing has counted/);
+
+    // A figure kept by hand is what the person entered, a zero included.
+    const byHand = await make({ metric: 'manual', current_value: 0 });
+    assert.deepEqual([byHand.progress.current, byHand.progress.met, byHand.progress.auto], [0, true, false]);
+  } finally { await fresh.close(); }
+});
+
 test('a threshold goal is met or not, with no partial credit past the line', async () => {
   const fresh = await startApp();
   try {

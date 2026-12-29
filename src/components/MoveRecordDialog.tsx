@@ -2,12 +2,13 @@ import { useId, useState } from 'react';
 import { Award as AwardIcon, GraduationCap, PenLine } from 'lucide-react';
 import { Dialog } from '@/components/ui/Dialog';
 import { Button, Field, Input, NumberInput, Select } from '@/components/ui/primitives';
+import { RadioCards } from '@/components/RadioCards';
 import { useToast } from '@/components/ui/toast';
 import { useMetrics, useMoveRecord, useUndoMove } from '@/lib/queries';
 import * as api from '@/lib/api';
 import { AWARD_NAMES, AWARD_STATUS, AWARD_TYPES, TRAINING_STATUS, TRAINING_TYPES, categoryNames } from '../../shared/constants';
 import { LINEAGE_LABELS, MOVABLE_LABELS, MOVABLE_TABLES, kindText, movedFields, recordKindOf, type LineageTable, type MovableTable } from '../../shared/recordKinds';
-import { cn, humanize } from '@/lib/utils';
+import { humanize } from '@/lib/utils';
 
 export interface MovedEntry { table: LineageTable; id: string }
 
@@ -120,18 +121,8 @@ function MoveForm({ store, row, suggested, open, onOpenChange, onMoved, onUndone
       <form className="space-y-4" onSubmit={(e) => { e.preventDefault(); submit(); }}>
         <div>
           <p id={`${uid}-to`} className="mb-1.5 text-xs font-semibold text-ink-2">What it really is</p>
-          <div role="radiogroup" aria-labelledby={`${uid}-to`} className="grid gap-2 sm:grid-cols-2">
-            {others.map((t) => {
-              const Icon = KINDS[t].icon;
-              return (
-                <button key={t} type="button" role="radio" aria-checked={to === t} onClick={() => { setTo(t); setErrors({}); setProblem(null); }}
-                  className={cn('flex items-start gap-2 rounded-md border px-3 py-2 text-left transition-colors', to === t ? 'border-accent bg-accent-soft' : 'border-line hover:border-line-strong')}>
-                  <Icon className={cn('mt-0.5 h-4 w-4 shrink-0', to === t ? 'text-accent' : 'text-ink-3')} />
-                  <span className="min-w-0"><span className="block text-sm font-medium text-ink">{KINDS[t].label}</span><span className="block text-xs leading-snug text-ink-3">{KINDS[t].hint}</span></span>
-                </button>
-              );
-            })}
-          </div>
+          <RadioCards labelledBy={`${uid}-to`} className="sm:grid-cols-2" value={to} options={others.map((t) => ({ value: t, ...KINDS[t] }))}
+            onChoose={(t) => { setTo(t); setErrors({}); setProblem(null); }} />
           {reading && read === to && <p className="mt-1.5 text-xs text-ink-3">{reading.why}</p>}
         </div>
 

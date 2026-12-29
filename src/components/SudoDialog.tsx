@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Building2, CreditCard } from 'lucide-react';
 import { Dialog } from '@/components/ui/Dialog';
 import { Button, Field, Input } from '@/components/ui/primitives';
@@ -15,6 +15,9 @@ export default function SudoDialog({ open, onOpenChange, onConfirmed }: { open: 
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  // This outlives each opening, and a password left in it would confirm for the next person at the screen. Cleared on
+  // closing, and on opening too: the refusal of a try that was canceled can arrive in between.
+  useEffect(() => { setPassword(''); setError(''); }, [open]);
   const qc = useQueryClient();
   const { data: identity } = useIdentity();
   // Older servers did not say; a password is what they took.

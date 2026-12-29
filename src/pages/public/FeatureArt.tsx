@@ -73,7 +73,7 @@ const ART: Record<FeatureArtKind, ReactNode> = {
       <span className="ps-art-doc"><i /><i /><i /><i /><i /></span>
       <span className="ps-art-revs">
         {['Rev 1', 'Rev 2', 'Rev 3'].map((rev, i) => <span key={rev} className="ps-fio" style={later(i * 0.4)}><Tag tone="pink">{rev}</Tag></span>)}
-        <span className="ps-fio" style={later(1.2)}><Tag tone="gray">PDF</Tag></span>
+        <span className="ps-fio" style={later(1.2)}><Tag tone="gray">Text</Tag></span>
       </span>
     </>
   ),

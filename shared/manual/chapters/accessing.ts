@@ -30,7 +30,7 @@ export const ACCESSING: ManualChapter = {
       id: 'sign-in-page',
       title: 'The sign-in page',
       paragraphs: [
-        'A Department of Defense (DoD) information system shows a notice and consent banner before anyone signs in. Vantage shows it on the sign-in page each time the page opens, including after you sign out. Read it, then select **I agree** to reach the sign-in form.',
+        'Where your deployment requires it, Vantage shows the Department of Defense (DoD) notice and consent banner before anyone signs in. It is on the sign-in page each time the page opens, including after you sign out. Read it, then select **I agree** to reach the sign-in form.',
         'The form offers every way to sign in that your deployment allows. A password signs you in unless your deployment accepts only the CAC, in which case the page shows **Sign in with your CAC** in place of the form. Below the form, **Forgot your password?** starts a password reset and **Need help?** sends a request to the people who run Vantage, without an account.',
       ],
       screen: 'sign-in-notice',
@@ -52,7 +52,7 @@ export const ACCESSING: ManualChapter = {
           ],
           steps: [
             { text: 'Open the invitation link. The sign-in page opens on **Accept your invitation** and names the unit and the leader who invited you.' },
-            { text: 'Select **I agree** on the notice and consent banner.' },
+            { text: 'Select **I agree** on the notice and consent banner if it is shown.' },
             { text: 'If you already use Vantage, select **Sign in to accept it** and sign in with the account you have. The unit is added to that account; skip the remaining steps.' },
             { text: 'Otherwise, fill in **Username**, **First name** and **Last name**, then **Rank** and **MOS**. If the invitation was sent to an email address, **Email** is already filled in and cannot be changed.' },
             { text: 'Enter a password in **Password**. The field tells you if the password is too short or too predictable.' },
@@ -77,7 +77,7 @@ export const ACCESSING: ManualChapter = {
           when: 'Someone created your account and gave you a username and temporary password, or Vantage support set a temporary password to get you back in.',
           needs: ['Your username and the temporary password, exactly as given.', 'A new password of 15 characters or more.'],
           steps: [
-            { text: 'Open the Vantage sign-in page at the address your command gave you, and select **I agree** on the notice and consent banner.' },
+            { text: 'Open the Vantage sign-in page at the address your command gave you, and select **I agree** on the notice and consent banner if it is shown.' },
             { text: 'Enter your username in **Username** and the temporary password in **Password**, then select **Sign in**.' },
             { text: 'The page **Choose your own password** opens. Vantage stays locked until you finish it.', screen: 'choose-password' },
             { text: 'Enter the temporary password again in **Temporary password**.' },
@@ -111,6 +111,7 @@ export const ACCESSING: ManualChapter = {
           mistakes: ['Forwarding the email to someone else. The link lets whoever opens it first set the password.'],
           troubleshooting: [
             { problem: 'The page says the link is invalid, has expired, or was already used.', fix: 'A link works once and expires after 72 hours. Use **Forgot your password?** on the sign-in page, or ask your Unit Manager to send your sign-in details again.' },
+            { problem: 'The page says passwords are off here.', fix: 'Your deployment signs people in with the CAC or your organization’s sign-in page, and the link is not needed. Select **Back to sign in** and sign in that way.' },
           ],
           permissions: 'The holder of the account. A Unit Manager or Vantage Administrator sends the sign-in details from their console.',
         },
@@ -121,7 +122,7 @@ export const ACCESSING: ManualChapter = {
           when: 'Each time you use Vantage, unless you sign in with a passkey or your CAC.',
           needs: ['Your username and password.', 'Your phone or other device with the authenticator app, if you turned on the second step.'],
           steps: [
-            { text: 'Open the Vantage sign-in page and select **I agree** on the notice and consent banner.' },
+            { text: 'Open the Vantage sign-in page and select **I agree** on the notice and consent banner if it is shown.' },
             { text: 'Enter your username and password, then select **Sign in**.', screen: 'sign-in' },
             { text: 'If the page **Second step** opens, enter the six-digit code your authenticator app shows, or one of your recovery codes, and select **Verify**.' },
           ],
@@ -133,7 +134,7 @@ export const ACCESSING: ManualChapter = {
           troubleshooting: [
             { problem: 'The page says the account is locked after too many failed attempts.', fix: 'Wait until the time the message gives, or sign in with a passkey, your CAC or a password reset link. Your Unit Manager or Vantage support can also unlock the account.' },
             { problem: 'The page says the sign-in challenge expired.', fix: 'The second step waits five minutes. Start again from the sign-in form.' },
-            { problem: 'Your phone with the authenticator app is lost.', fix: 'Enter one of your recovery codes in Second step. Without one, ask Vantage support through **Need help?**.' },
+            { problem: 'Your phone with the authenticator app is lost.', fix: 'In **Second step**, select **Use a recovery code** and enter one of your recovery codes. Without one, ask Vantage support through **Need help?**.' },
           ],
           permissions: 'Anyone with an active account.',
         },
@@ -145,7 +146,7 @@ export const ACCESSING: ManualChapter = {
           needs: ['Your CAC and a card reader connected to the computer.', 'Your card’s personal identification number (PIN).'],
           steps: [
             { text: 'Put your card in the reader before you start.' },
-            { text: 'Open the Vantage sign-in page and select **I agree** on the notice and consent banner.' },
+            { text: 'Open the Vantage sign-in page and select **I agree** on the notice and consent banner if it is shown.' },
             { text: 'Select **Sign in with your CAC**.' },
             { text: 'When the browser asks which certificate to use, choose your authentication certificate, then enter your PIN in the browser’s window.' },
           ],
@@ -169,7 +170,7 @@ export const ACCESSING: ManualChapter = {
           when: 'You have added a passkey for this device under **Settings → Security**.',
           needs: ['The device or security key that holds the passkey, and the way it unlocks: its fingerprint reader, face recognition or PIN.'],
           steps: [
-            { text: 'Open the Vantage sign-in page and select **I agree** on the notice and consent banner.' },
+            { text: 'Open the Vantage sign-in page and select **I agree** on the notice and consent banner if it is shown.' },
             { text: 'Select **Sign in with a passkey**.' },
             { text: 'Confirm with your device when it asks.' },
           ],
@@ -177,7 +178,7 @@ export const ACCESSING: ManualChapter = {
           mistakes: ['Trying a passkey on a different web address. A passkey works only on the address it was added for, which the Passkeys panel in Settings → Security names.'],
           troubleshooting: [
             { problem: 'The browser says it has no passkey for this site.', fix: 'Sign in another way, then add a passkey for this device under Settings → Security.' },
-            { problem: 'Sign in with a passkey is not shown.', fix: 'Your deployment accepts only the CAC. Sign in with your card.' },
+            { problem: 'Sign in with a passkey is not shown.', fix: 'Your deployment accepts only the CAC or only your organization’s sign-in. Sign in with the one the page shows.' },
           ],
           permissions: 'Anyone with an active account who has added a passkey.',
         },
@@ -235,8 +236,8 @@ export const ACCESSING: ManualChapter = {
           id: 'turn-on-authenticator',
           title: 'Turn on the authenticator app',
           purpose: 'Add a second step to password sign-in, so a stolen password alone cannot open your account.',
-          when: 'Once, after your first sign-in, if you sign in with a password.',
-          needs: ['A phone or other device with an authenticator app installed. Any standard app that reads a Quick Response (QR) code works.', 'Somewhere safe to keep ten recovery codes, other than the phone.'],
+          when: 'Once, after your first sign-in, if you sign in with a password. Where the panel says the app is not used to sign in, only before you are given a Vantage staff role.',
+          needs: ['A phone or other device with an authenticator app installed. Any standard app that reads a Quick Response (QR) code works.', 'Somewhere safe to keep eight recovery codes, other than the phone.'],
           steps: [
             { text: 'Open **Settings → Security**. In the **Authenticator app** panel, select **Set up**.' },
             { text: 'Confirm it is you if Vantage asks.' },
@@ -251,6 +252,7 @@ export const ACCESSING: ManualChapter = {
           ],
           troubleshooting: [
             { problem: 'The code is refused.', fix: 'Check that the phone sets its clock automatically; codes depend on the time. Enter the code shown now, not the one before.' },
+            { problem: 'The panel says the app is not used to sign in here.', fix: 'Your deployment accepts only the CAC or only your organization’s sign-in, and the page says which. You need the app only for a Vantage staff role, and no code is asked for when you sign in.' },
           ],
           permissions: 'The holder of the account.',
         },
@@ -258,7 +260,7 @@ export const ACCESSING: ManualChapter = {
           id: 'add-passkey',
           title: 'Add a passkey',
           purpose: 'Sign in from a device without a password. A passkey cannot be phished, because it works only on the Vantage address it was made for.',
-          when: 'On each computer or phone you sign in from, if your deployment shows the Passkeys panel.',
+          when: 'On each computer or phone you sign in from, if the Passkeys panel shows **Add passkey**.',
           needs: ['A device with a fingerprint reader, face recognition or a PIN, or a security key.'],
           steps: [
             { text: 'Open **Settings → Security**. In the **Passkeys** panel, type a name you will recognize, such as `Office computer`, in the passkey name box.' },
@@ -269,7 +271,7 @@ export const ACCESSING: ManualChapter = {
           mistakes: ['Adding a passkey on a shared computer. Add passkeys only on devices that are yours.'],
           troubleshooting: [
             { problem: 'The device offers no way to create a passkey.', fix: 'Your browser or device does not support passkeys, or your organization has turned them off. Use a password with the authenticator app.' },
-            { problem: 'The Passkeys panel is not shown.', fix: 'Your deployment accepts only the CAC, which already proves who you are.' },
+            { problem: 'The Passkeys panel is not shown, or has no **Add passkey**.', fix: 'Your deployment accepts only the CAC or only your organization’s sign-in, and the page says which. A passkey added before that can still be removed there.' },
           ],
           permissions: 'The holder of the account.',
         },
@@ -287,6 +289,7 @@ export const ACCESSING: ManualChapter = {
           mistakes: ['Changing the password on a device you share and staying signed in. Sign out when you finish.'],
           troubleshooting: [
             { problem: 'Change password stays greyed out.', fix: 'Enter the current password, and a new one that passes the check shown under the field.' },
+            { problem: 'The Password panel is not shown.', fix: 'Your deployment accepts only the CAC or only your organization’s sign-in, and the page says which.' },
           ],
           permissions: 'The holder of the account.',
         },
@@ -307,7 +310,7 @@ export const ACCESSING: ManualChapter = {
           when: 'You have an account but are not yet in your unit, or you are moving to another section that uses join codes.',
           needs: ['The join code: ten letters and numbers in two groups of five, such as `ABCDE-FGHJK`.'],
           steps: [
-            { text: 'While you are in no unit, **Today** shows **Join your unit** first. Otherwise open **Settings → Profile**.' },
+            { text: 'While you are in no unit, **Today** shows **Join your unit** near the top. Otherwise open **Settings → Profile**.' },
             { text: 'Enter the code in the box and select **Continue**.' },
             { text: 'Read the confirmation, which names the unit, then select **Join**.' },
           ],
@@ -338,7 +341,7 @@ export const ACCESSING: ManualChapter = {
             { text: 'Select **Sign out**.' },
             { text: 'To end sessions elsewhere instead, open **Settings → Security** and, in **Signed-in devices**, select **Sign out** beside one device or **Sign out others** for every device but this one.' },
           ],
-          result: 'The sign-in page opens with the notice and consent banner. Anything you had open needs a new sign-in.',
+          result: 'The sign-in page opens, with the notice and consent banner where your deployment requires it. Anything you had open needs a new sign-in.',
           mistakes: ['Leaving a session open on a shared computer because the tab was closed. Sign out first.'],
           troubleshooting: [
             { problem: 'A notice says you are signed out on this device but Vantage could not reach the server.', fix: 'The session is ended on this device. Vantage ends it on the server too once the connection returns. If the device is not yours, sign in elsewhere and use Sign out others.' },

@@ -4,20 +4,22 @@ import { useQueryClient } from '@tanstack/react-query';
 import { Building2, Copy, KeyRound, LogOut, Plus, ScrollText, Search, Send, ShieldAlert, ShieldCheck, Unlock, UserMinus, UserPlus, Users } from 'lucide-react';
 import { Badge, Button, EmptyState, Field, Input, Panel, Select, Skeleton, Textarea } from '@/components/ui/primitives';
 import { ConfirmDialog, Dialog } from '@/components/ui/Dialog';
+import { Failed, PartFailed } from '@/components/Failed';
 import { Table } from '@/components/common';
 import { useIdentity } from '@/lib/queries';
 import { treeOf } from '@/lib/unitTree';
 import * as api from '@/lib/api';
+import { readFailed } from '@/lib/loadState';
 import { copyToClipboard, formatStamp, humanize, timeAgo } from '@/lib/utils';
 import {
   ACCESS_LABEL, ACCESS_TONE, ORG_STATUS_TONE, personName, remaining,
   type AccessGrant, type OrgListing, type OrgStatus, type PlatformAccount, type PlatformRoleKey, type RoleCatalogEntry,
 } from '@/lib/tenancy';
 import type { CredentialApproval, StaffRow } from '../../shared/api/platform';
-import type { LegalHold } from '../../shared/api/orgs';
+import type { LegalHold, OrgHold } from '../../shared/api/orgs';
 import type { PlatformPermission } from '../../shared/permissions';
 import { useAdmin } from './useAdmin';
-import { useAct } from './accounts/useAct';
+import { useAct, usePendingAct } from '@/lib/useAct';
 import { AccountPicker } from './accounts/AccountPicker';
 import { Managers } from './accounts/Managers';
 import { ACTION_COPY, APPROVAL_STATUS, changeLabel, useAccounts } from './accounts/useAccounts';
@@ -31,17 +33,17 @@ export function usePlatformCan() {
 export function Organizations() {
   const can = usePlatformCan();
   const { data, isPending, error, refetch } = useAdmin('orgs', api.platformOrgs);
-  const act = useAct();
   const [creating, setCreating] = useState(false);
   const [draft, setDraft] = useState({ name: '', short_name: '', code: '' });
   const [owner, setOwner] = useState<PlatformAccount | null>(null);
   const [status, setStatus] = useState<{ org: OrgListing; to: OrgStatus; reason: string } | null>(null);
+  const [send, sending] = usePendingAct(creating || Boolean(status));
   const [naming, setNaming] = useState<OrgListing | null>(null);
   const [managing, setManaging] = useState<OrgListing | null>(null);
   const [asking, setAsking] = useState<OrgListing | null>(null);
   const [q, setQ] = useState('');
   if (isPending) return <Skeleton className="h-64" />;
-  if (error || !data) return <div className="card"><EmptyState title="Could not load Unit Instances" description={api.errorText(error)} action={<Button onClick={() => refetch()}>Retry</Button>} /></div>;
+  if (readFailed({ data, error }) || !data) return <div className="card"><EmptyState title="Could not load Unit Instances" description={api.errorText(error)} action={<Button onClick={() => refetch()}>Retry</Button>} /></div>;
   const byId = new Map(data.organizations.map((o) => [o.id, o]));
   const rows = data.organizations.map((o) => ({ ...o, parent_id: o.higher_command_id, higher: byId.get(o.higher_command_id ?? '') }));
   const tree = rows.some((o) => o.higher) ? treeOf(rows) : [];
@@ -51,9 +53,11 @@ export function Organizations() {
   const shown = ordered.filter((o) => !query || [o.name, o.short_name, o.slug, o.higher?.name, o.higher?.short_name,
     o.higher?.slug, o.duty_station ? 'duty station' : ''].join(' ').toLowerCase().includes(query));
 
+  // Each opening starts empty: a Lead Unit Manager chosen for one that was cancelled is not still there to name.
+  const closeNew = () => { setCreating(false); setDraft({ name: '', short_name: '', code: '' }); setOwner(null); };
   const create = async () => {
-    const made = await act('Unit Instance created.', () => api.platformCreateOrg({ name: draft.name, short_name: draft.short_name || null, code: draft.code || null, owner_user_id: owner?.id ?? null }), () => refetch());
-    if (made) { setCreating(false); setDraft({ name: '', short_name: '', code: '' }); setOwner(null); }
+    const made = await send('Unit Instance created.', () => api.platformCreateOrg({ name: draft.name, short_name: draft.short_name || null, code: draft.code || null, owner_user_id: owner?.id ?? null }), () => refetch());
+    if (made) closeNew();
   };
 
   return (
@@ -96,8 +100,8 @@ export function Organizations() {
       </div>
       <p className="mt-3 text-xs text-ink-3">Each Unit Instance keeps its own roster, records and permissions. A higher command does not inherit access. Vantage staff can see records only through an approved access request.</p>
 
-      <Dialog open={creating} onOpenChange={setCreating} title="New Unit Instance" description="A command or staff section. Its first Lead Unit Manager sets up its units, members, roles and personnel feed in the Unit Manager console." size="sm"
-        footer={<><Button variant="ghost" onClick={() => setCreating(false)}>Cancel</Button><Button variant="primary" disabled={!draft.name.trim()} onClick={create}>Create</Button></>}>
+      <Dialog open={creating} onOpenChange={(o) => { if (!o) closeNew(); }} title="New Unit Instance" description="A command or staff section. Its first Lead Unit Manager sets up its units, members, roles and personnel feed in the Unit Manager console." size="sm"
+        footer={<><Button variant="ghost" onClick={closeNew}>Cancel</Button><Button variant="primary" loading={sending} disabled={!draft.name.trim()} onClick={create}>Create</Button></>}>
         <div className="space-y-3">
           <Field label="Name" required><Input autoFocus value={draft.name} onChange={(e) => setDraft({ ...draft, name: e.target.value })} placeholder="Example Command G-8 Comptroller" maxLength={120} /></Field>
           <div className="grid grid-cols-2 gap-3">
@@ -111,7 +115,7 @@ export function Organizations() {
 
       <Dialog open={Boolean(status)} onOpenChange={(o) => { if (!o) setStatus(null); }} title={status?.to === 'active' ? `Restore ${status?.org.name}?` : `Suspend ${status?.org.name}?`} size="sm"
         description={status?.to === 'active' ? 'Its units and roles work again.' : 'Its units and Unit Instance roles confer nothing while suspended, and any Vantage access into it ends. Members keep their own records. Everyone who holds a role in it is told why.'}
-        footer={<><Button variant="ghost" onClick={() => setStatus(null)}>Cancel</Button><Button variant={status?.to === 'active' ? 'primary' : 'danger'} disabled={status?.to !== 'active' && !status?.reason.trim()} onClick={async () => { if (!status) return; const r = await act(status.to === 'active' ? 'Unit Instance restored.' : 'Unit Instance suspended.', () => api.platformOrgStatus(status.org.id, status.to, status.reason || undefined), () => refetch()); if (r) setStatus(null); }}>{status?.to === 'active' ? 'Restore' : 'Suspend'}</Button></>}>
+        footer={<><Button variant="ghost" onClick={() => setStatus(null)}>Cancel</Button><Button variant={status?.to === 'active' ? 'primary' : 'danger'} loading={sending} disabled={status?.to !== 'active' && !status?.reason.trim()} onClick={async () => { if (!status) return; const r = await send(status.to === 'active' ? 'Unit Instance restored.' : 'Unit Instance suspended.', () => api.platformOrgStatus(status.org.id, status.to, status.reason || undefined), () => refetch()); if (r) setStatus(null); }}>{status?.to === 'active' ? 'Restore' : 'Suspend'}</Button></>}>
         {status && status.to !== 'active' && <Field label="Reason" hint="everyone who holds a role in the Unit Instance reads this"><Textarea rows={3} value={status.reason} onChange={(e) => setStatus({ ...status, reason: e.target.value })} maxLength={500} /></Field>}
       </Dialog>
 
@@ -123,12 +127,14 @@ export function Organizations() {
 }
 
 function NameOwner({ org, onClose, onDone }: { org: OrgListing | null; onClose: () => void; onDone: () => void }) {
-  const act = useAct();
+  const [send, sending] = usePendingAct(Boolean(org));
   const [who, setWho] = useState<PlatformAccount | null>(null);
+  // This outlives each opening: someone chosen for one Unit Instance must not be there, ready to name, for the next.
+  const close = () => { setWho(null); onClose(); };
   return (
-    <Dialog open={Boolean(org)} onOpenChange={(o) => { if (!o) { setWho(null); onClose(); } }} title={`Name a Lead Unit Manager for ${org?.name}`} size="sm"
+    <Dialog open={Boolean(org)} onOpenChange={(o) => { if (!o) close(); }} title={`Name a Lead Unit Manager for ${org?.name}`} size="sm"
       description="Only for a Unit Instance with no Lead Unit Manager left, and never yourself. One that has Lead Unit Managers names its own. Someone who is not yet a member joins its top unit."
-      footer={<><Button variant="ghost" onClick={onClose}>Cancel</Button><Button variant="primary" disabled={!who} onClick={async () => { if (!org || !who) return; const r = await act(`${personName(who)} is Lead Unit Manager of ${org.name}.`, () => api.platformNameOwner(org.id, who.id), onDone); if (r) { setWho(null); onClose(); } }}>Name Lead Unit Manager</Button></>}>
+      footer={<><Button variant="ghost" onClick={close}>Cancel</Button><Button variant="primary" loading={sending} disabled={!who} onClick={async () => { if (!org || !who) return; const r = await send(`${personName(who)} is Lead Unit Manager of ${org.name}.`, () => api.platformNameOwner(org.id, who.id), onDone); if (r) close(); }}>Name Lead Unit Manager</Button></>}>
       <AccountPicker value={who} onChange={setWho} label="Lead Unit Manager" />
     </Dialog>
   );
@@ -136,17 +142,19 @@ function NameOwner({ org, onClose, onDone }: { org: OrgListing | null; onClose: 
 
 
 export function AskAccess({ org, onClose }: { org: { id: string; name: string } | null; onClose: () => void }) {
-  const act = useAct();
+  const [send, sending] = usePendingAct(Boolean(org));
   const qc = useQueryClient();
   const [reason, setReason] = useState('');
   const [hours, setHours] = useState('4');
+  // This outlives each opening: a reason typed for one Unit Instance must never be sent to another.
+  const close = () => { setReason(''); setHours('4'); onClose(); };
   return (
-    <Dialog open={Boolean(org)} onOpenChange={(o) => { if (!o) onClose(); }} title={`Ask to look at ${org?.name}`} size="sm"
+    <Dialog open={Boolean(org)} onOpenChange={(o) => { if (!o) close(); }} title={`Ask to look at ${org?.name}`} size="sm"
       description="Its Lead Unit Managers decide. Access is read-only (its units and the work shared with them, never member detail or private entries) and ends on its own."
-      footer={<><Button variant="ghost" onClick={onClose}>Cancel</Button><Button variant="primary" disabled={reason.trim().length < 10} onClick={async () => {
+      footer={<><Button variant="ghost" onClick={close}>Cancel</Button><Button variant="primary" loading={sending} disabled={reason.trim().length < 10} onClick={async () => {
         if (!org) return;
-        const r = await act('Request sent to its Lead Unit Managers.', () => api.platformRequestAccess({ org_id: org.id, reason: reason.trim(), minutes: Math.round(Number(hours) * 60) }), () => qc.invalidateQueries({ queryKey: ['admin'] }));
-        if (r) { setReason(''); onClose(); }
+        const r = await send('Request sent to its Lead Unit Managers.', () => api.platformRequestAccess({ org_id: org.id, reason: reason.trim(), minutes: Math.round(Number(hours) * 60) }), () => qc.invalidateQueries({ queryKey: ['admin'] }));
+        if (r) close();
       }}><Send className="h-4 w-4" />Ask</Button></>}>
       <div className="space-y-3">
         <Field label="Why" hint="name the ticket and what you need to see; its Lead Unit Managers read it"><Textarea autoFocus rows={3} value={reason} onChange={(e) => setReason(e.target.value)} maxLength={1000} placeholder="Ticket 1042: the G-8 dashboard total does not match the report. I need to look at September’s shared entries." /></Field>
@@ -159,8 +167,8 @@ export function AskAccess({ org, onClose }: { org: { id: string; name: string } 
 export function Accounts() {
   const can = usePlatformCan();
   const {
-    me, act, toast, q, setQ, filter, setFilter, data, isPending, error, approvals, confirm, setConfirm, temp, setTemp, card, setCard,
-    asking, setAsking, deciding, setDeciding, carrying, setCarrying, refresh, saveCard, run, ask, decide, carryOut,
+    me, act, toast, q, setQ, filter, setFilter, data, isPending, error, refetch, approvals, confirm, setConfirm, temp, setTemp, card, setCard,
+    asking, setAsking, deciding, setDeciding, carrying, setCarrying, refresh, saveCard, run, ask, decide, carryOut, sending,
   } = useAccounts(can);
   const list = approvals.data?.approvals ?? [];
   const approvalRow = (a: CredentialApproval) => {
@@ -192,6 +200,7 @@ export function Accounts() {
 
   return (
     <>
+      {readFailed(approvals) && <PartFailed className="mb-4" error={approvals.error} what="The approvals waiting for a second person" retry={() => void approvals.refetch()} />}
       {list.length > 0 && (
         <Panel className="mb-4" title="Approvals" subtitle={`A temporary password, a second-factor reset or a CAC change on an account that holds authority waits for a second member of Vantage staff. The one who asked makes it, once, within ${approvals.data?.hours ?? 24} hours.`}>
           <div className="-mx-4 -mt-1">
@@ -207,7 +216,7 @@ export function Accounts() {
         <span className="text-xs text-ink-3">{data ? `${data.accounts.length} shown${data.accounts.length === 200 ? ' (first 200)' : ''}` : ''}</span>
       </div>
       <div className="card" style={{ overflow: 'hidden' }}>
-        {isPending ? <Skeleton className="h-64" /> : error ? <EmptyState title="Could not load accounts" description={api.errorText(error)} /> : (
+        {isPending ? <Skeleton className="h-64" /> : readFailed({ data, error }) ? <EmptyState title="Could not load accounts" description={api.errorText(error)} action={<Button onClick={() => refetch()}>Retry</Button>} /> : (
           <Table label="Accounts" minWidth={980} head={<><th>Account</th><th className="w-48">Unit Instances</th><th className="w-32">Second factor</th><th className="w-28">Last sign-in</th><th className="w-24">Status</th><th className="w-72"></th></>}>
             {(data?.accounts ?? []).map((u) => {
               const self = u.id === me;
@@ -247,7 +256,7 @@ export function Accounts() {
         confirmLabel={confirm ? ACTION_COPY[confirm.kind].confirm : ''} onConfirm={run} />
       <Dialog open={Boolean(asking)} onOpenChange={(o) => { if (!o) setAsking(null); }} title="Ask a second staff member to approve" size="sm"
         description={asking ? `${asking.name} holds authority, so another member of Vantage staff approves this before it is made. Once approved, you make it here, once, within ${approvals.data?.hours ?? 24} hours.` : undefined}
-        footer={<><Button variant="ghost" onClick={() => setAsking(null)}>Cancel</Button><Button variant="primary" disabled={!asking || asking.reason.trim().length < 10} onClick={ask}><Send className="h-4 w-4" />Ask for approval</Button></>}>
+        footer={<><Button variant="ghost" onClick={() => setAsking(null)}>Cancel</Button><Button variant="primary" loading={sending} disabled={!asking || asking.reason.trim().length < 10} onClick={ask}><Send className="h-4 w-4" />Ask for approval</Button></>}>
         {asking && <div className="space-y-3">
           <p className="text-sm font-medium text-ink">{changeLabel(asking.action, asking.edipi)}</p>
           <Field label="Why" hint="the ticket and what the person needs; the staff member who approves reads it"><Textarea autoFocus rows={3} maxLength={300} value={asking.reason} onChange={(e) => setAsking({ ...asking, reason: e.target.value })} placeholder="Ticket 2214: locked out after a new phone; identity confirmed by video call with their SNCOIC." /></Field>
@@ -255,14 +264,14 @@ export function Accounts() {
       </Dialog>
       <Dialog open={Boolean(deciding)} onOpenChange={(o) => { if (!o) setDeciding(null); }} title={deciding ? `${deciding.approve ? 'Approve' : 'Deny'} this change?` : ''} size="sm"
         description={deciding ? `${changeLabel(deciding.approval.action, deciding.approval.edipi)} for ${deciding.approval.target_name} (@${deciding.approval.target_username}), asked by ${deciding.approval.requested_by_name}: “${deciding.approval.reason}”` : undefined}
-        footer={<><Button variant="ghost" onClick={() => setDeciding(null)}>Cancel</Button><Button variant={deciding?.approve ? 'primary' : 'danger'} disabled={!deciding || (!deciding.approve && !deciding.note.trim())} onClick={decide}>{deciding?.approve ? 'Approve' : 'Deny'}</Button></>}>
+        footer={<><Button variant="ghost" onClick={() => setDeciding(null)}>Cancel</Button><Button variant={deciding?.approve ? 'primary' : 'danger'} loading={sending} disabled={!deciding || (!deciding.approve && !deciding.note.trim())} onClick={decide}>{deciding?.approve ? 'Approve' : 'Deny'}</Button></>}>
         {deciding && <Field label="Note" hint={deciding.approve ? 'optional; the staff member who asked reads it' : 'why it is denied; the staff member who asked reads it'}><Textarea rows={2} maxLength={300} value={deciding.note} onChange={(e) => setDeciding({ ...deciding, note: e.target.value })} /></Field>}
       </Dialog>
       <ConfirmDialog open={Boolean(carrying)} onOpenChange={(o) => { if (!o) setCarrying(null); }} title={carrying ? `${changeLabel(carrying.action, carrying.edipi)} now?` : ''} danger
         body={carrying ? <><p className="text-sm text-ink-2">{carrying.decided_by_name} approved it. It is made once; they are signed out everywhere and told it happened.</p><p className="mt-2 text-sm font-medium text-ink">{carrying.target_name} · @{carrying.target_username}</p></> : null}
         confirmLabel="Carry out" onConfirm={carryOut} />
       <Dialog open={Boolean(card)} onOpenChange={(o) => { if (!o) setCard(null); }} title={`CAC link for ${card?.user.username}`} description="The EDIPI their card signs in with. Change it only when it is wrong: they are signed out everywhere, told it happened, and prove the new one with their card." size="sm"
-        footer={<><Button variant="ghost" onClick={() => setCard(null)}>Cancel</Button><Button variant="primary" disabled={!card || card.reason.trim().length < 10 || (card.edipi.trim() !== '' && !/^\d{10}$/.test(card.edipi.trim()))} onClick={saveCard}>Save</Button></>}>
+        footer={<><Button variant="ghost" onClick={() => setCard(null)}>Cancel</Button><Button variant="primary" loading={sending} disabled={!card || card.reason.trim().length < 10 || (card.edipi.trim() !== '' && !/^\d{10}$/.test(card.edipi.trim()))} onClick={saveCard}>Save</Button></>}>
         {card && <div className="space-y-3">
           <Field label="EDIPI" hint="ten digits; empty removes the card link"><Input inputMode="numeric" className="mono" maxLength={10} value={card.edipi} onChange={(e) => setCard({ ...card, edipi: e.target.value.replace(/\D/g, '') })} /></Field>
           <Field label="Why" hint="the ticket and what was wrong; it goes in the audit trail"><Textarea rows={3} maxLength={300} value={card.reason} onChange={(e) => setCard({ ...card, reason: e.target.value })} placeholder="Ticket 2210: the roster typo put another Marine’s DoD ID on this account." /></Field>
@@ -279,13 +288,16 @@ export function Accounts() {
 export function Staff() {
   const can = usePlatformCan();
   const { data: identity } = useIdentity();
-  const { data, isPending, refetch } = useAdmin('staff', api.platformStaff);
+  const { data, isPending, error, refetch } = useAdmin('staff', api.platformStaff);
   const act = useAct();
   const [granting, setGranting] = useState(false);
+  const [send, sending] = usePendingAct(granting);
   const [who, setWho] = useState<PlatformAccount | null>(null);
+  const closeAdd = () => { setGranting(false); setWho(null); setRole('support'); };
   const [role, setRole] = useState<PlatformRoleKey>('support');
   const [revoke, setRevoke] = useState<StaffRow | null>(null);
-  if (isPending || !data) return <Skeleton className="h-64" />;
+  if (isPending) return <Skeleton className="h-64" />;
+  if (!data) return <Failed error={error} retry={() => refetch()} />;
   const roles = Object.entries(data.roles) as Array<[PlatformRoleKey, RoleCatalogEntry]>;
   return (
     <div className="grid grid-cols-1 gap-4 lg:grid-cols-[2fr_1fr]">
@@ -307,8 +319,8 @@ export function Staff() {
       <Panel title="What each role does">
         <ul className="space-y-3">{roles.map(([key, r]) => <li key={key}><p className="text-sm font-semibold text-ink">{r.label}</p><p className="text-xs text-ink-2">{r.description}</p></li>)}</ul>
       </Panel>
-      <Dialog open={granting} onOpenChange={setGranting} title="Add Vantage staff" size="sm" description="Staff sign in with a second factor; they set one up in Settings first. Nobody adds themselves."
-        footer={<><Button variant="ghost" onClick={() => setGranting(false)}>Cancel</Button><Button variant="primary" disabled={!who} onClick={async () => { if (!who) return; const r = await act(`${personName(who)} is now Vantage ${data.roles[role].label.toLowerCase()}.`, () => api.platformGrantStaff({ user_id: who.id, role }), () => refetch()); if (r) { setGranting(false); setWho(null); } }}>Add</Button></>}>
+      <Dialog open={granting} onOpenChange={(o) => { if (!o) closeAdd(); }} title="Add Vantage staff" size="sm" description="Staff need a second factor on their account; they set one up in Settings first. Nobody adds themselves."
+        footer={<><Button variant="ghost" onClick={closeAdd}>Cancel</Button><Button variant="primary" loading={sending} disabled={!who} onClick={async () => { if (!who) return; const r = await send(`${personName(who)} is now Vantage ${data.roles[role].label.toLowerCase()}.`, () => api.platformGrantStaff({ user_id: who.id, role }), () => refetch()); if (r) closeAdd(); }}>Add</Button></>}>
         <div className="space-y-3">
           <AccountPicker value={who} onChange={setWho} label="Person" />
           <Field label="Role"><Select value={role} onValueChange={(v) => setRole(v as PlatformRoleKey)} options={roles.map(([key, r]) => ({ value: key, label: r.label }))} /></Field>
@@ -325,14 +337,15 @@ export function Staff() {
 export function Access() {
   const can = usePlatformCan();
   const { data: identity } = useIdentity();
-  const { data, isPending, refetch } = useAdmin('access', () => api.platformAccess());
+  const { data, isPending, error, refetch } = useAdmin('access', () => api.platformAccess());
   const orgs = useAdmin('orgs', api.platformOrgs);
   const act = useAct();
   const [asking, setAsking] = useState<{ id: string; name: string } | null>(null);
   const [pick, setPick] = useState('');
   const [, tick] = useState(0);
   useEffect(() => { const t = setInterval(() => tick((n) => n + 1), 30_000); return () => clearInterval(t); }, []);
-  if (isPending || !data) return <Skeleton className="h-64" />;
+  if (isPending) return <Skeleton className="h-64" />;
+  if (!data) return <Failed error={error} retry={() => refetch()} />;
   const open = data.grants.filter((g) => g.status === 'active' || g.status === 'pending');
   const past = data.grants.filter((g) => g.status !== 'active' && g.status !== 'pending');
   const row = (g: AccessGrant) => (
@@ -353,6 +366,7 @@ export function Access() {
           <Button size="sm" variant="primary" disabled={!pick} onClick={() => { const o = orgs.data?.organizations.find((x) => x.id === pick); if (o) setAsking({ id: o.id, name: o.name }); }}><KeyRound className="h-4 w-4" />Ask</Button>
         </span>) : undefined}>
         {!open.length ? <p className="text-sm text-ink-3">No access is open or waiting.</p> : <div className="-mx-4 -mt-1"><Table label="Open Vantage access" minWidth={760} head={head}>{open.map(row)}</Table></div>}
+        {can('platform.access') && readFailed(orgs) && <p className="mt-2 text-sm text-ink-2" role="alert">The Unit Instances could not load. Reload the page to try again.</p>}
       </Panel>
       <Panel title="History" subtitle="Every request, decision and end is also in each Unit Instance’s own audit trail.">
         {!past.length ? <p className="text-sm text-ink-3">None yet.</p> : <div className="-mx-4 -mt-1"><Table label="Vantage access history" minWidth={760} head={head}>{past.map(row)}</Table></div>}
@@ -364,24 +378,28 @@ export function Access() {
 
 
 export function PlatformHolds() {
-  const { data, isPending, refetch } = useAdmin('holds', api.platformHolds);
+  const { data, isPending, error, refetch } = useAdmin('holds', api.platformHolds);
   const act = useAct();
   const [draft, setDraft] = useState<{ scope: LegalHold['scope']; record_type: string; reason: string; who: PlatformAccount | null } | null>(null);
-  if (isPending || !data) return <Skeleton className="h-48" />;
+  const [send, sending] = usePendingAct(Boolean(draft));
+  const [releasing, setReleasing] = useState<OrgHold | null>(null);
+  const covered = (h: OrgHold) => (h.scope === 'instance' ? 'Everything on Vantage' : `${h.scope === 'user' ? h.subject_name ?? 'One person' : humanize(h.record_type)}, everywhere`);
+  if (isPending) return <Skeleton className="h-48" />;
+  if (!data) return <Failed error={error} retry={() => refetch()} />;
   return (
     <Panel title="Platform legal holds" subtitle="A hold on the service itself binds every Unit Instance: nothing it covers is disposed of, whatever a Unit Instance’s schedule says." action={<Button size="sm" onClick={() => setDraft({ scope: 'instance', record_type: '', reason: '', who: null })}><ShieldAlert className="h-4 w-4" />Place a hold</Button>}>
       {!data.holds.length ? <p className="text-sm text-ink-3">No platform hold is open. Unit Instances place their own in the Unit Manager console.</p> : (
         <ul className="divide-y divide-line">{data.holds.map((h) => (
           <li key={h.id} className="flex items-start justify-between gap-3 py-2">
-            <span><span className="block text-base font-medium text-ink">{h.scope === 'instance' ? 'Everything on Vantage' : h.scope === 'user' ? 'One person, everywhere' : `Every ${humanize(h.record_type)}`}</span><span className="block text-xs text-ink-2">{h.reason}</span><span className="block text-2xs text-ink-3">placed {timeAgo(h.placed_at)}</span></span>
-            <Button size="xs" variant="ghost" onClick={() => act('Hold released.', () => api.platformReleaseHold(h.id), () => refetch())}>Release</Button>
+            <span><span className="block text-base font-medium text-ink">{covered(h)}</span><span className="block text-xs text-ink-2">{h.reason}</span><span className="block text-2xs text-ink-3">placed {timeAgo(h.placed_at)}</span></span>
+            <Button size="xs" variant="ghost" onClick={() => setReleasing(h)}>Release</Button>
           </li>
         ))}</ul>
       )}
       <Dialog open={Boolean(draft)} onOpenChange={(o) => { if (!o) setDraft(null); }} title="Place a platform hold" size="sm"
-        footer={<><Button variant="ghost" onClick={() => setDraft(null)}>Cancel</Button><Button variant="primary" disabled={!draft?.reason.trim() || (draft.scope === 'user' && !draft.who) || (draft.scope === 'record_type' && !draft.record_type)} onClick={async () => {
+        footer={<><Button variant="ghost" onClick={() => setDraft(null)}>Cancel</Button><Button variant="primary" loading={sending} disabled={!draft?.reason.trim() || (draft.scope === 'user' && !draft.who) || (draft.scope === 'record_type' && !draft.record_type)} onClick={async () => {
           if (!draft) return;
-          const r = await act('Hold placed.', () => api.platformPlaceHold({ scope: draft.scope, subject_id: draft.who?.id ?? null, record_type: draft.record_type || null, reason: draft.reason.trim() }), () => refetch());
+          const r = await send('Hold placed.', () => api.platformPlaceHold({ scope: draft.scope, subject_id: draft.who?.id ?? null, record_type: draft.record_type || null, reason: draft.reason.trim() }), () => refetch());
           if (r) setDraft(null);
         }}><ShieldCheck className="h-4 w-4" />Place hold</Button></>}>
         {draft && <div className="space-y-3">
@@ -391,6 +409,9 @@ export function PlatformHolds() {
           <Field label="Reason" hint="the matter or authority that requires it"><Textarea rows={3} value={draft.reason} onChange={(e) => setDraft({ ...draft, reason: e.target.value })} maxLength={1000} /></Field>
         </div>}
       </Dialog>
+      <ConfirmDialog open={Boolean(releasing)} onOpenChange={(o) => { if (!o) setReleasing(null); }} title="Release this hold?" confirmLabel="Release"
+        onConfirm={async () => { if (releasing) await act('Hold released.', () => api.platformReleaseHold(releasing.id), () => refetch()); }}
+        body={releasing && <><p className="font-medium text-ink">{covered(releasing)}</p><p>{releasing.reason}</p><p className="mt-2">The records it kept can be disposed of again in every Unit Instance, unless another hold covers them.</p></>} />
     </Panel>
   );
 }

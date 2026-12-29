@@ -5,6 +5,7 @@ import { sentenceFor, statesAmount, dollars, finish, connectorFor } from '../../
 import { writeNarrative, type WriterOptions } from '../../shared/writer/compose.ts';
 import { reviewEdit } from '../../shared/writer/review.ts';
 import { narrativeConfig as configFor } from '../../shared/evaluation.ts';
+import { buildPackage } from '../../shared/bullets.ts';
 import { WRITER_CORPUS } from './writerCorpus.ts';
 import { checkNarrative } from './bulletChecks.ts';
 
@@ -146,6 +147,20 @@ test('a pinned sentence is kept and an excluded one is not, and another seed rew
   assert.deepEqual(writeNarrative(corpus, opts({ seed: 1 })).text, a.text, 'the same seed writes the same text');
 });
 
+test('work that differs only by a quarter or a percentage is written twice, and what the Marine keeps is always written', () => {
+  const brief = (id: string, who: string, quarter: string, pct: string, date: string) => ({ id, title: `Briefed the ${who} on ${quarter} obligations`, result: `${pct}% obligated`, eval_area: M, date });
+  const quarters = writeNarrative([brief('q1', 'CO', 'Q1', '98', '2026-01-08'), brief('q2', 'CO', 'Q2', '99', '2026-04-08')], opts());
+  assert.match(quarters.text, /Q1 obligations/);
+  assert.match(quarters.text, /Q2 obligations/);
+  assert.deepEqual(quarters.left, []);
+  // The same words and the same figures are still one sentence, said once: the briefing to the XO reads as the CO's.
+  const pair = [brief('co', 'CO', 'Q1', '98', '2026-01-08'), brief('xo', 'XO', 'Q1', '98', '2026-01-15')];
+  assert.equal(writeNarrative(pair, opts()).sentences.length, 1);
+  // Until the Marine keeps both. One kept beside one that is not leaves the kept one in.
+  assert.deepEqual(writeNarrative(pair, opts({ pin: ['co', 'xo'] })).sentences.map((s) => s.key).sort(), ['co', 'xo']);
+  for (const id of ['co', 'xo']) assert.deepEqual(writeNarrative(pair, opts({ pin: [id] })).sentences.map((s) => s.key), [id]);
+});
+
 test('the review grades the writing and names the entries that would fix it', () => {
   const n = writeNarrative(corpus, opts());
   assert.ok(n.review.score > 0 && n.review.score <= 100);
@@ -269,6 +284,12 @@ test('only completing required training is held: the reserve’s Annual Training
   assert.deepEqual(n.held.map((h) => h.key), ['cyber']);
 });
 
+test('an outcome dated in May is not a prediction, and one that may come is', () => {
+  const predicted = (result: string) => read('Reconciled 14 ULOs', { result }).issues.some((i) => i.code === 'speculative');
+  for (const r of ['all cleared by 31 May', 'May 31 deadline met', 'cleared in May 2026', 'every voucher paid in May', 'closed on 4 may', 'ALL CLEARED BY 31 MAY', 'EVERY VOUCHER PAID IN MAY']) assert.equal(predicted(r), false, r);
+  for (const r of ['may save hours next year', 'May save hours next year', 'the other 12 may clear next month', 'the tracker we put in may save a day', 'all cleared by 31 May; the rest may clear in June', 'Will cut the review in May', 'the report COULD close by 31 May']) assert.equal(predicted(r), true, r);
+});
+
 test('ratings, clichés, predictions and the reporting senior’s judgments are flagged, with what each rests on', () => {
   const entries = [
     { id: 's', title: 'Outstanding work reconciling 12 ULOs', quantity: 12, unit_label: 'ULOs', result: 'which will save hours next year', eval_area: M },
@@ -341,9 +362,48 @@ test('what real entries throw at it: work in progress, a first person it cannot 
   assert.match(n.text, /-Completed Corporals Course Phase I; graduated in the top third\./);
 });
 
+test('"I MEF" is a command and "mine" can be a thing in the ground: neither is the first person', () => {
+  const ulos = { quantity: 14, unit_label: 'ULOs', dollar_amount: 48250, dollar_type: 'reconciled', eval_area: M };
+  for (const entry of [{ id: 'm', title: 'Reconciled 14 ULOs for I MEF', ...ulos }, { id: 'm', title: 'Reconciled 14 ULOs', organization: 'I MEF', ...ulos }]) {
+    assert.equal(readEntry(entry, { names, areas }).held, null, entry.title);
+    const n = writeNarrative([entry], opts({ format: 'bullets' }));
+    assert.match(n.text, /-Reconciled 14 ULOs totaling \$48,250 for I MEF\./);
+    // The same words typed by hand are not the first person either.
+    assert.ok(!reviewEdit(`${n.text}\n-Sent the closeout to I MHG.`, n, configFor('jepes')).findings.some((f) => f.id === 'first'));
+  }
+  assert.equal(clauseOf(read('I MEF ULO report delivered')), 'I MEF ULO report delivered');
+  assert.equal(read('Briefed the G-8', { result: 'adopted by I Marine Expeditionary Force' }).held, null);
+  assert.ok(!read('Briefed the G-8', { result: 'adopted by I MEF' }).issues.some((i) => i.code === 'first_person'));
+  for (const t of ['Taught mine detection to 12 Marines', 'Taught 6 hours of mine detection', 'Located 1 mine on the route']) assert.equal(read(t).held, null, t);
+  // The Marine speaking is still held, or taken out, wherever the "I" or the "mine" stands.
+  for (const [t, result] of [['Cleared the backlog', 'the CO said I met the deadline'], ['Rebuilt a tracker of mine', ''], ['Fixed the tracker', 'the design was mine']]) assert.match(read(t, { result }).held?.reason ?? '', /“I”/, `${t}; ${result}`);
+  assert.equal(clauseOf(read('I reconciled 14 ULOs')), 'Reconciled 14 ULOs');
+  assert.ok(reviewEdit('-I reconciled 14 ULOs for I MEF.', { sentences: [], facts: [], limit: 1000 }, configFor('jepes')).findings.some((f) => f.id === 'first'));
+});
+
 test('typing as it comes: capitals, a second sentence, symbols, number words, the same entry twice, an old award', async () => {
   const { tidy } = await import('../../shared/writer/facts.ts');
   assert.equal(tidy('RECONCILED 40 ULOS IN DAI').text, 'Reconciled 40 ULOs in DAI');
+  // A Roman numeral keeps its capitals, and so does the Marine speaking, which the writer then takes out or holds.
+  assert.equal(tidy('COMPLETED PHASE II OF THE MOVE TO III MEF').text, 'Completed Phase II of the move to III MEF');
+  assert.equal(tidy('LED PHASE IV PLANNING FOR I MEF').text, 'Led Phase IV planning for I MEF');
+  assert.equal(tidy('PASSED THE LEVEL I-B INSPECTION IN THE FIRST PHASE').text, 'Passed the Level I-B inspection in the first phase');
+  assert.equal(tidy('YESTERDAY I BRIEFED THE CO').text, 'Yesterday I briefed the CO');
+  // The "I" that numbers a name is not the Marine, so the entry is written as it would be from ordinary case.
+  const heldFor = (title: string) => writeNarrative([{ id: 'one', title, eval_area: M, date: '2026-09-01' }], opts({ format: 'bullets' }));
+  for (const [title, written] of [
+    ['COMPLETED PHASE I OF THE MOVE', 'Completed Phase I of the move'],
+    ['BRIEFED THE I MARINE EXPEDITIONARY FORCE STAFF', 'Briefed the I Marine Expeditionary Force staff'],
+    ['DELIVERED THE REPORT TO I MHG', 'Delivered the report to I MHG'],
+    ['PASSED THE LEVEL I INSPECTION', 'Passed the Level I inspection'],
+  ]) {
+    const draft = heldFor(title);
+    assert.deepEqual([draft.held.map((h) => h.reason), draft.text.includes(`-${written}`)], [[], true], `${title}: ${draft.text}`);
+    assert.ok(!reviewEdit(`-${written}.`, { sentences: [], facts: [], limit: 1000 }, configFor('jepes')).findings.some((f) => f.id === 'first'), `${written}: not taken for first person when it is edited`);
+  }
+  for (const title of ['CLEARED THE BACKLOG AND THE CO SAID I MET THE DEADLINE', 'IMPROVED THE CLASS I TAUGHT', 'REWROTE THE COURSE I THEN RAN FOR 12 MARINES', 'UPDATED THE SECTION I PERSONALLY MANAGED']) {
+    assert.match(heldFor(title).held[0]?.reason ?? '', /^Still says “I” or “me”/, `${title}: the Marine speaking is still held`);
+  }
   assert.equal(tidy('Built the tracker. Also trained the section on it.').text, 'Built the tracker; also trained the section on it.');
   assert.equal(tidy('Deobligated $2.5M in expired funds!!! 🚚').text, 'Deobligated $2.5M in expired funds');
   assert.equal(tidy('processed twelve MIPRs for the G-8', { numerals: true }).text, 'processed 12 MIPRs for the G-8');
@@ -398,6 +458,20 @@ test('a FITREP entry is read for the attribute it evidences, and an untagged one
     assert.equal(f.area, area, title);
     assert.ok(!f.issues.some((i) => i.code === 'no_verb'), title);
   }
+  // A credit, a certificate and correspondence are finance and admin work too. They name study only beside a verb that
+  // gains one, the Marine's own category or a word that says so; otherwise the work is Section C's.
+  for (const [title, more] of [
+    ['Processed 14 credits totaling $9,400 in DAI', { category: 'Fiscal & Financial' }], ['Processed 14 travel credits', {}], ['Processed 40 pieces of correspondence', { category: 'Administration' }],
+    ['Received 40 pieces of correspondence', {}], ['Submitted 12 funding certifications', {}], ['Cleared 9 credits', {}], ['Keyed 30 credits in SABRS', {}],
+  ] as Array<[string, Record<string, unknown>]>) {
+    const f = fit(title, more);
+    assert.equal(f.held, null, title);
+    assert.equal(f.attribute, 'Performance', title);
+  }
+  for (const [title, more] of [
+    ['Completed 6 college credits', {}], ['Completed 6 credits', {}], ['Completed a certification', {}], ['Received a certificate in Lean Six Sigma', {}], ['Obtained 3 credits', {}], ['Earned a CompTIA certification', {}],
+    ['Hazmat certification', {}], ['Finished the MOS correspondence course', {}], ['Processed 3 credits', { category: 'Training & PME' }], ['Completed the SNCO Academy Advanced Course DEP', {}],
+  ] as Array<[string, Record<string, unknown>]>) assert.equal(fit(title, more).held?.route, 'pme', title);
   // Stress shows as a second attribute; it does not take the sentence away from what the verb says.
   assert.ok(fit('Volunteered for the no-notice audit response team').attributes.includes('Effectiveness Under Stress'));
   // Tagged by the Marine, Section H is theirs to choose and is not reported as untagged.
@@ -418,4 +492,14 @@ test('a FITREP entry is read for the attribute it evidences, and an untagged one
   assert.equal(attr('H', 'Evaluations'), 1);
   assert.equal(cov.find((s) => s.section === 'H')!.entries, 1);
   assert.equal(cov.reduce((n, s) => n + s.entries, 0), 2, 'an award for an earlier period is not evidence');
+});
+
+test('an entry with neither a result nor a number still gets a bullet, below the ones that have them, and is not held back', () => {
+  // The manual tells the reader so (shared/manual/chapters/evaluations.ts).
+  const [mission] = buildPackage([
+    { id: 'plain', title: 'Attended the section meeting', eval_area: M },
+    { id: 'strong', title: 'Reconciled 14 ULOs', quantity: 14, unit_label: 'ULOs', result: 'all 14 cleared on the next report', eval_area: M },
+  ], { areas: [M], names, limitPerArea: 8 });
+  assert.deepEqual(mission.bullets.map((b) => b.id), ['strong', 'plain']);
+  assert.deepEqual(mission.held, []);
 });

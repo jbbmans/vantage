@@ -70,7 +70,7 @@ export function LifecycleTab() {
       </Section>
 
       <Section title="Business feeder systems" lede="Where each method’s data originates, and how it reaches DAI." cite={FEEDER_NOTES[0].cite}>
-        <DataTable head={['Method', 'Source system', 'Tool', 'Posting pattern']} rows={FEEDERS.map((f) => [METHODS[f.method as MethodKey].short, f.source, f.tool, f.posting])} minWidth={760} />
+        <DataTable label="Business feeder systems" head={['Method', 'Source system', 'Tool', 'Posting pattern']} rows={FEEDERS.map((f) => [METHODS[f.method as MethodKey].short, f.source, f.tool, f.posting])} minWidth={760} />
         <div className="mt-4 space-y-2">{FEEDER_NOTES.map((n) => <Note key={n.text}>{n.text}</Note>)}</div>
       </Section>
 
@@ -111,7 +111,7 @@ function TrueBalance() {
       <label className="mt-3 flex items-center gap-2 text-sm text-ink-2"><input type="checkbox" checked={posted} onChange={(e) => setPosted(e.target.checked)} />It has since posted</label>
       <div className="mt-4 flex items-baseline justify-between rounded-xl bg-surface-2/70 px-4 py-3 ring-1 ring-inset ring-line">
         <span className="text-sm text-ink-2">Adjusted view</span>
-        <span className="stat-value text-[26px]">{r ? formatCents(r.adjustedCents) : NO_VALUE}</span>
+        <span className="stat-value text-[1.625rem]">{r ? formatCents(r.adjustedCents) : NO_VALUE}</span>
       </div>
       {r?.ignored[0] && <p className="mt-2 text-xs text-ink-3">{r.ignored[0].reason}</p>}
       <p className="mt-3 text-xs leading-relaxed text-ink-3">Use non-overlapping balances: never subtract commitment, obligation, delivery and payment as four separate purchases of the same item.</p>

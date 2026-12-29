@@ -124,7 +124,7 @@ test('6. transfer: leaving the section releases held work and ends access, and t
   assert.equal((await get(nguyen.token, `/api/work/items/${id}`)).status, 403, 'the losing unit’s work is closed to them');
   const mine = (await get(nguyen.token, '/api/records/activities')).body;
   assert.ok((mine.items ?? mine).some((a: { title: string }) => /Trained 3 Marines/.test(a.title)), 'their own entries go with them');
-  const history = (await get(nguyen.token, '/api/record/contributions')).body;
+  const history = (await get(nguyen.token, '/api/record/contributions')).body.rows;
   assert.ok(history.length >= 1, 'their part in the cases stays attributed to them');
 });
 

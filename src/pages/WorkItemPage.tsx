@@ -5,9 +5,11 @@ import { personName } from '@/components/work';
 import CaseDiagnosisPanel from '@/components/CaseDiagnosisPanel';
 import { Discussion } from '@/components/Comments';
 import * as api from '@/lib/api';
+import { readFailed } from '@/lib/loadState';
+import type { Stage } from '../../shared/caseModel';
 import { PROCEDURES, type CaseEvent, type Procedure } from '../../shared/procedures';
 import type { CaseEventView } from '../../shared/caseView';
-import { useWorkItemPage } from './workItem/useWorkItemPage';
+import { useAskedHere, useWorkItemPage } from './workItem/useWorkItemPage';
 import { CaseHeader } from './workItem/CaseHeader';
 import { SyntheticValues } from './workItem/SyntheticValues';
 import { CaseAside } from './workItem/CaseAside';
@@ -20,27 +22,30 @@ import { ActionForm } from './workItem/ActionForm';
 import { EntryComposer } from './workItem/EntryComposer';
 import { HistoryPanel } from './workItem/HistoryPanel';
 import { HandoffDialog } from './workItem/HandoffDialog';
-import { StageDialog } from './workItem/StageDialog';
-import { CaseKeyFacts, ShortViewNote, useCaseView } from './workItem/KeyFacts';
+import { StageDialog, isReturn } from './workItem/StageDialog';
+import { CaseKeyFacts, HandoffNote, ShortViewNote, useCaseView } from './workItem/KeyFacts';
 
 /** The case's events in the shape the shared procedure rules read. */
 const toCaseEvents = (events: CaseEventView[]): CaseEvent[] => events.map((e, i) => ({ id: e.id, kind: e.kind, actor_id: e.actor_id, occurred_at: e.occurred_at, supersedes_id: e.supersedes_id, seq: i, body: { ...e.body, step: e.step ?? undefined } }));
 
 export default function WorkItemPage() {
   const {
-    id, navigate, toast, qc, identity, detail, focusStep, setFocusStep, handoffOpen, setHandoffOpen, stageOpen, setStageOpen, busy, refresh, run, recordedOn, setRecordedOn,
+    id, navigate, toast, qc, identity, detail, focusStep, setFocusStep, handoffOpen, setHandoffOpen, stageOpen, setStageOpen, busy, refresh, run, refused, recordedOn, setRecordedOn,
   } = useWorkItemPage();
   // Short by default: what to do next, the sheet row and the work itself. Extended view adds everything else.
   const fromQueue = (useLocation().state as { fromQueue?: boolean } | null)?.fromQueue;
   const [extended, setExtended] = useCaseView();
+  // A question's notice, and its answer's, open this page too: the short view keeps the discussion while there is one to read.
+  const asked = useAskedHere(id, !extended);
 
   if (detail.isPending) {
     return <div className="page space-y-3"><Skeleton className="h-6 w-40" /><Skeleton className="h-12 w-2/3" /><div className="grid gap-4 xl:grid-cols-[1fr_360px]"><Skeleton className="h-96" /><Skeleton className="h-96" /></div></div>;
   }
-  if (detail.isError || !detail.data) {
+  if (readFailed(detail) || !detail.data) {
     const status = (detail.error as { status?: number } | null)?.status;
     return (
       <div className="page"><div className="card"><EmptyState
+        page
         icon={status === 403 ? Lock : Info}
         title={status === 403 ? 'This work is not yours to open' : status === 404 ? 'This document is not here' : 'This document could not load'}
         description={status === 403 ? 'It belongs to a unit you are not in, or it was never shared with you.' : api.errorText(detail.error)}
@@ -66,6 +71,14 @@ export default function WorkItemPage() {
   // The lifecycle figures belong on every case read from them: a condition, and what is done with what is left of an obligation.
   const lifecycle = procedure?.family === 'normal_condition' || procedure?.family === 'obligation_lifecycle';
   const unavailable = c.procedure_unavailable;
+  // A notice brings the person asked to verify a case to the request on it, and its holder to why it came back. Both are
+  // kept in the history and the discussion, so the short view keeps those two while either is what there is to read. A
+  // return is read until the case is sent to be verified again or closed: starting it, or waiting on somebody, leaves the
+  // correction still to make.
+  const lastMove = [...c.events].reverse().find((e) => e.kind === 'stage_changed'
+    && (e.body.from === 'verification_required' || ['verification_required', 'resolved', 'not_applicable'].includes(String(e.body.to))))?.body;
+  const sentBack = Boolean(lastMove?.reason) && isReturn(lastMove?.from as Stage, lastMove?.to as Stage);
+  const told = extended || c.stage === 'verification_required' || sentBack;
   // The short view's side column is the checklist (and a lifecycle's evidence); with neither, the page is one column.
   const showAside = extended || Boolean(procedure && progress) || lifecycle;
   const stepPanel = procedure && activeStep ? (
@@ -82,6 +95,7 @@ export default function WorkItemPage() {
       takeFocus={recordedOn === id}
       onBackToNext={() => setFocusStep(null)}
       onDone={() => { setFocusStep(null); setRecordedOn(id); refresh(); }}
+      onFailed={(stay) => { if (stay) setFocusStep(activeStep.key); refresh(); }}
       onResolve={() => setStageOpen('resolved')}
       onAskCheck={() => setStageOpen('verification_required')}
       onJump={(k) => setFocusStep(k)}
@@ -104,6 +118,9 @@ export default function WorkItemPage() {
 
       <CaseHeader project={project} item={item} procedure={procedure} c={c} id={id} closed={closed} holding={holding} holder={holder} busy={busy} run={run}
         setHandoffOpen={setHandoffOpen} stageOpen={stageOpen} setStageOpen={setStageOpen} extended={extended} setExtended={setExtended} />
+
+      {detail.isRefetchError && <p className="mb-4 text-xs text-warn" role="alert">The last refresh failed, so this document may be out of date. {api.errorText(detail.error)}</p>}
+      {holding && !closed && !told && <HandoffNote c={c} me={me} />}
 
       {item.source_changed_at && (
         <div className="mb-4 flex flex-wrap items-center gap-3 rounded-2xl bg-warn/[.07] px-4 py-3 text-sm ring-1 ring-inset ring-warn/25">
@@ -157,19 +174,19 @@ export default function WorkItemPage() {
 
           {!stepping && composer}
 
-          {extended && <HistoryPanel itemId={id} events={c.events} people={c.people} procedure={procedure} canCorrect={c.permissions.act && !closed} onDone={refresh} integrity={c.integrity} />}
+          {told && <HistoryPanel itemId={id} events={c.events} people={c.people} procedure={procedure} canCorrect={c.permissions.act && !closed} onDone={refresh} integrity={c.integrity} />}
 
-          {extended && <Discussion host={{ kind: 'work', id }} />}
+          {(told || asked) && <Discussion host={{ kind: 'work', id }} />}
 
-          {!extended && <ShortViewNote setExtended={setExtended} />}
+          {!extended && <ShortViewNote told={told} asked={asked} setExtended={setExtended} />}
         </div>
 
         {showAside && <CaseAside procedure={procedure} progress={progress} activeKey={activeKey} c={c} setFocusStep={setFocusStep} lifecycle={lifecycle} caseEvents={caseEvents}
           me={me} iContributed={iContributed} id={id} qc={qc} toast={toast} navigate={navigate} source={source} item={item} extended={extended} />}
       </div>
 
-      {handoffOpen && <HandoffDialog itemId={id} version={item.version} assigning={!item.claimed_by} onClose={() => setHandoffOpen(false)} onDone={() => { setHandoffOpen(false); refresh(); }} />}
-      {stageOpen && <StageDialog itemId={id} version={item.version} from={c.stage} stage={stageOpen} holding={holding} procedure={procedure} resolution={c.resolution} onClose={() => setStageOpen(null)} onDone={() => { setStageOpen(null); refresh(); }} />}
+      {handoffOpen && <HandoffDialog itemId={id} version={item.version} assigning={!item.claimed_by} onRefused={refused} onClose={() => setHandoffOpen(false)} onDone={refresh} />}
+      {stageOpen && <StageDialog itemId={id} version={item.version} from={c.stage} stage={stageOpen} holding={holding} procedure={procedure} resolution={c.resolution} onRefused={refused} onClose={() => setStageOpen(null)} onDone={refresh} />}
     </div>
   );
 }

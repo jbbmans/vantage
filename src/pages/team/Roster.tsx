@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Users, UserPlus, UserMinus, Search, ArrowRightLeft, PenLine, ListChecks } from 'lucide-react';
@@ -9,9 +9,11 @@ import { ConfirmDialog } from '@/components/ui/Dialog';
 import { useToast } from '@/components/ui/toast';
 import { QueryFailure } from '@/components/QueryFailure';
 import { Table } from '@/components/common';
-import { keys } from '@/lib/queries';
+import { invalidateRoster, keys } from '@/lib/queries';
 import * as api from '@/lib/api';
+import { BULK_PERSONNEL_LIMIT } from '../../../shared/bulkWork';
 import { formatDate } from '../../../shared/metrics';
+import { holdsWords, searchWords } from '../../../shared/nameSearch';
 import { cn, isoDay, shortName, useMediaQuery } from '@/lib/utils';
 import { calendarNow } from '@/lib/calendar';
 import type { PersonnelRosterRow } from '../../../shared/types';
@@ -21,11 +23,11 @@ import { EnrollDialog } from './EnrollDialog';
 type RosterFilter = 'all' | 'no_supervisor' | 'no_billet' | 'ending';
 /** How many Marines the roster puts on the page at a time; "Show more" adds as many again. */
 const ROSTER_PAGE = 100;
-const ROSTER_FILTERS: Array<{ value: RosterFilter; label: string; test: (r: PersonnelRosterRow, soon: string) => boolean }> = [
+const ROSTER_FILTERS: Array<{ value: RosterFilter; label: string; test: (r: PersonnelRosterRow, today: string, soon: string) => boolean }> = [
   { value: 'all', label: 'Everyone', test: () => true },
   { value: 'no_supervisor', label: 'No supervisor', test: (r) => !r.supervisor },
   { value: 'no_billet', label: 'No billet', test: (r) => !r.assignment.billet },
-  { value: 'ending', label: 'Ending in 90 days', test: (r, soon) => Boolean(r.assignment.assignment_end && r.assignment.assignment_end <= soon) },
+  { value: 'ending', label: 'Ending in 90 days', test: ({ assignment: { assignment_end: end } }, today, soon) => Boolean(end && end >= today && end <= soon) },
 ];
 
 /**
@@ -42,13 +44,14 @@ export function Roster({ unit, unitLabel, canManage, subtree, moveTargets }: { u
   // One layout at a time: a phone gets the list, anything wider the table, never both in the page.
   const wide = useMediaQuery('(min-width: 640px)');
   const [selected, setSelected] = useState<Set<string>>(new Set());
+  const bar = useRef<HTMLDivElement>(null);
   const [bulk, setBulk] = useState(false);
   const [enroll, setEnroll] = useState(false);
   const [editing, setEditing] = useState<AssignmentTarget | null>(null);
   const [moving, setMoving] = useState<{ person: MovePerson; from: string } | null>(null);
   const [removing, setRemoving] = useState<{ person: PersonnelRosterRow; unit: string } | null>(null);
   const toast = useToast(); const qc = useQueryClient();
-  const refresh = () => { qc.invalidateQueries({ queryKey: ['personnel'] }); qc.invalidateQueries({ queryKey: keys.team }); qc.invalidateQueries({ queryKey: ['unit-overview'] }); };
+  const refresh = () => invalidateRoster(qc);
   const remove = async () => {
     if (!removing) return;
     try {
@@ -63,10 +66,15 @@ export function Roster({ unit, unitLabel, canManage, subtree, moveTargets }: { u
   };
   const manage = canManage && Boolean(data?.canManage);
   const rollup = Boolean(data?.rows.some((r) => r.assignment.unit_id !== unit));
-  const soon = useMemo(() => { const d = calendarNow(); d.setDate(d.getDate() + 90); return isoDay(d); }, []);
+  // An assignment that has ended is not ending: today and the 90th day, on the reader's calendar, as the unit dashboard counts.
+  const [today, soon] = useMemo(() => { const d = calendarNow(); const from = isoDay(d); d.setDate(d.getDate() + 90); return [from, isoDay(d)]; }, []);
   const term = q.trim().toLowerCase();
-  const matching = useMemo(() => (data?.rows || []).filter((r) => !term || [r.first_name, r.last_name, r.rank_abbr, r.mos, r.assignment.billet, r.team_label, r.supervisor?.last_name, ...r.responsibilities].filter(Boolean).join(' ').toLowerCase().includes(term)), [data, term]);
-  const shown = useMemo(() => matching.filter((r) => ROSTER_FILTERS.find((f) => f.value === filter)!.test(r, soon)), [matching, filter, soon]);
+  // A name is typed as people write one, last name first or with its rank: every word has to be there, in any order.
+  const matching = useMemo(() => {
+    const words = searchWords(term);
+    return (data?.rows || []).filter((r) => !term || (words.length > 0 && holdsWords([r.first_name, r.last_name, r.rank_abbr, r.mos, r.assignment.billet, r.team_label, r.supervisor?.last_name, ...r.responsibilities].filter(Boolean).join(' '), words)));
+  }, [data, term]);
+  const shown = useMemo(() => matching.filter((r) => ROSTER_FILTERS.find((f) => f.value === filter)!.test(r, today, soon)), [matching, filter, today, soon]);
   // A new search or filter starts from the top of what it finds.
   useEffect(() => { setLimit(ROSTER_PAGE); }, [term, filter]);
   const visible = useMemo(() => shown.slice(0, limit), [shown, limit]);
@@ -96,7 +104,7 @@ export function Roster({ unit, unitLabel, canManage, subtree, moveTargets }: { u
       </>}<Button size="xs" asChild data-tutorial="roster-open"><Link to={`/team/${p.id}`} aria-label={`Open ${p.rank_abbr || ''} ${p.last_name}`.replace(/\s+/g, ' ')}>Open</Link></Button></span>
     );
   };
-  const counts = (f: (typeof ROSTER_FILTERS)[number]) => matching.filter((r) => f.test(r, soon)).length;
+  const counts = (f: (typeof ROSTER_FILTERS)[number]) => matching.filter((r) => f.test(r, today, soon)).length;
   const total = data?.rows.length ?? 0;
   const left = shown.length - visible.length;
   // Showing more keeps the keyboard on the button; when the last of them appear and the button goes, it moves to the
@@ -115,10 +123,15 @@ export function Roster({ unit, unitLabel, canManage, subtree, moveTargets }: { u
       </div>
       {data && data.rows.length > 0 && <Segmented className="mb-3" size="sm" label="Show" value={filter} onChange={setFilter} options={ROSTER_FILTERS.map((f) => ({ value: f.value, label: f.value === 'all' ? f.label : `${f.label} (${counts(f)})` }))} />}
       {manage && chosen.length > 0 && (
-        <div role="region" aria-label="Selected Marines" className="mb-3 flex flex-wrap items-center gap-2 rounded-md border border-accent/30 bg-accent-soft px-3 py-2 text-sm">
+        <div ref={bar} tabIndex={-1} role="region" aria-label="Selected Marines" className="mb-3 flex flex-wrap items-center gap-2 rounded-md border border-accent/30 bg-accent-soft px-3 py-2 text-sm">
           <span className="font-medium text-ink">{chosen.length} selected</span>
-          <Button size="sm" variant="primary" onClick={() => setBulk(true)}><ListChecks className="h-4 w-4" />Change {chosen.length === 1 ? 'one' : `all ${chosen.length}`}</Button>
+          <Button size="sm" variant="primary" onClick={() => setBulk(true)} disabled={chosen.length > BULK_PERSONNEL_LIMIT}><ListChecks className="h-4 w-4" />Change {chosen.length === 1 ? 'one' : `all ${chosen.length}`}</Button>
           <Button size="sm" variant="ghost" onClick={() => setSelected(new Set())}>Clear selection</Button>
+          {chosen.length > BULK_PERSONNEL_LIMIT && <>
+            <p className="text-xs text-ink-2">Select up to {BULK_PERSONNEL_LIMIT} Marines to change together.</p>
+            {/* It goes away once it has done its work, so focus moves to the bar rather than falling to the page. */}
+            <Button size="sm" onClick={() => { setSelected(new Set(chosen.slice(0, BULK_PERSONNEL_LIMIT).map((r) => r.id))); bar.current?.focus(); }}>Keep the first {BULK_PERSONNEL_LIMIT}</Button>
+          </>}
         </div>
       )}
       <p role="status" aria-live="polite" className={cn('mb-2 text-xs text-ink-3', !showing && 'sr-only')}>{showing}</p>

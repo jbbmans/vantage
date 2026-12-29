@@ -44,13 +44,17 @@ export function DraftMeta({ d, className }: { d: Pick<DraftItem, 'updated_at' | 
 export function useResumeDraft(kind: FormDraftKind, open: (d: FormDraft, done: () => void) => void, opts: { subjectId?: string | null; enabled?: boolean; quiet?: boolean } = {}) {
   const [id, setId] = useParam('draft');
   const toast = useToast();
-  const query = useFormDraft(opts.enabled === false ? null : id || null);
+  // The one this page is done with: sent, discarded or only closed. The address names it until the next draw, and it may be
+  // gone, so it is not read again.
+  const [finished, setFinished] = useState('');
+  useEffect(() => { setFinished((was) => (was === id ? was : '')); }, [id]);
+  const query = useFormDraft(opts.enabled === false || id === finished ? null : id);
   const [saved, setSaved] = useState<FormDraft | null>(null);
   const opened = useRef<string | null>(null);
   const openRef = useRef(open);
   useEffect(() => { openRef.current = open; });
   const subject = opts.subjectId ?? null;
-  const done = useCallback(() => { opened.current = null; setSaved(null); if (id) setId(''); }, [id, setId]);
+  const done = useCallback(() => { opened.current = null; setSaved(null); setFinished(id); if (id) setId(''); }, [id, setId]);
   useEffect(() => {
     const d = query.data;
     if (!d || d.id !== id || opened.current === d.id) return;
@@ -77,6 +81,8 @@ export function useResumeDraft(kind: FormDraftKind, open: (d: FormDraft, done: (
   return {
     saved,
     done,
+    /** The draft in the address is still being read: nothing is open yet, and nothing is known to be missing. */
+    reading: opts.enabled !== false && Boolean(id) && query.isPending,
     /** Open one of this page's drafts; the one already named is read again (its last read may have failed). */
     open: (draftId: string) => {
       if (draftId !== id) { opened.current = null; setId(draftId); return; }
@@ -190,9 +196,10 @@ export function LostDraft({ lost, busy, addLabel, onAddNew, onSaveNew, onLoadNew
 
 /**
  * Closing a form with changes nobody saved asks first: keep editing, let them go, or save them as a draft. A draft its
- * author may no longer send cannot be saved again, so it is not offered. Keep editing goes back to where they were typing.
+ * author may no longer send cannot be saved again, so it is not offered; nor is it for an `existing` record, already in the
+ * record, or a kind with no drafts. Keep editing goes back to where they were typing.
  */
-export function LeaveDialog({ open, resumed, noun, saving, canSave = true, onStay, onLeave, onSave }: { open: boolean; resumed: boolean; noun: string; saving: boolean; canSave?: boolean; onStay: () => void; onLeave: () => void; onSave: () => void }) {
+export function LeaveDialog({ open, resumed, noun, saving, existing = false, canSave = true, onStay, onLeave, onSave }: { open: boolean; resumed: boolean; noun: string; saving: boolean; existing?: boolean; canSave?: boolean; onStay: () => void; onLeave: () => void; onSave: () => void }) {
   useReturnFocus(open);
   // While its save is on its way, nothing else is chosen: the form closes when it is saved.
   return (
@@ -202,9 +209,27 @@ export function LeaveDialog({ open, resumed, noun, saving, canSave = true, onSta
       {canSave && <Button variant="primary" onClick={onSave} loading={saving}>Save draft</Button>}
     </>}>
       <p className="text-sm leading-relaxed text-ink-2">
-        {resumed ? 'Your changes since you last saved this draft are not saved.' : `This ${noun} is not saved anywhere yet.`}
-        {canSave ? ' Save it as a draft to finish later. Only you can see it.' : ' This draft can no longer be saved again, so they will be lost.'}
+        {existing ? `Your changes to this ${noun} are not saved.` : resumed ? 'Your changes since you last saved this draft are not saved.' : `This ${noun} is not saved anywhere yet.`}
+        {canSave ? ' Save it as a draft to finish later. Only you can see it.'
+          : existing ? ' Discard them and they will be lost.'
+            : resumed ? ' This draft can no longer be saved again, so they will be lost.' : ' Discard your changes and they will be lost.'}
       </p>
     </Dialog>
   );
+}
+
+/**
+ * The same question for a dialog that holds its own form and saves no drafts (a duty, a decision on one, an amendment):
+ * `ask` takes every way of closing it. A form nobody `changed` closes at once, and while it is `saving` nothing closes
+ * it, so a refusal is read where the words were typed. `leave` is for its LeaveDialog.
+ */
+export function useAskToClose({ changed, saving, onClose }: { changed: boolean; saving: boolean; onClose: () => void }) {
+  const [leaving, setLeaving] = useState(false);
+  const ask = () => {
+    if (saving) return;
+    if (changed) setLeaving(true);
+    else onClose();
+  };
+  const leave = { open: leaving, resumed: false, saving: false, canSave: false, onStay: () => setLeaving(false), onSave: () => undefined, onLeave: () => { setLeaving(false); onClose(); } };
+  return { ask, leave };
 }

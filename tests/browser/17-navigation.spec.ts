@@ -1,5 +1,5 @@
-import { test, expect, type Locator } from '@playwright/test';
-import { ensureSetup, confirmSudoIfAsked, loginAs, registerAs, unique, OPERATOR } from './fixtures';
+import { test, expect, type Locator, type Page } from '@playwright/test';
+import { ensureSetup, confirmSudoIfAsked, joinUnit, loginAs, quickLog, registerAs, unique, OPERATOR, PASSWORD } from './fixtures';
 
 // A group's page labels, without the "G X" hint the rail shows beside a hovered page, or the count beside one
 // (Drafts counts what is waiting on you).
@@ -224,4 +224,295 @@ test('F12: every page names itself in the browser tab, and a page with nothing t
   await confirmSudoIfAsked(page);
   await expect(page.getByRole('heading', { name: 'Vantage staff', level: 1 })).toBeVisible();
   await expect(page).toHaveTitle('Vantage staff · Vantage Administrator console');
+});
+
+const updating = { status: 502, contentType: 'text/html', body: '<html><body>Bad gateway</body></html>' };
+const comeBack = (page: Page) => page.evaluate(() => window.dispatchEvent(new Event('visibilitychange')));
+
+/** The person comes back to the page after a while and every read of it again fails, `read` among them; then they all answer. */
+async function awayThroughARestart(page: Page, read: string) {
+  const answered = (status: number) => page.waitForResponse((r) => new URL(r.url()).pathname === read && r.status() === status);
+  const reads = (url: URL) => url.pathname.startsWith('/api/');
+  await page.route(reads, (route) => (route.request().method() === 'GET' ? route.fulfill(updating) : route.continue()));
+  await page.clock.fastForward(61_000);
+  const failed = answered(502);
+  await comeBack(page);
+  await failed;
+  await page.unroute(reads);
+  const back = answered(200);
+  await comeBack(page);
+  await back;
+}
+
+test('a form open on a page keeps what was typed when the page cannot be read again', async ({ page, request }) => {
+  await ensureSetup(request);
+  await loginAs(page, OPERATOR.username);
+  await page.clock.install();
+  const made = await page.request.post('/api/records/activities', { headers: { 'x-vantage-client': '1' }, data: { title: unique('Reconciled MIPRs '), date: '2026-08-01', visibility: 'private' } });
+  expect(made.ok(), await made.text()).toBeTruthy();
+  const { id } = await made.json();
+  const forms: Array<[string, string, string, string]> = [
+    [`/records/${id}`, 'Edit', 'Title', `/api/records/activities/${id}`],
+    ['/career', 'Add a step', 'Step', '/api/record/career'],
+    ['/console/G8/billets', 'New billet', 'Title', '/api/orgs/G8/configuration'],
+  ];
+  for (const [address, open, field, read] of forms) {
+    await page.goto(address);
+    if (address.startsWith('/console')) await confirmSudoIfAsked(page);
+    await page.getByRole('button', { name: open, exact: true }).first().click();
+    const typed = page.getByRole('dialog').getByLabel(field).first();
+    await typed.fill('Half written');
+    await awayThroughARestart(page, read);
+    await expect(typed, address).toHaveValue('Half written');
+  }
+});
+
+test('what was found about an upgrade, and a job’s open history, stay when their page cannot be read again', async ({ page, request }) => {
+  await ensureSetup(request);
+  await loginAs(page, OPERATOR.username);
+  await page.clock.install();
+  // No upgrade here has ever lost a row, so one that did is laid over the page's own report.
+  const lost = { id: 'upgrade-that-lost-rows', at: '2026-08-01T12:00:00.000Z', status: 'changed' };
+  const changes = [{ table: 'activities', before: 12, after: 11 }];
+  const report = '/api/platform/instances/operations';
+  await page.route(`**${report}`, async (route) => {
+    const answer = await route.fetch();
+    const body = await answer.json();
+    const instances = body.instances.map((i: { id: string; upgrade: object }) => (i.id === 'G8' ? { ...i, upgrade: { ...i.upgrade, state: 'attention', record: { ...lost, changes, failed: null, reviewed: null } } } : i));
+    const upgrade = { ...lost, kind: 'schema', version: '5.0.0', schema: { from: 64, to: 65 }, ms: 40, migrations: [65], service: changes, instances: [{ org_id: 'G8', changes }], checked: 90, audited: true, reviewed: null };
+    await route.fulfill({ response: answer, json: { ...body, canReview: true, instances, service: { ...body.service, upgrades: [upgrade] } } });
+  });
+  await page.goto('/admin/instances?open=G8');
+  await confirmSudoIfAsked(page);
+  await page.getByRole('dialog').getByRole('button', { name: 'Mark reviewed' }).click();
+  const found = page.getByRole('dialog', { name: 'Mark this upgrade reviewed' }).getByLabel('What you found');
+  await found.fill('The entry was a copy of another');
+  await awayThroughARestart(page, report);
+  await expect(found).toHaveValue('The entry was a copy of another');
+  await page.unrouteAll({ behavior: 'ignoreErrors' });
+
+  // This server runs no schedulers, so the page would list no job to open.
+  const job = {
+    name: 'digest', label: 'Weekly digest', everyMs: 3_600_000, runs: 1, failures: 0, consecutiveFailures: 0, running: false, skipped: 0, lastRunAt: lost.at, lastOkAt: lost.at,
+    lastError: null, lastMs: 40, registeredAt: lost.at, lastSummary: 'Sent none.', byHand: true, overdue: false, status: 'ok',
+  };
+  await page.route('**/api/platform/jobs', (route) => route.fulfill({ json: { jobs: [job], canRun: true, kept: { newest: 50, exceptions: 50, days: 30 } } }));
+  await page.route('**/api/platform/jobs/digest/runs', (route) => route.fulfill({ json: { runs: [] } }));
+  await page.goto('/admin/jobs');
+  await confirmSudoIfAsked(page);
+  await page.getByRole('button', { name: 'History of Weekly digest' }).click();
+  const history = page.getByRole('heading', { name: /^History: / });
+  await expect(history).toBeVisible();
+  await page.evaluate(() => { for (const el of document.querySelectorAll('main h2')) el.setAttribute('data-was', ''); });
+  const before = await page.locator('[data-was]').count();
+  expect(before).toBeGreaterThan(1);
+  await awayThroughARestart(page, '/api/platform/jobs');
+  await expect(history).toBeVisible();
+  expect(await page.locator('[data-was]').count(), 'the page was drawn afresh').toBe(before);
+});
+
+test('a page that cannot be read again stays as it was', async ({ page, browser, request }) => {
+  await ensureSetup(request);
+  await loginAs(page, OPERATOR.username);
+  const H = { 'x-vantage-client': '1' };
+  const other = await browser.newContext();
+  const joined = await other.request.post('/api/auth/register', { headers: H, data: { username: unique('rivera'), password: PASSWORD, first_name: 'Alex', last_name: 'Rivera', rank_id: 'LCpl' } });
+  expect(joined.ok(), await joined.text()).toBeTruthy();
+  const marine = (await (await other.request.get('/api/me')).json()).user.id as string;
+  await joinUnit(page.request, other.request);
+  const entry = unique('Synthetic shared entry ');
+  const shared = await other.request.post('/api/records/activities', { headers: H, data: { title: entry, date: '2026-08-01', visibility: 'unit', unit_id: 'G8' } });
+  expect(shared.ok(), await shared.text()).toBeTruthy();
+  await other.close();
+  await page.clock.install();
+  const pages: Array<[string, string, string]> = [
+    ['/', 'Outcomes you logged', '/api/metrics'],
+    ['/record', 'Assigned to you', '/api/record/summary'],
+    ['/profile', 'Recent record', '/api/record/career'],
+    ['/notifications?tab=asked', 'Asked of you', '/api/me/requests'],
+    [`/team/${marine}?tab=activities`, entry, `/api/org/team/${marine}`],
+    ['/admin/accounts', 'Accounts', '/api/platform/accounts'],
+  ];
+  for (const [address, name, read] of pages) {
+    await page.goto(address);
+    if (address.startsWith('/admin')) await confirmSudoIfAsked(page);
+    const heading = address.startsWith('/team/') ? page.getByRole('main').getByText(name) : page.getByRole('heading', { name });
+    await expect(heading).toBeVisible();
+    await page.waitForLoadState('networkidle');
+    // Marked on the page itself: one drawn afresh in its place would carry no mark.
+    await page.getByRole('main').evaluate((main) => { for (const el of main.querySelectorAll('h1, h2, h3, p, dt, li, td')) el.setAttribute('data-was', ''); });
+    const before = await page.locator('[data-was]').count();
+    await awayThroughARestart(page, read);
+    await expect(heading, address).toBeVisible();
+    expect(await page.locator('[data-was]').count(), `${address} was drawn afresh`).toBe(before);
+  }
+});
+
+test('an empty list that could not be read again says that it may be out of date', async ({ page, request }) => {
+  await ensureSetup(request);
+  await registerAs(page, unique('emptylists'));
+  await page.clock.install();
+  const lists: Array<[address: string, empty: string]> = [
+    ['/record/activities', 'No activities yet'],
+    ['/record/contributions', 'No recorded contributions in this window'],
+    ['/work/tasks', 'No open tasks'],
+    ['/work/projects', 'No projects'],
+    ['/career/training', 'No training'],
+    ['/career/awards', 'No awards'],
+    ['/career/counseling', 'No counselings'],
+    ['/goals', 'No active goals'],
+  ];
+  const reads = (url: URL) => url.pathname.startsWith('/api/');
+  for (const [address, empty] of lists) {
+    await page.goto(address);
+    const nothing = page.getByRole('main').getByText(empty);
+    await expect(nothing, address).toBeVisible();
+    await page.waitForLoadState('networkidle');
+    const stale = page.getByRole('alert').filter({ hasText: 'The last refresh failed, so this list may be out of date.' });
+    await expect(stale).toHaveCount(0);
+    await page.route(reads, (route) => (route.request().method() === 'GET' ? route.fulfill(updating) : route.continue()));
+    await page.clock.fastForward(61_000);
+    await comeBack(page);
+    await expect.soft(stale, address).toBeVisible({ timeout: 5_000 });
+    await expect(nothing, address).toBeVisible();
+    await page.unroute(reads);
+    await comeBack(page);
+    await expect(stale, address).toHaveCount(0);
+  }
+});
+
+test('a page stays in recent visits when it fails to load, and leaves it once it is gone or no longer theirs to open', async ({ page, browser, request }) => {
+  await ensureSetup(request);
+  await loginAs(page, OPERATOR.username);
+  const H = { 'x-vantage-client': '1' };
+  const made = async (path: string, data: Record<string, unknown>) => {
+    const res = await page.request.post(path, { headers: H, data });
+    expect(res.ok(), await res.text()).toBeTruthy();
+    return (await res.json()).id as string;
+  };
+  const other = await browser.newContext();
+  const joined = await other.request.post('/api/auth/register', { headers: H, data: { username: unique('avery'), password: PASSWORD, first_name: 'Sam', last_name: 'Avery', rank_id: 'LCpl' } });
+  expect(joined.ok(), await joined.text()).toBeTruthy();
+  const marine = (await (await other.request.get('/api/me')).json()).user.id as string;
+  await joinUnit(page.request, other.request);
+  await other.close();
+  const document = await made('/api/work/items', { unit_id: 'G8', title: 'Synthetic award check', reference: unique('RV-') });
+  const entry = await made('/api/records/activities', { title: unique('Reconciled MIPRs '), date: '2026-08-01', visibility: 'private' });
+
+  const { user } = await (await page.request.get('/api/me')).json();
+  const visited = () => page.evaluate((key) => (JSON.parse(localStorage.getItem(key) || '[]') as Array<{ to: string }>).map((v) => v.to), `vantage.recent.${user.id}`);
+  const opened: Array<[address: string, read: string, refused: string, status: number]> = [
+    [`/work/items/${document}`, `/api/work/items/${document}`, 'This document is not here', 404],
+    [`/records/${entry}`, `/api/records/activities/${entry}`, 'That entry is not available', 404],
+    [`/team/${marine}`, `/api/org/team/${marine}/personnel`, 'Cannot open this Marine', 403],
+  ];
+  for (const [address, read, refused, status] of opened) {
+    await page.goto(address);
+    await expect.poll(visited).toContain(address);
+
+    await page.route(`**${read}`, (route) => route.fulfill({ status: 500, json: { error: 'Something went wrong.' } }));
+    await page.reload();
+    await expect(page.getByText('Something went wrong.')).toBeVisible();
+    expect(await visited(), `${address} failed to load`).toContain(address);
+
+    await page.unroute(`**${read}`);
+    await page.route(`**${read}`, (route) => route.fulfill({ status, json: { error: 'Not available.' } }));
+    await page.reload();
+    await expect(page.getByText(refused)).toBeVisible();
+    await expect.poll(visited, `${address} answered ${status}`).not.toContain(address);
+  }
+});
+
+test('a form drawn on the page itself stays open, the cursor in it, when what it is drawn from cannot be read again', async ({ page, request }) => {
+  await ensureSetup(request);
+  await loginAs(page, OPERATOR.username);
+  await page.clock.install();
+  const send = async (path: string, data: Record<string, unknown> | Buffer, headers = {}) => {
+    const answer = await page.request.post(path, { headers: { 'x-vantage-client': '1', ...headers }, data });
+    expect(answer.ok(), await answer.text()).toBeTruthy();
+    return answer.json();
+  };
+  /** Types in a field and marks it, so that the same words in a form drawn afresh are not taken for it. */
+  const typed = async (field: Locator, text: string) => { await field.fill(text); await field.evaluate((el) => el.setAttribute('data-typed-in', '')); };
+  const stays = async (what: string, text: string) => {
+    const field = page.locator('[data-typed-in]');
+    await expect(field, what).toHaveValue(text);
+    await expect(field, what).toBeFocused();
+  };
+
+  // A file's details, on a training's evidence.
+  const course = unique('Corporals Course ');
+  const { id } = await send('/api/records/trainings', { title: course, type: 'pme', status: 'completed', date: '2026-08-01', visibility: 'private', unit_id: null });
+  await send(`/api/records/trainings/${id}/attachments`, Buffer.from('%PDF-1.7\n% synthetic\ntrailer<<>>\n%%EOF\n'), { 'content-type': 'application/pdf', 'x-vantage-filename': 'certificate.pdf', 'x-vantage-evidence-kind': 'certificate' });
+  await page.goto('/career/training');
+  await page.getByRole('button', { name: course }).first().click();
+  await page.getByRole('button', { name: 'Edit details of certificate.pdf' }).click();
+  await typed(page.getByRole('group', { name: 'Details of certificate.pdf' }).getByLabel('Description'), 'Half written');
+  await awayThroughARestart(page, `/api/records/trainings/${id}/attachments`);
+  await stays('the details of a file', 'Half written');
+
+  // An anchor being checked against the platform's trail.
+  await page.goto('/admin/audit');
+  await confirmSudoIfAsked(page);
+  await typed(page.getByRole('form', { name: 'Check a kept anchor' }).getByLabel('Entry number'), '12');
+  await awayThroughARestart(page, '/api/platform/integrity');
+  await stays('the anchor being checked', '12');
+
+  // A narrative being worded. Coming back does not read it again, and something logged over the page does.
+  await send('/api/records/activities', { title: 'Reconciled 31 ULOs in DAI', quantity: 31, unit_label: 'ULOs', date: '2026-08-02', visibility: 'private' });
+  // Analysis opens on the view the reader chose last, which another test may have changed.
+  await page.goto('/reports/analysis?period=all&view=narrative');
+  await page.getByRole('button', { name: 'Edit text' }).click();
+  await typed(page.getByRole('textbox', { name: 'Narrative text' }), '-Reconciled 31 ULOs in DAI.');
+  const report = (url: URL) => url.pathname === '/api/reports';
+  const logs = async (text: string, status: number) => {
+    const read = page.waitForResponse((r) => report(new URL(r.url())) && r.status() === status);
+    await page.getByRole('heading', { level: 1 }).click();
+    await (await quickLog(page, text)).getByRole('button', { name: 'Save activity' }).click();
+    await read;
+  };
+  await page.route(report, (route) => route.fulfill(updating));
+  await logs('Cleared 12 OCMTs in DAI', 502);
+  await page.unroute(report);
+  await logs('Cleared 3 OCMTs in DAI', 200);
+  await expect(page.locator('[data-typed-in]'), 'the narrative').toHaveValue('-Reconciled 31 ULOs in DAI.');
+});
+
+test('Check again on Unit Instance operations says when it could not', async ({ page, request }) => {
+  await ensureSetup(request);
+  await loginAs(page, OPERATOR.username);
+  await page.goto('/admin/instances');
+  await confirmSudoIfAsked(page);
+  await expect(page.getByRole('heading', { name: 'The service they run on' })).toBeVisible();
+  await page.route('**/api/platform/instances/operations', (route) => route.fulfill(updating));
+  await page.getByRole('button', { name: 'Check again' }).click();
+  await expect(page.getByText('Vantage is being updated')).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'The service they run on' })).toBeVisible();
+
+  // The other pages of checks do the same: a check that could not be made takes none of the last one away.
+  for (const [address, heading, read] of [['operations', 'Health', 'operations'], ['sign-in', 'Sign-in checks', 'sign-in-health'], ['separation', 'Vantage staff with a Unit Instance role', 'separation-of-duties']]) {
+    await page.goto(`/admin/${address}`);
+    await confirmSudoIfAsked(page);
+    await expect(page.getByRole('heading', { name: heading, exact: true })).toBeVisible();
+    await page.route(`**/api/platform/${read}`, (route) => route.fulfill(updating));
+    await page.getByRole('button', { name: 'Check again' }).click();
+    await expect(page.getByRole('alert').filter({ hasText: 'Vantage is being updated' }), address).toBeVisible();
+    await expect(page.getByRole('heading', { name: heading, exact: true }), address).toBeVisible();
+  }
+});
+
+test('a console address for a Unit Instance the reader does not hold says so and stays put; one with no Unit Instance still finds its section', async ({ page, request }) => {
+  await ensureSetup(request);
+  await loginAs(page, OPERATOR.username);
+  await page.goto('/console/people');
+  await confirmSudoIfAsked(page);
+  await expect(page).toHaveURL(/\/console\/G8\/people$/);
+
+  await page.goto('/console/NOTMINE/people');
+  await expect(page.getByRole('heading', { name: 'No page here', level: 1 })).toBeAttached();
+  await expect(page.getByText('That address is not in a Unit Instance you can open.')).toBeVisible();
+  await expect(page).toHaveURL(/\/console\/NOTMINE\/people$/);
+  await page.getByRole('main').getByRole('link', { name: `Open ${OPERATOR.unit_name}` }).click();
+  await expect(page).toHaveURL(/\/console\/G8$/);
+  await expect(page.getByRole('heading', { name: OPERATOR.unit_name, level: 1 })).toBeVisible();
 });

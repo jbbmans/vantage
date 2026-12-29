@@ -161,13 +161,25 @@ async function smallPages(page: Page, size: number) {
   });
 }
 
+/** Entries for a trail to page through, whichever spec runs first: each check of an anchor writes one. */
+async function fillTrail(page: Page, entries: number) {
+  for (let i = 0; i < entries; i += 1) {
+    const checked = await page.request.post('/api/platform/integrity/verify', { headers: H, data: { seq: 1, entry_hash: 'e'.repeat(64) } });
+    expect(checked.ok(), await checked.text()).toBeTruthy();
+  }
+}
+
 test('pages read back stay when the window regains focus; focus moves to the first older entry (AUD-9)', async ({ page }) => {
   await page.clock.install();
   await smallPages(page, 4);
   await loginAs(page, OPERATOR.username);
+  await fillTrail(page, 8);
   await openAdmin(page, 'audit', 'Platform audit trail');
   const rows = page.locator('tbody tr');
   await expect(rows).toHaveCount(4);
+  // The rows are drawn some time after the answer. A look for the first of them one frame later may come before that; here
+  // it would come at once, so a page that looks only then never finds it.
+  await page.evaluate(() => { window.requestAnimationFrame = (look) => { look(performance.now()); return 0; }; });
   await page.getByRole('button', { name: 'Load older' }).click();
   await expect(rows).toHaveCount(8);
   await expect(rows.nth(4), 'focus is on the first entry the page added').toBeFocused();
@@ -185,6 +197,26 @@ test('pages read back stay when the window regains focus; focus moves to the fir
   await page.getByRole('button', { name: 'Refresh' }).click();
   await expect.poll(() => reads).toBeGreaterThanOrEqual(2);
   await expect(rows).toHaveCount(8);
+});
+
+test('older entries that arrive after the reader has gone on to a filter leave the focus there', async ({ page }) => {
+  await smallPages(page, 4);
+  await loginAs(page, OPERATOR.username);
+  await fillTrail(page, 8);
+  await openAdmin(page, 'audit', 'Platform audit trail');
+  const rows = page.locator('tbody tr');
+  await expect(rows).toHaveCount(4);
+  let release = () => {};
+  await page.route(/\/api\/platform\/audit\?.*before=/, async (route) => { await new Promise<void>((go) => { release = go; }); await route.fallback(); });
+  const asked = page.waitForRequest(/\/api\/platform\/audit\?.*before=/);
+  await page.getByRole('button', { name: 'Load older' }).click();
+  await asked;
+  const from = page.getByLabel('From (UTC)');
+  await from.focus();
+  release();
+  await expect(rows).toHaveCount(8);
+  await page.waitForTimeout(200);
+  await expect(from).toBeFocused();
 });
 
 test('a backwards date range is said at its field, the count is announced, and a long detail is shown whole (AUD-12)', async ({ page }) => {
@@ -223,4 +255,193 @@ test('the platform trail says it could not load rather than showing an empty tra
   await openAdmin(page, 'audit', 'Platform audit trail');
   await expect(page.getByRole('alert').filter({ hasText: 'The audit trail could not load' })).toBeVisible();
   await expect(page.getByText('Nothing matches')).toHaveCount(0);
+});
+
+test('a console page whose first read fails says so with Retry, and reads again when asked', async ({ page }) => {
+  test.setTimeout(120_000);
+  await loginAs(page, OPERATOR.username);
+  const failed = { status: 500, contentType: 'application/json', body: JSON.stringify({ error: 'Database is locked' }) };
+  // Each page's own read, by path; the headings, menus and histories around it answer as usual.
+  const reads = /\/api\/(?:platform\/(?:overview|staff|access|holds|ai|brand)|orgs\/G8\/(?:overview|modules|today-layout|brand))(?:\?|$)/;
+  await openAdmin(page, 'operations', 'Operations');
+  await page.route(reads, (route) => (route.request().method() === 'GET' ? route.fulfill(failed) : route.continue()));
+  const main = page.getByRole('main');
+  const retry = main.getByRole('button', { name: 'Retry' });
+  const pages = [
+    ...['staff', 'access', 'holds', 'settings', 'branding', 'modules', 'today', 'ai', 'metrics'].map((path) => `/admin/${path}`),
+    ...['settings', 'branding', 'modules', 'today'].map((path) => `/console/G8/${path}`),
+  ];
+  for (const path of pages) {
+    await page.goto(path);
+    await expect(retry, path).toBeVisible();
+    await expect(main.getByText('Database is locked'), path).toBeVisible();
+  }
+  await page.goto('/admin/staff');
+  await expect(retry).toBeVisible();
+  await page.unroute(reads);
+  await retry.click();
+  await expect(main.getByText('People who run the service.', { exact: false })).toBeVisible();
+  await expect(retry).toHaveCount(0);
+});
+
+/** Two invented Unit Instances with no Lead Unit Manager, in place of the list: the other specs share the real one. */
+async function twoUnitInstances(page: Page) {
+  await page.route('**/api/platform/orgs', async (route) => {
+    const answer = await (await route.fetch()).json() as { organizations: Array<Record<string, unknown>> };
+    const [first] = answer.organizations;
+    const made = ['Example Command', 'Sample Command'].map((name, i) => ({ ...first, id: `EX${i}`, slug: `ex${i}`, name, short_name: null, status: 'active', higher_command_id: null, owners: [] }));
+    await route.fulfill({ json: { ...answer, organizations: made } });
+  });
+}
+
+test('closing a Unit Instance’s dialog lets go of what was chosen, so the next one opens empty', async ({ page }) => {
+  await loginAs(page, OPERATOR.username);
+  await twoUnitInstances(page);
+  await openAdmin(page, 'orgs', 'Unit Instances');
+  const row = (name: string) => page.getByRole('row').filter({ hasText: name });
+  const closes: Array<(name: string) => Promise<void>> = [
+    (name) => page.getByRole('dialog', { name }).getByRole('button', { name: 'Cancel' }).click(),
+    () => page.keyboard.press('Escape'),
+  ];
+  for (const close of closes) {
+    await row('Example Command').getByRole('button', { name: 'Name Lead Unit Manager' }).click();
+    let naming = page.getByRole('dialog', { name: 'Name a Lead Unit Manager for Example Command' });
+    await naming.getByPlaceholder('Search accounts…').fill(OPERATOR.username);
+    await naming.getByRole('button', { name: new RegExp(`@${OPERATOR.username}`) }).click();
+    await expect(naming.getByRole('button', { name: 'Name Lead Unit Manager' })).toBeEnabled();
+    await close('Name a Lead Unit Manager for Example Command');
+    await expect(naming).toBeHidden();
+    await row('Sample Command').getByRole('button', { name: 'Name Lead Unit Manager' }).click();
+    naming = page.getByRole('dialog', { name: 'Name a Lead Unit Manager for Sample Command' });
+    await expect(naming.getByPlaceholder('Search accounts…')).toHaveValue('');
+    await expect(naming.getByRole('button', { name: 'Name Lead Unit Manager' })).toBeDisabled();
+    await page.keyboard.press('Escape');
+
+    await row('Example Command').getByRole('button', { name: 'Ask for access' }).click();
+    let asking = page.getByRole('dialog', { name: 'Ask to look at Example Command' });
+    await asking.getByLabel('Why').fill('Ticket 1042: the total does not match.');
+    await asking.getByRole('combobox', { name: 'For' }).click();
+    await page.getByRole('option', { name: '8 hours' }).click();
+    await close('Ask to look at Example Command');
+    await expect(asking).toBeHidden();
+    await row('Sample Command').getByRole('button', { name: 'Ask for access' }).click();
+    asking = page.getByRole('dialog', { name: 'Ask to look at Sample Command' });
+    await expect(asking.getByLabel('Why')).toHaveValue('');
+    await expect(asking.getByRole('combobox', { name: 'For' })).toHaveText('4 hours');
+    await expect(asking.getByRole('button', { name: 'Ask' })).toBeDisabled();
+    await page.keyboard.press('Escape');
+    await expect(asking).toBeHidden();
+  }
+});
+
+test('Suspend shows it is working and takes no second press', async ({ page }) => {
+  await loginAs(page, OPERATOR.username);
+  await twoUnitInstances(page);
+  await openAdmin(page, 'orgs', 'Unit Instances');
+  let sent = 0;
+  let release = () => {};
+  const held = new Promise<void>((resolve) => { release = resolve; });
+  await page.route('**/api/platform/orgs/EX0/status', async (route) => { sent += 1; await held; await route.fulfill({ json: { ok: true } }); });
+  await page.getByRole('row').filter({ hasText: 'Example Command' }).getByRole('button', { name: 'Suspend' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Suspend Example Command?' });
+  await dialog.getByLabel('Reason').fill('The command is moving to another service.');
+  const suspend = dialog.getByRole('button', { name: 'Suspend' });
+  await suspend.click();
+  await expect(suspend).toHaveAttribute('aria-busy', 'true');
+  // The busy button says it is unavailable, which an ordinary click would wait out: this one presses it regardless.
+  await suspend.click({ force: true });
+  release();
+  await expect(dialog).toBeHidden();
+  expect(sent, 'the second press sends nothing').toBe(1);
+});
+
+test('releasing a platform hold asks first, and says what it covers and what follows', async ({ page }) => {
+  await loginAs(page, OPERATOR.username);
+  await openAdmin(page, 'holds', 'Platform legal holds');
+  const reason = `IG inquiry ${unique('')}`;
+  const placed = await page.request.post('/api/platform/holds', { headers: H, data: { scope: 'record_type', record_type: 'awards', reason } });
+  expect(placed.ok(), await placed.text()).toBeTruthy();
+  await page.reload();
+  const line = page.getByRole('listitem').filter({ hasText: reason });
+  const ask = page.getByRole('dialog', { name: 'Release this hold?' });
+  let released = 0;
+  page.on('request', (r) => { if (r.method() === 'DELETE' && r.url().includes('/api/platform/holds/')) released += 1; });
+
+  await line.getByRole('button', { name: 'Release' }).click();
+  await expect(ask).toContainText('Awards, everywhere');
+  await expect(ask).toContainText(reason);
+  await expect(ask).toContainText('unless another hold covers them');
+  await ask.getByRole('button', { name: 'Cancel' }).click();
+  await expect(line).toBeVisible();
+  expect(released, 'nothing is released until it is confirmed').toBe(0);
+
+  await line.getByRole('button', { name: 'Release' }).click();
+  await ask.getByRole('button', { name: 'Release' }).click();
+  await expect(page.getByText('Hold released.')).toBeVisible();
+  await expect(line).toHaveCount(0);
+});
+
+test('a new Unit Instance and a new member of staff start from an empty form after a cancel', async ({ page }) => {
+  await loginAs(page, OPERATOR.username);
+  await openAdmin(page, 'orgs', 'Unit Instances');
+  const start = page.getByRole('button', { name: 'New Unit Instance' });
+  const dialog = page.getByRole('dialog', { name: 'New Unit Instance' });
+  await start.click();
+  await dialog.getByLabel('Name', { exact: true }).fill('Example Command nobody made');
+  await dialog.getByLabel('Short name').fill('NONE');
+  await dialog.getByRole('button', { name: 'Cancel' }).click();
+  await start.click();
+  await expect(dialog.getByLabel('Name', { exact: true })).toHaveValue('');
+  await expect(dialog.getByLabel('Short name')).toHaveValue('');
+  await page.keyboard.press('Escape');
+
+  await openAdmin(page, 'staff', 'Vantage staff');
+  const add = page.getByRole('dialog', { name: 'Add Vantage staff' });
+  const send = add.getByRole('button', { name: 'Add', exact: true });
+  await page.getByRole('main').getByRole('button', { name: 'Add', exact: true }).click();
+  await add.getByPlaceholder('Search accounts…').fill(OPERATOR.username);
+  await add.getByRole('button', { name: new RegExp(`@${OPERATOR.username}`) }).click();
+  await expect(send).toBeEnabled();
+  await add.getByRole('button', { name: 'Cancel' }).click();
+  await page.getByRole('main').getByRole('button', { name: 'Add', exact: true }).click();
+  await expect(send, 'the person chosen before is not still there to add').toBeDisabled();
+});
+
+test('a platform hold over one person names them, in the list and before it is released', async ({ page, browser }) => {
+  await loginAs(page, OPERATOR.username);
+  const theirs = await browser.newContext();
+  const held = [];
+  for (const rank_id of ['SSgt', 'Cpl']) {
+    const marine = await theirs.newPage();
+    const username = unique('held');
+    await registerAs(marine, username, { rank_id });
+    const { user } = await (await marine.request.get('/api/me')).json() as { user: { id: string; first_name: string; last_name: string } };
+    const reason = `IG inquiry ${unique('')}`;
+    const placed = await page.request.post('/api/platform/holds', { headers: H, data: { scope: 'user', subject_id: user.id, reason } });
+    expect(placed.ok(), await placed.text()).toBeTruthy();
+    held.push({ id: (await placed.json() as { id: string }).id, reason, name: `${rank_id} ${user.first_name} ${user.last_name}, everywhere` });
+  }
+  await theirs.close();
+  await openAdmin(page, 'holds', 'Platform legal holds');
+  for (const { reason, name } of held) await expect(page.getByRole('listitem').filter({ hasText: reason })).toContainText(name);
+  await page.getByRole('listitem').filter({ hasText: held[0].reason }).getByRole('button', { name: 'Release' }).click();
+  await expect(page.getByRole('dialog', { name: 'Release this hold?' })).toContainText(held[0].name);
+  for (const { id } of held) await page.request.delete(`/api/platform/holds/${id}`, { headers: H });
+});
+
+test('the Unit Managers of a Unit Instance are said not to have loaded, never to be nobody', async ({ page }) => {
+  await loginAs(page, OPERATOR.username);
+  await twoUnitInstances(page);
+  await openAdmin(page, 'orgs', 'Unit Instances');
+  let down = true;
+  await page.route(/\/api\/platform\/orgs\/[^/?]+$/, (route) => (down ? route.fulfill({ status: 500, json: { error: 'The service is restarting.' } }) : route.fulfill({ json: { roles: [] } })));
+  await page.getByRole('row').filter({ hasText: 'Example Command' }).getByRole('button', { name: 'Unit Managers' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Unit Managers of Example Command' });
+  await expect(dialog.getByText('Could not load')).toBeVisible();
+  await expect(dialog.getByText('The service is restarting.')).toBeVisible();
+  await expect(dialog.getByText('No Lead Unit Manager or Unit Manager.')).toHaveCount(0);
+  down = false;
+  await dialog.getByRole('button', { name: 'Retry' }).click();
+  await expect(dialog.getByText('No Lead Unit Manager or Unit Manager.'), 'said once the read has found none').toBeVisible();
+  await expect(dialog.getByText('Could not load')).toHaveCount(0);
 });

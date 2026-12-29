@@ -1,11 +1,14 @@
 import { useQuery } from '@tanstack/react-query';
 import { AlertTriangle, ExternalLink } from 'lucide-react';
 import { Button, EmptyState, Skeleton } from '@/components/ui/primitives';
+import { QueryFailure } from '@/components/QueryFailure';
 import { Dialog } from '@/components/ui/Dialog';
 import { DateText, DescriptionList } from '@/components/common';
-import { keys } from '@/lib/queries';
+import { keys, useMetrics } from '@/lib/queries';
+import { readFailed, isWithdrawn } from '@/lib/loadState';
 import * as api from '@/lib/api';
-import { formatDollars, formatNumber } from '../../../shared/metrics';
+import { formatDollarsExact, formatNumber } from '../../../shared/metrics';
+import { valueTypeLabel } from '../../../shared/constants';
 import type { SourceSnapshot } from '../../../shared/api/misc';
 import type { Activity, Award, BaseRecord, Counseling, Training } from '../../../shared/types';
 
@@ -16,7 +19,8 @@ type CitedFields = Pick<BaseRecord, 'updated_at' | 'version'>
 
 /** A cited entry as it stands now, opened beside the writing so checking a fact never loses a word. */
 export function CitedEntry({ source, citedVersion, onClose }: { source: SourceSnapshot | null; citedVersion?: number; onClose: () => void }) {
-  const { data: r, isPending, error } = useQuery<CitedFields>({
+  const cfg = useMetrics();
+  const { data: r, isPending, error, refetch } = useQuery<CitedFields>({
     queryKey: source ? keys.record(source.table, source.id) : ['record', 'none'],
     queryFn: () => api.getRecord(source!.table, source!.id),
     enabled: Boolean(source),
@@ -33,7 +37,7 @@ export function CitedEntry({ source, citedVersion, onClose }: { source: SourceSn
         <Button variant="primary" onClick={onClose}>Back to writing</Button>
       </>}
     >
-      {isPending ? <Skeleton className="h-48" /> : error || !r ? (
+      {isPending ? <Skeleton className="h-48" /> : !r && error && !isWithdrawn(error) ? <QueryFailure className="" error={error} what="This entry" onRetry={() => refetch()} /> : readFailed({ data: r, error }) || !r ? (
         <EmptyState title="That entry is not available" description={api.errorText(error) || 'It may have been deleted since you cited it.'} />
       ) : (
         <>
@@ -45,7 +49,7 @@ export function CitedEntry({ source, citedVersion, onClose }: { source: SourceSn
           <DescriptionList items={[
             ['Date', r.date ? <DateText value={r.date} /> : null],
             ['Quantity', r.quantity != null ? `${formatNumber(r.quantity)} ${r.unit_label || ''}`.trim() : null],
-            ['Value', r.dollar_amount != null ? `${formatDollars(r.dollar_amount)}${r.dollar_type ? ` · ${r.dollar_type}` : ''}` : null],
+            ['Value', r.dollar_amount != null ? `${formatDollarsExact(r.dollar_amount)}${r.dollar_type ? ` · ${valueTypeLabel(r.dollar_type, cfg)}` : ''}` : null],
             ['Result', r.result],
             ['System', r.system],
             ['Organization', r.organization],

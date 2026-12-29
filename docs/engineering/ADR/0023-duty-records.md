@@ -101,6 +101,13 @@ by today, so a file cannot reach back over duty stood under no version.
   cannot change it. The leader and a records manager in the unit can.
 - **Correcting** follows `canEdit`: its recorder or a records manager while it is pending or returned. **Approved and
   rejected duty is refused any edit, delete or move** (`duty_decided`), so ADR-0024's decisions stand.
+- **One duty is recorded once**, or its points would add twice. A duty of the same Marine, type, start day and start time
+  as one waiting or approved is refused (409 `duplicate`) when it is recorded, when an edit would make one into the
+  other, when an activity moves to Duty, and when a waiting one comes back from the bin. The one already there is named
+  only to someone who may read it. A returned or rejected duty holds no place, so the same duty can be recorded again. It
+  does not come back beside one recorded since: correcting or sending back a returned duty, and reopening a returned or
+  rejected one, are refused the same way while that one stands. An approved duty is reopened whatever stands beside it,
+  so one credited twice can be undone.
 - `GET /api/record/duty/options` gives the form the units the caller may record in (for `?for=` a Marine, those units
   they counsel in), each Unit Instance's duty types in use and its published versions' content (never who published them
   or why). A duty type from another Unit Instance is answered as one that is not there.
@@ -133,7 +140,8 @@ such type, and a duty its owner may no longer change (they left its unit) is mat
 edit's refusal answers whatever the row names. Its conditions are compared as claims, so a sheet listing them
 in another order, or without the weekend and overnight its times give, changes nothing. Review status, reviewer, approved and
 calculated points, scoring version and length are never read from a file: they are worked out again or start as
-submitted. Duplicates are found on duty type, start day and start time. A duty always comes in shared with a unit, the
+submitted. Duplicates are found on duty type, start day and start time; one comes in
+only when its owner chooses to include it. A duty always comes in shared with a unit, the
 row's own or the person's home unit, and the review says when that is not the unit the row named. Exports carry the
 worked-out columns (Duty Hours, Duty Days, Review Status, Calculated Points, Scoring Version, Recorded On) for reading.
 

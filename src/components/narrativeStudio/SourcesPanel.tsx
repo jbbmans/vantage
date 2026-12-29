@@ -22,8 +22,9 @@ function wentOf(e: SourceEntry): string {
 
 /**
  * Every entry of the period and where it went (docs/product/NARRATIVE_WRITER.md, "Sources"): in a sentence, counted in
- * a summary, left for want of room or for saying too little, left out by the Marine, or held by a rule. Each can be
- * left out, put back or kept from here, and an entry in the text shows its sentence.
+ * a summary, left (for want of room, for saying too little, or for reading like a sentence already there), left out by
+ * the Marine, or held by a rule. Each can be left out, put back or kept from here, and an entry in the text shows its
+ * sentence.
  */
 export function SourcesPanel({ narrative, choices, setChoices, onShow }: {
   narrative: Narrative; choices: NarrativeChoices; setChoices: (c: Partial<NarrativeChoices>) => void; onShow: (sentence: string) => void;

@@ -2,6 +2,9 @@ import type { AppContext, SessionUser } from '../context.ts';
 import { ORG_ROLES, ORG_ROLE_KEYS, PERMISSIONS, listPermissions, type OrgRole, type UnitManagerRole } from '../../shared/permissions.ts';
 import { badRequest, conflict, forbidden, notFound } from '../lib/errors.ts';
 import { now, slug } from '../lib/ids.ts';
+import { chosenUsername, holdsName, isCardUsername, namesOf } from '../lib/people.ts';
+import { lastDayOf } from '../lib/zone.ts';
+import { endOpenAccess } from './accessEnding.ts';
 import { audit } from './audit.ts';
 import type { AuditCategory } from '../../shared/auditCatalog.ts';
 import { notify, notifyOrg } from './notifications.ts';
@@ -117,7 +120,7 @@ export function createOrganization(ctx: AppContext, actor: Pick<SessionUser, 'id
     }
   })();
   audit(ctx, { actor_id: actor.id, action: 'organization_created', entity: 'organization', entity_id: code, org_id: code, subject_id: owner?.id ?? null, detail: name, ip });
-  if (owner) notify(ctx, owner.id, { kind: 'unit', title: `You are Lead Unit Manager of ${name} on Vantage`, message: 'Open the Unit Manager console to set it up: units, members, roles and the personnel feed.', actionUrl: '/console', orgId: code, dedupeKey: `org-owner:${code}:${owner.id}` });
+  if (owner) notify(ctx, owner.id, { kind: 'unit', title: `You are Lead Unit Manager of ${name} on Vantage`, message: 'Open the Unit Manager console to set it up: units, members, roles and the personnel feed.', actionUrl: `/console/${code}`, orgId: code, dedupeKey: `org-owner:${code}:${owner.id}` });
   return publicOrg(getOrg(ctx, code)!);
 }
 
@@ -151,14 +154,14 @@ export function setOrgStatus(ctx: AppContext, actor: SessionUser, orgId: string,
   ctx.db.prepare('UPDATE organizations SET status = ?, suspended_reason = ?, suspended_at = ?, updated_at = ? WHERE id = ?')
     .run(status, status === 'active' ? null : reason!.trim().slice(0, 500), status === 'active' ? null : now(), now(), orgId);
   // Anything open into the organization ends with it.
-  if (status !== 'active') ctx.db.prepare("UPDATE access_grants SET status = 'ended', ended_at = ?, ended_by = ? WHERE org_id = ? AND status IN ('pending', 'active')").run(now(), actor.id, orgId);
+  if (status !== 'active') endOpenAccess(ctx, actor, { orgId }, `the Unit Instance was ${status}`, ip);
   audit(ctx, { actor_id: actor.id, action: `organization_${status === 'active' ? 'restored' : status}`, entity: 'organization', entity_id: orgId, org_id: orgId, detail: reason ?? null, ip });
-  notifyOrg(ctx, orgId, 'org.view', { kind: 'system', title: status === 'active' ? `${org.name} is active again` : `${org.name} was ${status} by Vantage`, message: reason ?? undefined, actionUrl: '/console' });
+  notifyOrg(ctx, orgId, 'org.view', { kind: 'system', title: status === 'active' ? `${org.name} is active again` : `${org.name} was ${status} by Vantage`, message: reason ?? undefined, actionUrl: `/console/${orgId}` });
   return publicOrg(getOrg(ctx, orgId)!);
 }
 
 export function orgRoleHolders(ctx: AppContext, orgId: string): OrgRoleHolder[] {
-  const rows = ctx.db.prepare(`SELECT r.user_id, u.username, u.first_name, u.last_name, rk.abbr AS rank_abbr, r.role, r.granted_by, g.first_name || ' ' || g.last_name AS granted_by_name, r.expires_at, r.created_at
+  const rows = ctx.db.prepare(`SELECT r.user_id, ${chosenUsername('u')} AS username, u.first_name, u.last_name, rk.abbr AS rank_abbr, r.role, r.granted_by, g.first_name || ' ' || g.last_name AS granted_by_name, r.expires_at, r.created_at
       FROM org_roles r JOIN users u ON u.id = r.user_id LEFT JOIN ranks rk ON rk.id = u.rank_id LEFT JOIN users g ON g.id = r.granted_by
      WHERE r.org_id = ? AND u.active = 1 AND (r.expires_at IS NULL OR r.expires_at > ?) ORDER BY CASE r.role WHEN 'owner' THEN 0 WHEN 'admin' THEN 1 WHEN 'records' THEN 2 ELSE 3 END, u.last_name`)
     .all(orgId, now()) as Array<Omit<OrgRoleHolder, 'member'>>;
@@ -188,11 +191,12 @@ export function grantOrgRole(ctx: AppContext, actor: SessionUser, orgId: string,
                   ON CONFLICT(org_id, user_id, role) DO UPDATE SET granted_by = excluded.granted_by, expires_at = excluded.expires_at, created_at = excluded.created_at`)
     .run(orgId, target.id, input.role, actor.id, expires ? expires.toISOString() : null, now());
   invalidateUserSessions(ctx, target.id);
-  audit(ctx, { actor_id: actor.id, action: 'org_role_granted', category, entity: 'organization', entity_id: orgId, org_id: orgId, subject_id: target.id, detail: `${input.role}${expires ? ` until ${expires.toISOString().slice(0, 10)}` : ''}`, ip });
+  const lastDay = expires && lastDayOf(ctx, actor, expires);
+  audit(ctx, { actor_id: actor.id, action: 'org_role_granted', category, entity: 'organization', entity_id: orgId, org_id: orgId, subject_id: target.id, detail: `${input.role}${lastDay ? ` until ${lastDay}` : ''}`, ip });
   const label = ORG_ROLES[input.role as OrgRole].label;
   const orgName = getOrg(ctx, orgId)?.name ?? 'a Unit Instance';
-  notify(ctx, target.id, { kind: 'unit', title: `You are now ${label} of ${orgName}`, message: `${ORG_ROLES[input.role as OrgRole].description} Sign in again to pick it up.`, actionUrl: '/console', orgId });
-  notifyOrg(ctx, orgId, 'org.owners', { kind: 'system', title: `${target.first_name} ${target.last_name} was made ${label}`, message: `By ${actor.first_name} ${actor.last_name}${expires ? `, until ${expires.toISOString().slice(0, 10)}` : ''}.`, actionUrl: '/console/people' }, [actor.id, target.id]);
+  notify(ctx, target.id, { kind: 'unit', title: `You are now ${label} of ${orgName}`, message: `${ORG_ROLES[input.role as OrgRole].description} Sign in again to pick it up.`, actionUrl: `/console/${orgId}`, orgId });
+  notifyOrg(ctx, orgId, 'org.owners', { kind: 'system', title: `${target.first_name} ${target.last_name} was made ${label}`, message: `By ${actor.first_name} ${actor.last_name}${lastDay ? `, until ${lastDay}` : ''}.`, actionUrl: `/console/${orgId}/people` }, [actor.id, target.id]);
   return orgRoleHolders(ctx, orgId);
 }
 
@@ -201,8 +205,9 @@ export function grantOrgRole(ctx: AppContext, actor: SessionUser, orgId: string,
  * giving a role up reduces authority, as leaving one's own last unit does (ADR-0010 sections 3 and 4), and the last
  * Lead Unit Manager still cannot go. What stands in for the second person is that it is never silent: the trail names
  * the actor as its own subject, the other Lead Unit Managers are told, and so is anyone whose role someone else ended.
+ * `words` stands in for "Ended by" where the caller says who ended it in other terms, so each is still told once.
  */
-export function revokeOrgRole(ctx: AppContext, actor: SessionUser, orgId: string, userId: string, role: string, ip?: string, category?: AuditCategory) {
+export function revokeOrgRole(ctx: AppContext, actor: SessionUser, orgId: string, userId: string, role: string, ip?: string, category?: AuditCategory, words?: { holder: string; leads: string }) {
   if (!ORG_ROLE_KEYS.includes(role as OrgRole)) throw badRequest('That is not a Unit Instance role.');
   if (role === 'owner') {
     const owners = liveOwners(ctx, orgId);
@@ -216,8 +221,8 @@ export function revokeOrgRole(ctx: AppContext, actor: SessionUser, orgId: string
   const own = userId === actor.id;
   const who = ctx.db.prepare('SELECT first_name, last_name FROM users WHERE id = ?').get(userId) as { first_name: string; last_name: string } | undefined;
   const by = `${actor.first_name} ${actor.last_name}`;
-  if (!own) notify(ctx, userId, { kind: 'unit', title: `You are no longer ${label} of ${getOrg(ctx, orgId)?.name ?? 'a Unit Instance'}`, message: `Ended by ${by}.`, actionUrl: '/settings', orgId });
-  notifyOrg(ctx, orgId, 'org.owners', { kind: 'system', title: `${who ? `${who.first_name} ${who.last_name}` : 'A member'} is no longer ${label}`, message: own ? 'They gave the role up themselves.' : `Ended by ${by}.`, actionUrl: '/console/people' }, [actor.id, userId]);
+  if (!own) notify(ctx, userId, { kind: 'unit', title: `You are no longer ${label} of ${getOrg(ctx, orgId)?.name ?? 'a Unit Instance'}`, message: words?.holder ?? `Ended by ${by}.`, actionUrl: '/settings', orgId });
+  notifyOrg(ctx, orgId, 'org.owners', { kind: 'system', title: `${who ? `${who.first_name} ${who.last_name}` : 'A member'} is no longer ${label}`, message: own ? 'They gave the role up themselves.' : words?.leads ?? `Ended by ${by}.`, actionUrl: `/console/${orgId}/people` }, [actor.id, userId]);
   return orgRoleHolders(ctx, orgId);
 }
 
@@ -246,7 +251,7 @@ export function nameFirstOwner(ctx: AppContext, actor: Pick<SessionUser, 'id'>, 
   invalidateUserSessions(ctx, userId);
   audit(ctx, { actor_id: actor.id, action: 'org_owner_named', entity: 'organization', entity_id: orgId, org_id: orgId, subject_id: userId, detail: 'owner', ip });
   audit(ctx, { actor_id: actor.id, action: 'platform_owner_named', entity: 'organization', entity_id: orgId, subject_id: userId, detail: `${org.name}: owner`, ip });
-  notify(ctx, userId, { kind: 'unit', title: `You are Lead Unit Manager of ${org.name} on Vantage`, message: 'A Vantage Administrator named you because it had none. Sign in again and open the Unit Manager console.', actionUrl: '/console', orgId });
+  notify(ctx, userId, { kind: 'unit', title: `You are Lead Unit Manager of ${org.name} on Vantage`, message: 'A Vantage Administrator named you because it had none. Sign in again and open the Unit Manager console.', actionUrl: `/console/${orgId}`, orgId });
   return orgRoleHolders(ctx, orgId);
 }
 
@@ -273,13 +278,12 @@ export function removeManager(ctx: AppContext, actor: SessionUser, orgId: string
   const org = getOrg(ctx, orgId);
   if (!org) throw notFound('No such Unit Instance.');
   if (userId === actor.id) throw forbidden('A Vantage Administrator never changes their own Unit Instance roles from the Vantage Administrator console.', 'self_grant');
-  const person = ctx.db.prepare('SELECT first_name, last_name FROM users WHERE id = ?').get(userId) as { first_name: string; last_name: string } | undefined;
-  if (!person) throw notFound('No such account.');
-  const roles = revokeOrgRole(ctx, actor, orgId, userId, role, ip, 'enterprise');
-  const label = ORG_ROLES[role].label;
-  audit(ctx, { actor_id: actor.id, action: 'platform_manager_removed', entity: 'organization', entity_id: orgId, subject_id: userId, detail: `${org.name}: ${role} (${label})`, ip });
-  notify(ctx, userId, { kind: 'unit', title: `You are no longer ${label} of ${org.name}`, message: 'A Vantage Administrator removed the role. Ask your Lead Unit Manager if you did not expect this.', actionUrl: '/settings', orgId });
-  notifyOrg(ctx, orgId, 'org.owners', { kind: 'system', title: `${person.first_name} ${person.last_name} is no longer ${label}`, message: `Removed by Vantage (${actor.first_name} ${actor.last_name}).`, actionUrl: '/console/people' }, userId);
+  if (!ctx.db.prepare('SELECT 1 FROM users WHERE id = ?').get(userId)) throw notFound('No such account.');
+  const roles = revokeOrgRole(ctx, actor, orgId, userId, role, ip, 'enterprise', {
+    holder: 'A Vantage Administrator removed the role. Ask your Lead Unit Manager if you did not expect this.',
+    leads: `Removed by Vantage (${actor.first_name} ${actor.last_name}).`,
+  });
+  audit(ctx, { actor_id: actor.id, action: 'platform_manager_removed', entity: 'organization', entity_id: orgId, subject_id: userId, detail: `${org.name}: ${role} (${ORG_ROLES[role].label})`, ip });
   return roles;
 }
 
@@ -305,17 +309,17 @@ function readMemberCursor(cursor: string | null | undefined): MemberKey | null {
  * narrows the list to one of the instance's own units; a unit of another instance matches nobody.
  */
 function memberRows(ctx: AppContext, orgId: string, { q = '', unitId = null, after = null, limit = null }: { q?: string; unitId?: string | null; after?: MemberKey | null; limit?: number | null }): MemberRow[] {
-  const pattern = q.trim() ? `%${q.trim().toLowerCase().replace(/[\\%_]/g, '\\$&')}%` : null;
+  const named = holdsName(`${namesOf('u')} || ' ' || u.username`, q);
   return ctx.db.prepare(`SELECT u.id, u.username, u.email, u.first_name, u.last_name, u.edipi, u.active, u.last_login_at, u.totp_enabled, u.must_change_password,
         CASE WHEN u.locked_until > ? THEN u.locked_until END AS locked_until, rk.abbr AS rank_abbr,
         (SELECT COUNT(*) FROM passkeys p WHERE p.user_id = u.id) AS passkeys,
         (SELECT COUNT(DISTINCT un2.org_id) FROM unit_members um2 JOIN units un2 ON un2.id = um2.unit_id WHERE um2.user_id = u.id AND un2.org_id <> ?) AS other_orgs
       FROM users u LEFT JOIN ranks rk ON rk.id = u.rank_id
-     WHERE u.id IN (${memberIdsSql}) ${pattern ? "AND (lower(u.last_name) LIKE ? ESCAPE '\\' OR lower(u.first_name) LIKE ? ESCAPE '\\' OR lower(u.username) LIKE ? ESCAPE '\\')" : ''}
+     WHERE u.id IN (${memberIdsSql}) AND ${named.sql}
        ${unitId ? 'AND u.id IN (SELECT fm.user_id FROM unit_members fm JOIN units fu ON fu.id = fm.unit_id WHERE fm.unit_id = ? AND fu.org_id = ?)' : ''}
        ${after ? 'AND (u.active < ? OR (u.active = ? AND (u.last_name COLLATE NOCASE, u.first_name COLLATE NOCASE, u.id) > (?, ?, ?)))' : ''}
      ORDER BY u.active DESC, u.last_name COLLATE NOCASE, u.first_name COLLATE NOCASE, u.id LIMIT ?`)
-    .all(now(), orgId, orgId, ...(pattern ? [pattern, pattern, pattern] : []), ...(unitId ? [unitId, orgId] : []), ...(after ? [after[0], after[0], after[1], after[2], after[3]] : []), limit ?? -1) as MemberRow[];
+    .all(now(), orgId, orgId, ...named.params, ...(unitId ? [unitId, orgId] : []), ...(after ? [after[0], after[0], after[1], after[2], after[3]] : []), limit ?? -1) as MemberRow[];
 }
 
 /** Each member with their units in this Unit Instance and the unit roles they hold there, read for these members only. */
@@ -409,7 +413,8 @@ export function setUnitLeader(ctx: AppContext, actor: SessionUser, orgId: string
  * units with billet and roles. The file took the rows the Unit Manager console lists, so it also carried each Marine's
  * EDIPI and how they sign in (last sign-in, second factor, passkeys, lockout, a forced password change) and how many
  * other commands they serve in. None of that is structure, and a file leaves the service: it is named here field by
- * field, so a column added to the console's list is not added to the file.
+ * field, so a column added to the console's list is not added to the file. A username made from a card is its number, the
+ * EDIPI, and is left empty.
  */
 export function exportOrganization(ctx: AppContext, orgId: string) {
   const org = getOrg(ctx, orgId);
@@ -422,7 +427,7 @@ export function exportOrganization(ctx: AppContext, orgId: string) {
     units: orgUnits(ctx, orgId),
     roles: (ctx.db.prepare('SELECT id, unit_id, key, name, description, position, permissions, is_default FROM roles WHERE unit_id IN (SELECT value FROM json_each(?)) ORDER BY unit_id, position DESC').all(unitIds) as Array<{ permissions: number } & Record<string, unknown>>)
       .map((r) => ({ ...r, permission_names: listPermissions(r.permissions) })),
-    members: allOrgMembers(ctx, orgId).map((m) => ({ id: m.id, username: m.username, first_name: m.first_name, last_name: m.last_name, rank_abbr: m.rank_abbr, active: m.active, units: m.units })),
+    members: allOrgMembers(ctx, orgId).map((m) => ({ id: m.id, username: isCardUsername(m.username) ? null : m.username, first_name: m.first_name, last_name: m.last_name, rank_abbr: m.rank_abbr, active: m.active, units: m.units })),
     organization_roles: orgRoleHolders(ctx, orgId),
   };
 }

@@ -5,7 +5,7 @@ import { scopeFor, orgOfUnit, type Scope } from '../authz/scope.ts';
 import { HttpError, badRequest } from '../lib/errors.ts';
 import { parse } from '../lib/http.ts';
 import { getItem, readable, mayClaim, mayReassign, claimItem, releaseItem, type WorkItemRow } from './work.ts';
-import { handOff, handoffCandidatesFor } from './cases.ts';
+import { handOff, handoffCandidatesAcross } from './cases.ts';
 import { notify } from './notifications.ts';
 import { whoActs } from './comments.ts';
 import { replayedWorkRequest } from './workRequests.ts';
@@ -74,7 +74,12 @@ export function runBulkWork(ctx: AppContext, user: SessionUser, scope: Scope, in
   const keyOf = (t: Summary) => `${t.who}:${t.orgId ?? 'none'}:${createHash('sha256').update([...t.ids].sort().join(',')).digest('hex').slice(0, 16)}`;
   const tell = () => {
     for (const t of handedTo.values()) {
-      notify(ctx, t.who, { kind: 'work_assigned', title: `${whoActs(user)} handed you ${cases(t.ids.length)}`, actionUrl: '/work', actorId: user.id, orgId: t.orgId, dedupeKey: `bulk-handoff:${key}:${keyOf(t)}` });
+      // A summary of one opens that case, as a hand-off from its own page does; the queue's Assign to comes here for one too.
+      const only = t.ids.length === 1 ? t.ids[0] : null;
+      notify(ctx, t.who, {
+        kind: 'work_assigned', title: `${whoActs(user)} handed you ${cases(t.ids.length)}`, actionUrl: only ? `/work/items/${only}` : '/work',
+        ...(only ? { entity: 'work_items' as const, entityId: only } : {}), actorId: user.id, orgId: t.orgId, dedupeKey: `bulk-handoff:${key}:${keyOf(t)}`,
+      });
     }
     for (const t of tookFrom.values()) {
       notify(ctx, t.who, {
@@ -102,16 +107,17 @@ export function runBulkWork(ctx: AppContext, user: SessionUser, scope: Scope, in
         }
         const preview = previewBulkWork(ctx, user, scope, { ...input, items: [item] }).results[0];
         if (!preview.ok) { results.push(preview); continue; }
-        if (input.action === 'claim') claimItem(ctx, user, scope, item.id, item.version, request);
+        let applied: { version: number };
+        if (input.action === 'claim') applied = claimItem(ctx, user, scope, item.id, item.version, request);
         else if (input.action === 'release') {
-          releaseItem(ctx, user, scope, item.id, item.version, request, { quiet: true });
+          applied = releaseItem(ctx, user, scope, item.id, item.version, request, { quiet: true });
           tally(tookFrom, row.claimed_by, row);
         } else {
-          handOff(ctx, user, scope, item.id, { to_user_id: input.to_user_id, note: input.note, version: item.version }, request, { quiet: true });
+          applied = handOff(ctx, user, scope, item.id, { to_user_id: input.to_user_id, note: input.note, version: item.version }, request, { quiet: true });
           tally(handedTo, input.to_user_id, row);
           if (row.claimed_by !== input.to_user_id) tally(tookFrom, row.claimed_by, row);
         }
-        results.push({ id: item.id, reference, ok: true, message: 'Applied.' });
+        results.push({ id: item.id, reference, ok: true, message: 'Applied.', version: applied.version });
       } catch (error) {
         // Only an expected per-case refusal is a partial result. An infrastructure error must reach the normal error
         // handler; pretending the batch finished would conceal a broken database or audit trail.
@@ -134,7 +140,5 @@ export function bulkHandoffCandidates(ctx: AppContext, user: SessionUser, scope:
   const found = new Map((ctx.db.prepare('SELECT * FROM work_items WHERE id IN (SELECT value FROM json_each(?)) AND deleted_at IS NULL').all(JSON.stringify(ids)) as WorkItemRow[]).map((r) => [r.id, r]));
   const rows = ids.flatMap((id) => found.get(id) ?? [])
     .filter((row) => readable(scope, user, row) && (row.claimed_by === user.id || mayReassign(scope, user, row)));
-  const people = new Map<string, HandoffCandidate>();
-  for (const list of handoffCandidatesFor(ctx, rows)) for (const person of list) people.set(person.id, person);
-  return [...people.values()].sort((a, b) => a.name.localeCompare(b.name));
+  return handoffCandidatesAcross(ctx, rows);
 }

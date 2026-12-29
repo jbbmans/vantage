@@ -11,7 +11,10 @@ import type { MenuGroupId, ModuleId } from '../../shared/modules';
 export interface Requirement {
   /** Belongs to, or leads, at least one unit. */
   unit?: boolean;
-  /** Holds a Unit Instance role: Lead Unit Manager, Unit Manager, Records Officer or Unit Auditor (the Unit Manager console). */
+  /**
+   * Holds a Unit Instance role: Lead Unit Manager, Unit Manager, Records Officer or Unit Auditor (the Unit Manager
+   * console). A Fire Team Leader without one meets it too, and the same address opens their Team console.
+   */
   orgRole?: boolean;
   /** Vantage staff (the Vantage Administrator console). */
   staff?: boolean;
@@ -217,6 +220,16 @@ export const MOVED: Record<string, string> = {
   // Statistics is Analysis's By month view (ADR-0081).
   '/reports/statistics': '/reports/analysis?view=month',
 };
+
+/**
+ * The console's entry as this reader should see it. Someone with no Unit Instance role who leads a fire team opens the
+ * Team console at the same address, so for them it is named and described as that console names itself, and still
+ * found by the name on its sign-in screen.
+ */
+export function consoleEntry(page: NavPage, teamOnly: boolean | undefined): NavPage {
+  if (!teamOnly || page.to !== '/console') return page;
+  return { ...page, label: 'Team console', hint: 'Your assigned team and its shared operational figures', keywords: 'unit manager console' };
+}
 
 export function movedTo(pathname: string, search: string): string | null {
   const path = pathname.replace(/\/+$/, '') || '/';

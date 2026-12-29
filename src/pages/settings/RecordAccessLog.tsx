@@ -5,7 +5,7 @@ import { Table } from '@/components/common';
 import { QueryFailure } from '@/components/QueryFailure';
 import * as api from '@/lib/api';
 import { formatStamp, humanize } from '@/lib/utils';
-import { useFocusWhenShown } from '@/lib/keyboard';
+import { useNextPage } from '@/lib/nextPage';
 
 /**
  * Who has looked at the Marine's record, newest first, a page at a time: every entry is in reach, however old. A read
@@ -20,13 +20,7 @@ export function RecordAccessLog() {
     refetchOnWindowFocus: false, retry: false,
   });
   const rows = (log.data?.pages ?? []).flatMap((p) => p.rows);
-  // Focus moves to the first entry a page added, so it is not lost when the button goes after the last page.
-  const focusWhenShown = useFocusWhenShown();
-  const loadOlder = async () => {
-    const before = rows.length;
-    const added = ((await log.fetchNextPage()).data?.pages ?? []).flatMap((p) => p.rows)[before];
-    if (added) focusWhenShown(`my-access-${added.id}`);
-  };
+  const loadOlder = useNextPage(log, (p) => p.rows, (id) => `my-access-${id}`);
   return (
     <Panel className="lg:col-span-2" data-tutorial="access-log" title="Who has looked at your record" subtitle="Every open of your data by someone else" padded={false}>
       {log.isPending ? <div className="p-3" aria-hidden><Skeleton className="h-24" /></div>

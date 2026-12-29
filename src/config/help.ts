@@ -95,7 +95,7 @@ export const HELP: HelpSection[] = [
         q: 'Who can see my records?',
         a: [
           'A new entry starts private, so only you can see it, unless you set New entries are to shared in Settings → Appearance; you choose for each entry under Who can see this. Leaders, Unit Managers and Vantage staff cannot read a private entry through the application.',
-          'Choosing Share with unit under Who can see this makes a record visible to members of that unit who hold a role carrying the View shared records permission, and feeds the unit dashboard. Files on it, such as a training’s certificate, are open to exactly the same people. Some records are shared from the start: duty, with the unit it was stood for, and a counseling or award recommendation a leader writes for you, with the unit it was written in.',
+          'Choosing Share with unit under Who can see this makes a record visible to members of that unit who hold a role carrying the View shared records permission, and feeds the unit dashboard. Files on it, such as a training’s certificate, are open to exactly the same people; a counseling’s files are open only to its Marine, its counselor and those who may open that Marine’s records. Some records are shared from the start: duty, with the unit it was stood for, and a counseling or award recommendation a leader writes for you, with the unit it was written in.',
           'Every time a leader opens your record the access is written to an audit log you can read yourself under Settings → Security, in Who has looked at your record. You do not have to ask anyone what they looked at.',
         ],
         also: ['privacy', 'visibility', 'private', 'share', 'leader see'],
@@ -114,7 +114,7 @@ export const HELP: HelpSection[] = [
         q: 'Can I log something with no signal?',
         a: [
           'Yes, from Log activity. With no connection its button reads Queue offline: the activity waits on this device and is sent when the connection returns. The header says Offline meanwhile, and once you are back online anything still waiting shows as a count you can open.',
-          'The queue is per account on that device, so signing out does not hand your unsent entries to the next person who signs in.',
+          'Wait for the count to go before you sign out. The entries are kept on that device only, and signing out clears them so the next person there cannot read them.',
         ],
         also: ['no internet', 'airplane', 'sync', 'outbox'],
       },
@@ -141,7 +141,7 @@ export const HELP: HelpSection[] = [
         q: 'Can I import or export a spreadsheet of records?',
         a: [
           'Yes, both. Records → Activities has Import activities and Export activities, and that CSV round-trips: a file exported from Vantage can be edited and imported back without creating duplicates, because rows carry a Vantage ID. Awards, training, counselings and duty each have Import and Export on their own page, and Import records in Settings → Your data reads every kind at once.',
-          'A row with a Vantage ID updates your own entry. A row without one is added as new, unless it looks like an entry you already logged: those are skipped while Skip rows that look like entries already logged is ticked, as it is at first.',
+          'A row with a Vantage ID updates your own entry. A row without one is added as new, unless it is an exact duplicate, with the same day, start time, title words, action amount and transaction value as an entry you already logged: those are skipped while Skip exact duplicates of entries already logged is ticked, as it is at first. A row that is only similar is still added, and the dialog names it and the entry it looks like before you import.',
         ],
         also: ['excel', 'upload', 'download', 'bulk'],
       },
@@ -192,8 +192,8 @@ export const HELP: HelpSection[] = [
         id: 'case-diagnosis',
         q: 'How does Vantage diagnose a document, and can I trust it?',
         a: [
-          'By rules, from what is on the document and on file; no AI writes it. Each statement says how it is known: a known fact, a derived value, a recommendation, an unknown, or a decision a person must make.',
-          'A recommendation names its source, and sources are weighed in order: official policy first, then official system guidance, an approved command SOP (which binds its own command only), a validated SME workflow, the FMRAC training reference, a validated historical document, an SME walkthrough not yet validated, and inference last. Work → Reference reads a balance and opens it as a document under the procedure that fits.',
+          'By rules, from what is on the document and on file; no AI writes it. Turn on Extended view in a document’s heading to read its Diagnosis. Each statement says how it is known: a known fact, a derived value, a recommendation, an unknown, or a decision a person must make.',
+          'A recommendation names its source, and sources are weighed in order: official policy first, then official system guidance, an approved command SOP (which binds its own command only), a validated SME workflow, the FMRAC training reference, a validated historical document, an SME walkthrough not yet validated, feedback someone gave on an earlier document, and inference last. Work → Reference reads a balance and opens it as a document under the procedure that fits.',
         ],
         also: ['diagnosis', 'diagnoser', 'provenance', 'sop', 'policy', 'recommendation', 'fmra', 'balance'],
       },
@@ -202,7 +202,7 @@ export const HELP: HelpSection[] = [
         q: 'What does claiming a row do?',
         a: [
           'It marks the document as yours, so two people do not work it at once, and whoever holds a document records on it. Claiming alone is not credit for anything.',
-          'Each step you record is credited to you in Records → Contributions as you record it, so the work and the evidence of the work are the same keystroke. On a document you worked, Prepare a private draft from my work puts a draft in Records → Drafts to keep in your record.',
+          'Each step you record is credited to you in Records → Contributions as you record it, so the work and the evidence of the work are the same keystroke. On a document you worked, Prepare a private draft from my work, in Extended view, puts a draft in Records → Drafts to keep in your record.',
         ],
         also: ['assign', 'take', 'own'],
       },
@@ -223,7 +223,7 @@ export const HELP: HelpSection[] = [
           'Open the record and, in its discussion, choose Ask a question or Ask for review, then choose whom to ask. You can ask someone who already reads the record and belongs to its Unit Instance, or its Marine. Only the person asked answers, and you can withdraw it while it is open.',
           'A question is answered in words. A review comes back Looks right, or Needs changes with what needs changing. Requests and answers stay on the record as they were said. Open ones are listed under Notifications → Asked of you / You asked.',
           'On a counseling, sharing it with the Marine is the review, so ask a question instead. On a duty, a review request goes only to someone who may decide it. A work document takes questions and review requests but no free comments, because its notes are its own sealed history.',
-          'Name someone in a comment with @ and their username, and they are told. At most 10 people in one message; Vantage says who was told, and which names matched nobody who reads the record.',
+          'To name someone in a comment, press Name someone and choose them, or write @ and their username, or @ and their first and last name with no space, as in @PatReyes. They are told. At most 10 people in one message; Vantage says who was told, and which names matched nobody who reads the record.',
         ],
         also: ['question', 'review', 'clarification', 'mention', '@', 'comment', 'discussion', 'answer', 'withdraw'],
       },
@@ -239,10 +239,10 @@ export const HELP: HelpSection[] = [
         id: 'report-kinds',
         q: 'What can Vantage produce?',
         a: [
-          'On Analysis, a narrative written to the character limit, a bullet package, a period-over-period comparison and a full analysis, all built from the same entries, with an analysis PDF. On Statistics, your record month by month, with duty, training and counseling beside it. On Packages, an evaluation package written against the records it cites, saved as revisions. In the Report library, reports about you, a Marine or a unit, to print or take as a file.',
+          'On Analysis, a narrative written to the character limit, a bullet package, a period-over-period comparison and a full analysis, all built from the same entries, with an analysis PDF. There too, under By month, your record month by month, with duty, training and counseling beside it. On Write a JEPES or FITREP report, a report written against the records it cites, saved as revisions. In the Report library, reports about you, a Marine or a unit, to print or take as a file.',
           'The CSV export round-trips back into import, so a report is never a dead end.',
         ],
-        also: ['jepes', 'fitrep', 'pdf', 'narrative', 'bullets'],
+        also: ['jepes', 'fitrep', 'pdf', 'narrative', 'bullets', 'package', 'packages', 'report studio'],
       },
       {
         id: 'statistics',
@@ -317,7 +317,7 @@ export const HELP: HelpSection[] = [
         q: 'Can I choose my own dates?',
         a: [
           'Yes. On Records, Analysis, the Report library, Duty, Today and the Timeline, open Period and choose Custom dates, then set From and To. The page uses the two days as soon as both are set (the Report library when you run the report), and its exports, PDFs and Print or file use them too.',
-          'The Unit dashboard and Workload have Custom dates under Window, and Your record under Reporting window. On the Unit dashboard, Export unit data offers These dates or Every date. In Report Studio, a new report’s Period has Custom dates too, and the report covers exactly those days.',
+          'The Unit dashboard and Workload have Custom dates under Window, and Your record under Reporting window. On the Unit dashboard, Export unit data offers These dates or Every date. On Write a JEPES or FITREP report, a new report’s Period has Custom dates too, and the report covers exactly those days.',
           'A range runs from the first day to the last, both counted, and can be up to 731 days. If the last day is before the first, the field says so when you leave it, and the page keeps the range it had.',
           'The dates are in the page’s address, so a bookmark or a link you send opens on the same days. On Records, Analysis and Today a period such as Last 90 days is remembered as your choice; custom dates are not, so those pages open on your usual period next time.',
         ],
@@ -375,7 +375,7 @@ export const HELP: HelpSection[] = [
         id: 'team-message',
         q: 'How do I message my unit, and send files with it?',
         a: [
-          'On Team, Email the team writes to everyone in the unit you are viewing and every team beneath it, up to 300 Marines. Each gets it in Vantage, with a notice that opens it, and those with an address on file also get their own copy by email. Replies go to you.',
+          'Open Personnel → Roster, or another Personnel page, and choose Email the team. It writes to everyone in the unit you are viewing and every team beneath it, up to 300 Marines. Each gets it in Vantage, with a notice that opens it, and those with an address on file also get their own copy by email. Replies go to you.',
           'Vantage keeps the message 180 days on a page of its own. Only you and the Marines it went to can open it, while you are members of the Unit Instance.',
           'Add up to five files, 10 MB together by default: PDF, JPEG, PNG, TXT or CSV. They go only once the malware scanner finds each one clean, every address on the message is on your deployment’s allowed domains, and the mail relay takes a TLS connection. If any of that fails, nothing is sent, and the dialog says why; send the message without its files, or fix what it names.',
           'Files that go by email cannot be called back. You confirm that before Send, and each file is recorded by name, size and SHA-256 with whom it went to.',
@@ -413,6 +413,7 @@ export const HELP: HelpSection[] = [
         q: 'What is a passkey and should I add one?',
         a: [
           'Yes, add one. Settings → Security. Face ID, Windows Hello or a hardware key then signs you in without typing anything, and it cannot be phished: there is no code for anyone to talk you into reading out.',
+          'Where your deployment accepts only the CAC or only your organization’s sign-in, passkeys are not used and Settings offers none.',
         ],
         also: ['webauthn', 'face id', 'fingerprint', 'yubikey'],
       },
@@ -421,6 +422,7 @@ export const HELP: HelpSection[] = [
         q: 'What about an authenticator app?',
         a: [
           'Supported, with recovery codes. Each recovery code works once. Store them somewhere that is not the device running the authenticator.',
+          'Where your deployment accepts only the CAC or only your organization’s sign-in, no code is asked for, and only Vantage staff need the app.',
         ],
         also: ['totp', '2fa', 'two factor', 'recovery codes'],
       },
@@ -454,7 +456,7 @@ export const HELP: HelpSection[] = [
         id: 'metrics-config',
         q: 'We are not a comptroller shop. Can we change what is measured?',
         a: [
-          'Yes. The Unit Manager console renames the money metric, defines the value types and which of them roll into a headline total, and sets the activity categories and unit suggestions.',
+          'Yes, for every Unit Instance on the service at once. A Vantage Administrator renames the money metric, defines the value types and which of them roll into a headline total, and sets the activity categories and unit suggestions, on Metrics in the Vantage Administrator console. Anyone else asks for a change under Help → Support.',
           'Records keep whatever key they were saved with, so retiring a type never rewrites history.',
         ],
         also: ['dollars', 'customise', 'categories', 'configure'],

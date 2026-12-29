@@ -128,6 +128,88 @@ test('a report says which of its sources have drifted since the revision was sav
   assert.equal(drifted.body.draft.latest_revision, 1, 'the revision itself did not change');
 });
 
+test('a cited record moved outside the period is still given as it stands now, and one closed to the author is not', async () => {
+  const moved = await activity(peer.token, 'A record whose date is put right');
+  const closed = await activity(peer.token, 'A record its Marine takes back');
+  const report = await draft(op.token, { subject_id: peer.id, unit_id: 'G8', visibility: 'unit' });
+  const saved = await app.call('POST', `/api/studio/reports/${report.id}/revisions`, {
+    token: op.token, body: { sections: section('A claim about both.'), sources: [moved, closed].map((r) => ({ table: 'activities', id: r.id, version: r.version })) },
+  });
+  assert.equal(saved.status, 201, JSON.stringify(saved.body));
+  const edit = (id: string, body: Record<string, unknown>) => app.call('PUT', `/api/records/activities/${id}`, { token: peer.token, body });
+  assert.equal((await edit(moved.id, { date: day(-60), quantity: 11, version: moved.version })).status, 200);
+  assert.equal((await edit(closed.id, { visibility: 'private', title: 'Its private title', version: closed.version })).status, 200);
+
+  const opened = await app.call('GET', `/api/studio/reports/${report.id}`, { token: op.token });
+  assert.ok(!opened.body.sources.some((s: { id: string }) => s.id === moved.id), 'only what falls in the period is offered');
+  assert.deepEqual(opened.body.cited.map((s: { table: string; id: string; date: string; quantity: number; version: number }) => [s.table, s.id, s.date, s.quantity, s.version]),
+    [['activities', moved.id, day(-60), 11, moved.version + 1]]);
+  assert.ok(!opened.text.includes('Its private title'), 'nothing written after the author lost sight of it');
+});
+
+test('work that began before the period and ran into it is offered, as the evaluation report counts it', async () => {
+  const course = await app.call('POST', '/api/records/trainings', { token: op.token, body: { title: 'A course that ran into the period', visibility: 'unit', date: day(-45), end_date: day(-20), hours: 40 } });
+  assert.equal(course.status, 201, JSON.stringify(course.body));
+  const ongoing = await activity(op.token, 'Work still going on', { date: day(-60), ongoing: true });
+  const over = await activity(op.token, 'Work over before the period', { date: day(-60), end_date: day(-31) });
+  const award = async (name: string, period_start: string, date: string) => {
+    const res = await app.call('POST', '/api/records/awards', { token: op.token, body: { name, visibility: 'unit', period_start, date } });
+    assert.equal(res.status, 201, JSON.stringify(res.body));
+    return res.body.id as string;
+  };
+  const received = await award('Certificate of Commendation', day(-90), day(-10));
+  // An award is in the period of its award date, whatever days it recognizes.
+  const later = await award('Certificate of Appreciation', day(-20), day(20));
+
+  const report = await draft(op.token);
+  const opened = await app.call('GET', `/api/studio/reports/${report.id}`, { token: op.token });
+  const offered = new Set((opened.body.sources as Array<{ id: string }>).map((s) => s.id));
+  assert.deepEqual({ course: offered.has(course.body.id), ongoing: offered.has(ongoing.id), over: offered.has(over.id), received: offered.has(received), later: offered.has(later) },
+    { course: true, ongoing: true, over: false, received: true, later: false });
+});
+
+test('a cited award or counseling is named when it changed, and a counseling is never named by what it says', async () => {
+  const made = async (table: string, body: Record<string, unknown>) => {
+    const res = await app.call('POST', `/api/records/${table}`, { token: op.token, body: { visibility: 'private', date: day(-5), ...body } });
+    assert.equal(res.status, 201, JSON.stringify(res.body));
+    return res.body as { id: string; version: number };
+  };
+  const award = await made('awards', { name: 'Certificate of Commendation' });
+  const counseling = await made('counselings', { type: 'monthly', summary: 'Words kept to the counseling itself' });
+  const report = await draft(op.token);
+  const opened = await app.call('GET', `/api/studio/reports/${report.id}`, { token: op.token });
+  assert.equal(opened.body.sources.find((s: { id: string }) => s.id === counseling.id).title, 'Monthly counseling');
+  assert.ok(!opened.text.includes('Words kept to the counseling itself'));
+
+  const edited = await app.call('PUT', `/api/records/awards/${award.id}`, { token: op.token, body: { citation: 'Reworded.', version: award.version } });
+  assert.equal(edited.status, 200, JSON.stringify(edited.body));
+  const reworded = await app.call('PUT', `/api/records/counselings/${counseling.id}`, { token: op.token, body: { summary: 'Reworded.', version: counseling.version } });
+  assert.equal(reworded.status, 200, JSON.stringify(reworded.body));
+  const refused = await app.call('POST', `/api/studio/reports/${report.id}/revisions`, {
+    token: op.token,
+    body: { sections: section('A claim about both.'), sources: [{ table: 'awards', id: award.id, version: award.version }, { table: 'counselings', id: counseling.id, version: counseling.version }] },
+  });
+  assert.equal(refused.status, 409, JSON.stringify(refused.body));
+  assert.deepEqual(refused.body.stale.map((s: { title: string }) => s.title), ['Certificate of Commendation', 'Monthly counseling']);
+});
+
+test('a title, heading, section or revision note past its limit is refused in plain words, naming the limit', async () => {
+  const report = await draft(op.token);
+  const refused = await app.call('POST', `/api/studio/reports/${report.id}/revisions`, {
+    token: op.token,
+    body: { title: 't'.repeat(201), note: 'n'.repeat(501), sections: [{ heading: 'h'.repeat(201), body: 'b'.repeat(20_001), source_ids: [] }], sources: [] },
+  });
+  assert.equal(refused.status, 400, JSON.stringify(refused.body));
+  assert.deepEqual(refused.body.fieldErrors, {
+    title: 'Too long (limit 200 characters).',
+    note: 'Too long (limit 500 characters).',
+    'sections.0.heading': 'Too long (limit 200 characters).',
+    'sections.0.body': 'Too long (limit 20000 characters).',
+  });
+  const created = await app.call('POST', '/api/studio/reports', { token: op.token, body: { title: 't'.repeat(201), period_start: day(-30), period_end: day(1) } });
+  assert.deepEqual([created.status, created.body.fieldErrors], [400, { title: 'Too long (limit 200 characters).' }]);
+});
+
 test('two saves from the same starting revision do not overwrite each other', async () => {
   const record = await activity(op.token, 'A record two people cite');
   const report = await draft(op.token);
@@ -161,6 +243,30 @@ test('only the author saves revisions; the subject can read the report but not r
   });
   assert.equal(refused.status, 403);
   assert.match(refused.body.error, /person writing this report/i);
+});
+
+test('opening a shared report about another Marine is in the log, for the Marine and the unit; one’s own is not', async () => {
+  const record = await activity(peer.token, 'Work the shared report cites');
+  const report = await draft(op.token, { subject_id: peer.id, unit_id: 'G8', visibility: 'unit' });
+  const saved = await app.call('POST', `/api/studio/reports/${report.id}/revisions`, {
+    token: op.token, body: { sections: section('Written about another Marine.'), sources: [{ table: 'activities', id: record.id, version: record.version }] },
+  });
+  assert.equal(saved.status, 201, JSON.stringify(saved.body));
+  const reader = await app.register('reader');
+  await enroll(app, op.token, 'G8', reader.id, 'nco');
+  const token = (await app.login('reader')).body.token as string;
+
+  const opens = () => app.ctx.db.prepare("SELECT actor_id, entity, entity_id, subject_id, unit_id, detail FROM audit_log WHERE action = 'view_report' ORDER BY seq").all();
+  const read = async (as: string, path: string, status = 200) => assert.equal((await app.call('GET', `/api/studio/reports/${report.id}${path}`, { token: as })).status, status);
+  // The author and the Marine it is about read their own.
+  for (const own of [op.token, peer.token]) { await read(own, ''); await read(own, '/revisions/1'); }
+  assert.deepEqual(opens(), []);
+
+  await read(token, '');
+  await read(token, '/revisions/1');
+  await read(token, '/revisions/9', 404);
+  const entry = { actor_id: reader.id, entity: 'report_drafts', entity_id: report.id, subject_id: peer.id, unit_id: 'G8' };
+  assert.deepEqual(opens(), [{ ...entry, detail: null }, { ...entry, detail: 'revision 1' }]);
 });
 
 test('a leader cannot open a report for a Marine outside their reach', async () => {

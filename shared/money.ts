@@ -88,8 +88,12 @@ export const centsToInput = (cents: number) => {
  * than drifting with binary fractions (0.1 + 0.2 is 0.30000000000000004; addMoney(0.1, 0.2) is 0.3).
  */
 
-/** Whole cents in a dollar figure. Scaled first to six places, so 1.005 (stored as 1.00499...) is 101 cents, as typed. */
-export const toCents = (dollars: number): number => Math.round(Number((dollars * 100).toFixed(6)));
+/**
+ * Whole cents in a dollar figure. Scaled first to six places, so 1.005 (stored as 1.00499...) is 101 cents, as typed. The
+ * size is rounded and the sign put back, so a credit comes to the same cents as a charge of that size; Math.round alone
+ * takes a negative half toward zero, which SQL's ROUND does not. The + 0 makes minus nothing plain nothing.
+ */
+export const toCents = (dollars: number): number => Math.sign(dollars) * Math.round(Number((Math.abs(dollars) * 100).toFixed(6))) + 0;
 
 /** A dollar figure rounded to the cent; null and undefined pass through. */
 export function roundMoney(dollars: number): number;

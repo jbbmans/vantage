@@ -1,17 +1,20 @@
 import { useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
-import { CalendarClock, Fingerprint, Power, RefreshCw, Wrench } from 'lucide-react';
-import { Badge, Button, EmptyState, Field, Input, Panel, Skeleton, Stat, Switch, Textarea, type Tone } from '@/components/ui/primitives';
+import { CalendarClock, Fingerprint, Power, Wrench } from 'lucide-react';
+import { Badge, Button, Field, Input, Panel, Skeleton, Stat, Switch, Textarea, type Tone } from '@/components/ui/primitives';
 import { ConfirmDialog, Dialog } from '@/components/ui/Dialog';
 import { useToast } from '@/components/ui/toast';
 import { withSudo } from '@/components/SudoDialog';
+import { Failed } from '@/components/Failed';
 import { Table } from '@/components/common';
 import { BACKUP_STATE, CheckList, InstanceOperationsDetail, RowChanges, StatusBadge, UPGRADE_STATE } from '@/components/InstanceOperations';
 import { keys } from '@/lib/queries';
 import * as api from '@/lib/api';
+import { readFailed } from '@/lib/loadState';
 import { formatStamp, humanize, timeAgo } from '@/lib/utils';
 import { platformHistory } from './sections';
+import { CheckAgain } from './CheckAgain';
 import { useAdmin } from './useAdmin';
 import { InstanceFlags } from './ops/InstanceFlags';
 import { ScheduledWindows } from './ops/ScheduledWindows';
@@ -32,10 +35,6 @@ export const mb = (bytes: number | null | undefined) => (bytes == null ? NO_VALU
 export const every = (ms: number) => (ms >= 86_400_000 ? `every ${ms / 86_400_000} d` : ms >= 3_600_000 ? `every ${ms / 3_600_000} h` : `every ${Math.round(ms / 60_000)} min`);
 const uptime = (s: number) => (s >= 86_400 ? `${Math.floor(s / 86_400)} d ${Math.floor((s % 86_400) / 3600)} h` : `${Math.floor(s / 3600)} h ${Math.floor((s % 3600) / 60)} min`);
 
-export function Failed({ error, retry }: { error: unknown; retry: () => void }) {
-  return <div className="card"><EmptyState title="Could not load" description={api.errorText(error)} action={<Button onClick={retry}>Retry</Button>} /></div>;
-}
-
 // Operations
 
 export const SCHEMA_TONE: Record<OperationsReport['schema']['state'], Tone> = { current: 'good', behind: 'bad', ahead: 'warn' };
@@ -44,11 +43,11 @@ export const BACKUP_TONE: Record<OperationsReport['backups']['state'], Tone> = {
 export function Operations() {
   const { data, isPending, error, refetch, isFetching } = useAdmin('operations', api.platformOperations);
   if (isPending) return <Skeleton className="h-64" />;
-  if (error || !data) return <Failed error={error} retry={() => refetch()} />;
+  if (readFailed({ data, error }) || !data) return <Failed error={error} retry={() => refetch()} />;
   const { health, version, schema, backups, jobs } = data;
   return (
     <div className="space-y-4">
-      <Panel title="Health" subtitle={`Checked ${formatStamp(health.checkedAt)}`} action={<span className="flex items-center gap-2"><StatusBadge status={health.status} /><Button size="sm" variant="ghost" onClick={() => refetch()} loading={isFetching}><RefreshCw className="h-3.5 w-3.5" />Check again</Button></span>}>
+      <Panel title="Health" subtitle={`Checked ${formatStamp(health.checkedAt)}`} action={<span className="flex items-center gap-2"><StatusBadge status={health.status} /><CheckAgain query={{ refetch, isFetching }} /></span>}>
         <CheckList checks={health.checks} />
         <p className="mt-3 text-xs text-ink-3">The public health address (/api/health) says only whether the service and its database answer; this page is the full check, for Vantage staff.</p>
       </Panel>
@@ -81,7 +80,7 @@ export function Operations() {
                   <td className="text-xs"><span className="text-ink">{j.label}</span><span className="block text-2xs text-ink-3">{every(j.everyMs)}</span></td>
                   <td className="fig text-xs text-ink-3">{j.lastRunAt ? timeAgo(j.lastRunAt) : 'not yet'}{j.lastMs != null ? ` · ${j.lastMs} ms` : ''}</td>
                   <td className="fig text-right text-xs">{j.runs}{j.failures ? <span className="text-warn"> · {j.failures} failed</span> : ''}</td>
-                  <td className="text-xs"><StatusBadge status={j.status} />{j.overdue && <span className="block text-2xs text-warn">overdue</span>}{j.lastError && <span className="block max-w-[14rem] truncate text-2xs text-warn" title={j.lastError}>{j.lastError}</span>}</td>
+                  <td className="text-xs"><StatusBadge status={j.status} />{j.overdue && <span className="block text-2xs text-warn">overdue</span>}{j.lastError && <span className="block max-w-[14rem] text-2xs text-warn [overflow-wrap:anywhere]">{j.lastError}</span>}</td>
                 </tr>
               ))}
             </Table>
@@ -106,7 +105,7 @@ export function InstanceOperationsPage() {
   const setOpenId = (id: string | null) => setParams((p) => { const next = new URLSearchParams(p); if (id) next.set('open', id); else next.delete('open'); return next; }, { replace: true });
   const [reviewing, setReviewing] = useState<UpgradeRecord | null>(null);
   if (isPending) return <Skeleton className="h-64" />;
-  if (error || !data) return <Failed error={error} retry={() => refetch()} />;
+  if (readFailed({ data, error }) || !data) return <Failed error={error} retry={() => refetch()} />;
   const { service, instances, summary, canReview } = data;
   const names = new Map(instances.map((i) => [i.id, i.name]));
   const q = query.trim().toLowerCase();
@@ -126,7 +125,7 @@ export function InstanceOperationsPage() {
         <Stat label="Not in a fresh backup" value={notFresh} tone={notFresh ? 'warn' : undefined} />
       </div>
 
-      <Panel title="The service they run on" subtitle={`Checked ${formatStamp(service.health.checkedAt)}`} action={<span className="flex items-center gap-2"><StatusBadge status={service.health.status} /><Button size="sm" variant="ghost" onClick={() => refetch()} loading={isFetching}><RefreshCw className="h-3.5 w-3.5" />Check again</Button></span>}>
+      <Panel title="The service they run on" subtitle={`Checked ${formatStamp(service.health.checkedAt)}`} action={<span className="flex items-center gap-2"><StatusBadge status={service.health.status} /><CheckAgain query={{ refetch, isFetching }} /></span>}>
         <p className="text-sm text-ink-2">Every Unit Instance here runs Vantage {service.version.version} at schema {service.schema.database}{service.schema.state !== 'current' ? `, while this build needs ${service.schema.code}` : ''}, so they upgrade together. What differs is what each one went through and holds.</p>
         <p className="mt-2 text-xs text-ink-3">A dedicated deployment is a service of its own with its own console; <span className="mono">node scripts/operations-report.ts</span> on its host prints the same view for it. <Link className="link" to="/operations">Operations</Link> has the service’s own checks, and the <Link className="link" to="/database">Database page</Link> each schema upgrade, table by table.</p>
       </Panel>
@@ -197,14 +196,14 @@ export function SignInHealth() {
   const can = usePlatformCan();
   const [probe, setProbe] = useState<ProviderCheck | null>(null); const [probing, setProbing] = useState(false);
   if (isPending) return <Skeleton className="h-64" />;
-  if (error || !data) return <Failed error={error} retry={() => refetch()} />;
+  if (readFailed({ data, error }) || !data) return <Failed error={error} retry={() => refetch()} />;
   const { methods, cac, oidc, lockout, coverage, last24h, sessions } = data;
   const checkProvider = async () => { setProbing(true); try { setProbe(await withSudo(() => api.platformOidcCheck())); } catch (e) { toast.error(api.errorText(e)); } finally { setProbing(false); } };
   const on = (b: boolean) => <Badge tone={b ? 'good' : undefined}>{b ? 'On' : 'Off'}</Badge>;
   const signIns = Object.entries(last24h.signIns);
   return (
     <div className="space-y-4">
-      <Panel title="Sign-in checks" subtitle={`Checked ${formatStamp(data.checkedAt)}`} action={<span className="flex items-center gap-2"><StatusBadge status={data.status} /><Button size="sm" variant="ghost" onClick={() => refetch()} loading={isFetching}><RefreshCw className="h-3.5 w-3.5" />Check again</Button></span>}>
+      <Panel title="Sign-in checks" subtitle={`Checked ${formatStamp(data.checkedAt)}`} action={<span className="flex items-center gap-2"><StatusBadge status={data.status} /><CheckAgain query={{ refetch, isFetching }} /></span>}>
         <CheckList checks={data.checks} />
       </Panel>
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
@@ -271,7 +270,7 @@ export function FeatureFlags() {
   const [pending, setPending] = useState<{ flag: RuntimeFlag; on: boolean } | null>(null);
   const [limit, setLimit] = useState<string | null>(null); const [busy, setBusy] = useState(false);
   if (isPending) return <Skeleton className="h-64" />;
-  if (error || !data) return <Failed error={error} retry={() => refetch()} />;
+  if (readFailed({ data, error }) || !data) return <Failed error={error} retry={() => refetch()} />;
   const editable = can('platform.settings');
   const apply = async (patch: Record<string, unknown>, done: string) => {
     setBusy(true);
@@ -345,7 +344,7 @@ export function Maintenance() {
   const refreshHistory = useHistoryRefresh();
   const [busy, setBusy] = useState(false);
   if (isPending) return <Skeleton className="h-64" />;
-  if (error || !data) return <Failed error={error} retry={() => refetch()} />;
+  if (readFailed({ data, error }) || !data) return <Failed error={error} retry={() => refetch()} />;
   const allowed = can('platform.maintenance');
   const refresh = () => { refetch(); qc.invalidateQueries({ queryKey: ['admin'] }); };
   const reasonOk = draft.reason.trim().length >= 10;
@@ -407,7 +406,7 @@ export function Maintenance() {
       <Panel title="Recent maintenance" subtitle="From the platform audit trail">
         {!data.history.length ? <p className="text-sm text-ink-3">Nothing yet.</p> : (
           <Table label="Recent maintenance" minWidth={560} head={<><th className="w-36">When</th><th className="w-40">Step</th><th className="w-32">By</th><th>Detail</th></>}>
-            {data.history.map((h, i) => <tr key={`${h.at}:${i}`}><td className="fig text-xs text-ink-3">{formatStamp(h.at)}</td><td className="text-xs">{STEP_LABEL[h.action] ?? humanize(h.action)}</td><td className="text-xs">{h.actor ?? 'system'}</td><td className="max-w-md truncate text-xs text-ink-2" title={h.detail ?? ''}>{h.detail}</td></tr>)}
+            {data.history.map((h, i) => <tr key={`${h.at}:${i}`}><td className="fig text-xs text-ink-3">{formatStamp(h.at)}</td><td className="text-xs">{STEP_LABEL[h.action] ?? humanize(h.action)}</td><td className="text-xs">{h.actor ?? 'system'}</td><td className="max-w-md text-xs text-ink-2 [overflow-wrap:anywhere]">{h.detail}</td></tr>)}
           </Table>
         )}
       </Panel>

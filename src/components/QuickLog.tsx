@@ -23,7 +23,7 @@ const EXAMPLES = ['Reconciled 30 ULOs totaling $1,118.38 in DAI for G-8', 'Led 2
 export default function QuickLog({ open, onOpenChange, initialText = '' }: { open: boolean; onOpenChange: (o: boolean) => void; initialText?: string }) {
   const {
     pending, saving, save, body, untitled, input, text, setText, setUntitled, saveAs, kept, setKept, parsed, applyAi, record, setEvent, set, cfg, track,
-    expanded, setExpanded, setOverrides,
+    expanded, setExpanded, setOverrides, quantity, dollars,
   } = useQuickLog(open, onOpenChange, initialText);
 
   // The bullet as the narrative will write it, the reviewer's notes for it and its strength, while it is being typed. A
@@ -32,7 +32,10 @@ export default function QuickLog({ open, onOpenChange, initialText = '' }: { ope
   const coaching = useAfterPage(loadCoach, 'coachEntry', open, () => setCoachFailed(true));
   // A failure is this opening's: closed, the dialog forgets it, and opening tries again before saying anything.
   useEffect(() => { if (!open) setCoachFailed(false); }, [open]);
-  const coach = useMemo(() => (record && coaching ? coaching.coachEntry(record, track, cfg) : null), [record, track, cfg, coaching]);
+  // The figures go in as the save reads them, so "1,200" is in the bullet as it will be in the entry.
+  const count = quantity.ok ? quantity.value : null;
+  const centsNote = dollars.ok ? dollars.value : null;
+  const coach = useMemo(() => (record && coaching ? coaching.coachEntry({ ...record, quantity: count, dollar_amount: centsNote }, track, cfg) : null), [record, count, centsNote, track, cfg, coaching]);
   const s = coach?.strength.points ?? 0;
   const offline = typeof navigator !== 'undefined' && !navigator.onLine;
   const reading = useMemo(() => (record && !kept ? recordKindOf(kindText('activities', record)) : null), [record, kept]);
@@ -69,9 +72,9 @@ export default function QuickLog({ open, onOpenChange, initialText = '' }: { ope
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <Field label="Date"><Input type="date" value={record!.date} onChange={setEvent('date')} /></Field>
                 <Field label="Category"><Select value={record!.category} onValueChange={set('category')} options={categoryNames(cfg).map((c) => ({ value: c, label: c }))} /></Field>
-                <Field label="Action amount" hint="how many"><NumberInput value={record!.quantity ?? ''} onChange={setEvent('quantity')} placeholder="30" /></Field>
+                <Field label="Action amount" hint="how many" error={quantity.error}><NumberInput value={record!.quantity ?? ''} onChange={setEvent('quantity')} placeholder="30" /></Field>
                 <Field label="Action unit"><><Input list="quicklog-units" value={record!.unit_label ?? ''} onChange={setEvent('unit_label')} placeholder="ULOs" /><datalist id="quicklog-units">{cfg.unit_suggestions.map((u) => <option key={u} value={u} />)}</datalist></></Field>
-                <Field label="Transaction value" hint="dollars tied to the action"><NumberInput value={record!.dollar_amount ?? ''} onChange={setEvent('dollar_amount')} placeholder="1118.38" /></Field>
+                <Field label="Transaction value" hint="dollars tied to the action" error={dollars.error}><NumberInput value={record!.dollar_amount ?? ''} onChange={setEvent('dollar_amount')} placeholder="1118.38" /></Field>
                 <Field label="Value type"><Select value={record!.dollar_type} onValueChange={set('dollar_type')} options={cfg.value_types.map((d) => ({ value: d.key, label: d.label }))} /></Field>
                 <Field label={trackMeta(track).areaLabel}><Select value={mapAreaToTrack(record!.eval_area, track)} onValueChange={set('eval_area')} options={areaOptions(track)} /></Field>
                 <Field label="Result" hint="the so-what"><Input value={record!.result} onChange={setEvent('result')} placeholder="cleared the aged backlog" /></Field>
@@ -87,7 +90,7 @@ export default function QuickLog({ open, onOpenChange, initialText = '' }: { ope
               )}
             </div>
             {!coaching && coachFailed && <p role="status" className="text-xs leading-relaxed text-ink-3">The bullet preview could not load. {offline ? 'It comes back once you are online' : 'Open Log activity again, or reload, to try again'}; the activity saves as usual.</p>}
-            {(coach || record!.dollar_amount) ? <div className="card p-4">
+            {(coach || centsNote != null) ? <div className="card p-4">
               {coach && (
                 <>
                   <div className="mb-2 flex items-center justify-between"><span className="eyebrow">Bullet preview</span><span className="flex items-center gap-1" role="img" aria-label={`Strength ${s} of ${STRENGTH_MAX}`} title={STRENGTH_TOOLTIP}>{Array.from({ length: STRENGTH_MAX }, (_, i) => <span key={i} className={cn('h-1.5 w-5 rounded-full', i < s ? 'bg-accent' : 'bg-surface-3')} />)}<span className="fig ml-1 text-2xs text-ink-3" aria-hidden>{s}/{STRENGTH_MAX}</span></span></div>
@@ -100,7 +103,7 @@ export default function QuickLog({ open, onOpenChange, initialText = '' }: { ope
                   )}
                 </>
               )}
-              {record!.dollar_amount ? <p className="fig mt-2 text-2xs text-ink-3">Recorded to the cent as {formatDollarsExact(Number(String(record!.dollar_amount).replace(/[$,]/g, '')) || 0)}</p> : null}
+              {centsNote != null ? <p className="fig mt-2 text-2xs text-ink-3">Recorded to the cent as {formatDollarsExact(centsNote)}</p> : null}
             </div> : null}
           </>
         )}

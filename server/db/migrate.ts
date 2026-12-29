@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { RANKS } from './ranks.ts';
-import { compareCounts, metaGet, metaSet, recordUpgrade, rowCounts, upgradeStatus, type UpgradeRecord } from './upgrades.ts';
+import { compareCounts, failedUpgradeFrom, metaGet, metaSet, recordUpgrade, rowCounts, upgradeStatus, type UpgradeRecord } from './upgrades.ts';
 import { databaseState, type UpgradeCopy } from './copies.ts';
 import { VERSION } from '../version.ts';
 import type { Db, Migration } from './common.ts';
@@ -95,10 +95,15 @@ export function runMigrations(db: Db, pending: readonly Migration[], from: numbe
     const back = !copy ? 'Restore the backup taken before the upgrade'
       : copy.trail?.ok === false ? `The copy taken before the upgrade, ${copy.file}, has an audit trail that does not verify, as this database's did not, so a restore refuses it: restore the last backup whose trail verifies`
         : `Restore the copy taken before the upgrade, ${copy.file} (beside the database, or in VANTAGE_UPGRADE_COPY_DIR)`;
-    console.error(`Migration ${failed!.name} failed and was rolled back; the database stays at schema ${record.schema.to}. The upgrade history records it. ${back}, or run the build this database last ran.`);
+    // The previous build takes the database only while its schema is the one that build left: once an earlier migration of
+    // this upgrade has committed, in this start or one before it, that build refuses it (openDatabase).
+    const began = failedUpgradeFrom(db);
+    const previous = began === record.schema.to ? ', or run the build this database last ran.'
+      : began === null ? '.' : `. The build this database last ran refuses schema ${record.schema.to}, so do not start it before the restore.`;
+    console.error(`Migration ${failed!.name} failed and was rolled back; the database stays at schema ${record.schema.to}. The upgrade history records it. ${back}${previous}`);
     throw failure;
   }
-  if (record.status === 'changed') console.warn(`The upgrade to schema ${record.schema.to} left fewer rows in ${record.service.map((c) => c.table).join(', ') || 'some Unit Instances'}. Review it under Operations in the Vantage Administrator console before relying on the data.`);
+  if (record.status === 'changed') console.warn(`The upgrade to schema ${record.schema.to} left fewer rows in ${record.service.map((c) => c.table).join(', ') || 'some Unit Instances'}. Review it under Database, Schema upgrades, in the Vantage Administrator console before relying on the data.`);
   return record;
 }
 

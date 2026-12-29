@@ -55,6 +55,20 @@ test('partial results keep a changed row intact and do not expose a case to an o
   assert.deepEqual(candidates.body, []);
 });
 
+test('an assignment gives the version it left, and releasing at that version is refused once the holder has worked on it', async () => {
+  const a = await make(); const b = await make();
+  const applied = await post(op.token, '/api/work/bulk', { action: 'assign', items: [a, b], to_user_id: first.id }, 'bulk-request-versions');
+  assert.equal(applied.body.succeeded, 2, JSON.stringify(applied.body));
+  const [left, worked] = applied.body.results as Array<{ id: string; version: number }>;
+  for (const done of [left, worked]) assert.equal(done.version, (await detail(done.id)).item.version);
+  assert.equal((await post(op.token, `/api/work/items/${left.id}/release`, { version: left.version })).status, 200);
+  assert.equal((await detail(left.id)).item.claimed_by, null);
+  const moved = await post(first.token, `/api/work/items/${worked.id}/stage`, { stage: 'blocked', reason: 'Waiting on a synthetic reply', version: worked.version });
+  assert.equal(moved.status, 200, JSON.stringify(moved.body));
+  assert.equal((await post(op.token, `/api/work/items/${worked.id}/release`, { version: worked.version })).status, 409);
+  assert.equal((await detail(worked.id)).item.claimed_by, first.id);
+});
+
 test('an assigned case cannot be taken or released by a peer; its holder can hand it off, with a note or without one', async () => {
   const item = await make();
   const claimed = await post(first.token, `/api/work/items/${item.id}/claim`, { version: item.version });
@@ -167,4 +181,28 @@ test('a hand-off across two Unit Instances sends each person one summary for eac
   const byOrg = new Map(told.map((n) => [n.org_id, n.title]));
   assert.match(byOrg.get(orgOf('G8')) ?? '', /handed you 2 documents$/);
   assert.match(byOrg.get(orgOf('G1')) ?? '', /handed you a document$/);
+});
+
+test('a hand-off of one document from the queue opens that document, and one of two opens the work', async () => {
+  const [one, a, b] = [await make(), await make(), await make()];
+  const linkOf = (key: string) => app.ctx.db.prepare('SELECT action_url, entity, entity_id FROM notifications WHERE user_id = ? AND dedupe_key LIKE ?').all(next.id, `bulk-handoff:${key}:%`);
+  assert.equal((await post(op.token, '/api/work/bulk', { action: 'assign', items: [one], to_user_id: next.id }, 'bulk-request-one')).body.succeeded, 1);
+  assert.deepEqual(linkOf('bulk-request-one'), [{ action_url: `/work/items/${one.id}`, entity: 'work_items', entity_id: one.id }]);
+  assert.equal((await post(op.token, '/api/work/bulk', { action: 'assign', items: [a, b], to_user_id: next.id }, 'bulk-request-pair')).body.succeeded, 2);
+  assert.deepEqual(linkOf('bulk-request-pair'), [{ action_url: '/work', entity: null, entity_id: null }]);
+});
+
+test('the queue lists the people who can take a document in the order its own page does: rank, then last name', async () => {
+  const mills = await app.register('bulkmills', { first_name: 'Ada', last_name: 'Mills', rank_id: 'LCpl' });
+  const sato = await app.register('bulksato', { first_name: 'Kei', last_name: 'Sato', rank_id: 'SSgt' });
+  for (const p of [mills, sato]) await enroll(app, op.token, 'G8', p.id);
+  const [a, b] = [await make(), await make()];
+  const fromQueue = async (ids: string[]) => (await post(op.token, '/api/work/bulk/candidates', { ids })).body as Array<{ id: string }>;
+  const onPage = (await app.call('GET', `/api/work/items/${a.id}/handoff-candidates`, { token: op.token })).body as Array<{ id: string }>;
+  assert.deepEqual(onPage.map((p) => p.id).filter((id) => id === mills.id || id === sato.id), [sato.id, mills.id]);
+  assert.deepEqual(await fromQueue([a.id]), onPage, 'the same people, the same order, and nothing more about them');
+  // The staff sergeant holds the first of the two, so only the second lists them: they still come first.
+  const held = await post(op.token, '/api/work/bulk', { action: 'assign', items: [a], to_user_id: sato.id }, 'bulk-request-order');
+  assert.equal(held.body.succeeded, 1, JSON.stringify(held.body));
+  assert.deepEqual((await fromQueue([a.id, b.id])).map((p) => p.id), onPage.map((p) => p.id));
 });

@@ -3,6 +3,7 @@ import { Ban, CalendarClock, UserCheck } from 'lucide-react';
 import { Skeleton } from '@/components/ui/primitives';
 import { QueryFailure } from '@/components/QueryFailure';
 import * as api from '@/lib/api';
+import { readFailed } from '@/lib/loadState';
 import { formatDate } from '../../../shared/metrics';
 import type { Maradmin, MaradminDetail } from '../../../shared/api/misc';
 import type { MaradminDateKind } from '../../../shared/maradminText';
@@ -81,7 +82,7 @@ function Read({ detail, reader, known, onOpen }: { detail: MaradminDetail; reade
           <ol className="space-y-2.5 rounded-md border border-line bg-surface-2 px-3 py-3 text-sm leading-relaxed text-ink">
             {reading.paragraphs.map((p) => <li key={p.n} className="flex gap-2"><span className="fig shrink-0 text-ink-3">{p.n}.</span><span className="min-w-0 break-words">{p.text}</span></li>)}
           </ol>
-          <p className="mt-2 text-xs text-ink-3">Read from {detail.body_source === 'page' ? 'the message’s page' : 'the feed'} on marines.mil, {formatDate(detail.fetched_at.slice(0, 10))}. The message on marines.mil is the one that counts.</p>
+          <p className="mt-2 text-xs text-ink-3">Read from {detail.body_source === 'page' ? 'the message’s page' : 'the feed'} on marines.mil, {formatDate(detail.fetched_at)}. The message on marines.mil is the one that counts.</p>
         </Section>
       ) : (
         <p className="text-xs text-ink-3">Vantage holds this message’s title, not its text. Read it on marines.mil.</p>
@@ -93,7 +94,7 @@ function Read({ detail, reader, known, onOpen }: { detail: MaradminDetail; reade
 /** One message as Vantage read it: what it is for, the days it sets, whom it names, its references and its text (ADR-0068). */
 export default function MessageView({ message, reader, known, onOpen }: { message: Maradmin; reader: { grade: string | null; mos: string | null }; known: Set<string>; onOpen: (number: string) => void }) {
   const detail = useQuery({ queryKey: ['maradmin', message.id], queryFn: () => api.maradmin(message.id), staleTime: 10 * 60_000 });
-  if (detail.isError) return <QueryFailure className="" error={detail.error} what="This message" onRetry={() => detail.refetch()} />;
+  if (readFailed(detail)) return <QueryFailure className="" error={detail.error} what="This message" onRetry={() => detail.refetch()} />;
   if (!detail.data) return <div className="space-y-2" aria-hidden><Skeleton className="h-6" /><Skeleton className="h-24" /></div>;
   return <Read detail={detail.data} reader={reader} known={known} onOpen={onOpen} />;
 }

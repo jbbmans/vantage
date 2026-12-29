@@ -9,7 +9,7 @@ import { useToast } from '@/components/ui/toast';
 import { can, useIdentity } from '@/lib/queries';
 import { PERMISSIONS } from '../../../shared/permissions';
 import * as api from '@/lib/api';
-import { cn } from '@/lib/utils';
+import { cn, scrollMotion } from '@/lib/utils';
 import LifecycleBars from './LifecycleBars';
 import DiagnosisView from './DiagnosisView';
 
@@ -26,6 +26,10 @@ const LIFECYCLE_PROCEDURES = new Set(['ocmt_research', 'udou_research', 'dou_res
 interface State { method: MethodKey | ''; values: Record<Phase, string>; shown: Record<Phase, boolean>; age: string; error: string }
 const EMPTY: State = { method: '', values: { commitment: '', obligation: '', delivered: '', paid: '' }, shown: { commitment: true, obligation: true, delivered: true, paid: true }, age: '', error: '' };
 
+/** The document a reading would open: its number, and the unit whose queue it goes to. */
+interface Target { reference: string; unit: string }
+const NEW_TARGET: Target = { reference: '', unit: 'private' };
+
 type Read = NormalKey | 'none';
 const hash = (text: string) => [...text].reduce((h, c) => (h * 31 + c.charCodeAt(0)) % 9973, 7);
 const PRACTICE_KEY = 'vantage.diagnose.practice';
@@ -41,20 +45,28 @@ export default function Diagnoser() {
   const [guess, setGuess] = useState<Read[]>([]);
   const [revealed, setRevealed] = useState(false);
   const [tally, setTally] = useState(() => readStore(TALLY_KEY, { read: 0, matched: 0 }));
+  // Kept here, not in the form it is typed in: that form goes while a figure is being corrected.
+  const [target, setTarget] = useState<Target>(NEW_TARGET);
   const verdictRef = useRef<HTMLDivElement>(null);
   useEffect(() => { setGuess([]); setRevealed(false); }, [s]);
-  useEffect(() => { if (revealed) verdictRef.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); }, [revealed]);
+  // The button that asked goes with the reading, so focus moves to the answer. One scroll brings it into view, not two.
+  useEffect(() => {
+    if (!revealed) return;
+    verdictRef.current?.focus({ preventScroll: true });
+    verdictRef.current?.scrollIntoView({ block: 'nearest', behavior: scrollMotion() });
+  }, [revealed]);
   // In practice the examples are unnamed and shuffled, so choosing one does not give its answer away.
   const shown = useMemo(() => (practice ? [...examples].sort((a, b) => hash(a.id) - hash(b.id)) : examples), [examples, practice]);
 
-  const input = useMemo<BalanceInput & { invalid: string[] }>(() => {
-    const invalid: string[] = [];
+  // Null is a figure the report did not show. One that cannot be read is refused instead, or it would pass for not shown.
+  const input = useMemo<BalanceInput & { refused: Partial<Record<Phase, string>> }>(() => {
+    const refused: Partial<Record<Phase, string>> = {};
     const cents = (p: Phase) => {
       if (!s.shown[p]) return null;
       const raw = s.values[p].trim();
       if (!raw) return null;
       const r = parseMoney(raw);
-      if (!r.ok) { invalid.push(`${p}: ${r.error}`); return null; }
+      if (!r.ok) { refused[p] = r.error; return null; }
       return r.cents;
     };
     const [kind, key] = s.error ? s.error.split(':') : [null, null];
@@ -63,10 +75,11 @@ export default function Diagnoser() {
       commitment: cents('commitment'), obligation: cents('obligation'), delivered: cents('delivered'), paid: cents('paid'),
       ageDays: s.age.trim() ? Number(s.age) : null,
       error: kind && key ? { kind: kind as ErrorKind, key } : null,
-      invalid,
+      refused,
     };
   }, [s]);
   const result = useMemo(() => diagnose(input), [input]);
+  const toCorrect = PHASES.filter((p) => input.refused[p.key]).map((p) => p.label);
   const anyEntered = PHASES.some((p) => s.values[p.key].trim() || !s.shown[p.key]) || Boolean(s.error);
   const truth = useMemo<Read[]>(() => {
     if (!result.ok) return [];
@@ -102,7 +115,7 @@ export default function Diagnoser() {
             <h2 className="flex items-center gap-2 text-lg font-semibold tracking-[-0.015em] text-ink"><Stethoscope className="h-4 w-4 text-accent" aria-hidden />Diagnose a balance</h2>
             <p className="mt-1 text-sm leading-relaxed text-ink-3">Enter one document’s figures as the report shows them. Same document, line and scope for all four.</p>
           </div>
-          <Button size="icon-sm" variant="ghost" aria-label="Clear" onClick={() => { setS(EMPTY); setExample(null); }}><RotateCcw className="h-3.5 w-3.5" /></Button>
+          <Button size="icon-sm" variant="ghost" aria-label="Clear" onClick={() => { setS(EMPTY); setExample(null); setTarget(NEW_TARGET); }}><RotateCcw className="h-3.5 w-3.5" /></Button>
         </div>
 
         <div className="mt-5 space-y-4">
@@ -112,13 +125,13 @@ export default function Diagnoser() {
           <div className="well space-y-3 p-3.5">
             {PHASES.map((p) => (
               <div key={p.key} className="grid grid-cols-[1fr_auto] items-end gap-2">
-                <Field label={p.label} hint={p.hint}>
+                <Field label={p.label} hint={p.hint} error={input.refused[p.key]}>
                   <NumberInput value={s.shown[p.key] ? s.values[p.key] : ''} disabled={!s.shown[p.key]} placeholder={s.shown[p.key] ? '0.00' : 'Not shown'}
                     onChange={(e) => { const v = e.target.value; setS((prev) => ({ ...prev, values: { ...prev.values, [p.key]: v } })); setExample(null); }} />
                 </Field>
                 <label className="mb-2 flex cursor-pointer items-center gap-1.5 text-xs text-ink-3" title="The report shows a dash: no amount, which is not the same as zero.">
                   <input type="checkbox" checked={!s.shown[p.key]} onChange={(e) => { const hide = e.target.checked; setS((prev) => ({ ...prev, shown: { ...prev.shown, [p.key]: !hide } })); setExample(null); }} />
-                  Not shown
+                  <span>Not shown<span className="sr-only"> ({p.label})</span></span>
                 </label>
               </div>
             ))}
@@ -130,7 +143,6 @@ export default function Diagnoser() {
             </Field>
             <Field label="Age (days)"><NumberInput value={s.age} onChange={(e) => setS((p) => ({ ...p, age: e.target.value.replace(/[^\d]/g, '') }))} placeholder="Optional" /></Field>
           </div>
-          {input.invalid.length > 0 && <p className="text-xs text-bad" role="alert">{input.invalid.join(' ')}</p>}
           <Switch checked={practice} onChange={(v) => { setPractice(v); writeStore(PRACTICE_KEY, v); setRevealed(false); setGuess([]); }}
             label="Read it yourself first" description={tally.read ? `You have read ${tally.read} ${tally.read === 1 ? 'balance' : 'balances'} on this device and matched the reference on ${tally.matched}.` : 'Name the open condition before Vantage shows its reading. It is how the pattern sticks.'} />
         </div>
@@ -149,20 +161,20 @@ export default function Diagnoser() {
       </section>
 
       <section className="card min-w-0 p-5 sm:p-6" aria-live="polite" aria-label="The reading">
-        {!anyEntered || !result.ok ? (
+        {!anyEntered || !result.ok || toCorrect.length > 0 ? (
           <div className="flex h-full min-h-[320px] flex-col items-center justify-center text-center">
             <LifecycleBars decorative figures={{ commitment: 100_000, obligation: 75_000, delivered: 40_000, paid: 25_000 }} className="w-full max-w-sm" />
             <p className="mt-6 text-lg font-semibold tracking-[-0.015em] text-ink">What is the balance telling you?</p>
-            <p className="mt-1.5 max-w-md text-sm leading-relaxed text-ink-3">{anyEntered && !result.ok ? result.error : 'Enter the figures, or load one of the reference’s examples. The reading follows the order the FMRAC teaches: condition and evidence first, then the supported next action.'}</p>
+            <p className="mt-1.5 max-w-md text-sm leading-relaxed text-ink-3">{toCorrect.length ? `Correct ${listOf(toCorrect)} to see the reading.` : anyEntered && !result.ok ? result.error : 'Enter the figures, or load one of the reference’s examples. The reading follows the order the FMRAC teaches: condition and evidence first, then the supported next action.'}</p>
           </div>
         ) : (
           <>
             <LifecycleBars figures={{ commitment: input.commitment ?? null, obligation: input.obligation ?? null, delivered: input.delivered ?? null, paid: input.paid ?? null }} travel={s.method === 'tdy'} quiz={hidden} />
             {hidden ? <YourRead guess={guess} setGuess={setGuess} onReveal={reveal} /> : (
               <>
-                {practice && <div ref={verdictRef} className="scroll-mt-24"><Verdict matched={matched} guess={guess} truth={truth} /></div>}
+                {practice && <div ref={verdictRef} tabIndex={-1} className="scroll-mt-24 rounded-xl"><Verdict matched={matched} guess={guess} truth={truth} /></div>}
                 <div className="mt-6"><DiagnosisView d={result} /></div>
-                {result.procedure && <OpenCase procedure={result.procedure} input={input} method={s.method} />}
+                {result.procedure && <OpenCase procedure={result.procedure} input={input} method={s.method} target={target} setTarget={setTarget} />}
               </>
             )}
           </>
@@ -172,6 +184,7 @@ export default function Diagnoser() {
   );
 }
 
+const listOf = (labels: string[]) => (labels.length < 2 ? labels.join('') : `${labels.slice(0, -1).join(', ')} and ${labels.at(-1)}`);
 const readLabel = (r: Read) => (r === 'none' ? 'nothing open' : NORMAL_LIST.find((c) => c.key === r)?.abbr || r);
 
 function YourRead({ guess, setGuess, onReveal }: { guess: Read[]; setGuess: (g: Read[]) => void; onReveal: () => void }) {
@@ -203,47 +216,56 @@ function Verdict({ matched, guess, truth }: { matched: boolean; guess: Read[]; t
   );
 }
 
-function OpenCase({ procedure, input, method }: { procedure: string; input: BalanceInput; method: MethodKey | '' }) {
+function OpenCase({ procedure, input, method, target, setTarget }: { procedure: string; input: BalanceInput; method: MethodKey | ''; target: Target; setTarget: (t: Target) => void }) {
   const navigate = useNavigate();
   const toast = useToast();
   const { data: identity } = useIdentity();
-  const [reference, setReference] = useState('');
-  const [unit, setUnit] = useState('private');
+  const { reference, unit } = target;
   const [busy, setBusy] = useState(false);
   const def = PROCEDURES[procedure];
   if (!def) return null;
+  const lifecycle = LIFECYCLE_PROCEDURES.has(procedure);
   const open = async () => {
     setBusy(true);
     try {
-      const title = `${def.short}: ${reference.trim()}`;
-      const item = await api.createWorkItem({ title, reference: reference.trim(), visibility: unit === 'private' ? 'private' : 'unit', unit_id: unit === 'private' ? null : unit });
-      await api.claimWorkItem(item.id, item.version);
-      await api.applyProcedure(item.id, procedure);
-      const key = `diag-${item.id}`;
-      if (LIFECYCLE_PROCEDURES.has(procedure)) {
-        if (method) await api.recordEntry(item.id, { kind: 'observation', field: 'purchase_method', value_text: method, step: 'observe_balances', system: 'OAS' }, `${key}-m`);
-        for (const p of PHASES) {
-          const cents = input[p.key];
-          await api.recordEntry(item.id, cents == null
-            ? { kind: 'observation', field: FIELD_OF[p.key], not_shown: true, step: 'observe_balances', system: 'OAS' }
-            : { kind: 'observation', field: FIELD_OF[p.key], amount: centsToInput(cents), step: 'observe_balances', system: 'OAS' }, `${key}-${p.key}`);
+      let item;
+      try {
+        const title = `${def.short}: ${reference.trim()}`;
+        item = await api.createWorkItem({ title, reference: reference.trim(), visibility: unit === 'private' ? 'private' : 'unit', unit_id: unit === 'private' ? null : unit });
+      } catch (e) { toast.error(api.errorText(e)); return; }
+      // The document exists from here on. A later step that fails still opens it, since pressing again would make a second.
+      const rest = lifecycle ? 'its procedure and figures were' : 'its procedure was';
+      let failed = `The document is open, but you have not claimed it, and ${rest} not recorded.`;
+      try {
+        await api.claimWorkItem(item.id, item.version);
+        failed = `The document is open and in your hands, but ${rest} not recorded.`;
+        await api.applyProcedure(item.id, procedure);
+        if (lifecycle) {
+          const toRecord: Array<{ key: string; name: string; entry: Record<string, unknown> }> = PHASES.map((p) => {
+            const cents = input[p.key];
+            return { key: p.key, name: p.label, entry: { field: FIELD_OF[p.key], ...(cents == null ? { not_shown: true } : { amount: centsToInput(cents) }) } };
+          });
+          if (method) toRecord.unshift({ key: 'm', name: 'Purchase method', entry: { field: 'purchase_method', value_text: method } });
+          for (const [i, o] of toRecord.entries()) {
+            failed = `The document is open and in your hands, but these were not recorded: ${listOf(toRecord.slice(i).map((x) => x.name))}.`;
+            await api.recordEntry(item.id, { kind: 'observation', ...o.entry, step: 'observe_balances', system: 'OAS' }, `diag-${item.id}-${o.key}`);
+          }
         }
-      }
-      toast.success(LIFECYCLE_PROCEDURES.has(procedure) ? 'The document is open and in your hands, with the figures recorded as you read them.' : 'The document is open and in your hands, with its steps ready.');
+        toast.success(lifecycle ? 'The document is open and in your hands, with the figures recorded as you read them.' : 'The document is open and in your hands, with its steps ready.');
+      } catch (e) { toast.error(`${failed} ${api.errorText(e)}`); }
       navigate(`/work/items/${item.id}`);
-    } catch (e) { toast.error(api.errorText(e)); }
-    finally { setBusy(false); }
+    } finally { setBusy(false); }
   };
   // A unit's queue only where the person may post work to it (the server's rule); Private to me always.
   const units = (identity?.memberships || []).filter((m) => can(identity, PERMISSIONS.CREATE_SHARED_WORK, m.unit_id));
   return (
     <div className="mt-6 rounded-2xl bg-surface-2/70 p-4 ring-1 ring-inset ring-line">
       <p className="text-sm font-semibold text-ink">Work it as a document</p>
-      <p className="mt-0.5 text-xs text-ink-3">Opens a document under <span className="font-medium text-ink-2">{def.title}</span>, with {LIFECYCLE_PROCEDURES.has(procedure) ? 'these figures recorded as read from OAS' : 'its steps ready'}, in your hands. The procedure keeps the order; you decide.</p>
+      <p className="mt-0.5 text-xs text-ink-3">Opens a document under <span className="font-medium text-ink-2">{def.title}</span>, with {lifecycle ? 'these figures recorded as read from OAS' : 'its steps ready'}, in your hands. The procedure keeps the order; you decide.</p>
       <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-[1fr_12rem_auto] sm:items-end">
-        <Field label="Document number"><Input value={reference} onChange={(e) => setReference(e.target.value)} placeholder="e.g. M67854-26-RC-00112" /></Field>
+        <Field label="Document number"><Input maxLength={200} value={reference} onChange={(e) => setTarget({ ...target, reference: e.target.value })} placeholder="e.g. M67854-26-RC-00112" /></Field>
         <Field label="Where it goes">
-          <Select value={unit} onValueChange={setUnit} options={[{ value: 'private', label: 'Private to me' }, ...units.map((m) => ({ value: m.unit_id, label: m.unit_short || m.unit_name }))]} />
+          <Select value={unit} onValueChange={(v) => setTarget({ ...target, unit: v })} options={[{ value: 'private', label: 'Private to me' }, ...units.map((m) => ({ value: m.unit_id, label: m.unit_short || m.unit_name }))]} />
         </Field>
         <Button variant="primary" loading={busy} disabled={!reference.trim()} onClick={open} className={cn('rounded-full pr-1.5')} data-tutorial="diagnoser-open-case">
           Open the document<span className="flex h-6 w-6 items-center justify-center rounded-full bg-white/15"><ArrowUpRight className="h-3.5 w-3.5" /></span>

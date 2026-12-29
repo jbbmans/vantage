@@ -96,6 +96,25 @@ test('an import is read before it is brought in, each case opens with its diagno
   assert.ok(statements(d).every((s) => s.label !== 'recommendation' || s.basis), 'every recommendation names its source');
 });
 
+test('after a reimport that no longer maps a column, the figure that stands from it is not credited to the newest file', async () => {
+  const head = 'Document,Condition,Method,Commitment,Obligation,Delivered,Paid,Error';
+  const bring = async (filename: string, mapping: Record<string, string>, ...lines: string[]) => {
+    const src = await upload(op.token, filename, [head, ...lines].join('\n'));
+    assert.equal(src.status, 201, JSON.stringify(src.body));
+    const job = await post(op.token, '/api/work/imports', { source_file_id: src.body.id, sheet_name: filename, header_row: 1, key_columns: ['Document'], unit_id: 'G8', visibility: 'unit', procedure: 'auto', mapping });
+    assert.equal(job.status, 201, JSON.stringify(job.body));
+  };
+  await bring('first.csv', MAPPING, 'RE-2,Undelivered order,GCSS-MC,100.00,100.00,50.00,40.00,');
+  await bring('later.csv', { ...MAPPING, Delivered: 'keep' }, 'RE-1,Open commitment,GPC,100.00,-,-,-,', 'RE-2,Undelivered order,GCSS-MC,100.00,100.00,80.00,45.00,');
+
+  const id = (await get(op.token, '/api/work/items?q=RE-2')).body.items[0].id;
+  const { diagnosis: d } = await diagnosis(op.token, id);
+  const from = (text: string) => statements(d).find((s) => s.text === text)?.from;
+  assert.equal(from('Delivered: $50.00.'), 'Imported from an earlier sheet', 'row 3 of the later file says 80.00');
+  assert.equal(from('Paid: $45.00.'), 'Imported from later.csv, row 3');
+  assert.equal(from('Commitment: $100.00.'), 'Imported from later.csv, row 3', 'both files say it');
+});
+
 test('a Unit Manager puts the command’s SOPs on file; nobody else does, and nothing on file is ever edited or removed', async () => {
   const seq = lastSeq();
   assert.equal((await post(nco.token, '/api/orgs/G8/case-guidance', SOP)).status, 404, 'a member with no Unit Instance role is not told the console exists');
@@ -469,3 +488,37 @@ test('feedback on a recommendation is given by those who work the case, reaches 
   assert.equal(instanceBoundaryViolations(app.ctx.db).diagnosis_feedback, undefined);
 });
 
+test('a private document takes no feedback though it carries a unit, and what was said on one reaches no console and no guidance', async () => {
+  type Said = { may_give: boolean; reason: string | null };
+  const caseOf = async (id: string) => (await get(nco.token, `/api/work/items/${id}`)).body.case as { diagnosis: CaseDiagnosis; feedback: Said };
+  const made = async (visibility: 'private' | 'unit', reference: string) => {
+    const item = await post(nco.token, '/api/work/items', { unit_id: 'G8', visibility, title: 'Undelivered order on a GCSS-MC buy', reference });
+    assert.equal(item.status, 201, JSON.stringify(item.body));
+    assert.equal((await post(nco.token, `/api/work/items/${item.body.id}/procedure`, { key: 'udou_research' })).status, 200);
+    const { diagnosis: d, feedback } = await caseOf(item.body.id);
+    const key = d.sections.find((s) => s.key === 'research')!.statements.find((s) => s.label === 'recommendation' && s.key)!.key!;
+    return { id: item.body.id as string, key, feedback };
+  };
+  const consoleText = async () => JSON.stringify((await get(op.token, '/api/orgs/G8/case-guidance')).body.feedback);
+  const correct = (item: { id: string; key: string }, note: string) => post(nco.token, `/api/work/items/${item.id}/diagnosis-feedback`, { key: item.key, verdict: 'corrected', note });
+
+  const own = await made('private', 'PV-1');
+  const refused = await correct(own, 'Words on my own list.');
+  assert.deepEqual([refused.status, refused.body.code], [403, 'feedback_refused'], JSON.stringify(refused.body));
+  assert.deepEqual([own.feedback.may_give, own.feedback.reason], [false, 'Feedback on a diagnosis is kept for a unit’s documents.'], 'and its page says so before anybody writes');
+  assert.doesNotMatch(await consoleText(), /Words on my own list/);
+
+  // What was given before the document was private, or before this was refused, stays on the document and goes no further.
+  const shared = await made('unit', 'PV-2');
+  assert.equal((await correct(shared, 'Words given while it was shared.')).status, 201);
+  assert.match(await consoleText(), /Words given while it was shared/);
+  const given = (app.ctx.db.prepare('SELECT id FROM diagnosis_feedback WHERE work_item_id = ?').get(shared.id) as { id: string }).id;
+  app.ctx.db.prepare("UPDATE work_items SET visibility = 'private' WHERE id = ?").run(shared.id);
+  assert.doesNotMatch(await consoleText(), /Words given while it was shared/);
+  const sop = { authority: 'approved_local_sop', issue: 'udou', section: 'research', text: 'Words given while it was shared.', citation: 'G-8 SOP 7300.2 para 4', approved_by: 'G-8 Comptroller', from_feedback: given };
+  assert.equal((await post(op.token, '/api/orgs/G8/case-guidance', sop)).status, 400, 'nor is it put on file');
+
+  // One cleared from the queue was shared when it was answered, and its correction still waits for a Unit Manager.
+  app.ctx.db.prepare("UPDATE work_items SET visibility = 'unit', deleted_at = ? WHERE id = ?").run(new Date().toISOString(), shared.id);
+  assert.match(await consoleText(), /Words given while it was shared/);
+});

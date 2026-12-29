@@ -38,7 +38,7 @@ export const LIMITS = [
   { key: 'intakeMaxBytes', group: 'files', unit: 'bytes', env: 'VANTAGE_INTAKE_MAX_BYTES', floor: 64 * KIB, security: false,
     label: 'Largest uploaded sheet', hint: 'The largest spreadsheet or email file anyone may upload to import work or file an error report.' },
   { key: 'intakeBytesPerUser', group: 'files', unit: 'bytes', env: 'VANTAGE_INTAKE_MAX_BYTES_PER_USER', floor: MIB, security: false,
-    label: 'Uploaded sheets per person', hint: 'How much one person’s uploaded sheets may come to together.', lowering: 'Nothing is removed; a person past it uploads nothing more until they remove some.' },
+    label: 'Uploaded sheets per person', hint: 'How much one person’s uploaded sheets may come to together.', lowering: 'Nothing is removed; a person past it uploads nothing more while they hold that much.' },
   { key: 'recordImportMaxBytes', group: 'files', unit: 'bytes', env: 'VANTAGE_RECORD_IMPORT_MAX_BYTES', floor: 64 * KIB, security: false,
     label: 'Largest record import', hint: 'The largest file a Marine may import their own records from.' },
   { key: 'aiDailyTokens', group: 'ai', unit: 'tokens', env: 'VANTAGE_GENAI_DAILY_TOKEN_BUDGET', floor: 0, security: false,

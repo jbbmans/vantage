@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { startApp, enroll, type TestApp } from './helpers.ts';
 import { PERMISSIONS } from '../../shared/permissions.ts';
 import { REDACTED } from '../../shared/constants.ts';
+import { hasOutcome } from '../../shared/writer/facts.ts';
 import { aggregateMetrics } from '../../shared/metrics.ts';
 import { findDuplicates } from '../../shared/duplicates.ts';
 import { strength } from '../../shared/bullets.ts';
@@ -117,6 +118,8 @@ before(async () => {
   act(a[1].id, 'RLA', { id: 'act-dup-2', date: '2026-02-02', title: 'The GTCC accounts audited', dollar_amount: 250, quantity: 4, created_at: '2026-02-02T02:00:00.000Z' });
   act(a[2].id, 'RLA', { id: 'act-wild', date: '2026-02-03', title: 'Closed 100%_sure items', result: 'All of them' });
   act(a[2].id, 'RLA', { id: 'act-plain', date: '2026-02-04', title: 'Closed 1000 sure items' });
+  // Outcomes that hold the field's place, and a short one that says something.
+  for (const [i, result] of ['N/A', 'TBD!', '\u2014', 'None denied'].entries()) act(a[i % 3].id, 'RLA', { id: `act-held-${i}`, date: '2026-02-05', title: `Filed ${i + 20} vouchers`, result, category: 'Admin' });
   act(a[0].id, 'RLA', { id: 'act-private', visibility: 'private', date: '2026-03-25', title: 'A private entry' });
   act(sgt.id, 'RLA', { id: 'act-sgt-1', date: '2025-06-01', title: 'Led the audit of 40 files', result: 'Saved $2,000', dollar_amount: 2000, quantity: 40, eval_area: 'Leadership' });
   act(sgt.id, 'RLA', { id: 'act-sgt-2', visibility: 'private', date: '2025-06-02', title: 'Reviewed GTCC accounts', dollar_amount: 100 });
@@ -232,7 +235,9 @@ test('the Activities page’s filters narrow the list on the server as the page 
   await check('category=Finance', (r) => r.category === 'Finance');
   for (const area of [...areasFor(track), 'Unassigned']) await check(`area=${encodeURIComponent(area)}`, (r) => mapAreaToTrack(r.eval_area, track) === area, area);
   await check('area=Basket%20weaving', () => false, 'an area of no track holds nothing');
-  await check('quality=needs-detail', (r) => !r.result || !String(r.result).trim());
+  await check('quality=needs-detail', (r) => !hasOutcome(r.result));
+  await check('quality=needs-detail&owner=mine&category=Admin', (r) => !hasOutcome(r.result) && r.user_id === sgt.id && r.category === 'Admin');
+  await check('quality=needs-detail&owner=others&category=Admin', (r) => !hasOutcome(r.result) && r.user_id !== sgt.id && r.category === 'Admin');
   await check('quality=untagged', (r) => !r.eval_area || r.eval_area === 'Unassigned');
   await check('quality=no-numbers', (r) => r.quantity == null && r.dollar_amount == null);
   const dupIds = new Set(findDuplicates(all).flatMap((g) => g.records.map((r) => r.id)));
@@ -491,6 +496,25 @@ test('a CSV import is screened against the reader’s own entries, never another
   assert.deepEqual(other.body, { updates: [], exact: [], near: [] });
   assert.equal((await app.call('POST', '/api/record/lists/activities/screen', { token: sgt.token, body: { rows: [{ index: -1 }] } })).status, 400);
   assert.equal((await app.call('POST', '/api/record/lists/activities/screen', { token: sgt.token, body: { rows: Array.from({ length: 1001 }, (_, index) => ({ index })) } })).status, 400);
+});
+
+test('a day watch and a night watch of one title on one day are two entries: to a CSV import’s screen, and to the list', async () => {
+  const screen = async (rows: R[]) => {
+    const res = await app.call('POST', '/api/record/lists/activities/screen', { token: a[2].token, body: { rows: rows.map((r, index) => ({ index, title: 'Barracks duty', ...r })) } });
+    assert.equal(res.status, 200, JSON.stringify(res.body));
+    return res.body as { exact: number[]; near: Array<{ index: number; match: { id: string } }> };
+  };
+  assert.deepEqual((await screen([{ date: '2025-12-01', start_time: '08:00' }, { date: '2025-12-01', start_time: '20:00' }])).exact, [], 'told apart by their start, as saving them does');
+  assert.deepEqual((await screen([{ date: '2025-12-01', start_time: '08:00' }, { date: '2025-12-01', start_time: '08:00' }])).exact, [1], 'one watch twice in the file');
+  assert.deepEqual((await screen([{ date: '2025-12-01' }, { date: '2025-12-01' }])).exact, [1], 'with no time, as before');
+
+  // The day watch logged already: the night one is new beside it, and named as looking like it.
+  put('activities', { user_id: a[2].id, unit_id: 'RLA', id: 'act-watch-day', date: '2025-12-01', start_time: '08:00', title: 'Barracks duty', visibility: 'private' });
+  const against = await screen([{ date: '2025-12-01', start_time: '08:00' }, { date: '2025-12-01', start_time: '20:00' }]);
+  assert.deepEqual(against.exact, [0]);
+  assert.deepEqual(against.near.map((n) => [n.index, n.match.id]), [[1, 'act-watch-day']]);
+  put('activities', { user_id: a[2].id, unit_id: 'RLA', id: 'act-watch-night', date: '2025-12-01', start_time: '20:00', title: 'Barracks duty', visibility: 'private' });
+  assert.deepEqual((await get(a[2].token, '/api/record/lists/activities?owner=mine&quality=duplicates')).body.rows.map((r: R) => r.id), [], 'the list does not pair them either');
 });
 
 test('Readiness reads only the reader’s own activities, and a cut of them would say so', async () => {

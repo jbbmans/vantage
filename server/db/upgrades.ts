@@ -85,6 +85,18 @@ export function upgradeHistory(db: Db): UpgradeRecord[] {
   } catch { return []; }
 }
 
+/**
+ * The schema the database was at before the failed upgrade it is now in the middle of: where the earliest failed start
+ * since the last upgrade that completed began. Each migration commits on its own, so a later start begins further on,
+ * and running nothing before it fails says nothing about the start before it. Null when no upgrade has failed since, or
+ * when so many have that the history no longer holds the first.
+ */
+export function failedUpgradeFrom(db: Db): number | null {
+  const history = upgradeHistory(db);
+  const failed = history.slice(history.findLastIndex((r) => r.status !== 'failed') + 1);
+  return failed.length && failed.length < UPGRADES_KEPT ? failed[0].schema.from : null;
+}
+
 /** How many upgrades Instance operations lists, newest first; only these can be marked reviewed there. */
 export const UPGRADES_LISTED = 10;
 export const listedUpgrades = (db: Db) => [...upgradeHistory(db)].reverse().slice(0, UPGRADES_LISTED);

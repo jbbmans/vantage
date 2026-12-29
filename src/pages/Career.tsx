@@ -1,6 +1,6 @@
 import { lazy, Suspense, useId } from 'react';
 import { Link } from 'react-router-dom';
-import { Plus, GraduationCap, Award as AwardIcon, MessageSquare, CheckCircle2, Paperclip, ArrowRightLeft, Upload, Printer } from 'lucide-react';
+import { Plus, GraduationCap, Award as AwardIcon, MessageSquare, CheckCircle2, ArrowRightLeft, Upload, Printer } from 'lucide-react';
 import { PageHeader, Button, Field, Input, Select, Textarea, EmptyState, NumberInput, Segmented } from '@/components/ui/primitives';
 import { Figures, type Figure } from '@/components/ui/Figures';
 import { ConfirmDialog, Dialog } from '@/components/ui/Dialog';
@@ -19,9 +19,10 @@ import { AiAction, AiResult } from '@/components/AiPanel';
 import { DateText, StatusBadge, onText, Table, DescriptionList } from '@/components/common';
 import { TimeframeFields, TimeframeText, timeframeCheck, timeframeDraft } from '@/components/Timeframe';
 import { QueryFailure } from '@/components/QueryFailure';
-import { PagedFooter, RefreshFailed } from '@/components/PagedList';
+import { EmptyList, PagedFooter, RefreshFailed } from '@/components/PagedList';
 import { can } from '@/lib/queries';
 import { useModulesOff } from '@/lib/useNav';
+import { OnlyItsRecord } from '@/components/ModuleGate';
 import * as api from '@/lib/api';
 import { TRAINING_TYPES, TRAINING_STATUS, AWARD_TYPES, AWARD_STATUS, AWARD_NAMES } from '../../shared/constants';
 import { formatDate, formatNumber } from '../../shared/metrics';
@@ -32,6 +33,7 @@ import type { CourseEntry } from '../../shared/courses';
 import { counselorWritten } from '../../shared/counseling';
 import { formatStamp, humanize } from '@/lib/utils';
 import { Skeleton } from '@/components/ui/primitives';
+import type { ModuleId } from '../../shared/modules';
 import { emptyAward, emptyTraining, type AwardDraft, type TrainingDraft } from './career/drafts';
 import { recordedByOther, rowFocus } from './career/common';
 import { useCareerPage } from './career/useCareerPage';
@@ -110,6 +112,7 @@ export function AwardFields({ d, set, errors, ai }: { d: AwardDraft; set: (k: an
 
 /** The pages under /career. Readiness is its own page (Readiness.tsx) at /career/readiness. */
 export type CareerSection = 'plan' | 'training' | 'awards' | 'counseling';
+const MODULE_OF: Record<CareerSection, ModuleId> = { plan: 'careerPlan', training: 'training', awards: 'awards', counseling: 'counseling' };
 
 const HEADINGS: Record<CareerSection, [string, string]> = {
   plan: ['Your career plan', 'Where you are headed, the next steps toward it, and what to finish before your next evaluation.'],
@@ -128,11 +131,14 @@ export default function Career({ section }: { section: CareerSection }) {
     trainingTotals, awardTotals, counselingTotals, delTraining, delAward, delCounseling, undoTraining,
     undoAward, undoCounseling, training, setTraining, award, setAward, counseling, setCounseling, amending, setAmending, counselingPane, setCounselingPane, view,
     setView, confirm, setConfirm, moving, setMoving, citationOut, setCitationOut, importing, setImporting, me, vis, unit, awardRows, restoreTraining, restoreAward,
-    resumeTraining, resumeAward, settling, openFailed, canEditRow, canMove, goTo, startMove, shownCounseling, edipiGate, editCounseling, awaitingMe, myDrafts, ceus,
+    resumeTraining, resumeAward, settling, openFailed, opening, canEditRow, canMove, goTo, startMove, shownCounseling, edipiGate, editCounseling, awaitingMe, myDrafts, ceus,
     entries,
   } = useCareerPage(section);
   // The career plan says how it differs from goals and points to them, unless the Unit Instance turned goals off (ADR-0081).
-  const goalsOn = !useModulesOff().has('goals');
+  const modulesOff = useModulesOff();
+  const goalsOn = !modulesOff.has('goals');
+  // Reached while its module is off only by a link to one record: that record, and none of the page's own (ADR-0079).
+  const offered = !modulesOff.has(MODULE_OF[tab]);
   // A page's own figures, from its own list, once there is something to count (ADR-0066): an empty list says it itself.
   const figures: Figure[] = tab === 'training' && trainingTotals?.count
     ? [{ label: 'Training hours', value: formatNumber(trainingTotals.hours), hint: `${entries(trainingTotals.count)}${ceus ? ` · ${formatNumber(ceus)} ${ceus === 1 ? 'CEU' : 'CEUs'}` : ''}` }]
@@ -147,6 +153,7 @@ export default function Career({ section }: { section: CareerSection }) {
 
   return (
     <div className="page">
+      {offered && <>
       <PageHeader eyebrow={place.group} title={HEADINGS[tab][0]} lede={tab === 'plan' && goalsOn ? <>{HEADINGS.plan[1]} Only you see it. A target with a figure, or one a leader assigns, goes in <Link to="/goals" className="link">Goals</Link>.</> : HEADINGS[tab][1]}>
         {tab === 'training' && <Button variant="primary" onClick={() => setTraining(emptyTraining(vis, unit))} data-tutorial="training-new"><Plus className="h-4 w-4" />New training</Button>}
         {tab === 'awards' && <Button variant="primary" onClick={() => setAward(emptyAward(vis, unit))}><Plus className="h-4 w-4" />New award</Button>}
@@ -158,6 +165,7 @@ export default function Career({ section }: { section: CareerSection }) {
 
       {tab === 'training' && <DraftStrip kind="training" onContinue={resumeTraining.open} />}
       {tab === 'awards' && <DraftStrip kind="award" everyone onContinue={resumeAward.open} />}
+      </>}
 
       {openFailed && (
         <section aria-label="The record this link opens" className="card mb-3">
@@ -166,14 +174,15 @@ export default function Career({ section }: { section: CareerSection }) {
         </section>
       )}
 
-      {tab === 'training' && (trainingList.isPending ? <Skeleton className="h-48" /> : trainingList.isError && !trainingList.data ? <QueryFailure error={trainingList.error} what="Your training" onRetry={() => trainingList.refetch()} /> : trainings.length === 0 && !trainingList.hasNextPage ? <div className="card"><EmptyState icon={GraduationCap} title="No training logged" description="PME, MarineNet courses, certifications, college. Hours here feed training-hour goals and the JEPES and FITREP reports you write." action={<Button variant="primary" onClick={() => setTraining(emptyTraining(vis, unit))}>New training</Button>} /></div> : (
+      {!offered ? <OnlyItsRecord id={MODULE_OF[tab]} opening={opening} /> : <>
+      {tab === 'training' && (trainingList.isPending ? <Skeleton className="h-48" /> : trainingList.isError && !trainingList.data ? <QueryFailure error={trainingList.error} what="Your training" onRetry={() => trainingList.refetch()} /> : trainings.length === 0 && !trainingList.hasNextPage ? <EmptyList list={trainingList}><EmptyState icon={GraduationCap} title="No training logged" description="PME, MarineNet courses, certifications, college. Hours here feed training-hour goals and the JEPES and FITREP reports you write." action={<Button variant="primary" onClick={() => setTraining(emptyTraining(vis, unit))}>New training</Button>} /></EmptyList> : (
         <div className="card" style={{ overflow: 'hidden' }}><RefreshFailed list={trainingList} className="border-b border-line px-5 py-2" /><Table label="Training" minWidth={720} head={<><th className="w-32">When</th><th>Training</th><th className="w-28">Type</th><th className="w-20 text-right">Hours</th><th className="w-24">Evidence</th><th className="w-28">Status</th><th className="w-44"></th></>}>
           {trainings.map((t) => <tr key={t.id}><td className="text-xs"><TimeframeText table="trainings" row={t} /></td><td><button type="button" id={rowFocus(t.id)} className="text-left font-medium text-ink hover:underline" onClick={() => setView({ kind: 'training', row: t })} data-tutorial="training-open">{t.title}</button>{(t.provider || t.course_code) && <span className="block text-xs text-ink-3"><CourseCodeText row={t} />{t.course_code && t.provider ? ' · ' : ''}{t.provider}</span>}</td><td className="text-xs">{t.type === 'pme' ? 'PME' : humanize(t.type)}</td><td className="fig text-right text-xs">{t.hours ?? ''}</td><td className="text-xs">{evidenceCount(t.evidence_count)}</td><td><StatusBadge value={t.status} /></td><td className="text-right">{canMove(t) && <Button size="xs" variant="ghost" onClick={() => startMove('trainings', t)}>Move to…</Button>}{canEditRow(t) && <><Button size="xs" variant="ghost" onClick={() => setTraining(trainingDraft(t))} data-tutorial="training-edit">Edit</Button><Button size="xs" variant="ghost" onClick={() => setConfirm({ store: 'trainings', row: t })}>Delete</Button></>}</td></tr>)}
         </Table>
         <PagedFooter list={trainingList} shown={trainings.length} order="newest first" more="More training" onMore={trainingPages.showMore} className="border-t border-line" /></div>
       ))}
 
-      {tab === 'awards' && (awardList.isPending ? <Skeleton className="h-48" /> : awardList.isError && !awardList.data ? <QueryFailure error={awardList.error} what="Your awards" onRetry={() => awardList.refetch()} /> : awardRows.length === 0 && !awardList.hasNextPage ? <div className="card"><EmptyState icon={AwardIcon} title="No awards tracked" description="Track a recommendation from the day it is drafted to the day it is pinned. Citations draft from your logged activities." action={<Button variant="primary" onClick={() => setAward(emptyAward(vis, unit))}>New award</Button>} /></div> : (
+      {tab === 'awards' && (awardList.isPending ? <Skeleton className="h-48" /> : awardList.isError && !awardList.data ? <QueryFailure error={awardList.error} what="Your awards" onRetry={() => awardList.refetch()} /> : awardRows.length === 0 && !awardList.hasNextPage ? <EmptyList list={awardList}><EmptyState icon={AwardIcon} title="No awards tracked" description="Track a recommendation from the day it is drafted to the day it is pinned. Citations draft from your logged activities." action={<Button variant="primary" onClick={() => setAward(emptyAward(vis, unit))}>New award</Button>} /></EmptyList> : (
         <><RefreshFailed list={awardList} /><div className="grid grid-cols-1 gap-3 md:grid-cols-2">
           {awardRows.map((a) => (
             <article key={a.id} className="card card-hover p-4">
@@ -187,7 +196,7 @@ export default function Career({ section }: { section: CareerSection }) {
         <PagedFooter list={awardList} shown={awardRows.length} order="newest first" more="More awards" onMore={awardPages.showMore} className="card mt-3" /></>
       ))}
 
-      {tab === 'counseling' && (counselingList.isPending ? <Skeleton className="h-48" /> : counselingList.isError && !counselingList.data ? <QueryFailure error={counselingList.error} what="Your counselings" onRetry={() => counselingList.refetch()} /> : counselings.length === 0 && !counselingList.hasNextPage ? <div className="card" data-tutorial="counseling-list"><EmptyState icon={MessageSquare} title="No counselings recorded" description="Notes of counselings you received. To counsel a Marine, open their page." action={<Button variant="primary" onClick={() => setCounseling({ draft: emptyCounseling(vis, unit) })}>New counseling</Button>} /></div> : (
+      {tab === 'counseling' && (counselingList.isPending ? <Skeleton className="h-48" /> : counselingList.isError && !counselingList.data ? <QueryFailure error={counselingList.error} what="Your counselings" onRetry={() => counselingList.refetch()} /> : counselings.length === 0 && !counselingList.hasNextPage ? <EmptyList list={counselingList} data-tutorial="counseling-list"><EmptyState icon={MessageSquare} title="No counselings recorded" description="Notes of counselings you received. To counsel a Marine, open their page." action={<Button variant="primary" onClick={() => setCounseling({ draft: emptyCounseling(vis, unit) })}>New counseling</Button>} /></EmptyList> : (
         <div className="card" style={{ overflow: 'hidden' }} data-tutorial="counseling-list"><RefreshFailed list={counselingList} className="border-b border-line px-5 py-2" /><Table label="Counselings" head={<><th className="w-24">Date</th><th>Counseling</th><th className="w-28">Type</th><th className="w-32">Follow-up</th><th className="w-32">Status</th><th className="w-28"></th></>}>
           {counselings.map((c) => (
             <tr key={c.id}><td className="text-xs"><DateText value={c.date} fallback="No date" /></td><td><button type="button" id={rowFocus(c.id)} className="text-left font-medium text-ink hover:underline" onClick={() => { setCounselingPane('record'); setView({ kind: 'counseling', row: c }); }}>{c.summary.length > 90 ? `${c.summary.slice(0, 90)}…` : c.summary}</button><span className="block text-xs text-ink-3">{c.counselor_name ? `by ${c.counselor_name}` : ''}{c.user_id !== me && c.subject_name ? ` · for ${c.subject_name}` : ''}</span></td><td className="text-xs">{humanize(c.type)}</td><td className="text-xs"><DateText value={c.follow_up_date} fallback="" /></td><td><CounselingStatus row={c} me={me} /></td>
@@ -196,6 +205,7 @@ export default function Career({ section }: { section: CareerSection }) {
         </Table>
         <PagedFooter list={counselingList} shown={counselings.length} order="newest first" more="More counselings" onMore={counselingPages.showMore} className="border-t border-line" /></div>
       ))}
+      </>}
 
       <RecordDialog<TrainingDraft> store="trainings" fromCurrent={trainingDraft} open={Boolean(training)} onOpenChange={(o) => { if (!o) { setTraining(null); resumeTraining.done(); } }} initial={training} title={training?.id ? 'Edit training' : 'New training'} noun="Training"
         formDraft={{ kind: 'training', saved: resumeTraining.saved, restore: restoreTraining, onChange: resumeTraining.done }} validate={(d) => (!d.title.trim() ? missing('title', 'A title is required.') : timeframeCheck('trainings', d))} fields={(d, set, errors) => <TrainingFields d={d} set={set} errors={errors} />} />
@@ -215,7 +225,7 @@ export default function Career({ section }: { section: CareerSection }) {
       <Dialog open={Boolean(view)} onOpenChange={(o) => { if (!o) { setView(null); setOpenId(''); } }} size={shownCounseling && counselingPane === 'worksheet' ? 'lg' : 'md'} title={view?.kind === 'award' ? view.row.name : view?.kind === 'training' ? view.row.title : `${humanize(view?.row?.type || '')} counseling`} description={view?.kind === 'training' || view?.kind === 'award' ? formatTimeframe(view.kind === 'award' ? 'awards' : 'trainings', view.row, { pattern: 'd MMMM yyyy' }) || undefined : view?.row?.date ? formatDate(view.row.date, 'd MMMM yyyy') : undefined}
         footer={shownCounseling ? <>{shownCounseling.workflow?.acknowledge && <span className="mr-auto basis-full text-xs text-ink-3 sm:basis-auto">Acknowledging confirms you read it, not that you agree.</span>}{shownCounseling.takes_out
           ? <><DownloadMenu size="sm" choices={counselingDownloads(shownCounseling, null, () => edipiGate.ask(shownCounseling))} /><Button size="sm" onClick={() => openCounselingPrint(shownCounseling.id)}><Printer className="h-4 w-4" aria-hidden />Print</Button></>
-          : <span className="mr-auto basis-full text-xs text-ink-3 sm:basis-auto">Printing or downloading it takes the right to open this Marine’s records.</span>}
+          : <span className="mr-auto basis-full text-xs text-ink-3 sm:basis-auto">Printing or downloading it, or opening its files, takes the right to open this Marine’s records.</span>}
           <CounselingActions row={shownCounseling} size="sm" onEdit={() => editCounseling(shownCounseling)} onAmend={() => setAmending(shownCounseling)} /></>
           : view ? <><DownloadMenu size="sm" choices={recordDownloads(view.kind === 'award' ? 'awards' : 'trainings', view.row.id, true)} />{canMove(view.row) ? <Button onClick={() => startMove(view.kind === 'award' ? 'awards' : 'trainings', view.row)}><ArrowRightLeft className="h-4 w-4" />Move to…</Button> : undefined}</> : undefined}>
         {view?.kind === 'award' && <DescriptionList items={[['Status', <StatusBadge value={view.row.status} />], ['Type', humanize(view.row.type)], ['Recorded by', view.row.recorder_name || null], ['Recommending official', view.row.recommending_official], ['Approving authority', view.row.approving_authority], ['Submitted', <DateText value={view.row.submitted_at} fallback="" />], ['Approved', <DateText value={view.row.approved_at} fallback="" />], ['Presented', <DateText value={view.row.presented_at} fallback="" />], ['Citation', view.row.citation ? <span className="whitespace-pre-wrap">{view.row.citation}</span> : null], ['Notes', view.row.notes]]} />}
@@ -233,7 +243,8 @@ export default function Career({ section }: { section: CareerSection }) {
             {[['Summary', shownCounseling.summary], ['Strengths', shownCounseling.strengths], ['Areas to improve', shownCounseling.improvements], ['Goals set', shownCounseling.goals_set]].filter(([, v]) => v).map(([k, v]) => <section key={k}><h4 className="eyebrow mb-1">{k}</h4><p className="whitespace-pre-wrap text-sm leading-relaxed text-ink-2">{v}</p></section>)}
           </>}
           <CounselingHistory row={shownCounseling} />
-          <p className="flex items-center gap-1 text-2xs text-ink-3"><Paperclip className="h-3 w-3" />Attachments for counselings are managed by the leader who recorded it.</p>
+          {/* A signed copy of its worksheet is kept with it. Its files are for whoever may take that worksheet out (ADR-0027 §6a). */}
+          {shownCounseling.takes_out && <Attachments table="counselings" id={shownCounseling.id} canEdit={Boolean(shownCounseling.manage_files)} />}
         </div>}
         {view && <div className="mt-4"><Discussion host={{ kind: 'record', table: view.kind === 'award' ? 'awards' : view.kind === 'training' ? 'trainings' : 'counselings', id: view.row.id }} canModerate={Boolean(view.row.unit_id) && can(identity, PERMISSIONS.MANAGE_RECORDS, view.row.unit_id)}
           between={shownCounseling ? (shownCounseling.user_id === me ? shownCounseling.counselor_display || shownCounseling.counselor_name || 'your counselor' : shownCounseling.subject_name || 'its Marine') : undefined}
@@ -241,7 +252,7 @@ export default function Career({ section }: { section: CareerSection }) {
       </Dialog>
       <RecordImportDialog open={importing} onOpenChange={setImporting} />
       <MoveRecordDialog store={moving?.store ?? 'awards'} row={moving?.row ?? null} open={Boolean(moving)} onOpenChange={(o) => { if (!o) setMoving(null); }} onMoved={goTo} onUndone={goTo} />
-      <ConfirmDialog open={Boolean(confirm)} onOpenChange={(o) => { if (!o) setConfirm(null); }} title="Delete this record?" body="It moves to the recycle bin for 30 days." onConfirm={async () => { const { store, row } = confirm!; const m = store === 'trainings' ? delTraining : store === 'awards' ? delAward : delCounseling; const undo = store === 'trainings' ? undoTraining : store === 'awards' ? undoAward : undoCounseling; try { await m.mutateAsync(row.id); toast.success('Deleted.', { label: 'Undo', onClick: () => undo.mutateAsync(row.id).then(() => toast.success('Restored.')).catch((e) => toast.error(api.errorText(e))) }); } catch (e) { toast.error(api.errorText(e)); } }} />
+      <ConfirmDialog open={Boolean(confirm)} onOpenChange={(o) => { if (!o) setConfirm(null); }} title="Delete this record?" body="You can undo right after. It is removed for good after 30 days." onConfirm={async () => { const { store, row } = confirm!; const m = store === 'trainings' ? delTraining : store === 'awards' ? delAward : delCounseling; const undo = store === 'trainings' ? undoTraining : store === 'awards' ? undoAward : undoCounseling; try { await m.mutateAsync(row.id); toast.success('Deleted.', { label: 'Undo', onClick: () => undo.mutateAsync(row.id).then(() => toast.success('Restored.')).catch((e) => toast.error(api.errorText(e))) }); } catch (e) { toast.error(api.errorText(e)); } }} />
     </div>
   );
 }

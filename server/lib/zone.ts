@@ -1,6 +1,6 @@
 import type { AppContext } from '../context.ts';
 import { isTimeZone } from '../../shared/schemas.ts';
-import { zonedDay } from './clock.ts';
+import { zonedDateOf, zonedDay } from './clock.ts';
 
 /**
  * Whose calendar decides "today". A person may set their own timezone; a reserve unit's Marines live in every US
@@ -17,6 +17,14 @@ export const zoneOf = (ctx: AppContext, user?: { timezone?: string | null; devic
  * the UTC date is already tomorrow, and a file named for tomorrow is filed under the wrong day.
  */
 export const todayOf = (ctx: AppContext, user?: { timezone?: string | null; deviceZone?: string | null } | null): string => zonedDay(zoneOf(ctx, user));
+
+/**
+ * The last day of a role given until a moment, as the person who gave it chose it. The page sends the end of that day on
+ * its device's calendar, which west of UTC is already the next day there, so the device's zone names it even for someone
+ * who saved another; without a device's, the person's own zone, then the instance's.
+ */
+export const lastDayOf = (ctx: AppContext, user: { timezone?: string | null; deviceZone?: string | null }, until: string | Date): string =>
+  zonedDateOf(zoneOf(ctx, { ...user, timezone: user.deviceZone ?? user.timezone }), until);
 
 // A zone's name as the IANA database writes it ("America/Chicago", "Etc/GMT+5", "UTC"): no offsets, nothing longer.
 const ZONE_NAME = /^[A-Za-z][A-Za-z0-9_+-]{0,30}(?:\/[A-Za-z0-9_+-]{1,30}){0,2}$/;

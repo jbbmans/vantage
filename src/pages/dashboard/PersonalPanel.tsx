@@ -34,7 +34,7 @@ export function PersonalPanel({ summary, goals, nextStep, stepListed }: { summar
       <ul className="space-y-3 text-sm">
         {active.map((g) => {
           const pct = g.progress?.percent ?? (g.target_value ? Math.min(100, (Number(g.current_value) / Number(g.target_value)) * 100) : 0);
-          const pace = goalPace(g, { percent: pct, met: g.progress?.met ?? pct >= 100 });
+          const pace = goalPace(g, { ...g.progress, percent: pct, met: g.progress?.met ?? pct >= 100 });
           return (
             <li key={g.id}>
               <Link to="/goals" className="flex items-baseline justify-between gap-2 hover:underline"><span className="flex items-center gap-1.5 truncate text-ink"><Target className="h-3.5 w-3.5 shrink-0 text-ink-3" aria-hidden />{g.title}</span><span className="fig shrink-0 text-xs text-ink-3">{pace?.pace === 'behind' && <span className="font-medium text-warn">Behind pace · </span>}{formatNumber(Number(g.current_value))}{g.target_value ? ` / ${formatNumber(Number(g.target_value))}` : ''}</span></Link>

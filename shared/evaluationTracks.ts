@@ -2,7 +2,7 @@
  * The evaluation tracks, their areas and the day count every screen shows, without the writer: the first load of
  * every page reads these, and the writer behind shared/evaluation.ts loads only where a narrative is written.
  */
-import { startOfDay } from 'date-fns';
+import { startOfDay } from 'date-fns/startOfDay';
 import { JEPES_CORE } from './constants.ts';
 import { EVAL_REFERENCES } from './evalRefs.ts';
 

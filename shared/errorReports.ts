@@ -377,6 +377,9 @@ export interface SnapshotSummary {
 /** A report just filed, and the series it was filed in. */
 export type FiledSnapshot = SnapshotSummary & { unit_id: string; type_id: string };
 
+/** The rows a filed report refused, each with its row and reason: the first it kept, and how many there were in all. */
+export interface RefusedRows { report: { id: string; as_of: string; filename: string }; total: number; rows: Rejection[] }
+
 /** One series of the overview: a unit and a type, with its latest report and the one before. */
 export interface ErrorSeriesLine {
   unit_id: string; unit_name: string; type_id: string; code: string; name: string; reports: number; withdrawn: number;

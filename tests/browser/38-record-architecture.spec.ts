@@ -45,6 +45,8 @@ test('Quick Log says when an entry reads like an award, and Save as award files 
   await expect(dialog.getByText(/Awards have their own record in Records → Awards/)).toBeVisible();
   await expect(dialog.getByRole('button', { name: 'Keep as activity' })).toBeVisible();
 
+  // An award keeps no action amount, so one that cannot be read does not stop it.
+  await dialog.getByLabel('Action amount').fill('one medal');
   await dialog.getByRole('button', { name: 'Save as award' }).click();
   await expect(dialog).toBeHidden();
   const saved = toast(page, 'Saved to Records → Awards.');
@@ -70,12 +72,21 @@ test('Quick Log saves a course as training, and Open opens that course under Tra
   const dialog = await quickLog(page, 'Completed the Sergeants Course distance education program');
   await expect(dialog.getByText('Reads like training you completed.')).toBeVisible();
   await expect(dialog.getByText(/Courses, PME and qualifications have their own record in Training & Development → Training/)).toBeVisible();
+  // An amount in hours becomes the course's hours, so it has to be a number.
+  const amount = dialog.getByLabel('Action amount');
+  await dialog.getByLabel('Action unit').fill('hours');
+  await amount.fill('forty');
+  await dialog.getByRole('button', { name: 'Save as training' }).click();
+  await expect(amount).toBeFocused();
+  await expect(amount).toHaveAccessibleDescription(/That is not a number\./);
+  expect((await list(page, 'trainings')).length).toBe(0);
+  await amount.fill('1,040');
   await dialog.getByRole('button', { name: 'Save as training' }).click();
   await expect(dialog).toBeHidden();
   const saved = toast(page, 'Saved to Training & Development → Training.');
   await expect(saved).toBeVisible();
   const trainings = await list(page, 'trainings');
-  expect(trainings.map((t) => [t.title, t.type, t.status])).toEqual([['Completed the Sergeants Course distance education program', 'pme', 'completed']]);
+  expect(trainings.map((t) => [t.title, t.type, t.status, t.hours])).toEqual([['Completed the Sergeants Course distance education program', 'pme', 'completed', 1040]]);
   expect((await list(page, 'activities')).length).toBe(0);
 
   await saved.getByRole('button', { name: 'Open' }).click();
@@ -200,6 +211,20 @@ test('the New activity form saves an award-like title as an award or keeps it, a
   expect(awards[0].notes).toBe('Received the Navy and Marine Corps Achievement Medal from the CO');
   expect((await list(page, 'activities')).length).toBe(0);
 
+  // Hours that cannot be read are refused, never dropped from the course they are saved to.
+  await page.getByRole('button', { name: 'New activity' }).click();
+  await title.fill('Completed the Sergeants Course distance education program');
+  await form.getByLabel('Action amount').fill('forty');
+  await form.getByLabel('Action unit').fill('hours');
+  await form.getByRole('button', { name: 'Save as training' }).click();
+  await expect(page.getByText('Must be a number.')).toBeVisible();
+  await expect(form).toBeVisible();
+  expect((await list(page, 'trainings')).length).toBe(0);
+  // Nothing typed here is saved anywhere, so leaving asks first.
+  await form.getByRole('button', { name: 'Cancel' }).click();
+  await page.getByRole('dialog', { name: 'Keep what you wrote?' }).getByRole('button', { name: 'Discard changes' }).click();
+  await expect(form).toBeHidden();
+
   await page.getByRole('button', { name: 'New activity' }).click();
   await expect(form).toBeVisible();
   await title.fill('Coined by the Sergeant Major for the audit close-out');
@@ -252,6 +277,17 @@ test('Move to… on an entry’s page makes it training, which opens at /career/
   await expect(dialog.getByLabel('Hours')).toHaveValue('40');
   await expect(dialog.getByText('MarineNet', { exact: true })).toBeVisible();
   expect(await axe(page, '[role="dialog"]')).toEqual([]);
+
+  // The arrow keys move between the types, and what was corrected for one is kept while another is looked at.
+  await dialog.getByLabel('Hours').fill('38');
+  await dialog.getByRole('radio', { name: /Training/ }).focus();
+  await page.keyboard.press('ArrowLeft');
+  await expect(dialog.getByRole('radio', { name: /An award/ })).toBeFocused();
+  await expect(dialog.getByRole('radio', { name: /An award/ })).toHaveAttribute('aria-checked', 'true');
+  await page.keyboard.press('ArrowRight');
+  await expect(dialog.getByRole('radio', { name: /Training/ })).toBeFocused();
+  await expect(dialog.getByLabel('Hours')).toHaveValue('38');
+  await dialog.getByLabel('Hours').fill('40');
 
   await dialog.getByRole('textbox', { name: 'Title' }).fill('');
   await dialog.getByRole('button', { name: 'Move to Training' }).click();
@@ -379,4 +415,29 @@ test('the Timeline lists each kind from its own record, filters by kind, and rea
   await page.getByRole('link', { name: /Navy and Marine Corps Achievement Medal/ }).click();
   await expect(page).toHaveURL(new RegExp(`/career/awards\\?open=${award.id}$`));
   await expect(page.getByRole('dialog', { name: 'Navy and Marine Corps Achievement Medal' })).toBeVisible();
+});
+
+test('Contributions says how many documents it shows, and Show more brings the rest', async ({ page }) => {
+  test.slow();
+  await registerAs(page, unique('contrib'));
+  const tag = unique('CONTRIB-');
+  // The first one made is the last on the list, and has more entries than its card lists.
+  for (let n = 1; n <= 61; n += 1) {
+    const made = await page.request.post('/api/work/items', { headers: H, data: { visibility: 'private', title: 'Synthetic aged obligation', reference: `${tag}-${n}` } });
+    expect(made.ok(), await made.text()).toBeTruthy();
+    const { id } = await made.json();
+    for (let e = 0; e < (n === 1 ? 6 : 1); e += 1) {
+      const entry = await page.request.post(`/api/work/items/${id}/entries`, { headers: H, data: { kind: 'finding', text: 'Paid twice.' } });
+      expect(entry.ok(), await entry.text()).toBeTruthy();
+    }
+  }
+  await page.goto('/record/contributions');
+  await expect(page.getByText('Showing 60 of 61 documents, newest first.')).toBeVisible();
+  const oldest = page.locator('li.card').filter({ has: page.getByRole('link', { name: `${tag}-1`, exact: true }) });
+  await expect(oldest).toHaveCount(0);
+  await page.getByRole('button', { name: 'Show more' }).click();
+  await expect(page.getByText('Showing 61 of 61 documents, newest first.')).toBeVisible();
+  await expect(oldest).toBeFocused();
+  await expect(oldest).toContainText('Showing the newest 5 of 6 entries.');
+  await expect(page.getByRole('button', { name: 'Show more' })).toHaveCount(0);
 });

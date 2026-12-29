@@ -92,6 +92,9 @@ const unit = (method: Method, path: string, permission: RouteAuthority[], audit:
 /** What a removal from a unit writes besides its own entry: a leadership it ends, Unit Instance roles, claimed work. */
 const DEPARTURE = ['unit_leader_ended', 'org_role_ended', 'work_claim_released_on_departure'];
 
+/** What ending the Vantage access still open writes, for a staff member's or into a Unit Instance (accessEnding.ts). */
+const ACCESS_ENDING = ['vantage_access_withdrawn', 'vantage_access_ended'];
+
 export const PRIVILEGED_ROUTES: readonly PrivilegedRoute[] = [
   // /api/platform: the service, for Vantage staff
   platform('POST', '/sign-in-health/oidc-check', 'platform.settings', writes('oidc_checked')),
@@ -136,14 +139,14 @@ export const PRIVILEGED_ROUTES: readonly PrivilegedRoute[] = [
   platform('POST', '/email/test', 'platform.email', [], 'Sends one test message. The mail log (email_log) records it, not the audit trail.'),
   platform('POST', '/orgs', 'platform.orgs', writes('organization_created')),
   platform('PATCH', '/orgs/:orgId', 'platform.orgs', sealed('enterprise', 'organization_updated')),
-  platform('POST', '/orgs/:orgId/status', 'platform.orgs', writes('organization_restored', 'organization_suspended', 'organization_archived')),
+  platform('POST', '/orgs/:orgId/status', 'platform.orgs', writes('organization_restored', 'organization_suspended', 'organization_archived', ...ACCESS_ENDING)),
   platform('POST', '/orgs/:orgId/owner', 'platform.orgs', writes('org_owner_named', 'platform_owner_named')),
   platform('POST', '/demo-instances', 'platform.orgs', writes('demo_instance_created', 'organization_created'),
     'A Unit Instance of invented people, work and records (ADR-0076); its invented people never sign in.'),
   platform('POST', '/demo-instances/:orgId/people', 'platform.orgs', writes('demo_person_added'),
     'Only into a demonstration instance: an ordinary account each, made with a temporary password unless the email has one, and the access chosen until a date. What the access reads is invented.'),
   platform('DELETE', '/demo-instances/:orgId/people/:userId', 'platform.orgs', writes('demo_access_ended', ...DEPARTURE), 'The account stays the person’s.'),
-  platform('POST', '/demo-instances/:orgId/fresh-copy', 'platform.orgs', writes('demo_instance_refreshed', 'demo_instance_created', 'organization_created', 'organization_archived', ...DEPARTURE),
+  platform('POST', '/demo-instances/:orgId/fresh-copy', 'platform.orgs', writes('demo_instance_refreshed', 'demo_instance_created', 'organization_created', 'organization_archived', ...ACCESS_ENDING, ...DEPARTURE),
     'A new instance from the invented data with the same people; the old one archived, nothing deleted.'),
   platform('POST', '/orgs/:orgId/managers', 'platform.managers', [...sealed('enterprise', 'org_role_granted'), ...writes('platform_manager_assigned')]),
   platform('DELETE', '/orgs/:orgId/managers/:userId/:role', 'platform.managers', [...sealed('enterprise', 'org_role_revoked'), ...writes('platform_manager_removed')]),
@@ -160,9 +163,9 @@ export const PRIVILEGED_ROUTES: readonly PrivilegedRoute[] = [
   platform('POST', '/credential-approvals/:id/cancel', 'platform.accounts', sealed('enterprise', 'credential_change_cancelled'), 'The requester only.'),
   platform('POST', '/accounts/sign-in-details', 'platform.accounts', sealed('enterprise', 'sign_in_details_sent')),
   platform('POST', '/staff', 'platform.staff', writes('staff_role_granted')),
-  platform('DELETE', '/staff/:userId/:role', 'platform.staff', writes('staff_role_revoked')),
+  platform('DELETE', '/staff/:userId/:role', 'platform.staff', writes('staff_role_revoked', ...ACCESS_ENDING)),
   platform('POST', '/access', 'platform.access', writes('vantage_access_requested', 'vantage_access_started')),
-  platform('POST', '/access/:id/end', 'platform.access', writes('vantage_access_withdrawn', 'vantage_access_ended'), 'One’s own access; another staff member’s with platform.staff.'),
+  platform('POST', '/access/:id/end', 'platform.access', writes(...ACCESS_ENDING), 'One’s own access; another staff member’s with platform.staff.'),
   platform('POST', '/integrity/anchor', 'platform.settings', writes('case_history_anchor', 'case_history_anchor_requested', 'audit_chain_anchored')),
   platform('POST', '/integrity/verify', 'platform.audit', writes('audit_anchor_verified')),
   platform('POST', '/holds', 'platform.data', sealed('enterprise', 'legal_hold_placed')),
@@ -196,12 +199,12 @@ export const PRIVILEGED_ROUTES: readonly PrivilegedRoute[] = [
   orgs('POST', '/:orgId/members/:userId/unlock', ['org.members'], writes('account_unlock')),
   orgs('POST', '/:orgId/members/:userId/logout', ['org.members'], writes('force_logout', 'shared_account_notice')),
   orgs('DELETE', '/:orgId/members/:userId', ['org.members'], writes('removed_from_organization', ...DEPARTURE)),
-  orgs('POST', '/:orgId/accounts/import', ['org.members'], writes('accounts_imported', 'account_imported', 'create_unit', 'unit_role_withheld'), 'Writes only when applied (apply=1); a plan writes nothing.'),
+  orgs('POST', '/:orgId/accounts/import', ['org.members'], writes('accounts_imported', 'account_imported', 'create_unit', 'unit_role_withheld', 'upload_rejected'), 'Writes only when applied (apply=1); a plan writes nothing.'),
   orgs('POST', '/:orgId/accounts/sign-in-details', ['org.members'], writes('sign_in_details_sent')),
   orgs('POST', '/:orgId/units/:unitId/leader', ['org.units'], writes('unit_leader_set')),
   orgs('POST', '/:orgId/personnel/sync', ['org.personnel'], writes(
     'personnel_sync_planned', 'personnel_sync', 'personnel_sync_update', 'personnel_profile_updated', 'personnel_separated', 'personnel_reactivated',
-    'personnel_restored', 'org_role_restored', 'unit_leader_set', ...DEPARTURE,
+    'personnel_restored', 'org_role_restored', 'unit_leader_set', 'upload_rejected', ...DEPARTURE,
   ), 'Separating a Unit Instance role holder also takes org.owners.'),
   orgs('POST', '/:orgId/personnel/link', ['org.personnel'], writes('personnel_link', 'personnel_unlink'), 'A Unit Instance role holder’s CAC is org.owners’ to change.'),
   orgs('PUT', '/:orgId/retention/schedule', ['org.retention'], writes('retention_schedule_saved')),
@@ -238,7 +241,7 @@ export const PRIVILEGED_ROUTES: readonly PrivilegedRoute[] = [
   unit('DELETE', '/units/:unitId', ['MANAGE_UNITS'], writes('archive_unit', ...DEPARTURE)),
   unit('POST', '/units/:unitId/owner', ['unit_leader', 'org.units'], writes('transfer_ownership')),
   unit('POST', '/units/:unitId/members', ['MANAGE_MEMBERS'], writes('add_member', 'unit_role_withheld'), 'Only Marines the caller already leads in the Unit Instance; anyone else is invited.'),
-  unit('POST', '/units/:unitId/members/by-username', ['MANAGE_MEMBERS'], writes('invite_created', 'add_member'), 'An active account by its exact username: an invitation in their notices, or, only for someone already in the same Unit Instance, added at once and told who did it. Never one’s own.'),
+  unit('POST', '/units/:unitId/members/by-username', ['MANAGE_MEMBERS'], writes('invite_created', 'add_member', 'unit_role_withheld'), 'An active account by its exact username: an invitation in their notices, or, only for someone already in the same Unit Instance, added at once and told who did it. Never one’s own.'),
   unit('PUT', '/units/:unitId/members/:userId', ['MANAGE_MEMBERS'], writes('edit_membership'), 'Billet, primary unit, assignment dates, supervisor and check-in, above the Marine’s position; the Marine’s own billet and primary unit only for themselves (ADR-0017).'),
   unit('POST', '/units/:unitId/members/:userId/responsibilities', ['MANAGE_MEMBERS'], writes('add_responsibility'), 'Above the Marine’s position; never one’s own.'),
   unit('POST', '/responsibilities/:id/end', ['MANAGE_MEMBERS'], writes('end_responsibility'), 'MANAGE_MEMBERS in a unit of the Marine in that Unit Instance, above their position; never one’s own.'),

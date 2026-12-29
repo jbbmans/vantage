@@ -59,8 +59,8 @@ a read of the statistics code found two more:
    a forced sign-out) are in the entry for the change that ended them, not one by one, as before.
 3. **Settings are whole numbers in range, on every profile.** Every numeric setting is read by one `envInt(name,
    fallback, min, max)`: digits only, a safe integer, within its bounds. The start names a bad one. The quiet clamps are
-   refusals now. Where 0 already meant "never" (`VANTAGE_INTAKE_RETAIN_DAYS`, uploaded workbooks kept until their
-   owners remove them), 0 is in range. A setting's old name (`VANTAGE_OPERATOR_IDLE_MINUTES`) is read only when its
+   refusals now. Where 0 already meant "never" (`VANTAGE_INTAKE_RETAIN_DAYS`, uploaded workbooks kept for
+   good), 0 is in range. A setting's old name (`VANTAGE_OPERATOR_IDLE_MINUTES`) is read only when its
    new one is not set, so a stale old value never stops a start the new one configures. The ranges are wide enough for every default, test and known deployment; how tight a session limit an
    accredited host sets (an idle limit of 15 minutes at most, for example) is policy for the ISSM, not a ceiling here.
 4. **Mail to the relay is TLS only on MCEN.** The transport is built from the parsed `SMTP_URL` (address and sign-in

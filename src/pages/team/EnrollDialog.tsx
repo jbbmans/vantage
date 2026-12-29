@@ -4,7 +4,7 @@ import { Button, Field, Input, Select, Switch } from '@/components/ui/primitives
 import { PersonPicker, type PersonSearch } from '@/components/PersonPicker';
 import { Dialog } from '@/components/ui/Dialog';
 import { useToast } from '@/components/ui/toast';
-import { keys, useRoles } from '@/lib/queries';
+import { invalidateRoster, useRoles } from '@/lib/queries';
 import * as api from '@/lib/api';
 import type { AccountRef } from '../../../shared/types';
 import type { Speaker } from '../../../shared/workflowMessages';
@@ -26,7 +26,7 @@ export function EnrollDialog({ open, onOpenChange, unitId, unitLabel }: { open: 
     key: ['directory', unitId],
     load: async (q) => {
       const r = await api.directory(unitId, q);
-      return { people: r.results.map((c): Enrollable => ({ id: c.id, username: c.username, name: `${c.rank_abbr || ''} ${c.last_name}, ${c.first_name}`.trim(), rank: c.rank_abbr, candidate: c })), more: r.more };
+      return { people: r.results.map((c): Enrollable => ({ id: c.id, username: c.username ?? '', name: `${c.rank_abbr || ''} ${c.last_name}, ${c.first_name}`.trim(), rank: c.rank_abbr, candidate: c })), more: r.more };
     },
     minLength: 2,
     none: 'Nobody you lead matches. Send an invitation from the Invitations page instead.',
@@ -47,7 +47,7 @@ export function EnrollDialog({ open, onOpenChange, unitId, unitLabel }: { open: 
         const r = await api.addByUsername(unitId, { username: username.trim(), mode: how, role_id: roleId || null, billet: billet || null });
         toast.success(r.mode === 'invite' ? `Invitation sent to ${r.name}. They join when they accept it.` : `${r.name} added to ${unitLabel}, and told.`);
       }
-      qc.invalidateQueries({ queryKey: keys.team }); qc.invalidateQueries({ queryKey: ['personnel'] });
+      invalidateRoster(qc);
       onOpenChange(false);
     } catch (e) { toast.error(api.errorText(e)); } finally { setBusy(false); }
   };
@@ -69,11 +69,11 @@ export function EnrollDialog({ open, onOpenChange, unitId, unitLabel }: { open: 
         )}
         {picked ? (
           <div className="flex items-center justify-between gap-2 rounded-md border border-line px-3 py-2 text-sm">
-            <span><span className="block font-medium text-ink">{picked.rank_abbr || ''} {picked.last_name}, {picked.first_name}</span><span className="block text-xs text-ink-3">@{picked.username}</span></span>
+            <span><span className="block font-medium text-ink">{picked.rank_abbr || ''} {picked.last_name}, {picked.first_name}</span>{picked.username && <span className="block text-xs text-ink-3">@{picked.username}</span>}</span>
             <Button size="xs" variant="ghost" onClick={() => setPicked(null)} aria-label={`Change from ${picked.last_name} to someone else`}>Change</Button>
           </div>
         ) : <PersonPicker search={search} label="Find by username or last name" hint="Two letters or more" autoFocus onChoose={(p) => setPicked(isEnrollable(p) ? p.candidate : null)} />}
-        {picked && <>{roleField}<Field label="Billet"><Input value={billet} onChange={(e) => setBillet(e.target.value)} placeholder="Budget Analyst" /></Field><Switch checked={primary} onChange={setPrimary} label="Make this their primary unit" description="New entries default to sharing here." /></>}
+        {picked && <>{roleField}<Field label="Billet"><Input maxLength={80} value={billet} onChange={(e) => setBillet(e.target.value)} placeholder="Budget Analyst" /></Field><Switch checked={primary} onChange={setPrimary} label="Make this their primary unit" description="New entries default to sharing here." /></>}
       </div>
     </Dialog>
   );

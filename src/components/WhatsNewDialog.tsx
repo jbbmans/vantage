@@ -5,6 +5,7 @@ import { Skeleton } from '@/components/ui/primitives';
 import { QueryFailure } from '@/components/QueryFailure';
 import { formatDate } from '../../shared/metrics';
 import { VERSION } from '@/lib/version';
+import { readFailed } from '@/lib/loadState';
 
 const SEEN = 'vantage.seen-changes';
 
@@ -45,7 +46,7 @@ export default function WhatsNewDialog({ open, onOpenChange }: { open: boolean; 
   return (
     <Dialog open={open} onOpenChange={onOpenChange} title="What’s new" description={`Vantage v${VERSION}. The latest changes, newest first.`}>
       {list.isPending ? <div className="space-y-3 pb-2" aria-busy="true"><Skeleton className="h-5 w-2/3" /><Skeleton className="h-16" /><Skeleton className="h-16" /></div>
-        : list.isError ? <QueryFailure error={list.error} onRetry={() => list.refetch()} what="The list of changes" />
+        : readFailed(list) || !list.data ? <QueryFailure error={list.error} onRetry={() => list.refetch()} what="The list of changes" />
           : (
             <ol className="space-y-6 pb-2">
               {list.data.changes.map((change) => (

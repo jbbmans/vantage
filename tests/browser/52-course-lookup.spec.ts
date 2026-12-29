@@ -143,6 +143,8 @@ test('an approved catalog verifies a Marine’s course code and what it lists; a
   await expect(edit.getByRole('textbox', { name: /^Title/ })).toHaveAccessibleName(/Title Manual/);
   await expect(edit).toContainText('course code, hours, CEUs would be verified');
   await marine.keyboard.press('Escape');
+  // The changed title was not saved, so closing asks before it is let go.
+  await marine.getByRole('dialog', { name: 'Keep what you wrote?' }).getByRole('button', { name: 'Discard changes' }).click();
 
   await marine.getByRole('button', { name: 'New training' }).first().click();
   await form.getByRole('textbox', { name: /^Course code/ }).fill(`${tag} 9999`);
@@ -172,4 +174,183 @@ test('an approved catalog verifies a Marine’s course code and what it lists; a
   await expect(marine.getByRole('dialog', { name: course }).getByTestId('course-provenance')).toContainText('That source has since been withdrawn: The approval was rescinded.');
   await context.close();
   expect(errors).toEqual([]);
+});
+
+test('Register it, Read it and Withdraw it are each sent once, however often they are pressed while the server answers', async ({ page }) => {
+  await loginAs(page, OPERATOR.username);
+  const tag = unique('ONCE').toUpperCase();
+  const name = `Catalog sent once ${tag}`;
+  await page.goto('/admin/courses');
+  await confirmSudoIfAsked(page);
+  /** Presses the dialog's button twice while its answer is held, and lets the answer through. */
+  const pressedTwice = async (dialog: ReturnType<Page['getByRole']>, button: string, path: RegExp, said: string) => {
+    let sent = 0;
+    let answer = () => {};
+    const held = new Promise<void>((resolve) => { answer = resolve; });
+    await page.route(path, async (route) => { if (route.request().method() !== 'POST') return route.continue(); sent += 1; await held; return route.continue(); });
+    const save = dialog.getByRole('button', { name: button });
+    await save.click();
+    await expect(save, button).toHaveAttribute('aria-busy', 'true');
+    // The busy button says it is unavailable, which an ordinary click would wait out: this one presses it regardless.
+    await save.click({ force: true });
+    answer();
+    await toast(page, said);
+    await expect(dialog).toHaveCount(0);
+    expect(sent, button).toBe(1);
+    await page.unroute(path);
+  };
+
+  await page.getByRole('button', { name: 'Register a source' }).click();
+  const register = page.getByRole('dialog', { name: 'Register an approved course source' });
+  for (const [field, value] of [['Source', name], ['Published by', 'TECOM'], ['Approval', `G-8 memo 1500 (${tag})`], ['Approved by', 'Comptroller, G-8']] as const) await register.getByRole('textbox', { name: new RegExp(`^${field}`) }).fill(value);
+  await register.getByLabel(/^Approved on/).fill(day(30));
+  await pressedTwice(register, 'Register it', /\/api\/platform\/course-sources$/, 'Registered.');
+
+  const card = page.getByRole('article', { name });
+  await card.getByRole('button', { name: 'Load its catalog' }).click();
+  const load = page.getByRole('dialog', { name: `Load the catalog of ${name}` });
+  await load.getByLabel(/^Catalog file/).setInputFiles({ name: `${tag}.csv`, mimeType: 'text/csv', buffer: Buffer.from(`Course Number,Course Title\n${tag} 10,Sergeants Course`) });
+  await pressedTwice(load, 'Read it', /\/api\/platform\/course-sources\/[^/]+\/import\?/, 'Read. Look at what it would change, then apply it.');
+
+  await card.getByRole('button', { name: 'Withdraw' }).click();
+  const withdraw = page.getByRole('dialog', { name: `Withdraw ${name}` });
+  await withdraw.getByRole('textbox', { name: /^Why/ }).fill('Entered twice.');
+  await pressedTwice(withdraw, 'Withdraw it', /\/api\/platform\/course-sources\/[^/]+\/withdraw$/, 'Withdrawn.');
+});
+
+test('a catalog read late leaves alone the dialog opened since, and Apply it and Discard are each sent once', async ({ page }) => {
+  await loginAs(page, OPERATOR.username);
+  const tag = unique('LATE').toUpperCase();
+  const names = [`Catalog read late ${tag}`, `Catalog opened since ${tag}`];
+  for (const name of names) {
+    const made = await page.request.post('/api/platform/course-sources', { headers: { 'x-vantage-client': '1' }, data: { name, authority: 'TECOM', approval_reference: `G-8 memo 1500 (${tag})`, approved_by: 'Comptroller, G-8', approved_on: day(30) } });
+    expect(made.ok(), await made.text()).toBeTruthy();
+  }
+  await page.goto('/admin/courses');
+  await confirmSudoIfAsked(page);
+  const card = (name: string) => page.getByRole('article', { name });
+  const catalog = (title: string) => ({ name: `${tag}.csv`, mimeType: 'text/csv', buffer: Buffer.from(`Course Number,Course Title\n${tag} 10,${title}`) });
+  let sent = 0;
+  let answer = () => {};
+  const hold = async (path: RegExp) => {
+    sent = 0;
+    const held = new Promise<void>((resolve) => { answer = resolve; });
+    await page.unroute(path);
+    await page.route(path, async (route) => { sent += 1; await held; await route.continue(); });
+  };
+
+  const READ = /\/api\/platform\/course-sources\/[^/]+\/import\?/;
+  await hold(READ);
+  await card(names[0]).getByRole('button', { name: 'Load its catalog' }).click();
+  const first = page.getByRole('dialog', { name: `Load the catalog of ${names[0]}` });
+  await first.getByLabel(/^Catalog file/).setInputFiles(catalog('Sergeants Course'));
+  await first.getByRole('button', { name: 'Read it' }).click();
+  await expect(first.getByRole('button', { name: 'Read it' })).toHaveAttribute('aria-busy', 'true');
+  await first.getByRole('button', { name: 'Cancel' }).click();
+  await card(names[1]).getByRole('button', { name: 'Load its catalog' }).click();
+  const second = page.getByRole('dialog', { name: `Load the catalog of ${names[1]}` });
+  await second.getByLabel(/^Catalog as of/).fill(day(3));
+  await expect(second.getByRole('button', { name: 'Read it' }), 'the other one’s wait is not this one’s').not.toHaveAttribute('aria-busy', 'true');
+  answer();
+  await toast(page, 'Read. Look at what it would change, then apply it.');
+  await expect(second.getByLabel(/^Catalog as of/), 'nor does its answer close it').toHaveValue(day(3));
+  await second.getByRole('button', { name: 'Cancel' }).click();
+  await page.unroute(READ);
+
+  const waiting = card(names[0]).getByRole('region', { name: 'Catalog waiting to be applied' });
+  for (const [button, path, said] of [['Discard', /\/course-sources\/[^/]+\/loads\/[^/]+\/discard$/, 'Discarded.'], ['Apply it', /\/course-sources\/[^/]+\/loads\/[^/]+\/apply$/, 'Applied.']] as const) {
+    if (button === 'Apply it') {
+      await card(names[0]).getByRole('button', { name: 'Load its catalog' }).click();
+      await first.getByLabel(/^Catalog file/).setInputFiles(catalog('Career Course'));
+      await first.getByRole('button', { name: 'Read it' }).click();
+      await expect(first).toHaveCount(0);
+    }
+    await hold(path);
+    const press = waiting.getByRole('button', { name: button });
+    await press.focus();
+    await page.keyboard.press('Enter');
+    await expect(press, button).toHaveAttribute('aria-busy', 'true');
+    // A busy button says it is unavailable, which an ordinary click would wait out: this one presses it regardless.
+    await press.click({ force: true });
+    await expect(waiting.getByRole('button', { name: button === 'Discard' ? 'Apply it' : 'Discard' })).toBeDisabled();
+    answer();
+    await toast(page, said);
+    await expect(waiting).toHaveCount(0);
+    expect(sent, button).toBe(1);
+    await expect(page.getByRole('heading', { name: names[0] }), 'the buttons left with the focus, which goes to the source they stood in').toBeFocused();
+  }
+});
+
+test('finding a course in a catalog asks once typing pauses, and one catalog never shows under another', async ({ page }) => {
+  test.setTimeout(90_000);
+  await loginAs(page, OPERATOR.username);
+  const tag = unique('FND').toUpperCase();
+  const name = `Catalog search ${tag}`;
+  await page.goto('/admin/courses');
+  await confirmSudoIfAsked(page);
+  await page.getByRole('button', { name: 'Register a source' }).click();
+  const register = page.getByRole('dialog', { name: 'Register an approved course source' });
+  for (const [field, value] of [['Source', name], ['Published by', 'TECOM'], ['Approval', `G-8 memo 1500 (${tag})`], ['Approved by', 'Comptroller, G-8']] as const) await register.getByRole('textbox', { name: new RegExp(`^${field}`) }).fill(value);
+  await register.getByLabel(/^Approved on/).fill(day(30));
+  await register.getByRole('button', { name: 'Register it' }).click();
+  await confirmSudoIfAsked(page);
+  const card = page.getByRole('article', { name });
+  const waiting = card.getByRole('region', { name: 'Catalog waiting to be applied' });
+  // One catalog in use and a later one waiting, each with a course the other does not list.
+  const read = async (courses: string[], asOf: string) => {
+    await card.getByRole('button', { name: 'Load its catalog' }).click();
+    const load = page.getByRole('dialog', { name: `Load the catalog of ${name}` });
+    await load.getByLabel(/^Catalog file/).setInputFiles({ name: `${tag}.csv`, mimeType: 'text/csv', buffer: Buffer.from(['Course Number,Course Title', ...courses].join('\n')) });
+    await load.getByLabel(/^Catalog as of/).fill(asOf);
+    await load.getByRole('button', { name: 'Read it' }).click();
+    await confirmSudoIfAsked(page);
+    await expect(waiting).toBeVisible();
+  };
+  await read([`${tag} 10,Budget Execution Course`, `${tag} 11,Career Course`], day(2));
+  await waiting.getByRole('button', { name: 'Apply it' }).click();
+  await confirmSudoIfAsked(page);
+  await expect(waiting).toHaveCount(0);
+  await read([`${tag} 20,Later Course`], day(1));
+
+  // Each read of a catalog, held once `hold` is set, so what is on screen meanwhile can be read.
+  const asked: string[] = [];
+  let hold: Promise<void> | null = null;
+  let release = () => {};
+  const holding = () => { hold = new Promise<void>((resolve) => { release = () => { hold = null; resolve(); }; }); };
+  await page.route((url) => /^\/api\/platform\/course-sources\/.+\/entries$/.test(url.pathname), async (route) => {
+    asked.push(new URL(route.request().url()).searchParams.get('q') ?? '');
+    if (hold) await hold;
+    await route.continue();
+  });
+  await card.getByRole('button', { name: 'Browse', exact: true }).last().click();
+  const first = page.getByRole('dialog', { name: `${name}, catalog as of ${day(2)}` });
+  await expect(first.getByRole('table')).toContainText('Budget Execution Course');
+  asked.length = 0;
+  holding();
+  await first.getByRole('textbox', { name: /^Find a course/ }).pressSequentially('career', { delay: 20 });
+  await expect.poll(() => asked.length).toBeGreaterThan(0);
+  await expect(first.getByRole('table'), 'the last rows stay while the search is read').toContainText('Budget Execution Course');
+  release();
+  await expect(first.getByRole('table')).not.toContainText('Budget Execution Course');
+  await expect(first.getByRole('table')).toContainText('Career Course');
+  expect(asked, 'one search, for the whole word').toEqual(['career']);
+  await page.keyboard.press('Escape');
+
+  holding();
+  await waiting.getByRole('button', { name: /^Browse/ }).click();
+  const second = page.getByRole('dialog', { name: `${name}, catalog as of ${day(1)}` });
+  await expect(second.getByRole('textbox', { name: /^Find a course/ })).toHaveValue('');
+  await expect.poll(() => asked.length).toBeGreaterThan(1);
+  await expect(second.getByText('Career Course'), 'nothing of the first catalog under the second').toHaveCount(0);
+  release();
+  await expect(second.getByRole('table')).toContainText('Later Course');
+  await page.keyboard.press('Escape');
+
+  // The suite shares one server: the source is withdrawn, as the test above leaves its own.
+  await card.getByRole('button', { name: 'Withdraw' }).click();
+  const withdraw = page.getByRole('dialog', { name: `Withdraw ${name}` });
+  await withdraw.getByRole('textbox', { name: /^Why/ }).fill('Registered for a check.');
+  await withdraw.getByRole('button', { name: 'Withdraw it' }).click();
+  await confirmSudoIfAsked(page);
+  await expect(card).toContainText('Registered for a check.');
 });

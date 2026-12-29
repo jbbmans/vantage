@@ -13,7 +13,12 @@ import { auditUpgrades } from '../../server/services/recovery.ts';
 import { instanceOperations } from '../../server/services/instanceOperations.ts';
 import { recordBackup } from '../../server/services/backupLog.ts';
 import { RESTORE_REVIEW_ACTIONS, restoreHistory } from '../../server/services/restoreLog.ts';
+import { healthReport } from '../../server/services/operations.ts';
 import { audit } from '../../server/services/audit.ts';
+import { sweepScheduledMaintenance } from '../../server/services/maintenanceSchedule.ts';
+import { signInAudience } from '../../server/services/signInMail.ts';
+import { teamMessageView } from '../../server/services/teamMessages.ts';
+import type { SessionUser } from '../../server/context.ts';
 import { AUDIT_CATALOG } from '../../shared/auditCatalog.ts';
 import { DATA_TRANSFERS, infrastructureBodyProblem, infrastructureFileProblem, dataExportProblem } from '../../shared/dataTransfer.ts';
 import { VERSION } from '../../server/version.ts';
@@ -139,12 +144,15 @@ test('backup freshness is each Unit Instance’s: whether the newest backup hold
   assert.equal(g2.upgrade.last, null, 'and it has been through no upgrade');
 });
 
-test('a schema upgrade counts every Unit Instance’s rows before and after; one that loses rows is audited, shown to both consoles and reviewed', async () => {
+test('a schema upgrade counts every Unit Instance’s rows before and after; one that loses rows is audited, shown to both consoles and reviewed', async (t) => {
   for (const title of ['Budget Analyst', 'Budget Officer']) assert.equal((await post(org.admin!.token, '/api/orgs/G8/billets', { title })).status, 201);
   const before = upgradeHistory(app.ctx.db).length;
+  const warned = t.mock.method(console, 'warn', () => {});
   // A migration that should not have, and does: it deletes one Unit Instance's billets.
   const record = runMigrations(app.ctx.db, [{ id: SCHEMA_VERSION, name: `${SCHEMA_VERSION}_test_drops_billets`, run: (db) => { db.prepare("DELETE FROM unit_billets WHERE org_id = 'G8'").run(); } }], SCHEMA_VERSION)!;
   assert.equal(record.status, 'changed');
+  assert.match(String(warned.mock.calls.at(-1)?.arguments[0]), /left fewer rows in unit_billets\. Review it under Database, Schema upgrades, in the Vantage Administrator console/, 'the start names the page that reviews it');
+  warned.mock.restore();
   assert.ok(record.checked > 50, 'every table is counted');
   assert.deepEqual(record.service.map((c) => c.table), ['unit_billets']);
   assert.deepEqual(record.instances.map((i) => i.org_id), ['G8'], 'only the Unit Instance that lost rows');
@@ -161,8 +169,8 @@ test('a schema upgrade counts every Unit Instance’s rows before and after; one
   auditUpgrades(app.ctx);
   assert.equal(entries(app, 'upgrade_rows_lost').length, 2, 'audited once');
   assert.equal(notes(app, staff.admin!.id, '/admin/database').length, 1, 'Vantage staff are told');
-  assert.equal(notes(app, op.id, '/console/operations').length, 1, 'and the Unit Instance’s Lead Unit Managers');
-  assert.equal(notes(app, g1lead.id, '/console/operations').length, 0, 'not another Unit Instance’s');
+  assert.equal(notes(app, op.id, '/console/G8/operations').length, 1, 'and the Unit Instance’s Lead Unit Managers');
+  assert.equal(['G1', 'G8'].flatMap((id) => notes(app, g1lead.id, `/console/${id}/operations`)).length, 0, 'not another Unit Instance’s');
 
   const mine = (await get(org.auditor!.token, '/api/orgs/G8/operations')).body;
   assert.equal(mine.upgrade.state, 'attention');
@@ -187,14 +195,19 @@ test('a schema upgrade counts every Unit Instance’s rows before and after; one
   assert.equal(after.upgrade.record.reviewed.byName, 'Opsadmin Marine');
   assert.equal(after.upgrade.record.reviewed.by, undefined, 'a Unit Manager sees who by name, never their account id');
 
-  // A migration that declares the table it reshapes is not a loss.
+  // A migration that declares the table it reshapes is not a loss, and the trail says what it removed.
+  assert.equal((await post(org.admin!.token, '/api/orgs/G8/billets', { title: 'Budget Analyst' })).status, 201);
   const reshaped = runMigrations(app.ctx.db, [{ id: SCHEMA_VERSION, name: `${SCHEMA_VERSION}_test_reshapes`, reshapes: ['unit_billets'], run: (db) => { db.prepare("DELETE FROM unit_billets WHERE org_id = 'G8'").run(); } }], SCHEMA_VERSION)!;
   assert.equal(reshaped.status, 'verified');
+  assert.deepEqual(reshaped.instances.map((i) => i.changes), [[{ table: 'unit_billets', before: 1, after: 0, intended: true }]]);
+  auditUpgrades(app.ctx);
+  assert.match(entries(app, 'upgrade_verified').at(-1)!.detail, /no table lost rows but those a migration removed on purpose: unit_billets 1 to 0/);
+  assert.equal(entries(app, 'upgrade_rows_lost').length, 2, 'and the Unit Instance’s trail does not call it a loss');
   assert.equal((await post(org.admin!.token, '/api/orgs/G8/billets', { title: 'Comptroller' })).status, 201);
   const clean = runMigrations(app.ctx.db, [{ id: SCHEMA_VERSION, name: `${SCHEMA_VERSION}_test_noop`, run: () => {} }], SCHEMA_VERSION)!;
   assert.equal(clean.status, 'verified');
   auditUpgrades(app.ctx);
-  assert.ok(entries(app, 'upgrade_verified').some((e) => /no table lost rows/.test(e.detail)));
+  assert.match(entries(app, 'upgrade_verified').at(-1)!.detail, /: no table lost rows$/);
   assert.equal((await post(staff.admin!.token, `/api/platform/upgrades/${clean.id}/review`, { note: 'Nothing to say about it' })).body.code, 'upgrade_verified');
 });
 
@@ -266,7 +279,7 @@ test('a Vantage Administrator withholds a feature from one Unit Instance, with a
   // In the platform trail and in G-8's.
   assert.deepEqual(entries(app, 'instance_feature_withheld').map((e) => e.org_id), [null, 'G8']);
   for (const entry of entries(app, 'instance_feature_withheld')) assert.match(entry.detail, /File attachments off for .*: Paused while/);
-  assert.match(notes(app, op.id, '/console/operations').at(-1)!.title, /turned file attachments off/);
+  assert.match(notes(app, op.id, '/console/G8/operations').at(-1)!.title, /turned file attachments off/);
 
   const listed = await get(marine.token, `/api/records/activities/${record.body.id}/attachments`);
   assert.equal(listed.body.enabled, false);
@@ -395,7 +408,21 @@ test('npm run restore is privileged, checked and audited; a database put back by
   const shut = async () => { await live?.close(); live = null; };
   try {
     const owner = await live.setupOperator();
-    await staffMember(live, owner.token, 'filevadmin', 'admin');
+    const vadmin = await staffMember(live, owner.token, 'filevadmin', 'admin');
+    // Changes to a limit as the backup has them: two still open, and one already denied.
+    const ask = live.ctx.db.prepare("INSERT INTO limit_approvals (id, setting, value, reason, requested_by, requested_at, status, expires_at) VALUES (?, 'sessionHours', 12, 'A longer watch this week', ?, ?, ?, ?)");
+    for (const status of ['pending', 'approved', 'denied']) ask.run(`limit-${status}`, owner.id, new Date().toISOString(), status, new Date(Date.now() + 86_400_000).toISOString());
+    // Two messages waiting for a retry as the backup was taken: someone's sign-in details, and their copy of a team message.
+    const waiting = await live.register('filemarine');
+    await enroll(live, owner.token, 'G8', waiting.id);
+    live.ctx.db.prepare("UPDATE users SET email = 'filemarine@example.mil' WHERE id = ?").run(waiting.id);
+    const asOf = new Date().toISOString();
+    for (const kind of ['sign_in', 'team_message']) {
+      live.ctx.db.prepare("INSERT INTO email_log (id, user_id, to_address, kind, subject, status, created_at) VALUES (?, ?, 'filemarine@example.mil', ?, 'Waiting', 'queued', ?)").run(`log-${kind}`, waiting.id, kind, asOf);
+      live.ctx.db.prepare("INSERT INTO email_queue (id, log_id, to_address, kind, payload, next_attempt_at, expires_at, created_at) VALUES (?, ?, 'filemarine@example.mil', ?, 'sealed', ?, ?, ?)").run(`queue-${kind}`, `log-${kind}`, kind, asOf, new Date(Date.now() + 86_400_000).toISOString(), asOf);
+    }
+    live.ctx.db.prepare("INSERT INTO team_messages (id, org_id, unit_id, sender_id, sender_name, unit_label, unit_name, subject, body, marking, created_at) VALUES ('told', 'G8', ?, ?, 'Evan Bolger', 'G-8', 'G-8', 'Formation', 'At 0700.', 'CUI', ?)").run(owner.unitId, owner.id, asOf);
+    live.ctx.db.prepare("INSERT INTO team_message_recipients (message_id, user_id, org_id, delivery, email_log_id) VALUES ('told', ?, 'G8', 'queued', 'log-team_message')").run(waiting.id);
     execFileSync(process.execPath, ['scripts/backup.ts', backupFile], { env, stdio: 'pipe' });
     const copy = new Database(backupFile, { readonly: true });
     const backedUp = (copy.prepare('SELECT MAX(seq) AS seq FROM audit_log').get() as { seq: number }).seq;
@@ -443,12 +470,24 @@ test('npm run restore is privileged, checked and audited; a database put back by
     assert.ok(record.undone!.entries.some((e) => e.action === 'org_role_granted' && e.subject_id === later.id), 'the Unit Manager named after the backup is listed for review');
     assert.equal(record.audited, true, 'the start audited it');
     assert.equal((back.ctx.db.prepare('SELECT COUNT(*) AS n FROM sessions').get() as { n: number }).n, 0, 'everyone signed in before is signed out');
+    assert.deepEqual(back.ctx.db.prepare("SELECT id, status FROM limit_approvals ORDER BY id").all(), [{ id: 'limit-approved', status: 'cancelled' }, { id: 'limit-denied', status: 'denied' }, { id: 'limit-pending', status: 'cancelled' }], 'a limit change asked for before the backup is asked for again; a decided one stays as it was');
+    // The restore emptied the mail queue, so nothing would ever send the two that were waiting: they read as not sent.
+    assert.deepEqual(back.ctx.db.prepare("SELECT DISTINCT status, error FROM email_log WHERE id IN ('log-sign_in', 'log-team_message')").all(), [{ status: 'failed', error: 'Not known to be delivered: a restore dropped it from the queue.' }]);
+    assert.equal(signInAudience(back.ctx, owner.id, 'G8').recipients.find((r) => r.id === waiting.id)?.sent_at, null, 'the sign-in list offers to send them again');
+    const told = back.ctx.db.prepare("SELECT * FROM team_messages WHERE id = 'told'").get() as Parameters<typeof teamMessageView>[2];
+    const { queued, failed } = teamMessageView(back.ctx, { id: owner.id } as SessionUser, told).delivery!;
+    assert.deepEqual({ queued, failed }, { queued: 0, failed: 1 }, 'the sender sees a copy that did not arrive');
     const restored = entries(back, 'database_restored');
     assert.deepEqual(restored.map((e) => e.org_id), [null, 'G8']);
     assert.match(restored[0].detail, /Authorized by Evan Bolger \(bolger\), run as .* under INC-4471: Ransomware on the host/);
     assert.equal(restored[0].actor_id, owner.id);
     assert.ok(notes(back, owner.id, '/admin/data').some((n) => n.title === 'The restore you authorized is in place'));
-    assert.equal(notes(back, owner.id, '/console/operations').length, 1, 'G-8’s Lead Unit Manager is told');
+    assert.equal(notes(back, owner.id, '/console/G8/operations').length, 1, 'G-8’s Lead Unit Manager is told');
+    // Backup and restore opens only for those who hold the backups: other staff are sent where they can read of it.
+    const title = 'The Vantage database was restored from a backup';
+    const toldAt = (id: string) => ['/admin/data', '/admin/instances'].flatMap((url) => notes(back, id, url).filter((n) => n.title === title).map((n) => ({ url, review: /review them under Backup and restore/.test(n.message) })));
+    assert.deepEqual(toldAt(vadmin.id), [{ url: '/admin/instances', review: false }]);
+    assert.deepEqual(toldAt(owner.id), [{ url: '/admin/data', review: true }], 'once, though the Lead may read both');
 
     const token = await login(back, 'bolger');
     const recovery = (await back.call('GET', '/api/platform/recovery', { token })).body;
@@ -479,6 +518,8 @@ test('npm run restore is privileged, checked and audited; a database put back by
     assert.equal(detected.finding, 'missing_entry');
     assert.equal(detected.by, null);
     assert.deepEqual(entries(replaced, 'database_replaced').map((e) => e.org_id), [null, 'G8']);
+    // Every staff role reads the check, and only a Lead Vantage Administrator opens the page it names.
+    assert.match(healthReport(replaced.ctx).checks.find((c) => c.id === 'restore')!.summary, /put back to an earlier state\)\. A Lead Vantage Administrator can see what changed under Backup and restore\.$/);
     await shut();
     assert.equal(entries(await reopen(), 'database_replaced').length, 2, 'noticed once');
     await shut();
@@ -493,6 +534,115 @@ test('npm run restore is privileged, checked and audited; a database put back by
     assert.ok(readFileSync(path).equals(before), 'the report writes nothing');
   } finally {
     await shut();
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('a restore made during maintenance leaves it on until somebody ends it, and one made with it off leaves it off', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'vantage-restore-closed-'));
+  const path = join(dir, 'vantage.db');
+  const backupFile = join(dir, 'nightly.db');
+  const env = { ...process.env, NODE_ENV: 'test', VANTAGE_TEST: '1', VANTAGE_DB: path, VANTAGE_SECRET: SECRET, VANTAGE_EMAIL_PROVIDER: 'memory', VANTAGE_MARADMIN_ENABLED: 'false' };
+  let live: TestApp | null = await startApp({ VANTAGE_DB: path });
+  const shut = async () => { await live?.close(); live = null; };
+  const restored = async () => {
+    await shut();
+    const ran = spawnSync(process.execPath, ['scripts/restore.ts', 'REPLACE-DATABASE', '--from', backupFile, '--by', 'bolger', '--reason', 'Going back to last night, checked first'], { env: { ...env, VANTAGE_RESTORE: '1' }, encoding: 'utf8' });
+    assert.equal(ran.status, 0, ran.stderr);
+    live = await startApp({ VANTAGE_DB: path });
+    return { on: live, said: ran.stdout };
+  };
+  const records = async (on: TestApp) => on.call('GET', '/api/records/activities', { token: await login(on, 'closedmarine') });
+  try {
+    const owner = await live.setupOperator();
+    const member = await live.register('closedmarine');
+    await enroll(live, owner.token, 'G8', member.id);
+    // The nightly backup is taken with the service open.
+    execFileSync(process.execPath, ['scripts/backup.ts', backupFile], { env, stdio: 'pipe' });
+
+    // Off before the restore: off after it.
+    let { on, said } = await restored();
+    assert.equal(on.ctx.runtime.maintenance, false);
+    assert.equal((await records(on)).status, 200);
+    assert.doesNotMatch(said, /Maintenance is still on/);
+
+    // Started by hand, with a setting changed since the backup: the maintenance is kept, the setting is the backup's.
+    const reason = 'Restoring last night, INC-4471';
+    assert.equal((await on.call('POST', '/api/platform/maintenance', { token: await login(on, 'bolger'), body: { enabled: true, reason, message: 'Vantage is being restored.' } })).status, 200);
+    on.ctx.runtime.signInMessage = 'Written after the backup';
+    on.ctx.saveRuntime();
+    ({ on, said } = await restored());
+    assert.equal(on.ctx.runtime.maintenance, true, 'maintenance is still on when the restored service starts');
+    assert.equal(on.ctx.runtime.maintenanceWindow?.reason, reason);
+    assert.equal(on.ctx.runtime.signInMessage, '', 'every other setting is the backup’s');
+    assert.match(said, /Maintenance is still on/);
+    const refused = await records(on);
+    assert.equal(refused.status, 503, 'a member waits until somebody ends it');
+    assert.match(refused.body.error, /Vantage is being restored/);
+    const token = await login(on, 'bolger');
+    assert.equal((await on.call('POST', '/api/platform/maintenance', { token, body: { enabled: false } })).status, 200);
+    assert.equal((await records(on)).status, 200);
+
+    // Closed by its schedule: its planned end does not open a restored database nobody has checked.
+    const hour = 3_600_000;
+    const startsAt = new Date(Date.now() + hour).toISOString();
+    const endsAt = new Date(Date.now() + 2 * hour).toISOString();
+    assert.equal((await on.call('POST', '/api/platform/maintenance/schedule', { token, body: { reason: 'Moving to a new disk', message: null, startsAt, endsAt } })).status, 201);
+    assert.equal(sweepScheduledMaintenance(on.ctx, Date.parse(startsAt) + 1000).started, 1);
+    ({ on } = await restored());
+    assert.equal(on.ctx.runtime.maintenance, true);
+    assert.equal(on.ctx.runtime.maintenanceWindow?.until, endsAt, 'the planned end is still shown');
+    assert.equal(sweepScheduledMaintenance(on.ctx, Date.parse(endsAt) + 1000).reopened, 0);
+    assert.equal((await records(on)).status, 503);
+  } finally {
+    await shut();
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('a backup restores into a new file beside the running service, which then starts on it', async () => {
+  // The way back where stopping the service ends the only shell on its disk (docs/deploy-render.md), and the way a
+  // service too large for its archive moves to a new host: no file is at VANTAGE_DB yet, so nothing has to be stopped.
+  const dir = mkdtempSync(join(tmpdir(), 'vantage-restore-beside-'));
+  const path = join(dir, 'vantage.db');
+  const beside = join(dir, 'vantage-restored.db');
+  const nightly = join(dir, 'nightly.db');
+  const closedCopy = join(dir, 'closed.db');
+  const env = { ...process.env, NODE_ENV: 'test', VANTAGE_TEST: '1', VANTAGE_SECRET: SECRET, VANTAGE_EMAIL_PROVIDER: 'memory', VANTAGE_MARADMIN_ENABLED: 'false' };
+  const backUp = (to: string) => execFileSync(process.execPath, ['scripts/backup.ts', to], { env: { ...env, VANTAGE_DB: path }, stdio: 'pipe' });
+  const restoreTo = (db: string, from: string) => spawnSync(process.execPath, ['scripts/restore.ts', 'REPLACE-DATABASE', '--from', from, '--by', 'bolger', '--reason', 'The database on the disk is damaged'], { env: { ...env, VANTAGE_DB: db, VANTAGE_RESTORE: '1' }, encoding: 'utf8' });
+  const running = await startApp({ VANTAGE_DB: path });
+  const started: TestApp[] = [running];
+  try {
+    const owner = await running.setupOperator();
+    backUp(nightly);
+    assert.equal((await running.call('POST', '/api/platform/maintenance', { token: owner.token, body: { enabled: true, reason: 'Restoring last night, INC-4471' } })).status, 200);
+    backUp(closedCopy);
+
+    const ran = restoreTo(beside, nightly);
+    assert.equal(ran.status, 0, ran.stderr);
+    assert.match(ran.stdout, /Replaces: nothing readable at .*vantage-restored\.db/);
+    assert.doesNotMatch(ran.stdout, /Undoes:|is kept as/, 'it cannot say what it undoes, and keeps no copy: the old file is still there');
+    assert.equal((await running.call('GET', '/api/health')).status, 200, 'the running service was not touched');
+    assert.equal(running.ctx.runtime.maintenance, true);
+
+    const next = await startApp({ VANTAGE_DB: beside });
+    started.push(next);
+    assert.ok(entries(next, 'database_restored').length > 0, 'the start writes the restore into the trail');
+    assert.equal(entries(next, 'database_replaced').length, 0, 'and does not take it for a database put there by hand');
+    assert.equal(next.ctx.runtime.maintenance, false, 'maintenance started after the backup is not carried over');
+    assert.equal((await next.login('bolger')).status, 200);
+    assert.equal(restoreHistory(next.ctx.db).at(-1)?.lost, null);
+    assert.match(restoreTo(beside, nightly).stderr, /Stop Vantage/, 'a file already there needs its service stopped');
+
+    // A backup taken in maintenance brings it along.
+    const moved = join(dir, 'moved.db');
+    assert.equal(restoreTo(moved, closedCopy).status, 0);
+    const there = await startApp({ VANTAGE_DB: moved });
+    started.push(there);
+    assert.equal(there.ctx.runtime.maintenance, true);
+  } finally {
+    for (const one of started) await one.close();
     rmSync(dir, { recursive: true, force: true });
   }
 });

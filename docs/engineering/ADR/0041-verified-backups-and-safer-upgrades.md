@@ -81,9 +81,14 @@ source would trip on every comment edit and miss what actually changed.
    checks the copy (sound, at the old schema, every audit entry). `<tag>` is the first eight hexadecimal characters of
    the SHA-256 of the database's resolved path, so two databases sharing a copy directory never prune each other's
    copies. Only then does the first migration run. A damaged database, too little room or a copy that does not check
-   out stops the start before any migration, at the old schema. The newest `VANTAGE_UPGRADE_COPIES_KEPT` copies of each
-   database stay (default 3, 1 to 20), the one just made always among them; older ones the service made of that
-   database are removed and nothing else in the directory is touched. A failed upgrade records the database as the
+   out stops the start before any migration, at the old schema. The newest `VANTAGE_UPGRADE_COPIES_KEPT` finished copies
+   of each database stay (default 3, 1 to 20), the one just made always among them; older ones the service made of that
+   database are removed, any a stopped start left half written (it has no `.sha256`) with them, and nothing else in the
+   directory is touched. They go once the new copy has passed its check. The exception is a disk too short for the new
+   copy: the start then removes copies of that database first, only as many as it needs: the half-written ones, then the
+   oldest, never the newest finished one and never one a failed start named, because a start that stops there leaves the
+   service down. When all of them together would not be enough, none is removed and the start stops.
+   A failed upgrade records the database as the
    start left it (`left`: its id, schema, newest audit entry, row count outside `meta`, and a SHA-256 of every row of
    every table, its settings included but for the upgrade history the failed start writes after it). A start after it
    reuses the copy the failed start recorded, and makes and prunes nothing, while that file is there, matches its
@@ -130,11 +135,13 @@ source would trip on every comment edit and miss what actually changed.
   schema 14 fixture during a drill, a drill and dry run against a pre-organization database, refused dry runs, the
   drill history's cap, who-ran redaction and host paths, a ranged or conditional download, one that cannot be sent, a
   download checked on a thread of its own, a trail that cannot be read through, a live database at a newer schema, a restore over damaged accounts, a drill over a live trail it cannot read past, a
-  drill stopped by an error it did not expect, a stop while a restore copies the database it replaces) and `tests/server/databaseFixtures.test.ts` (the copy before an upgrade, per-database pruning, a copy
+  drill stopped by an error it did not expect, a stop while a restore copies the database it replaces, the room a restore and its dry run ask for) and `tests/server/databaseFixtures.test.ts` (the copy before an upgrade, per-database pruning, older copies given up on a short disk, a copy
   reused across failed starts and not once a row was added, changed or a setting written, an unversioned database refused for rows in any table, a copy whose trail a restore refuses, a refused start, a changed migration, a reworded one,
   no recorded version without a fixture).
 - Operators can rehearse a restore on any day without a maintenance window; the console shows when the last drill ran
   and what it found.
+- A restore needs free room beside the database for the restored copy and for the copy of what it replaces, and its dry
+  run asks for both, so the shortage is found before the service is stopped. A drill needs room for the first only.
 - An upgrade needs free room for one more database in the copy directory. The copies are for undoing an upgrade on that
   host and do not replace backups kept off it.
 - A new migration must keep the fixtures upgrading to a new database's schema. When it ships, `fingerprint --write`

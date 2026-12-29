@@ -22,7 +22,21 @@ before it is in.
 Two checks fail on these pull requests by design. **Commit identity** fails because the commits are not made under
 the repository owner's name; to put them under your own name before merging, run
 `git rebase origin/main --exec "git commit --amend --reset-author --no-edit"` on the branch, then
-`git push --force-with-lease`. **HawkScan** failed because StackHawk refuses the scan: the plan for this repository has
+`git push --force-with-lease`. A branch that has had `main` merged into it cannot be rebased this way: it meets the
+same conflicts again. Put its commits under your name where they stand instead, which changes no file, then push with
+`--force-with-lease`:
+
+```sh
+FILTER_BRANCH_SQUELCH_WARNING=1 git filter-branch -f --env-filter '
+  GIT_AUTHOR_NAME="$(git config user.name)"; GIT_AUTHOR_EMAIL="$(git config user.email)"
+  GIT_COMMITTER_NAME="$GIT_AUTHOR_NAME"; GIT_COMMITTER_EMAIL="$GIT_AUTHOR_EMAIL"
+  export GIT_AUTHOR_NAME GIT_AUTHOR_EMAIL GIT_COMMITTER_NAME GIT_COMMITTER_EMAIL
+' origin/main..HEAD
+```
+
+Do this before a squash merge as well: GitHub names the other authors of the commits it joins as co-authors, and the
+check refuses that line on `main`.
+**HawkScan** failed because StackHawk refuses the scan: the plan for this repository has
 expired (402 Payment Required). It now runs only where the repository variable `VANTAGE_HAWKSCAN` is `true`, and the
 free OWASP ZAP scan (`.github/workflows/zap.yml`) is the dynamic scan.
 

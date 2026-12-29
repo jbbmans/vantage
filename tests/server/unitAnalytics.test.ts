@@ -226,6 +226,61 @@ test('casework: the figures the financial report prints, and nothing private', a
   assert.ok(sncoView.records.filter((r) => r.unit === 'FISCAL').every((r) => r.to === null), 'nor for another G8 reader');
 });
 
+test('casework past the read cap: the section says its figures count only the documents it read', async () => {
+  const read = async () => (await analytics(op.token, 'G8', 'work')).body as AnalyticsResponse;
+  const cuts = (r: AnalyticsResponse) => r.notes.filter((n) => /50,000/.test(n));
+  const openNow = (r: AnalyticsResponse) => bucketOf(visualOf(r, 'work_now'), 'open').value;
+  // The financial report makes the same two reads, and a custom report of documents makes the period's.
+  const printed = async (type = 'type=financial') => {
+    const report = await get(op.token, `/api/report-center/run?${type}&subject=unit&unit_id=G8&${windowQuery}`);
+    assert.equal(report.status, 200, JSON.stringify(report.body).slice(0, 300));
+    return (report.body.notes as string[]).filter((n) => /50,000/.test(n));
+  };
+  const before = await read();
+  assert.deepEqual(cuts(before), [], 'nothing was cut, so nothing is said');
+  const db = app.ctx.db;
+  const add = db.prepare(`INSERT INTO work_items (id, unit_id, owner_id, visibility, natural_key, row_hash, title, reference, due_date, amount, state, stage, created_at, updated_at)
+                          VALUES (?, 'FISCAL', ?, 'unit', ?, 'h', ?, ?, '2020-01-01', 1, 'open', NULL, ?, ?)`);
+  const bulk = (n: number, from: number, at: string) => db.transaction(() => { for (let i = from; i < from + n; i++) add.run(`cut-${i}`, op.id, `cut-${i}`, `Open ${i}`, `CUT-${i}`, at, at); })();
+  try {
+    // Opened before the window and still open, so both reads the section makes hold them. The open ones come to exactly the
+    // cap, which is not a cut; the window also holds what was resolved in it, so its read is one or more past it.
+    const held = openNow(before)!;
+    bulk(50_000 - held, 0, '2019-12-01T00:00:00.000Z');
+    const full = await read();
+    assert.equal(openNow(full), 50_000);
+    assert.equal(cuts(full).length, 1, 'every open document was read, and only the window was cut');
+    assert.match(cuts(full)[0], /open in the window/);
+    assert.match(cuts(full)[0], /Narrow the window/, 'a shorter window leaves out what was resolved before it');
+    assert.match(visualOf(full, 'work_age').note!, /^Every document open today/);
+    const whole = await printed();
+    assert.equal(whole.length, 1);
+    assert.match(whole[0], /open in the period were read\. Narrow the period/);
+    const wholeList = await printed('type=custom&dataset=work');
+    assert.equal(wholeList.length, 1);
+    assert.match(wholeList[0], /documents due soonest are listed.*Narrow the period/);
+
+    bulk(1, 50_000, '2019-12-01T00:00:00.000Z');
+    const cut = await read();
+    assert.equal(openNow(cut), 50_000, 'the figure is what the drill can list');
+    assert.equal(cuts(cut).length, 2, cut.notes.join('\n'));
+    assert.match(cuts(cut)[0], /open now/);
+    assert.match(cuts(cut)[1], /open in the window/);
+    // A document still open is in every window that ends today, so no shorter one brings the rest into the read.
+    assert.ok(cut.notes.every((n) => !/Narrow the window/.test(n)), 'it does not advise what cannot help');
+    assert.doesNotMatch(visualOf(cut, 'work_age').note!, /Every document/, 'the age chart does not claim what the section says it did not read');
+    const short = await printed();
+    assert.equal(short.length, 2, short.join('\n'));
+    assert.match(short[1], /open in the period were read/);
+    assert.ok(short.every((n) => !/Narrow the period/.test(n)), 'nor does the printed report advise it');
+    const shortList = await printed('type=custom&dataset=work');
+    assert.equal(shortList.length, 1, shortList.join('\n'));
+    assert.match(shortList[0], /documents due soonest are listed.*the totals are of every record\.$/, 'nor a custom report of the documents');
+    assert.ok(cuts(cut).every((n) => /count only the documents read/.test(n)), 'it never claims the figures count every one');
+  } finally { db.prepare("DELETE FROM work_items WHERE id LIKE 'cut-%'").run(); }
+  assert.deepEqual(cuts(await read()), []);
+});
+
 test('duty: approved points only, anonymized duty named by nobody, and names only with member detail', async () => {
   const lead = (await analytics(ftl.token, 'G8', 'duty')).body as AnalyticsResponse;
   assert.equal(lead.detail, true);
@@ -260,6 +315,47 @@ test('duty: approved points only, anonymized duty named by nobody, and names onl
   assert.equal(listed.count, 4);
   assert.ok(listed.records.every((r) => r.who === null && r.to === null), 'the duty is listed, naming nobody');
   assert.doesNotMatch(JSON.stringify(listed), /Rivera/);
+});
+
+test('duty and training at the read cap: a section says a read was cut only when something was left out', async () => {
+  const db = app.ctx.db;
+  const at = new Date().toISOString();
+  const read = async (section: string) => (await analytics(op.token, 'G8', section)).body as AnalyticsResponse;
+  const cuts = (r: AnalyticsResponse) => r.notes.filter((n) => /50,000/.test(n));
+  const now = (r: AnalyticsResponse, key: string) => bucketOf(visualOf(r, r.section === 'duty' ? 'duty_now' : 'training_now'), key).value!;
+  const duty = db.prepare(`INSERT INTO duties (id, user_id, unit_id, duty_type_id, date, start_time, end_date, end_time, hours, days, submitted_at, created_at, updated_at)
+                           VALUES (?, ?, 'FISCAL', 'duty-od', ?, '08:00', ?, '16:00', 8, 1, ?, ?, ?)`);
+  const stand = (n: number, from: number, day: string) => db.transaction(() => { for (let i = from; i < from + n; i++) duty.run(`cap-${i}`, marine.id, day, day, at, at, at); })();
+  const course = db.prepare("INSERT INTO trainings (id, user_id, unit_id, visibility, title, date, status, hours, type, created_at, updated_at) VALUES (?, ?, 'FISCAL', 'unit', 'Other course', ?, 'completed', 1, 'training', ?, ?)");
+  const attend = (n: number, from: number) => db.transaction(() => { for (let i = from; i < from + n; i++) course.run(`cap-${i}`, marine.id, dayAfter(D, -1), at, at); })();
+  try {
+    // Duties awaiting review: up to the cap in the window, then up to it among those awaiting, then one past both.
+    const before = await read('duty');
+    stand(50_000 - now(before, 'recorded'), 0, dayAfter(D, -1));
+    stand(now(before, 'recorded') - now(before, 'waiting'), 60_000, dayAfter(FROM, -30));
+    const full = await read('duty');
+    assert.deepEqual([now(full, 'recorded'), now(full, 'waiting')], [50_000, 50_000]);
+    assert.deepEqual(cuts(full), [], 'every duty was read, so nothing is said');
+    stand(1, 50_000, dayAfter(D, -1));
+    const cut = await read('duty');
+    assert.deepEqual([now(cut, 'recorded'), now(cut, 'waiting')], [50_000, 50_000], 'the figures are what their lists can show');
+    assert.equal(cuts(cut).length, 2, cut.notes.join('\n'));
+    assert.match(cuts(cut)[0], /duties in the window/);
+    assert.match(cuts(cut)[1], /duties waiting longest/);
+
+    attend(50_000 - now(await read('training'), 'courses'), 0);
+    const courses = await read('training');
+    assert.equal(now(courses, 'courses'), 50_000);
+    assert.deepEqual(cuts(courses), [], 'every course was read');
+    attend(1, 50_000);
+    const over = await read('training');
+    assert.equal(now(over, 'courses'), 50_000);
+    assert.equal(cuts(over).length, 1);
+    assert.match(cuts(over)[0], /courses in the window/);
+  } finally {
+    db.prepare("DELETE FROM duties WHERE id LIKE 'cap-%'").run();
+    db.prepare("DELETE FROM trainings WHERE id LIKE 'cap-%'").run();
+  }
 });
 
 test('training: the standing as the training report has it, and listed only to who opens member records', async () => {

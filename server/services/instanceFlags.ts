@@ -80,7 +80,7 @@ export function setInstanceFlag(ctx: AppContext, actor: SessionUser, orgId: stri
       audit(ctx, { actor_id: actor.id, action: 'instance_feature_withheld', entity: 'organization', entity_id: orgId, detail, ip });
       audit(ctx, { actor_id: actor.id, action: 'instance_feature_withheld', category: 'enterprise', entity: 'organization', entity_id: orgId, org_id: orgId, detail, ip });
     })();
-    notifyOrg(ctx, orgId, 'org.owners', { kind: 'system', title: `Vantage turned ${label.toLowerCase()} off for ${org.name}`, message: text.slice(0, 300), actionUrl: '/console/operations' });
+    notifyOrg(ctx, orgId, 'org.owners', { kind: 'system', title: `Vantage turned ${label.toLowerCase()} off for ${org.name}`, message: text.slice(0, 300), actionUrl: `/console/${orgId}/operations` });
   } else {
     if (!current) return withheldFlags(ctx, orgId);
     ctx.db.transaction(() => {
@@ -89,7 +89,7 @@ export function setInstanceFlag(ctx: AppContext, actor: SessionUser, orgId: stri
       audit(ctx, { actor_id: actor.id, action: 'instance_feature_restored', entity: 'organization', entity_id: orgId, detail, ip });
       audit(ctx, { actor_id: actor.id, action: 'instance_feature_restored', category: 'enterprise', entity: 'organization', entity_id: orgId, org_id: orgId, detail, ip });
     })();
-    notifyOrg(ctx, orgId, 'org.owners', { kind: 'system', title: `${label} is back for ${org.name}`, message: serviceOn(ctx, flag) ? 'Vantage gave your Unit Instance the service’s setting again.' : 'Vantage gave your Unit Instance the service’s setting again; the service has it off for everyone at the moment.', actionUrl: '/console/operations' });
+    notifyOrg(ctx, orgId, 'org.owners', { kind: 'system', title: `${label} is back for ${org.name}`, message: serviceOn(ctx, flag) ? 'Vantage gave your Unit Instance the service’s setting again.' : 'Vantage gave your Unit Instance the service’s setting again; the service has it off for everyone at the moment.', actionUrl: `/console/${orgId}/operations` });
   }
   return withheldFlags(ctx, orgId);
 }

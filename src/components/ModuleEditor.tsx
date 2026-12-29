@@ -91,7 +91,7 @@ export function ModuleEditor({ source, subtitle, className }: { source: ModuleSo
                 <p className="text-sm font-medium text-ink">{m.label}</p>
                 <p className="text-xs text-ink-3">{m.hint}</p>
               </div>
-              <Segmented label={m.label} value={value} options={options} disabled={!editable || busy !== null || bulk} onChange={(v) => void choose(m.id, m.label, v)} />
+              <Segmented label={m.label} value={value} options={options} immediate disabled={!editable} saving={busy !== null || bulk} onChange={(v) => void choose(m.id, m.label, v)} />
             </li>
           );
         })}

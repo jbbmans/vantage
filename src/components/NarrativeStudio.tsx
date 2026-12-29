@@ -274,7 +274,9 @@ function focusSentence(key: string) {
  * wording, full or compact, a length, what to keep and what to leave out, a group, the version of one statement.
  */
 export default function NarrativeStudio({ report, title, choices, setChoices, onCopy, aside }: {
-  report: ReportShape; title: string; choices: NarrativeChoices; setChoices: (c: Partial<NarrativeChoices>) => void; onCopy: (text: string) => void; aside?: React.ReactNode;
+  report: ReportShape; title: string; choices: NarrativeChoices; setChoices: (c: Partial<NarrativeChoices>) => void; onCopy: (text: string) => void;
+  /** What stands beside the text, given the narrative on screen. */
+  aside?: (narrative: Narrative) => React.ReactNode;
 }) {
   const cfg = narrativeConfig(report.track);
   const narrative = useMemo(() => {
@@ -425,7 +427,7 @@ export default function NarrativeStudio({ report, title, choices, setChoices, on
       <div className="space-y-4">
         <ReviewPanel review={review} edited={hasEdit} />
         <FiguresPanel ledger={ledger} facts={narrative.facts} edited={hasEdit} />
-        {aside}
+        {aside?.(narrative)}
       </div>
     </div>
   );

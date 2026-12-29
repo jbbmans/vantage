@@ -51,7 +51,7 @@ export function CaseAside({ procedure, progress, activeKey, c, setFocusStep, lif
         )}
         {iContributed && (
           <Button size="sm" className="mt-4 w-full" onClick={async () => {
-            try { const d = await api.draftFromWork(id); invalidateDomains(qc, 'draft'); toast.success(d.existing ? 'You already started a draft from this document. Here it is.' : 'A private draft is ready in your Record.'); navigate(`/record/drafts?open=${d.id}`); }
+            try { const d = await api.draftFromWork(id); invalidateDomains(qc, 'draft'); toast.success(d.updated ? 'You already started a draft from this document. Its facts now have what you recorded since.' : d.existing ? 'You already started a draft from this document. Here it is.' : 'A private draft is ready in your Record.'); navigate(`/record/drafts?open=${d.id}`); }
             catch (e) { toast.error(api.errorText(e)); }
           }}><PenLine className="h-4 w-4" />Prepare a private draft from my work</Button>
         )}
@@ -65,7 +65,8 @@ export function CaseAside({ procedure, progress, activeKey, c, setFocusStep, lif
               <summary className="cursor-pointer px-3 py-2 text-sm font-medium text-ink">Everything the source said</summary>
               <dl className="px-3 pb-2">
                 {Object.entries(item.data as Record<string, string>).map(([k, v]) => (
-                  <div key={k} className="flex justify-between gap-3 border-b border-line py-1.5 text-xs last:border-0"><dt className="text-ink-3">{k}</dt><dd className="text-right text-ink">{v || NO_VALUE}</dd></div>
+                  // A value too long to sit beside its heading goes under it, so neither is squeezed to a few letters a line.
+                  <div key={k} className="flex flex-wrap justify-between gap-x-3 border-b border-line py-1.5 text-xs last:border-0"><dt className="min-w-0 text-ink-3 [overflow-wrap:anywhere]">{k}</dt><dd className="ml-auto min-w-0 text-right text-ink [overflow-wrap:anywhere]">{v || NO_VALUE}</dd></div>
                 ))}
               </dl>
             </details>

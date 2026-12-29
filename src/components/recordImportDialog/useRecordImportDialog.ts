@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { useToast } from '@/components/ui/toast';
-import { invalidateImported } from '@/lib/queries';
+import { invalidateImported, invalidateRecords } from '@/lib/queries';
 import * as api from '@/lib/api';
+import { importOutcome, outcomeText } from './importOutcome';
 import { IMPORT_TABLES, type ImportPlanBody, type ImportReview, type ImportReviewRow, type ImportTable, type RowOutcome } from '../../../shared/recordTransfer';
 
 const ATTENTION: RowOutcome[] = ['problem', 'duplicate', 'update'];
@@ -12,14 +13,16 @@ export function useRecordImportDialog(open: boolean, onOpenChange: (o: boolean) 
   const qc = useQueryClient();
   const [review, setReview] = useState<ImportReview | null>(null);
   const [plan, setPlan] = useState<ImportPlanBody>({});
-  const [busy, setBusy] = useState<'stage' | 'plan' | 'commit' | 'undo' | null>(null);
+  const [busy, setBusy] = useState<'stage' | 'plan' | 'restore' | 'commit' | 'undo' | null>(null);
   const [error, setError] = useState('');
   const [filter, setFilter] = useState<'all' | 'attention'>('all');
   const [openRow, setOpenRow] = useState<string | null>(null);
   const [mappingOpen, setMappingOpen] = useState<string | null>(null);
+  // Why a row's record could not be restored, kept on the row.
+  const [unrestored, setUnrestored] = useState<Record<string, string>>({});
   const resultHeading = useRef<HTMLHeadingElement | null>(null);
-  const reset = () => { setReview(null); setPlan({}); setError(''); setFilter('all'); setOpenRow(null); setMappingOpen(null); };
-  useEffect(() => { if (!open) { setReview(null); setPlan({}); setError(''); setOpenRow(null); setMappingOpen(null); } }, [open]);
+  const reset = () => { setReview(null); setPlan({}); setUnrestored({}); setError(''); setFilter('all'); setOpenRow(null); setMappingOpen(null); };
+  useEffect(() => { if (!open) { setReview(null); setPlan({}); setUnrestored({}); setError(''); setOpenRow(null); setMappingOpen(null); } }, [open]);
   // The import button that held focus is gone once it ran: focus goes to what it did.
   const done = review && review.status !== 'staged';
   useEffect(() => { if (done) { const t = window.setTimeout(() => resultHeading.current?.focus(), 0); return () => window.clearTimeout(t); } }, [done]);
@@ -49,13 +52,31 @@ export function useRecordImportDialog(open: boolean, onOpenChange: (o: boolean) 
     const fix = choice.fix ? { ...was?.fix, ...choice.fix } : was?.fix;
     return replan({ ...plan, rows: { ...plan.rows, [ref]: { ...was, ...choice, ...(fix ? { fix } : {}) } } });
   };
+  // Brings back the deleted record a row matches, then runs the review again, so the row says what is here now either way.
+  const restore = async (row: ImportReviewRow) => {
+    const store = api.STORES.find((s) => s === row.duplicateOf?.table);
+    if (!store || !row.duplicateOf) return;
+    setBusy('restore');
+    setUnrestored(({ [row.ref]: _was, ...rest }) => rest);
+    try { await api.restoreRecord(store, row.duplicateOf.id); invalidateRecords(qc, store); toast.success('Restored.'); }
+    catch (e) { const why = api.errorText(e); setUnrestored((was) => ({ ...was, [row.ref]: why })); }
+    await replan(plan);
+  };
+  // Shows an import whose answer was lost, or that was past this step already, as what it became; false when it is not known.
+  const settle = async (e: unknown, id: string, was: ImportReview['status']) => {
+    const found = await importOutcome(e, id);
+    if (!found || found.status === was) return false;
+    setReview(found); refresh(); toast.success(outcomeText(found));
+    return true;
+  };
   const commit = async () => {
     if (!review) return;
     setBusy('commit');
-    try { const r = await api.commitRecordImport(review.id, { ...plan, expected: { new: review.counts.new, update: review.counts.update } }); setReview(r); refresh(); toast.success('Imported.'); }
+    try { const r = await api.commitRecordImport(review.id, { ...plan, expected: { new: review.counts.new, update: review.counts.update, stamp: review.stamp } }); setReview(r); refresh(); toast.success('Imported.'); }
     catch (e) {
+      if (await settle(e, review.id, review.status)) return;
       toast.error(api.errorText(e));
-      // The account changed since the review: show the review as it is now.
+      // The account changed since the review, or a later review never got here: show the review as it is now.
       if (e instanceof api.ApiError && e.code === 'import_changed') { try { setReview(await api.planRecordImport(review.id, plan)); } catch { /* the toast said it */ } }
     }
     finally { setBusy(null); }
@@ -64,7 +85,7 @@ export function useRecordImportDialog(open: boolean, onOpenChange: (o: boolean) 
     if (!review) return;
     setBusy('undo');
     try { setReview(await api.undoRecordImport(review.id)); refresh(); toast.success('Import undone.'); }
-    catch (e) { toast.error(api.errorText(e)); }
+    catch (e) { if (!await settle(e, review.id, review.status)) toast.error(api.errorText(e)); }
     finally { setBusy(null); }
   };
   // A file read and not imported is let go: it would lapse on its own, and only one waits at a time.
@@ -72,7 +93,7 @@ export function useRecordImportDialog(open: boolean, onOpenChange: (o: boolean) 
   const close = async () => { await release(); onOpenChange(false); };
 
   const groups = useMemo(() => {
-    const rows = (review?.rows ?? []).filter((r) => filter === 'all' || ATTENTION.includes(r.outcome) || r.suggestion);
+    const rows = (review?.rows ?? []).filter((r) => filter === 'all' || ATTENTION.includes(r.outcome) || r.suggestion || r.deleted);
     const by = new Map<ImportTable, ImportReviewRow[]>();
     for (const r of rows) by.set(r.as, [...(by.get(r.as) ?? []), r]);
     return [...by.entries()].sort(([a], [b]) => IMPORT_TABLES.indexOf(a) - IMPORT_TABLES.indexOf(b));
@@ -83,7 +104,7 @@ export function useRecordImportDialog(open: boolean, onOpenChange: (o: boolean) 
   const suggested = review?.rows.filter((r) => r.suggestion && r.as === 'activities' && (r.outcome === 'new' || r.outcome === 'update')).length ?? 0;
 
   return {
-    review, plan, busy, error, filter, setFilter, openRow, setOpenRow, mappingOpen, setMappingOpen, resultHeading, reset, stage, replan, choose, commit, undo, release,
+    review, plan, busy, error, filter, setFilter, openRow, setOpenRow, mappingOpen, setMappingOpen, resultHeading, reset, stage, replan, choose, restore, unrestored, commit, undo, release,
     close, groups, writes, profileWrites, fileWrites, suggested,
   };
 }

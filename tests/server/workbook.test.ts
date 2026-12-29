@@ -7,14 +7,16 @@ function xlsx(options: {
   sheets: Array<{ name: string; xml: string; hidden?: boolean }>;
   shared?: string[];
   styles?: string;
+  /** The workbook's own properties, as attributes: date1904="1" counts its days from 1904. */
+  properties?: string;
   extraParts?: Record<string, string>;
 } ): Buffer {
-  const { sheets, shared = [], styles, extraParts = {} } = options;
+  const { sheets, shared = [], styles, properties, extraParts = {} } = options;
   const sheetTags = sheets.map((s, i) => `<sheet name="${s.name}" sheetId="${i + 1}"${s.hidden ? ' state="hidden"' : ''} r:id="rId${i + 1}"/>`).join('');
   const rels = sheets.map((_, i) => `<Relationship Id="rId${i + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet${i + 1}.xml"/>`).join('');
   const entries = [
     { name: '[Content_Types].xml', data: '<?xml version="1.0"?><Types/>' },
-    { name: 'xl/workbook.xml', data: `<?xml version="1.0"?><workbook xmlns:r="r"><sheets>${sheetTags}</sheets></workbook>` },
+    { name: 'xl/workbook.xml', data: `<?xml version="1.0"?><workbook xmlns:r="r">${properties ? `<workbookPr ${properties}/>` : ''}<sheets>${sheetTags}</sheets></workbook>` },
     { name: 'xl/_rels/workbook.xml.rels', data: `<?xml version="1.0"?><Relationships>${rels}</Relationships>` },
     { name: 'xl/sharedStrings.xml', data: `<?xml version="1.0"?><sst count="${shared.length}">${shared.map((s) => `<si><t>${s}</t></si>`).join('')}</sst>` },
     ...(styles ? [{ name: 'xl/styles.xml', data: styles }] : []),
@@ -103,6 +105,93 @@ test('a date cell comes back as a date, not as a serial number', () => {
   assert.equal(wb.sheets[0].rows[0][1], '45000', 'a plain number stays a number');
 });
 
+test('a workbook that counts its days from 1904 reads each date as the day it shows', () => {
+  const read = (properties: string | undefined, value: string) => readWorkbook(xlsx({
+    styles: '<?xml version="1.0"?><styleSheet><cellXfs count="2"><xf numFmtId="0"/><xf numFmtId="14"/></cellXfs></styleSheet>',
+    properties,
+    sheets: [{ name: 'Dates', xml: sheet(`<row r="1"><c r="A1" s="1"><v>${value}</v></c><c r="B1"><v>${value}</v></c></row>`) }],
+  })).sheets[0].rows[0];
+
+  for (const properties of ['date1904="1"', 'date1904="true"', 'filterPrivacy="1" date1904="1" defaultThemeVersion="124226"']) {
+    assert.deepEqual(read(properties, '44834'), ['2026-10-01', '44834'], `${properties}: the date moves and the plain number does not`);
+    assert.equal(read(properties, '1')[0], '1904-01-02', `${properties}: the first days of the count, before the leap day the 1900 count invents`);
+  }
+  for (const properties of [undefined, 'date1904="0"', 'date1904="false"', 'defaultThemeVersion="124226"']) {
+    assert.deepEqual(read(properties, '44834'), ['2022-09-30', '44834'], `${properties}: counted from 1900`);
+  }
+  // Zero and below is not a day in either count, and stays the number that was saved.
+  assert.equal(read('date1904="1"', '0')[0], '0');
+  assert.equal(read('date1904="1"', '-5')[0], '-5');
+});
+
+/** A styles part whose second cell style (s="1") shows numbers in this custom format. The first is General. */
+const stylesFor = (formatCode: string) => `<?xml version="1.0"?><styleSheet><numFmts count="1"><numFmt numFmtId="164" formatCode="${formatCode.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;')}"/></numFmts><cellXfs count="2"><xf numFmtId="0"/><xf numFmtId="164"/></cellXfs></styleSheet>`;
+/** What a cell holding this number reads as when it is shown in that format. */
+const readUnder = (formatCode: string, value: number) => readWorkbook(xlsx({
+  styles: stylesFor(formatCode),
+  sheets: [{ name: 'Formats', xml: sheet(`<row r="1"><c r="A1" s="1"><v>${value}</v></c></row>`) }],
+})).sheets[0].rows[0][0];
+
+test('an amount shown with a colour, a currency or a unit in its format is read as the amount, not as a date', () => {
+  for (const code of [
+    '"$"#,##0.00;[Red]"$"#,##0.00',
+    '"$"#,##0.00_);[Red]\\("$"#,##0.00\\)',
+    '#,##0.00;[Magenta]-#,##0.00',
+    '[$USD] #,##0.00',
+    '#,##0.00\\ [$kr-41D]',
+    '[>=1000]#,##0;[Yellow]0.0',
+    '0.0\\ \\h\\r\\s',
+    '#,##0_m',
+    '*s#,##0',
+  ]) assert.equal(readUnder(code, 4300), '4300', code);
+
+  // The currency format Excel itself offers, negatives in red, beside a date column: a row of a sheet of open work.
+  const styles = '<?xml version="1.0"?><styleSheet><numFmts count="1"><numFmt numFmtId="8" formatCode="&quot;$&quot;#,##0.00_);[Red]\\(&quot;$&quot;#,##0.00\\)"/></numFmts><cellXfs count="3"><xf numFmtId="0"/><xf numFmtId="14"/><xf numFmtId="8"/></cellXfs></styleSheet>';
+  const wb = readWorkbook(xlsx({
+    styles,
+    shared: ['Document', 'Due', 'Amount', 'ULO-0264', 'MIPR-9001'],
+    sheets: [{
+      name: 'Open items',
+      xml: sheet(`
+        <row r="1"><c r="A1" t="s"><v>0</v></c><c r="B1" t="s"><v>1</v></c><c r="C1" t="s"><v>2</v></c></row>
+        <row r="2"><c r="A2" t="s"><v>3</v></c><c r="B2" s="1"><v>45000</v></c><c r="C2" s="2"><v>4300</v></c></row>
+        <row r="3"><c r="A3" t="s"><v>4</v></c><c r="B3" s="1"><v>45000</v></c><c r="C3" s="2"><v>-250.5</v></c></row>
+      `),
+    }],
+  }));
+  assert.deepEqual(wb.sheets[0].rows, [
+    ['Document', 'Due', 'Amount'],
+    ['ULO-0264', '2023-03-15', '4300'],
+    ['MIPR-9001', '2023-03-15', '-250.5'],
+  ]);
+});
+
+test('a date format is still a date with a locale in brackets, escaped separators or a time beside it', () => {
+  for (const code of [
+    'yyyy-mm-dd',
+    '[$-F800]dddd, mmmm dd, yyyy',
+    'd\\-mmm\\-yy',
+    '[$-409]m/d/yy h:mm AM/PM;@',
+    '[Red]mm/dd/yyyy',
+    '"Due "mm/dd/yyyy',
+  ]) assert.equal(readUnder(code, 45000), '2023-03-15', code);
+});
+
+test('a count of elapsed hours, minutes or seconds in brackets is read as any other time is', () => {
+  const asTime = readUnder('h:mm:ss', 1.5);
+  assert.notEqual(asTime, '1.5', 'a time format is not read as a plain number');
+  for (const code of ['[h]:mm:ss', '[hh]:mm', '[mm]:ss', '[h]', '[m]', '[ss]']) assert.equal(readUnder(code, 1.5), asTime, code);
+});
+
+test('a format code that never closes a bracket or a quote is read in one pass', () => {
+  for (const code of ['['.repeat(200_000), `${'[Red'.repeat(50_000)}`, '"'.repeat(200_001), `${'\\['.repeat(100_000)}yyyy`, `0${'_['.repeat(100_000)}`]) {
+    const started = performance.now();
+    readUnder(code, 4300);
+    // One pass is a few ms. A pattern that looked for each bracket's close from every opening one took seconds.
+    assert.ok(performance.now() - started < 1000, `${code.slice(0, 8)} took ${Math.round(performance.now() - started)} ms`);
+  }
+});
+
 test('sparse rows and columns keep their positions', () => {
   const wb = readWorkbook(xlsx({
     sheets: [{ name: 'Sparse', xml: sheet('<row r="1"><c r="C1" t="inlineStr"><is><t>third column</t></is></c></row><row r="4"><c r="A4" t="inlineStr"><is><t>fourth row</t></is></c></row>') }],
@@ -168,6 +257,24 @@ test('too many rows truncates rather than growing without bound', () => {
   const wb = readWorkbook(xlsx({ sheets: [{ name: 'Long', xml: sheet(rows) }] }), { maxRows: 10 });
   assert.equal(wb.sheets[0].rows.length, 10);
   assert.equal(wb.sheets[0].truncated, true);
+});
+
+test('a value far below the table is left out and said so, and never read under another row\u2019s number', () => {
+  const row = (n: number, value: string) => `<row r="${n}"><c r="A${n}" t="inlineStr"><is><t>${value}</t></is></c></row>`;
+  const table = row(1, 'Document') + row(2, 'ULO-1') + row(3, 'ULO-2');
+  const read = (last: string, maxRows?: number) => readWorkbook(xlsx({ sheets: [{ name: 'Open items', xml: sheet(table + last) }] }), { maxRows }).sheets[0];
+
+  const far = read(row(60_000, 'ULO-3'));
+  assert.equal(far.rows.length, 3, 'only the rows inside the limit');
+  assert.deepEqual([far.truncated, far.valuesLeftOut], [true, true]);
+
+  const formatted = read('<row r="60000" ht="15"><c r="A60000" s="1"/></row>');
+  assert.equal(formatted.rows.length, 3);
+  assert.deepEqual([formatted.truncated, formatted.valuesLeftOut], [false, false], 'formatting alone leaves nothing out');
+  assert.equal(read('<row r="4"><c r="A4" s="1"/></row>', 3).truncated, false, 'nor does it right under the last row read');
+
+  const last = read(row(10, 'ULO-3'), 10);
+  assert.deepEqual([last.rows.length, last.rows[9], last.truncated], [10, ['ULO-3'], false], 'the last row inside the limit keeps its own number');
 });
 
 test('delimited text handles quotes, embedded separators and newlines', () => {

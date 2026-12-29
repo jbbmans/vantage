@@ -4,14 +4,21 @@ import { ClipboardList, Plus, RotateCcw, Save, UserPlus } from 'lucide-react';
 import { Badge, Button, EmptyState, Field, Input, Panel, Select, Skeleton, Textarea } from '@/components/ui/primitives';
 import { Dialog } from '@/components/ui/Dialog';
 import { Table } from '@/components/common';
+import { useToast } from '@/components/ui/toast';
 import * as api from '@/lib/api';
+import { readFailed } from '@/lib/loadState';
+import { withSudo } from '@/lib/sudo';
 import { personName, type OrgMember, type OrgSummary } from '@/lib/tenancy';
 import type { OrgPermission } from '../../../shared/permissions';
-import { Failed, useAct } from '../sections';
+import type { AssignmentPresent } from '../../../shared/types';
+import { useAct, usePendingAct } from '@/lib/useAct';
+import { Failed } from '../sections';
 import { useIdentity } from '@/lib/queries';
 import { NONE, StatusBadge, unitName, unitOptions, useConfiguration, useUnitMembers, useUnits } from './common';
 
 type BilletDraft = { id?: string; title: string; code: string; unit_id: string; description: string };
+/** A listed billet being given to a member. `now` is what a refusal said they hold, when someone else changed it first. */
+type Assigning = { id: string; title: string; userId: string; now?: AssignmentPresent };
 const sameTitle = (a: string | null | undefined, b: string) => (a || '').trim().toLowerCase() === b.trim().toLowerCase();
 /** Holds this billet: filled from the catalogue, or (from before memberships named one) the same title and no other. */
 const holds = (held: { billet: string | null; billet_id?: string | null } | undefined, b: { id: string; title: string }) =>
@@ -21,35 +28,52 @@ export function Billets({ org }: { org: OrgSummary }) {
   const can = (p: OrgPermission) => org.permissions.includes(p);
   const qc = useQueryClient();
   const act = useAct();
+  const toast = useToast();
   const config = useConfiguration(org.id);
   const units = useUnits(org.id);
   const { data: identity } = useIdentity();
   const [editing, setEditing] = useState<BilletDraft | null>(null);
   const [unitId, setUnitId] = useState('');
   const members = useUnitMembers(org, unitId || org.root_unit_id || (units.data?.units ?? []).find((u) => u.active)?.id || '');
-  const [assigning, setAssigning] = useState<{ id: string; title: string; userId: string } | null>(null);
+  const [assigning, setAssigning] = useState<Assigning | null>(null);
+  const [send, sending, during] = usePendingAct(Boolean(editing) || Boolean(assigning));
   const refresh = () => qc.invalidateQueries({ queryKey: ['org', org.id] });
   if (config.isPending || units.isPending) return <Skeleton className="h-64" />;
-  if (config.error || !config.data) return <Failed error={config.error} retry={() => config.refetch()} />;
-  const active = (units.data?.units ?? []).filter((u) => u.active);
-  const nameOf = (id: string | null) => (id ? unitName(units.data?.units ?? [], id) : 'Any unit');
+  if (readFailed(config) || !config.data) return <Failed error={config.error} retry={() => config.refetch()} />;
+  if (readFailed(units) || !units.data) return <Failed error={units.error} retry={() => units.refetch()} />;
+  const active = units.data.units.filter((u) => u.active);
+  const nameOf = (id: string | null) => (id ? unitName(units.data.units, id) : 'Any unit');
   const shownUnit = unitId || org.root_unit_id || active[0]?.id || '';
   const billets = config.data.billets;
   const forUnit = billets.filter((b) => b.active && (!b.unit_id || b.unit_id === shownUnit));
-  const people = (members.data?.members ?? []).filter((m) => m.active && m.units.some((u) => u.unit_id === shownUnit));
+  const people = (readFailed(members) ? [] : members.data?.members ?? []).filter((m) => m.active && m.units.some((u) => u.unit_id === shownUnit));
   const membershipHere = (m: OrgMember) => m.units.find((u) => u.unit_id === shownUnit);
   const billetHere = (m: OrgMember) => membershipHere(m)?.billet || null;
   const offList = people.filter((m) => !forUnit.some((b) => holds(membershipHere(m), b)));
   const save = async () => {
     if (!editing) return;
     const body = { title: editing.title, code: editing.code || null, unit_id: editing.unit_id || null, description: editing.description || null };
-    const r = await act(editing.id ? 'Billet saved.' : 'Billet added.', () => api.orgSaveBillet(org.id, body, editing.id), refresh);
+    const r = await send(editing.id ? 'Billet saved.' : 'Billet added.', () => api.orgSaveBillet(org.id, body, editing.id), refresh);
     if (r) setEditing(null);
   };
   const assign = async () => {
     if (!assigning) return;
-    const r = await act(`${assigning.title} assigned.`, () => api.updateMembership(shownUnit, assigning.userId, { billet_id: assigning.id }), refresh);
-    if (r) setAssigning(null);
+    // What this page showed them holding goes with it, so a billet someone else has given them since is not replaced unseen.
+    const shown = assigning.now ?? people.find((m) => m.id === assigning.userId)?.units.find((u) => u.unit_id === shownUnit);
+    const was = { billet: shown?.billet ?? null, billet_id: shown?.billet_id ?? null };
+    const done = await during(async (here) => {
+      try {
+        await withSudo(() => api.updateMembership(shownUnit, assigning.userId, { billet_id: assigning.id, was }));
+        toast.success(`${assigning.title} assigned.`); refresh(); return true;
+      } catch (e) {
+        const now = e instanceof api.ApiError && e.code === 'assignment_changed' ? e.extra.current as AssignmentPresent : null;
+        if (now) refresh();
+        // Said at the field while they are still at it, with what a second press would do; anywhere else, in a message.
+        if (now && here()) setAssigning((a) => (a ? { ...a, now } : a)); else toast.error(api.errorText(e));
+        return false;
+      }
+    });
+    if (done) setAssigning(null);
   };
   const seeRoster = (['org.members', 'org.owners', 'org.roles'] as const).some(can);
   return (
@@ -78,7 +102,8 @@ export function Billets({ org }: { org: OrgSummary }) {
 
       {seeRoster && (
         <Panel title="Billet roster" subtitle="Who holds each listed billet in a unit, and which are vacant." action={<Select aria-label="Unit" value={shownUnit} onValueChange={setUnitId} className="w-56" options={unitOptions(active)} />}>
-          {members.isPending ? <Skeleton className="h-32" /> : !forUnit.length ? <p className="text-sm text-ink-3">No billets are listed for this unit.</p> : (
+          {/* With nobody read, every billet would show as vacant. */}
+          {members.isPending ? <Skeleton className="h-32" /> : readFailed(members) ? <Failed error={members.error} retry={() => members.refetch()} /> : !forUnit.length ? <p className="text-sm text-ink-3">No billets are listed for this unit.</p> : (
             <ul className="divide-y divide-line" aria-label="Billet roster">
               {forUnit.map((b) => {
                 const held = people.filter((m) => holds(membershipHere(m), b));
@@ -96,7 +121,7 @@ export function Billets({ org }: { org: OrgSummary }) {
       )}
 
       <Dialog open={Boolean(editing)} onOpenChange={(o) => { if (!o) setEditing(null); }} size="sm" title={editing?.id ? `Edit ${editing.title}` : 'New billet'}
-        footer={<><Button variant="ghost" onClick={() => setEditing(null)}>Cancel</Button><Button variant="primary" disabled={!editing?.title.trim()} onClick={save}><Save className="h-4 w-4" />Save</Button></>}>
+        footer={<><Button variant="ghost" onClick={() => setEditing(null)}>Cancel</Button><Button variant="primary" loading={sending} disabled={!editing?.title.trim()} onClick={save}><Save className="h-4 w-4" />Save</Button></>}>
         {editing && (
           <div className="space-y-3">
             <Field label="Title" required><Input autoFocus maxLength={80} value={editing.title} onChange={(e) => setEditing({ ...editing, title: e.target.value })} placeholder="Budget Analyst" /></Field>
@@ -109,9 +134,9 @@ export function Billets({ org }: { org: OrgSummary }) {
         )}
       </Dialog>
       <Dialog open={Boolean(assigning)} onOpenChange={(o) => { if (!o) setAssigning(null); }} size="sm" title={`Assign ${assigning?.title}`} description={`To a member of ${nameOf(shownUnit)}. Their billet history keeps the one it replaces. Your own billet is another Unit Manager’s to assign.`}
-        footer={<><Button variant="ghost" onClick={() => setAssigning(null)}>Cancel</Button><Button variant="primary" disabled={!assigning?.userId} onClick={assign}>Assign</Button></>}>
+        footer={<><Button variant="ghost" onClick={() => setAssigning(null)}>Cancel</Button><Button variant="primary" loading={sending} disabled={!assigning?.userId} onClick={assign}>Assign</Button></>}>
         {/* Nobody fills their own billet from the list (ADR-0017), so they are not offered it. */}
-        <Field label="Member"><Select value={assigning?.userId ?? ''} onValueChange={(v) => setAssigning((a) => (a ? { ...a, userId: v } : a))} placeholder="Choose a member" options={people.filter((m) => m.id !== identity?.user.id).map((m) => ({ value: m.id, label: `${personName(m)}${billetHere(m) ? ` · now ${billetHere(m)}` : ''}` }))} /></Field>
+        <Field label="Member" error={assigning?.now && `${assigning.now.billet ? `${assigning.now.billet} was given to them` : 'Their billet was taken off'} after you opened this. Press Assign again to replace it.`}><Select value={assigning?.userId ?? ''} onValueChange={(v) => setAssigning((a) => (a ? { ...a, userId: v, now: undefined } : a))} placeholder="Choose a member" options={people.filter((m) => m.id !== identity?.user.id).map((m) => ({ value: m.id, label: `${personName(m)}${billetHere(m) ? ` · now ${billetHere(m)}` : ''}` }))} /></Field>
       </Dialog>
     </div>
   );

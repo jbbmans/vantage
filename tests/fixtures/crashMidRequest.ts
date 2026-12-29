@@ -9,4 +9,4 @@ const handler = wrap(() => {
   db.prepare("INSERT INTO changes (what) VALUES ('changed')").run();
   process.exit(9);
 });
-handler({ method: 'POST', ctx: { db } } as never, {} as never, () => {});
+handler({ method: 'POST', ctx: { db } } as never, { getHeaders: () => ({}) } as never, () => {});

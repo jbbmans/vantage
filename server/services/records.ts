@@ -11,7 +11,7 @@ import { isDrawnFromWork, isLineageTable, kindText, recordKindOf, type LineageTa
 import { isTimeframed, timeframeColumns, timeframeProblems } from '../../shared/timeframe.ts';
 import { recordPeriodClause } from './timeframes.ts';
 import { isWithheld } from './instanceFlags.ts';
-import { assertDutyOpen, assertDutyWords, assertRecordersToChange, dutyColumns, rescoresDuty, withDutyNames, type StoredDuty } from './duties.ts';
+import { assertDutyOnce, assertDutyOpen, assertDutyWords, assertRecordersToChange, becomesAnotherDuty, dutyColumns, rescoresDuty, withDutyNames, type StoredDuty } from './duties.ts';
 import type { Award, Goal, RecordRows, Task, Training } from '../../shared/types.ts';
 import { RESUBMIT_SETS, resubmittedByCorrection } from './dutyReview.ts';
 import { assertFinalizable, editRefusal, finalizedColumns, mayEditRecord, tellFinal, withCounselingDetail, type CounselingRow } from './counselings.ts';
@@ -54,12 +54,14 @@ import { newId, now } from '../lib/ids.ts';
 import { todayOf } from '../lib/zone.ts';
 import { record } from './telemetry.ts';
 import { audit, privateEntry } from './audit.ts';
-import { heldUsersClause, holdState, recordDispositionRun, type HoldState } from './holds.ts';
+import { heldRecordsClause, heldUsersClause, heldWritingClause, holdState, recordDispositionRun, type HoldState } from './holds.ts';
 import { forgetNotices, notify } from './notifications.ts';
 import { addAssignmentNote, closeRequests, reopenRequests } from './comments.ts';
+import { hasLeftUnit } from './membership.ts';
 import { assignmentNoteSchema } from '../../shared/workflowMessages.ts';
 import { databaseRoom } from '../db/size.ts';
 import type { ActivityImportResult, OkId } from '../../shared/api/records.ts';
+import type { ImportReview } from '../../shared/recordTransfer.ts';
 
 interface TableSpec { fields: string[]; json: string[]; shareFlag: number; personal?: boolean; memberReadable?: boolean; counselor?: boolean; assignee?: boolean; orderBy: string }
 
@@ -205,9 +207,9 @@ export function withEvidenceCounts<T extends Record<string, unknown>>(ctx: AppCo
  * Who entered an award for the Marine it is about, for anyone reading it but its recorder (ADR-0015). Not on an award a
  * retention schedule has anonymized: its recommending official is gone, and the recorder's name would put it back.
  */
-const anonymized = (r: Record<string, unknown>) => r.citation === REDACTED || r.recommending_official === REDACTED;
+export const isAnonymizedAward = (r: Record<string, unknown>) => r.citation === REDACTED || r.recommending_official === REDACTED;
 export function withRecorderNames<T extends Row>(ctx: AppContext, viewerId: string, rows: T[]): Array<T & { recorder_name?: string }> {
-  const named = (r: Record<string, unknown>) => recordedByOther(r as unknown as RecordRow) && r.recorded_by !== viewerId && !anonymized(r);
+  const named = (r: Record<string, unknown>) => recordedByOther(r as unknown as RecordRow) && r.recorded_by !== viewerId && !isAnonymizedAward(r);
   const ids = [...new Set(rows.filter(named).map((r) => String(r.recorded_by)))];
   if (!ids.length) return rows;
   const names = new Map((ctx.db.prepare(
@@ -503,6 +505,8 @@ export function createRecord<T extends RecordTable>(ctx: AppContext, user: Sessi
   if (table === 'duties') assertDutyWords(data);
   const derived = table === 'duties' ? dutyColumns(ctx, { ...data, unit_id: unitId }, { typeChanged: true }) : null;
   if (derived) data.conditions = derived.conditions;
+  // An import leaves out a duty that is already here itself, unless its owner says to bring it in.
+  if (derived && !opts.importId) assertDutyOnce(ctx, scope, user.id, { ...data, user_id: ownerId });
   // What of a course the catalogs verify, from what the training holds (ADR-0029).
   const course = table === 'trainings' ? courseColumns(ctx, data) : null;
 
@@ -636,6 +640,8 @@ export function updateRecord<T extends RecordTable>(ctx: AppContext, user: Sessi
   const derived = rescored
     ? dutyColumns(ctx, { ...row, ...given, unit_id: finalUnit }, { typeChanged: given.duty_type_id !== undefined && given.duty_type_id !== row.duty_type_id })
     : null;
+  // A returned duty held no place while it was returned, so any correction that sends it back asks again.
+  if (table === 'duties' && (row.approval_status === 'returned' || (derived && becomesAnotherDuty(row as Record<string, unknown>, given)))) assertDutyOnce(ctx, scope, user.id, { ...row, ...given }, id);
   // Not scored again, its conditions are the ones it has: the same claims, beside the weekend and overnight its times give.
   if (derived) data.conditions = derived.conditions;
   else if (table === 'duties') delete data.conditions;
@@ -724,8 +730,10 @@ export function deleteRecord(ctx: AppContext, user: SessionUser, table: RecordTa
     // Nobody can answer a request on a record in the bin: its open requests close, and their notices are taken back.
     closeRequests(ctx, table, id, user.id);
     if (table === 'projects') {
-      const tasks = (ctx.db.prepare('SELECT COUNT(*) AS n FROM tasks WHERE project_id = ?').get(id) as { n: number }).n;
-      const acts = (ctx.db.prepare('SELECT COUNT(*) AS n FROM activities WHERE project_id = ?').get(id) as { n: number }).n;
+      // A shared project's entry is in its unit's access log, which never tells of a private one (ADR-0040).
+      const live = `project_id = ? AND deleted_at IS NULL${row.visibility === 'unit' ? " AND visibility = 'unit'" : ''}`;
+      const tasks = (ctx.db.prepare(`SELECT COUNT(*) AS n FROM tasks WHERE ${live}`).get(id) as { n: number }).n;
+      const acts = (ctx.db.prepare(`SELECT COUNT(*) AS n FROM activities WHERE ${live}`).get(id) as { n: number }).n;
       detail = `${tasks} tasks, ${acts} activities still linked`;
     }
   })();
@@ -741,14 +749,21 @@ export function restoreRecord<T extends RecordTable>(ctx: AppContext, user: Sess
   const refused = editRefusal(ctx, scope, user.id, row, 'restore');
   if (refused) throw refused;
   if (table === 'activities' && row.fingerprint) {
-    const twin = ctx.db.prepare('SELECT id, title FROM activities WHERE user_id = ? AND fingerprint = ? AND deleted_at IS NULL AND id != ?').get(row.user_id, row.fingerprint, id) as { id: string; title: string } | undefined;
+    const twin = ctx.db.prepare('SELECT id, title, user_id, unit_id, visibility FROM activities WHERE user_id = ? AND fingerprint = ? AND deleted_at IS NULL AND id != ?').get(row.user_id, row.fingerprint, id) as (RecordRow & { id: string; title: string }) | undefined;
+    // A leader may be restoring over an entry its Marine has not shared: which one it is, is not theirs to be told.
+    if (twin && !canRead(scope, user.id, twin)) throw conflict('This Marine already has an identical live entry, so this one cannot be restored.', 'duplicate');
     if (twin) throw conflict(`An identical live entry already exists (“${twin.title}”). Delete that one first, or leave this copy to purge.`, 'duplicate', { duplicate_id: twin.id });
   }
+  if (table === 'duties' && row.approval_status === 'pending') assertDutyOnce(ctx, scope, user.id, row as Record<string, unknown>, id);
   const deletedAt = String(row.deleted_at);
   // The route already refuses a name that is not a record table; said again here, where the name goes into the SQL.
   if (!RECORD_TABLE_NAMES.includes(table)) throw notFound('No such record type.');
   ctx.db.transaction(() => {
     ctx.db.prepare(`UPDATE ${table} SET deleted_at = NULL, updated_at = ? WHERE id = ?`).run(now(), id);
+    // Leaving a unit takes the person off its tasks and goals, and one in the bin that day is no exception once it is back.
+    if (row.assignee_id && row.unit_id && hasLeftUnit(ctx, row.assignee_id, row.unit_id)) {
+      ctx.db.prepare(`UPDATE ${table} SET assignee_id = NULL, version = version + 1 WHERE id = ?`).run(id);
+    }
     // Back as it was: the requests its deletion closed can be answered again, so they are open again.
     reopenRequests(ctx, table, id, deletedAt, user.id);
   })();
@@ -846,6 +861,7 @@ export function destroyRecords(ctx: AppContext, table: RecordTable, ids: string[
   const each = 'IN (SELECT value FROM json_each(?))';
   destroyLineage(ctx, table, ids, holds);
   forgetImportSnapshots(ctx, table, ids);
+  forgetImportedFiles(ctx, (ctx.db.prepare(`SELECT id FROM attachments WHERE record_table = ? AND record_id ${each}`).all(table, list) as Array<{ id: string }>).map((a) => a.id));
   const attachments = ctx.db.prepare(`DELETE FROM attachments WHERE record_table = ? AND record_id ${each}`).run(table, list).changes;
   const comments = ctx.db.prepare(`DELETE FROM comments WHERE record_table = ? AND record_id ${each}`).run(table, list).changes;
   // Its notices go too: nothing is left to open, and none of them names it again (ADR-0031).
@@ -918,18 +934,50 @@ export function destroyLineage(ctx: AppContext, table: string, ids: string[], ho
     const chain = lineageChain(ctx, table, id, seen);
     if (!chain.length) continue;
     if (chainHeld(holds, chain)) { for (const l of chain) keep.run(at, l.id); continue; }
-    for (const l of chain) removed += remove.run(l.id).changes;
+    // An entry that was imported and has moved since is known to its import as it was then.
+    for (const l of chain) { removed += remove.run(l.id).changes; forgetImportSnapshots(ctx, l.from_table, [l.from_id]); }
   }
   return removed;
 }
 
 /**
- * What an import's undo would write back over a record (ADR-0019) goes when the record is destroyed or anonymized, as its
- * lineage does: nothing restores what disposition took, and the undo keeps such a record as it is.
+ * What is kept of an import once it has gone in (ADR-0019): its counts, its sheets and how they were read, and nothing that
+ * any one record or file in it said. Its results, and what it wrote, are kept beside it for the undo.
+ */
+export function finishedImport(review: Partial<ImportReview>, plan: { rows?: unknown; scanned?: unknown }): { review: string; plan: string } {
+  const { rows: _corrected, scanned: _paths, ...choices } = plan;
+  void _corrected; void _paths;
+  return {
+    review: JSON.stringify({ ...review, rows: [], ...(review.attachments ? { attachments: { ...review.attachments, problems: [] } } : {}) }),
+    plan: JSON.stringify(choices),
+  };
+}
+
+/**
+ * What an import says about a record goes when the record is destroyed or anonymized, as its lineage does: what its undo
+ * would write back over it (the undo keeps such a record as it is, since nothing restores what disposition took), and who
+ * the file said wrote it. An import that went in before its rows were left out still holds each one's title, date and
+ * author, so every finished import of the record's owner is emptied of them, whether it wrote the record or only found it
+ * there. Answers how many updates can no longer be written back.
  */
 export function forgetImportSnapshots(ctx: AppContext, table: string, ids: string[]): number {
   if (!ids.length) return 0;
-  return ctx.db.prepare("UPDATE record_import_origins SET before = NULL WHERE record_table = ? AND action = 'updated' AND record_id IN (SELECT value FROM json_each(?))").run(table, JSON.stringify(ids)).changes;
+  const list = JSON.stringify(ids);
+  const each = 'IN (SELECT value FROM json_each(?))';
+  ctx.db.prepare(`UPDATE record_import_origins SET author = NULL WHERE author IS NOT NULL AND record_table = ? AND record_id ${each}`).run(table, list);
+  const empty = ctx.db.prepare('UPDATE record_imports SET review = ?, plan = ? WHERE id = ?');
+  for (const i of ctx.db.prepare(`SELECT id, review, plan FROM record_imports WHERE status IN ('imported', 'undone') AND review IS NOT NULL AND user_id IN (SELECT user_id FROM ${table} WHERE id ${each})`)
+    .all(list) as Array<{ id: string; review: string; plan: string }>) {
+    let kept = { review: '{}', plan: '{}' };
+    try { kept = finishedImport(JSON.parse(i.review) as Partial<ImportReview>, JSON.parse(i.plan || '{}') as { rows?: unknown; scanned?: unknown }); } catch { /* unreadable, so nothing of it is kept */ }
+    if (kept.review !== i.review || kept.plan !== i.plan) empty.run(kept.review, kept.plan, i.id);
+  }
+  return ctx.db.prepare(`UPDATE record_import_origins SET before = NULL WHERE record_table = ? AND action = 'updated' AND record_id ${each}`).run(table, list).changes;
+}
+
+/** A file an import brought in, once disposition takes it, is no longer named in where the import found it. */
+export function forgetImportedFiles(ctx: AppContext, fileIds: string[]): void {
+  if (fileIds.length) ctx.db.prepare("UPDATE record_import_origins SET source_ref = NULL WHERE record_table = 'attachments' AND record_id IN (SELECT value FROM json_each(?))").run(JSON.stringify(fileIds));
 }
 
 // The field anonymizing writes over first in each movable type (server/services/retention.ts).
@@ -951,7 +999,7 @@ export function sweepLineage(ctx: AppContext, holds: HoldState): number {
     const chain = lineageChain(ctx, start.to_table, start.to_id, seen);
     if (!chain.length || chainHeld(holds, chain)) continue;
     const orphaned = !chain.some((l) => stands(l.from_table, l.from_id) || stands(l.to_table, l.to_id));
-    for (const l of chain) if (orphaned || l.kept_for_hold_at) removed += remove.run(l.id).changes;
+    for (const l of chain) if (orphaned || l.kept_for_hold_at) { removed += remove.run(l.id).changes; forgetImportSnapshots(ctx, l.from_table, [l.from_id]); }
   }
   return removed;
 }
@@ -969,17 +1017,18 @@ export function purgeDeleted(ctx: AppContext, days = 30): { records: number; att
   ctx.db.transaction(() => {
     for (const table of RECORD_TABLE_NAMES) {
       const past = `deleted_at IS NOT NULL AND deleted_at < ?`;
+      const kept = heldRecordsClause(holds, table);
       if (holds.types.has(table)) {
         const held = (ctx.db.prepare(`SELECT COUNT(*) AS n FROM ${table} WHERE ${past}`).get(cutoff) as { n: number }).n;
         if (held) recordDispositionRun(ctx, { actorId: null, recordType: table, disposition: 'destroy', eligible: 0, acted: 0, held, detail: `recycle-bin purge (${days} days): a hold covers this record type` });
         heldTotal += held;
         continue;
       }
-      const held = users.params.length ? (ctx.db.prepare(`SELECT COUNT(*) AS n FROM ${table} WHERE ${past}${users.onlySql}`).get(cutoff, ...users.params) as { n: number }).n : 0;
+      const held = kept.params.length ? (ctx.db.prepare(`SELECT COUNT(*) AS n FROM ${table} WHERE ${past}${kept.onlySql}`).get(cutoff, ...kept.params) as { n: number }).n : 0;
       heldTotal += held;
-      const gone = ctx.db.prepare(`SELECT id FROM ${table} WHERE ${past}${users.sql}`).all(cutoff, ...users.params) as Array<{ id: string }>;
+      const gone = ctx.db.prepare(`SELECT id FROM ${table} WHERE ${past}${kept.sql}`).all(cutoff, ...kept.params) as Array<{ id: string }>;
       if (!gone.length) {
-        if (held) recordDispositionRun(ctx, { actorId: null, recordType: table, disposition: 'destroy', eligible: 0, acted: 0, held, detail: `recycle-bin purge (${days} days): rows of people under hold kept` });
+        if (held) recordDispositionRun(ctx, { actorId: null, recordType: table, disposition: 'destroy', eligible: 0, acted: 0, held, detail: `recycle-bin purge (${days} days): rows of people under hold, and rows they wrote on, kept` });
         continue;
       }
       const destroyed = destroyRecords(ctx, table, gone.map((r) => r.id), holds);
@@ -993,12 +1042,17 @@ export function purgeDeleted(ctx: AppContext, days = 30): { records: number; att
     if (users.params.length) {
       const list = users.params.map(() => '?').join(',');
       keep.push(`uploaded_by IN (${list})`); keepParams.push(...users.params);
-      for (const table of RECORD_TABLE_NAMES) { keep.push(`(record_table = '${table}' AND record_id IN (SELECT id FROM ${table} WHERE user_id IN (${list})))`); keepParams.push(...users.params); }
+      for (const table of RECORD_TABLE_NAMES) {
+        const whole = heldWritingClause(holds, table);
+        keep.push(`(record_table = '${table}' AND record_id IN (SELECT id FROM ${table} WHERE id IS NOT NULL${whole.onlySql}))`); keepParams.push(...whole.params);
+      }
     }
     const guard = keep.length ? ` AND NOT (${keep.join(' OR ')})` : '';
+    // A file taken off a record that stays goes here, so what its import says of where it was found goes here too (ADR-0019).
+    forgetImportedFiles(ctx, (ctx.db.prepare(`SELECT id FROM attachments WHERE deleted_at IS NOT NULL AND deleted_at < ?${guard}`).all(cutoff, ...keepParams) as Array<{ id: string }>).map((a) => a.id));
     attachments += ctx.db.prepare(`DELETE FROM attachments WHERE deleted_at IS NOT NULL AND deleted_at < ?${guard}`).run(cutoff, ...keepParams).changes;
     // A comment its author or a moderator removed goes with the bin too (ADR-0031), unless a hold keeps it: a hold on its
-    // author, on the Marine whose record it is on, or on its record type.
+    // author, on the Marine whose record it is on or whoever wrote that record, or on its record type.
     comments += ctx.db.prepare(`DELETE FROM comments WHERE deleted_at IS NOT NULL AND deleted_at < ? AND kind = 'comment'${guard.replace(/uploaded_by IN/g, 'author_id IN')}`)
       .run(cutoff, ...keepParams).changes;
     sweepLineage(ctx, holds);

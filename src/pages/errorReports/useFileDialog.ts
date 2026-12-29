@@ -9,6 +9,7 @@ import {
   SINGLE_ROLES, guessRole, normalStatus,
   type ColumnRole, type ErrorReportLayout, type ErrorReportPreview, type ErrorReportType, type FiledSnapshot,
 } from '../../../shared/errorReports';
+import { useStepStart } from '@/components/importWizard/useStepStart';
 import { errorKeys } from './shared';
 import { useFocusBack } from './useFocusBack';
 import { FIELDS, HEADING_ROWS, STEPS, guessKey, listed, type Step } from './filing';
@@ -21,6 +22,7 @@ export function useFileDialog(types: ErrorReportType[], initial: { unitId: strin
   const { data: identity } = useIdentity();
   const fileInput = useRef<HTMLInputElement>(null);
   const [step, setStep] = useState<Step>('file');
+  const { start } = useStepStart(step);
   const [busy, setBusy] = useState(false);
   const [unitId, setUnitId] = useState(initial.unitId);
   const [typeId, setTypeId] = useState(types.some((t) => t.id === initial.typeId) ? initial.typeId : types[0]?.id ?? '');
@@ -84,12 +86,19 @@ export function useFileDialog(types: ErrorReportType[], initial: { unitId: strin
     finally { setBusy(false); }
   };
 
+  // The file, sheet and heading row the column choices were made for. While they stand, going back and on again keeps
+  // every choice. Choosing another unit or report means reading a file again, which is another source.
+  const chosenFor = useRef('');
   const toColumns = () => {
-    const from = layout?.columns ?? {};
-    setRoles(Object.fromEntries(headers.map((h) => [h, from[h] ?? guessRole(h)])));
-    const kept = (layout?.key_columns ?? []).filter((k) => headers.includes(k));
-    setKeys(kept.length ? [kept[0], kept[1] ?? ''] : [guessKey(headers), '']);
-    setClosed(layout ? layout.closed_statuses : null);
+    const selection = JSON.stringify([source?.id, sheet?.name, headerRow]);
+    if (selection !== chosenFor.current) {
+      const from = layout?.columns ?? {};
+      setRoles(Object.fromEntries(headers.map((h) => [h, from[h] ?? guessRole(h)])));
+      const kept = (layout?.key_columns ?? []).filter((k) => headers.includes(k));
+      setKeys(kept.length ? [kept[0], kept[1] ?? ''] : [guessKey(headers), '']);
+      setClosed(layout ? layout.closed_statuses : null);
+      chosenFor.current = selection;
+    }
     setStep('columns');
   };
 
@@ -148,7 +157,7 @@ export function useFileDialog(types: ErrorReportType[], initial: { unitId: strin
   };
 
   return {
-    whyId, fileInput, step, setStep, busy, unitId, setUnitId, typeId, setTypeId, asOf, setAsOf, note, setNote, source, inspection, layout, setSheetName,
+    whyId, fileInput, start, step, setStep, busy, unitId, setUnitId, typeId, setTypeId, asOf, setAsOf, note, setNote, source, inspection, layout, setSheetName,
     headerRow, setHeaderRow, keys, setKeys, roles, setRoles, closed, preview, filed, type, errorOf, changed, sheet, headers, twice, pick, toColumns, runPreview,
     toggleClosed, file, why, kept, blocked, titles,
   };

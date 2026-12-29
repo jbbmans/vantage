@@ -9,7 +9,7 @@ import RecordDialog, { missing } from '@/components/RecordDialog';
 import CsvImportDialog from '@/components/CsvImportDialog';
 import MoveRecordDialog from '@/components/MoveRecordDialog';
 import { QueryFailure } from '@/components/QueryFailure';
-import { RefreshFailed } from '@/components/PagedList';
+import { EmptyList, RefreshFailed } from '@/components/PagedList';
 import { ActivityFields, emptyActivity, toActivityDraft, type ActivityDraft } from '@/components/ActivityForm';
 import { DateText, CategoryDot, Table, PageShell } from '@/components/common';
 import DateRangePicker from '@/components/DateRangePicker';
@@ -80,7 +80,7 @@ export default function Records({ embedded }: { embedded?: boolean } = {}) {
           {activeFilters > 0 && <Button size="sm" variant="ghost" onClick={() => clearFilters()}>Clear filters</Button>}
         </div>
         <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
-          <p className={cn('text-xs text-ink-3 transition-opacity', busy && 'opacity-60')} aria-busy={busy || undefined}>{failed ? null : <><span className="fig text-ink">{summary ? formatNumber(summary.count) : pendingValue}</span> entries · <span className="fig text-ink">{summary ? formatDollars(summary.summable_dollars) : pendingValue}</span> summable · <span className="fig text-ink">{summary ? formatNumber(summary.with_outcome) : pendingValue}</span> with an outcome</>}</p>
+          <p className={cn('text-xs text-ink-3 transition-opacity', busy && 'opacity-60')} aria-busy={busy || undefined}>{failed ? null : <><span className="fig text-ink">{summary ? formatNumber(summary.count) : pendingValue}</span> entries · <span className="fig text-ink">{summary ? formatDollars(summary.summable_dollars) : pendingValue}</span> summable · <span className="fig text-ink">{summary ? formatNumber(summary.with_outcome) : pendingValue}</span> with an outcome{summary?.planned ? <> · <span className="fig text-ink">{formatNumber(summary.planned)}</span> planned, not yet counted</> : null}</>}</p>
           {identity?.instance.aiEnabled && (
             <AiAction workflow="record_quality" surface="records" input={{ days: 180 }} label="Coach my entries" onResult={(output, meta) => setCoaching({ output, meta })} />
           )}
@@ -103,13 +103,15 @@ export default function Records({ embedded }: { embedded?: boolean } = {}) {
       ) : failed ? (
         <QueryFailure className="card" error={list.error} what="Activities" onRetry={() => list.refetch()} />
       ) : rows.length === 0 && !list.hasNextPage ? (
-        <div className="card"><EmptyState icon={Search} title={bin ? 'The recycle bin is empty' : anyEntries ? 'Nothing matches those filters' : 'No activities yet'} description={anyEntries ? 'Loosen a filter, or widen the period.' : 'Press N to log your first one, or import a spreadsheet.'} action={anyEntries ? <Button onClick={() => { setQ(''); clearFilters(true); }}>Clear filters</Button> : <Button variant="primary" onClick={() => window.dispatchEvent(new CustomEvent('vantage:open-quick-log', { detail: '' }))}>Log activity</Button>} /></div>
+        <EmptyList list={list}><EmptyState icon={Search} title={bin ? 'The recycle bin is empty' : anyEntries ? 'Nothing matches those filters' : 'No activities yet'} description={anyEntries ? 'Loosen a filter, or widen the period.' : 'Press N to log your first one, or import a spreadsheet.'} action={anyEntries ? <Button onClick={() => { setQ(''); clearFilters(true); }}>Clear filters</Button> : <Button variant="primary" onClick={() => window.dispatchEvent(new CustomEvent('vantage:open-quick-log', { detail: '' }))}>Log activity</Button>} /></EmptyList>
       ) : view === 'list' ? (
         <div className={cn('card transition-opacity', busy && 'opacity-60')} aria-busy={busy || undefined}>
           {stale}
           <Table label="Activities" minWidth={880} head={<><th className="w-24">Date</th><th className="min-w-[18rem]">Entry</th><th className="w-40">{trackMeta(track).areaLabel}</th><th className="w-28 text-right">Qty</th><th className="w-28 text-right">Value</th><th className="w-20">Share</th><th className="w-20 text-right"><Tooltip content={STRENGTH_TOOLTIP}><span>Strength</span></Tooltip></th><th className="w-24"><span className="sr-only">Actions</span></th></>}>
             {rows.map((a) => {
               const s = strengthOf(a);
+              // The cell draws only an icon, so these words are its tooltip and what a screen reader reads.
+              const sharing = a.visibility === 'unit' ? `Shared with ${unitName(identity, a.unit_id, org)}` : 'Only you';
               return (
                 <tr key={a.id} className={cn(a.duplicate && quality === 'duplicates' && 'bg-bad/5')}>
                   <td className="whitespace-nowrap text-xs text-ink-2"><TimeframeText table="activities" row={a} /></td>
@@ -119,7 +121,7 @@ export default function Records({ embedded }: { embedded?: boolean } = {}) {
                   <td className="text-xs text-ink-2"><AreaCell a={a} area={mapAreaToTrack(a.eval_area, track)} suggested={!a.deleted_at && canEditRow(a) ? areaFor(a) : null} busy={tagging === a.id} onTag={(area) => void tagArea(a, area)} /></td>
                   <td className="fig text-right text-xs">{a.quantity != null ? `${formatNumber(a.quantity)} ${a.unit_label || ''}` : ''}</td>
                   <td className="fig text-right text-xs">{a.dollar_amount != null ? formatDollars(a.dollar_amount) : ''}</td>
-                  <td><Tooltip content={a.visibility === 'unit' ? `Shared with ${unitName(identity, a.unit_id, org)}` : 'Only you'}><span className="inline-flex text-ink-3">{a.visibility === 'unit' ? <Users className="h-3.5 w-3.5" /> : <Lock className="h-3.5 w-3.5" />}</span></Tooltip></td>
+                  <td><Tooltip content={sharing}><span className="relative inline-flex text-ink-3">{a.visibility === 'unit' ? <Users className="h-3.5 w-3.5" aria-hidden /> : <Lock className="h-3.5 w-3.5" aria-hidden />}<span className="sr-only">{sharing}</span></span></Tooltip></td>
                   <td className="text-right"><Tooltip content={`Strength ${s} of ${STRENGTH_MAX}. ${STRENGTH_TOOLTIP}`}><span className={cn('fig text-xs', s >= STRENGTH_MAX ? 'text-good' : s >= 3 ? 'text-ink-3' : 'text-warn')}>{s}/{STRENGTH_MAX}</span></Tooltip></td>
                   <td className="text-right"><span className="inline-flex items-center gap-1">{a.deleted_at ? <Button size="xs" variant="soft" onClick={() => restoreRow(a)}><RotateCcw className="h-3 w-3" />Restore</Button> : canEditRow(a) && <><Button size="xs" variant="ghost" onClick={() => setEditing(toActivityDraft(a))} data-tutorial="activity-edit">Edit</Button><Button size="xs" variant="ghost" className="text-ink-3 hover:text-bad" onClick={() => setConfirm(a)} aria-label={`Delete ${a.title}`}><Trash2 className="h-3.5 w-3.5" /></Button></>}</span></td>
                 </tr>
@@ -151,7 +153,7 @@ export default function Records({ embedded }: { embedded?: boolean } = {}) {
         </>
       )}
 
-      <RecordDialog<ActivityDraft> store="activities" open={Boolean(editing)} onOpenChange={(o) => { if (!o) setEditing(null); }} initial={editing ? { ...editing } : null} title={editing?.id ? 'Edit activity' : 'New activity'} noun="Activity" size="lg"
+      <RecordDialog<ActivityDraft> store="activities" open={Boolean(editing)} onOpenChange={(o) => { if (!o) setEditing(null); }} initial={editing} title={editing?.id ? 'Edit activity' : 'New activity'} noun="Activity" size="lg"
         fields={(draft, set, errors) => <ActivityFields draft={draft} set={set} errors={errors} onSavedAs={() => setEditing(null)} />} validate={(d) => (!d.title.trim() ? missing('title', 'A title is required.') : timeframeCheck('activities', d))} onSaved={() => undefined} />
       <ConfirmDialog open={Boolean(confirm)} onOpenChange={(o) => { if (!o) setConfirm(null); }} title="Delete this entry?" body={<>“{confirm?.title}” moves to the recycle bin for 30 days. You can undo right away.</>} onConfirm={() => (confirm ? del(confirm) : undefined)} />
       <CsvImportDialog open={importOpen === '1'} onOpenChange={(o) => setImportOpen(o ? '1' : '')} />

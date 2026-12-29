@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { Save } from 'lucide-react';
 import { Badge, Button, Field, Input, Select, Textarea } from '@/components/ui/primitives';
 import { Dialog } from '@/components/ui/Dialog';
+import { usePending } from '@/lib/useAct';
 import { formatStamp } from '@/lib/utils';
 import { GUIDANCE_SECTIONS, ISSUE_TYPES, SECTIONS, type GuidanceAuthority, type GuidanceSection, type IssueKey } from '../../shared/diagnosisTerms';
 import { provenanceOf } from '../../shared/procedureTypes';
@@ -85,8 +86,8 @@ const AUTHORITY_HINT: Partial<Record<GuidanceAuthority, string>> = {
   validated_sme_workflow: 'A way of working a subject-matter expert validated for this command, not a signed SOP.',
 };
 
-export function GuidanceDialog({ draft, setDraft, authorities, onSave }: {
-  draft: GuidanceDraft | null; setDraft: (d: GuidanceDraft | null) => void; authorities: readonly GuidanceAuthority[]; onSave: (d: GuidanceDraft) => void;
+export function GuidanceDialog({ draft, setDraft, authorities, saving, onSave }: {
+  draft: GuidanceDraft | null; setDraft: (d: GuidanceDraft | null) => void; authorities: readonly GuidanceAuthority[]; saving?: boolean; onSave: (d: GuidanceDraft) => void;
 }) {
   const needsApprover = draft?.authority === 'approved_local_sop' || draft?.authority === 'validated_sme_workflow';
   const ready = Boolean(draft && draft.text.trim() && draft.citation.trim() && (!needsApprover || draft.approved_by.trim()));
@@ -94,7 +95,7 @@ export function GuidanceDialog({ draft, setDraft, authorities, onSave }: {
     <Dialog open={Boolean(draft)} onOpenChange={(o) => { if (!o) setDraft(null); }} size="md"
       title={draft?.supersedes_id ? 'New wording' : 'Put guidance on file'}
       description={draft?.supersedes_id ? 'The new wording is put on file and the old one retired with it. The old one is kept, with who retired it and when.' : 'One short statement about one issue type and one part of a diagnosis, cited so a reader can look it up. It is never edited: a change is a new wording.'}
-      footer={<><Button variant="ghost" onClick={() => setDraft(null)}>Cancel</Button><Button variant="primary" disabled={!ready} onClick={() => draft && onSave(draft)}><Save className="h-4 w-4" />Put on file</Button></>}>
+      footer={<><Button variant="ghost" onClick={() => setDraft(null)}>Cancel</Button><Button variant="primary" loading={saving} disabled={!ready} onClick={() => draft && onSave(draft)}><Save className="h-4 w-4" />Put on file</Button></>}>
       {draft && (
         <div className="space-y-4">
           <Field label="Kind of source" required hint={AUTHORITY_HINT[draft.authority]}>
@@ -132,13 +133,16 @@ export function GuidanceDialog({ draft, setDraft, authorities, onSave }: {
 }
 
 /** Ask for the reason an entry is retired, which is kept with it. */
-export function RetireDialog({ entry, title, action = 'Retire it', onClose, onRetire }: { entry: GuidanceRecord | null; title: string; action?: string; onClose: () => void; onRetire: (reason: string) => void }) {
+export function RetireDialog({ entry, title, action = 'Retire it', onClose, onRetire }: { entry: GuidanceRecord | null; title: string; action?: string; onClose: () => void; onRetire: (reason: string) => Promise<boolean> }) {
   const [reason, setReason] = useState('');
+  const [during, retiring] = usePending(Boolean(entry));
   const close = () => { setReason(''); onClose(); };
+  // It closes once the entry is retired. Refused, it stays with the reason as typed.
+  const retire = async () => { if (await during(() => onRetire(reason.trim()))) close(); };
   return (
     <Dialog open={Boolean(entry)} onOpenChange={(o) => { if (!o) close(); }} size="sm" title={title}
       description="It stops being given to documents. It is kept, with your reason, who retired it and when."
-      footer={<><Button variant="ghost" onClick={close}>Cancel</Button><Button variant="danger" disabled={!reason.trim()} onClick={() => { onRetire(reason.trim()); setReason(''); }}>{action}</Button></>}>
+      footer={<><Button variant="ghost" onClick={close}>Cancel</Button><Button variant="danger" loading={retiring} disabled={!reason.trim()} onClick={retire}>{action}</Button></>}>
       {entry && (
         <div className="space-y-3">
           <p className="text-sm text-ink-2">{entry.text}</p>

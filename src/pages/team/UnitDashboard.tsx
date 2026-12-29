@@ -11,6 +11,7 @@ import { DateText, Table, useParam } from '@/components/common';
 import { keys, useMetrics, useMetricsReport } from '@/lib/queries';
 import { ContributorsDialog, MetricTotalsGrid } from '@/components/MetricTotals';
 import * as api from '@/lib/api';
+import { readFailed } from '@/lib/loadState';
 import { formatDollars, NO_VALUE } from '../../../shared/metrics';
 import { cn, formatRange, todayIso } from '@/lib/utils';
 import DateRangePicker from '@/components/DateRangePicker';
@@ -92,7 +93,7 @@ function UnitAnalyticsPanel({ unitId, section, from, to }: { unitId: string; sec
   const q = useQuery({ queryKey: keys.unitAnalytics(unitId, section, from, to), queryFn: () => api.unitAnalytics(unitId, section, from, to), ...AUDITED_READ });
   const [drill, setDrill] = useState<DrillTarget | null>(null);
   if (q.isPending) return <Skeleton className="h-64" />;
-  if (q.isError) return <div className="card"><QueryFailure error={q.error} onRetry={() => q.refetch()} what="These figures" /></div>;
+  if (readFailed(q) || !q.data) return <div className="card"><QueryFailure error={q.error} onRetry={() => q.refetch()} what="These figures" /></div>;
   const d = q.data;
   const ask = drill ? { from: d.from, to: d.to, visual: drill.visual.id, key: drill.bucket.key, series: drill.series?.key ?? null } : null;
   const at = drill?.series ? drill.visual.series.findIndex((x) => x.key === drill.series!.key) : -1;
@@ -141,7 +142,7 @@ function UnitOutput({ unitId, unitLabel, from, to, canExport, canDetail }: { uni
   const [opened, setOpened] = useState<{ month?: string; category?: string; value: number; outcomes: number; label: string } | null>(null);
   const [allMembers, setAllMembers] = useState(false);
   const membersId = useId();
-  if (dashboard.isError) return <QueryFailure error={dashboard.error} onRetry={() => dashboard.refetch()} what="The unit’s output" />;
+  if (readFailed(dashboard)) return <QueryFailure error={dashboard.error} onRetry={() => dashboard.refetch()} what="The unit’s output" />;
   if (dashboard.isPending || !data) return <Skeleton className="h-64" />;
   const t = data.totals;
   // The server lists only the Marines the reader may see by Marine; the page shows the first of them, and says so.
@@ -171,21 +172,22 @@ function UnitOutput({ unitId, unitLabel, from, to, canExport, canDetail }: { uni
     <div className="space-y-4">
       <div>
         <h3 className="eyebrow mb-2">What the unit produced in this window</h3>
-        <MetricTotalsGrid
+        {unitMetrics.isPending ? <Skeleton className="h-28" /> : readFailed(unitMetrics) ? <QueryFailure error={unitMetrics.error} onRetry={() => unitMetrics.refetch()} what="These figures" /> : <MetricTotalsGrid
           headline={unitMetrics.data?.headline || []}
           tracked={unitMetrics.data?.tracked || []}
           prior={unitMetrics.data?.priorHeadline || []}
           params={unitMetricParams}
           emptyTitle="Nothing measurable shared in this window"
           emptyDescription="Members have shared no entry carrying a quantity, a value, or logged hours."
-        />
+        />}
       </div>
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-3">
         <Stat label="Members" value={t.members} hint={`${t.contributors} shared something`} />
         <Stat label="Outcomes with a result" value={`${t.completeness}%`} hint={t.completeness >= 100 ? 'every one says what came of it' : 'the rest need a result written'} tone={t.completeness < 60 ? 'warn' : undefined} />
         <Stat label="Needs attention" value={t.overdue_tasks + t.counseling_due} hint={`${t.overdue_tasks} overdue tasks, ${t.counseling_due} counselings due`} tone={t.overdue_tasks + t.counseling_due ? 'warn' : 'good'} />
       </div>
-      {months && categories ? (
+      {/* The charts are drawn from the same read as the figures above, which says when it is out or has failed. */}
+      {unitMetrics.isPending || readFailed(unitMetrics) ? null : months && categories ? (
         <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
           <VisualView className="lg:col-span-2" visual={months} onDrill={onMonth} first="Month" actions={picker} />
           <VisualView visual={categories} onDrill={onCategory} first="Category" />
@@ -194,7 +196,7 @@ function UnitOutput({ unitId, unitLabel, from, to, canExport, canDetail }: { uni
         <div className="card"><EmptyState title="Not enough shared outcomes for a chart yet" description="Shared outcomes that carry a quantity, a value or hours will show month by month here." /></div>
       )}
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
-        <Panel title="Readiness and pipeline"><dl className="grid grid-cols-2 gap-2 text-sm">{[['Avg PFT', t.avg_pft ?? NO_VALUE], ['Avg CFT', t.avg_cft ?? NO_VALUE], ['Readiness reported', `${t.readiness_reported}/${t.members}`], ['Active goals', t.active_goals], ['Goals achieved', t.goals_achieved], ['Awards in progress', t.awards_in_progress]].map(([k, v]) => <div key={String(k)} className="rounded-md border border-line px-3 py-2"><dt className="eyebrow">{k}</dt><dd className="fig mt-0.5 font-semibold text-ink">{String(v)}</dd></div>)}</dl></Panel>
+        <Panel title="Readiness and pipeline" subtitle={t.readiness_members < t.members ? 'readiness counts only Marines whose records you may open' : undefined}><dl className="grid grid-cols-2 gap-2 text-sm">{[...(t.readiness_reported == null ? [] : [['Avg PFT', t.avg_pft ?? NO_VALUE], ['Avg CFT', t.avg_cft ?? NO_VALUE], ['Readiness reported', `${t.readiness_reported}/${t.readiness_members}`]]), ['Active goals', t.active_goals], ['Goals achieved', t.goals_achieved], ['Awards in progress', t.awards_in_progress]].map(([k, v]) => <div key={String(k)} className="rounded-md border border-line px-3 py-2"><dt className="eyebrow">{k}</dt><dd className="fig mt-0.5 font-semibold text-ink">{String(v)}</dd></div>)}</dl></Panel>
         <Panel className="lg:col-span-2" title="Members" subtitle={canDetail ? 'open a Marine to see their shared record' : 'member detail requires the Open member records permission'} padded={false}>
           {!members.length ? <EmptyState title={canDetail ? 'No members' : 'Member breakdown hidden'} /> : (
             <>

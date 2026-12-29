@@ -8,6 +8,7 @@ import { clientVisual, VisualView } from '@/components/analytics';
 import { QueryFailure } from '@/components/QueryFailure';
 import { cn, formatStamp } from '@/lib/utils';
 import * as api from '@/lib/api';
+import { readFailed } from '@/lib/loadState';
 import { formatCents } from '../../../shared/money';
 import { formatDate, formatNumber, pluralFormatted } from '../../../shared/metrics';
 import {
@@ -35,7 +36,7 @@ export function Series({ unitId, typeId, overview, onBack, onFile, search, setQu
   const back = <Button variant="ghost" size="sm" onClick={onBack}><ArrowLeft className="h-4 w-4" aria-hidden />All error reports</Button>;
 
   if (result.isPending) return <div className="space-y-3">{back}<Skeleton className="h-96" /></div>;
-  if (result.isError || !result.data) {
+  if (readFailed(result) || !result.data) {
     const missing = (result.error as { status?: number } | null)?.status === 404;
     return (
       <div className="space-y-3">

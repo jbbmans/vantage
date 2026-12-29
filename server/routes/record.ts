@@ -1,4 +1,5 @@
 import { Router } from 'express';
+import { z } from 'zod';
 import { wrap, parse, clientIp } from '../lib/http.ts';
 import { requireAuth } from '../auth/middleware.ts';
 import { scopeFor } from '../authz/scope.ts';
@@ -22,16 +23,19 @@ export const recordRouter = Router();
 recordRouter.use(requireAuth);
 
 recordRouter.get('/summary', wrap((req, res) => {
-  res.json(recordSummary(req.ctx, req.user, parseWindow(zoneOf(req.ctx, req.user), req.query as Record<string, unknown>)));
+  res.json(recordSummary(req.ctx, req.user, scopeFor(req.ctx, req.user, req), parseWindow(zoneOf(req.ctx, req.user), req.query as Record<string, unknown>)));
 }));
 
 recordRouter.get('/practice', wrap((req, res) => res.json({ procedures: proceduresPracticed(req.ctx, req.user.id) } satisfies RecordPractice)));
 
-recordRouter.get('/assigned', wrap((req, res) => res.json(assignedWork(req.ctx, req.user))));
+recordRouter.get('/assigned', wrap((req, res) => res.json(assignedWork(req.ctx, req.user, scopeFor(req.ctx, req.user, req)))));
+
+const contributionsSchema = z.object({ offset: z.coerce.number().int().min(0).max(10_000_000).default(0) });
 
 recordRouter.get('/contributions', wrap((req, res) => {
   const scope = scopeFor(req.ctx, req.user, req);
-  res.json(contributionHistory(req.ctx, req.user, scope, parseWindow(zoneOf(req.ctx, req.user), req.query as Record<string, unknown>)));
+  const { offset } = parse(contributionsSchema, req.query);
+  res.json(contributionHistory(req.ctx, req.user, scope, parseWindow(zoneOf(req.ctx, req.user), req.query as Record<string, unknown>), offset));
 }));
 
 recordRouter.get('/timeline', wrap((req, res) => res.json(recordTimeline(req.ctx, req.user, req.query as Record<string, unknown>))));
@@ -89,13 +93,13 @@ recordRouter.get('/lists/:table', wrap((req, res) => {
   res.json(recordList(req.ctx, req.user, scopeFor(req.ctx, req.user, req), table, recordListQuery(table, req.query), clientIp(req)));
 }));
 
-recordRouter.get('/drafts', wrap((req, res) => res.json(listDrafts(req.ctx, req.user))));
+recordRouter.get('/drafts', wrap((req, res) => res.json(listDrafts(req.ctx, req.user, scopeFor(req.ctx, req.user, req)))));
 recordRouter.post('/drafts/from-work', wrap((req, res) => {
   const scope = scopeFor(req.ctx, req.user, req);
   res.status(201).json(draftFromWork(req.ctx, req.user, scope, String(req.body?.work_item_id || '')));
 }));
-recordRouter.put('/drafts/:id', wrap((req, res) => res.json(updateDraft(req.ctx, req.user, String(req.params.id), req.body))));
-recordRouter.post('/drafts/:id/save', wrap((req, res) => res.status(201).json(saveDraftToRecord(req.ctx, req.user, String(req.params.id)))));
+recordRouter.put('/drafts/:id', wrap((req, res) => res.json(updateDraft(req.ctx, req.user, scopeFor(req.ctx, req.user, req), String(req.params.id), req.body))));
+recordRouter.post('/drafts/:id/save', wrap((req, res) => res.status(201).json(saveDraftToRecord(req.ctx, req.user, scopeFor(req.ctx, req.user, req), String(req.params.id)))));
 recordRouter.delete('/drafts/:id', wrap((req, res) => { deleteDraft(req.ctx, req.user, String(req.params.id)); res.status(204).end(); }));
 
 recordRouter.get('/career', wrap((req, res) => res.json(careerOverview(req.ctx, req.user))));

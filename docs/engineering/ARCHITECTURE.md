@@ -240,16 +240,27 @@ than three people produced.
 
 ## Offline
 
-The service worker (`public/sw.js`) caches the app shell and hashed assets. API calls never touch the cache. Quick Log
-saves that fail with a network error go to an IndexedDB outbox (`src/lib/outbox.ts`) and replay when `online` fires or
-the user taps the queued badge. Duplicate replays are absorbed by the fingerprint unique index
-(`idx_activities_fingerprint`).
+The service worker (`public/sw.js`) caches the app shell and hashed assets. Its install keeps the application's document
+with every script and stylesheet that document names, or fails and leaves the last release's worker and files in place.
+API calls never touch the cache, so Vantage opened without a connection does not reach the signed-in app: it shows
+sign-in with the connection error where that page's code is on the device, and otherwise says the page could not load
+offline. A page already open keeps working. Quick Log saves that fail with a network error go to an IndexedDB outbox
+(`src/lib/outbox.ts`) and replay when the shell opens, when `online` fires or when the user presses Try again now behind
+the queued badge. The browser fires `online` only when it saw the connection go, so while entries wait that the server
+has not refused, the shell also tries when the page is come back to and on a timer, after a minute at first and then
+twice as long each time up to 15 minutes (`useOutboxFlush` in `src/components/shell/hooks.ts`). Those tries are
+background requests, which never keep an idle session alive. Nor does what follows a try by the timer: the usage figures
+go in the background, and the lists the entry changed are read again at the person's next input or return. A 502 to 504
+is no answer, so the entry waits on; any other refusal is kept with the entry until its person tries again or discards
+it. Duplicate replays are absorbed by the fingerprint unique index (`idx_activities_fingerprint`): the entry leaves the
+queue, and the notice counts it apart from those that synced. A queued entry outlasts a session that ends by itself; the
+next sign-out the server answers in that browser empties the queue (VANTAGE-SEC-007).
 
 ## Client conventions
 
 - Pages are under `src/pages`, shared UI in `src/components/ui`, and API and query hooks in `src/lib`.
 - The menu is defined once in `src/config/nav.ts` ([ADR-0016](ADR/0016-information-architecture.md)): Today
-  and Settings, and six groups (Work, Records, Personnel, Training & Development, Reports & Analytics,
+  and Settings, and six groups (Work, Records, Personnel, Training & Development, Evaluations & Reports,
   Administration), with Help at the foot. A page keeps its address when it moves between groups.
 - A screen that is a tab and a screen that is a destination are the same component. A page rendered inside a tab takes
   `embedded`, and `PageShell` in `src/components/common.tsx` is what `embedded` switches: the tab already names the
@@ -270,11 +281,11 @@ centralizing.
 
 ## Tests
 
-- `tests/server/`: node:test, HTTP level, in-memory SQLite. 146 files and about 1,800 tests, including the case model,
-  Record, permission boundaries, MFA, passkeys (mocked), imports, digests, the AI mock, instance export and import, the
+- `tests/server/`: node:test, HTTP level, in-memory SQLite. They cover the case model, Record,
+  permission boundaries, MFA, passkeys (mocked), imports, digests, the AI mock, instance export and import, the
   typed metric engine, workbook parsing, the workbench, typed goals, report provenance, correspondence and connectors,
   the analytics catalog, demo isolation, and migrations from a v7 database.
-- `tests/browser/`: Playwright on the built client, 72 spec files:
+- `tests/browser/`: Playwright on the built client:
   - they cover setup, sign-in, quick log, CSV round-trip, PDF, TOTP, passkeys (CDP virtual authenticator), invites,
     the unit dashboard, counseling, the offline queue, phone layout, metric drill-down, the workbench, Report Studio,
     correspondence and the usage console;

@@ -51,7 +51,7 @@ export function ViewSwitcher({ mobile }: { mobile: boolean }) {
           {/* Named by the words it shows (WCAG 2.5.3, label in name): "Viewing G8, Example Command. Switch view". */}
           <button ref={trigger} type="button" aria-keyshortcuts={keysOn ? 'v' : undefined} data-testid="view-switcher"
             className="group flex w-full items-center gap-2.5 rounded-md px-2 py-1.5 text-left transition-colors hover:bg-rail-active data-[state=open]:bg-rail-active">
-            <span key={view?.id} className="view-badge flex h-7 w-7 shrink-0 items-center justify-center overflow-hidden rounded-md bg-surface text-[10px] font-bold tracking-[0.04em] text-ink ring-1 ring-inset ring-line-strong" aria-hidden>
+            <span key={view?.id} className="view-badge flex h-7 w-7 shrink-0 items-center justify-center overflow-hidden rounded-md bg-surface text-[0.625rem] font-bold tracking-[0.04em] text-ink ring-1 ring-inset ring-line-strong" aria-hidden>
               {mark ? <img src={mark} alt="" className="h-full w-full object-contain p-0.5" /> : badge}
             </span>
             <span key={`${view?.id}-label`} className="view-label min-w-0 flex-1">
@@ -72,7 +72,7 @@ export function ViewSwitcher({ mobile }: { mobile: boolean }) {
                 return (
                   <li key={v.id} style={{ '--i': i } as React.CSSProperties}>
                     <button type="button" role="option" aria-selected={selected} onClick={() => { setView(v.id); setOpen(false); track('view.switched', { depth: Math.min(v.depth, 3), whole: kids > 0 }); }}
-                      className={cn('flex w-full items-center gap-2.5 rounded-sm py-2 pr-2.5 text-left text-sm transition-colors hover:bg-surface-2 focus-visible:bg-surface-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40', selected && 'bg-accent-soft')}
+                      className={cn('flex w-full items-center gap-2.5 rounded-sm py-2 pr-2.5 text-left text-sm transition-colors hover:bg-surface-2 focus-visible:bg-surface-2 focus-visible:-outline-offset-2', selected && 'bg-accent-soft')}
                       style={{ paddingLeft: `${10 + v.depth * 18}px` }}>
                       <span className={cn('flex h-7 w-7 shrink-0 items-center justify-center rounded-md', kids ? 'bg-accent-soft text-accent' : 'bg-surface-3 text-ink-2')}>
                         {kids ? <Building2 className="h-3.5 w-3.5" aria-hidden /> : <Users className="h-3.5 w-3.5" aria-hidden />}

@@ -2,7 +2,7 @@ import Database from 'better-sqlite3';
 import { readFileSync, rmSync } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
 import { loadConfig } from '../server/config.ts';
-import { createContext } from '../server/app.ts';
+import { openForScript } from '../server/start.ts';
 import { hashPassword } from '../server/lib/crypto.ts';
 import { newId, now, slug } from '../server/lib/ids.ts';
 import { claimUnit } from '../server/services/org.ts';
@@ -10,7 +10,7 @@ import { audit } from '../server/services/audit.ts';
 import { writeLineage } from '../server/services/recovery.ts';
 import { readRoster, applyAccounts, type RosterRow } from '../server/services/accountImport.ts';
 import { passwordProblem } from '../shared/password.ts';
-import type { SessionUser } from '../server/context.ts';
+import type { AppContext, SessionUser } from '../server/context.ts';
 import { withPlatform } from '../server/authz/platform.ts';
 import { auditAppendOnlyTriggers, backupDatabase, dropAuditAppendOnlyTriggers } from '../server/db/index.ts';
 import { writeChecksumFile } from '../server/db/copies.ts';
@@ -57,7 +57,8 @@ if (rosterPath) {
 }
 
 const config = loadConfig();
-const ctx = createContext(config);
+let ctx: AppContext;
+try { ctx = openForScript(config); } catch (error) { console.error((error as Error).message); process.exit(1); }
 const { db } = ctx;
 
 if (!flags.has('--no-backup') && db.name !== ':memory:') {
@@ -79,7 +80,7 @@ if (!flags.has('--no-backup') && db.name !== ':memory:') {
   console.log(`Backed up the current database to ${backup} (checked; SHA-256 ${check.sha256}, kept beside it as ${basename(backup)}.sha256)`);
   // A trail that does not verify is the live database's: the copy is kept, and the operator is told it will not restore as it is.
   const trail = check.faults.filter((f) => !broken.includes(f));
-  if (trail.length) console.warn(`${trail.map((f) => f.message).join(' ')} The copy holds what the database holds, but node scripts/restore.ts refuses a trail that does not verify; see Audit integrity in the console before relying on it.`);
+  if (trail.length) console.warn(`${trail.map((f) => f.message).join(' ')} The copy holds what the database holds, but node scripts/restore.ts refuses a trail that does not verify; see Overview → Audit chain in the Vantage Administrator console before relying on it.`);
 }
 
 const tables = (db.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT IN ('meta', 'ranks') AND name NOT LIKE 'sqlite_%'").all() as Array<{ name: string }>).map((t) => t.name);
@@ -110,6 +111,10 @@ try {
   db.pragma('foreign_keys = ON');
 }
 audit(ctx, { actor_id: adminId, action: 'setup', entity: 'instance', unit_id: unitId, detail: `started over from the shell; ${tables.length} tables emptied` });
+// The audit log was emptied: the lineage beside the database notes the new chain at once, so a server still running does
+// not report the old trail missing while a roster is imported, and the next start does not take it for a database
+// replaced behind the service's back (ADR-0014).
+writeLineage(ctx, { force: true });
 console.log(`Erased all accounts, units and records. ${username} is Lead Vantage Administrator, and Lead Unit Manager and leader of ${unitName}. Hand the last two over (docs/deploy-mcen.md).`);
 
 if (roster.length) {
@@ -127,8 +132,6 @@ if (roster.length) {
   }
 }
 
-// The audit log was emptied: the lineage beside the database notes the new chain, so the next start does not take it for
-// a database replaced behind the service's back (ADR-0014).
 writeLineage(ctx, { force: true });
 db.close();
 console.log('Done. Everyone signed in before has been signed out; sign in at the site with the new account.');

@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useToast } from '@/components/ui/toast';
 import { invalidateRecords, useIdentity } from '@/lib/queries';
@@ -22,6 +22,9 @@ export function useAttachmentsPanel(table: api.Store, id: string, canEdit: boole
   const root = useRef<HTMLDivElement>(null);
   const addButton = useRef<HTMLButtonElement>(null);
   const quickInput = useRef<HTMLInputElement>(null);
+  /** How many times the panel has been drawn. Focus moves on what a change drew, never on what was there before it. */
+  const drawn = useRef(0);
+  useLayoutEffect(() => { drawn.current += 1; });
   const [busy, setBusy] = useState<string | null>(null);
   const [draft, setDraft] = useState<AddDraft | null>(null);
   const [errors, setErrors] = useState<FieldErrors>({});
@@ -30,7 +33,7 @@ export function useAttachmentsPanel(table: api.Store, id: string, canEdit: boole
   const [removing, setRemoving] = useState<string | null>(null);
 
   // What is already attached stays readable when attachments are turned off, so the list is read either way.
-  const { data: files, error, isPending } = useQuery({ queryKey: ['attachments', table, id], queryFn: () => api.attachments(table, id), enabled: Boolean(id), retry: false });
+  const { data: files, error, isPending, refetch } = useQuery({ queryKey: ['attachments', table, id], queryFn: () => api.attachments(table, id), enabled: Boolean(id), retry: false });
 
   const rows = files?.attachments ?? [];
   const allowed = files?.allowedTypes ?? [];
@@ -49,10 +52,18 @@ export function useAttachmentsPanel(table: api.Store, id: string, canEdit: boole
    * it: that can be a frame or more after the change, and a control stays disabled until its request has ended. Only
    * while focus is still on the control in the panel it was on, or went with it: someone who has moved on, to another
    * field here or anywhere else, keeps their place there.
+   *
+   * A frame can come before the panel is drawn again, on a busy machine more than now and then. What the panel showed
+   * before the change says nothing about where focus belongs: the control wanted is not there yet, and what stands in
+   * for it is about to go. So nothing is looked for until the panel has been drawn once more. (Before, a file attached
+   * to a training with no other file to remove could leave the keyboard on the panel itself, when a frame came before
+   * Add evidence was drawn again; the browser test of this panel failed that way now and then.)
    */
   const focusOn = (find: () => HTMLElement | null | undefined) => {
     const from = document.activeElement;
+    const before = drawn.current;
     const attempt = (left: number) => requestAnimationFrame(() => {
+      if (drawn.current === before && left > 0) { attempt(left - 1); return; }
       const active = document.activeElement;
       const panel = root.current;
       const stayed = !active || active === document.body || (active instanceof HTMLElement && Boolean(panel) && active.contains(panel))
@@ -151,7 +162,7 @@ export function useAttachmentsPanel(table: api.Store, id: string, canEdit: boole
   };
 
   return {
-    on, evidence, me, root, addButton, quickInput, busy, draft, setDraft, errors, setErrors, editing, setEditing, editErrors, removing, files, error, isPending,
+    on, evidence, me, root, addButton, quickInput, busy, draft, setDraft, errors, setErrors, editing, setEditing, editErrors, removing, files, error, refetch, isPending,
     rows, allowed, maxMb, withheld, full, adding, noun, working, quickAdd, openForm, closeForm, submit, startEdit, closeEdit, saveEdit, askRemove, keep, remove,
   };
 }

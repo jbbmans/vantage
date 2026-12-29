@@ -124,6 +124,9 @@ test('a counselor drafts, shares, finalizes and amends a counseling; its Marine 
   await lead.page.reload();
   await card.getByRole('button', { name: 'Amend…' }).click();
   const amend = lead.page.getByRole('dialog', { name: 'Amend counseling' });
+  // A field with the asterisk is read out as required, and one without is not.
+  await expect(amend.getByLabel('Why it is amended')).toHaveAttribute('aria-required', 'true');
+  await expect(amend.getByLabel('Goals set')).not.toHaveAttribute('aria-required');
   await amend.getByRole('button', { name: 'Amend' }).click();
   await expect(amend.getByRole('alert')).toContainText('Nothing in the counseling changed.');
   // Checked on a tall screen, where the whole form shows: axe reads a label scrolled out of a dialog's view as no label.
@@ -211,6 +214,129 @@ test('a counselor drafts, shares, finalizes and amends a counseling; its Marine 
   await page.setViewportSize({ width: 390, height: 844 });
   await page.keyboard.press('Escape');
   await noSidewaysScroll(page, 'the counseling list at 390px');
+  await lead.context.close();
+});
+
+test('an amendment asks before its words are lost, and an untouched one closes at once', async ({ page, browser }) => {
+  test.setTimeout(90_000);
+  const lead = await leader(browser);
+  const id = await marine(page, lead.page);
+  const summary = `Quarterly on the open travel cards ${unique('s')}`;
+  const made = await lead.page.request.post('/api/records/counselings', { headers: H, data: { user_id: id, unit_id: 'G8', visibility: 'unit', summary, date: '2026-11-01', type: 'monthly', stage: 'final' } });
+  expect(made.ok(), await made.text()).toBeTruthy();
+  await lead.page.setViewportSize({ width: 390, height: 844 });
+  await lead.page.goto(`/team/${id}?tab=counseling`);
+  const card = lead.page.locator('article').filter({ hasText: summary });
+  const amend = lead.page.getByRole('dialog', { name: 'Amend counseling' });
+  const leave = lead.page.getByRole('dialog', { name: 'Keep what you wrote?' });
+  await card.getByRole('button', { name: 'Amend…' }).click();
+  await expect(amend).toBeVisible();
+  await lead.page.keyboard.press('Escape');
+  await expect(lead.page.getByRole('dialog')).toHaveCount(0);
+
+  await card.getByRole('button', { name: 'Amend…' }).click();
+  await amend.getByLabel('Goals set').fill('Close both by the 20th.');
+  await lead.page.keyboard.press('Escape');
+  await expect(leave).toContainText('Your changes to this counseling are not saved.');
+  await leave.getByRole('button', { name: 'Keep editing' }).click();
+  await expect(amend.getByLabel('Goals set')).toHaveValue('Close both by the 20th.');
+  await amend.getByRole('button', { name: 'Cancel' }).click();
+  await leave.getByRole('button', { name: 'Discard changes' }).click();
+  await expect(lead.page.getByRole('dialog')).toHaveCount(0);
+  await lead.context.close();
+});
+
+test('an amendment refused for a field takes the counselor to that field, and says it once', async ({ page, browser }) => {
+  test.setTimeout(90_000);
+  const lead = await leader(browser);
+  const id = await marine(page, lead.page);
+  const summary = `Monthly on the open MIPRs ${unique('s')}`;
+  const made = await lead.page.request.post('/api/records/counselings', { headers: H, data: { user_id: id, unit_id: 'G8', visibility: 'unit', summary, date: '2026-11-01', type: 'monthly', stage: 'final' } });
+  expect(made.ok(), await made.text()).toBeTruthy();
+  await lead.page.setViewportSize({ width: 390, height: 844 });
+  await lead.page.goto(`/team/${id}?tab=counseling`);
+  await lead.page.locator('article').filter({ hasText: summary }).getByRole('button', { name: 'Amend…' }).click();
+  const amend = lead.page.getByRole('dialog', { name: 'Amend counseling' });
+  await amend.getByLabel('Summary').fill('');
+  await amend.getByLabel('Why it is amended').fill('The summary named the wrong month.');
+  await amend.getByRole('button', { name: 'Amend' }).click();
+  await expect(amend.getByLabel('Summary')).toBeFocused();
+  await expect(amend.getByLabel('Summary')).toBeInViewport();
+  await expect(amend.getByRole('alert')).toHaveCount(1);
+  await expect(amend.getByRole('alert')).toContainText('A summary is required.');
+
+  await amend.getByLabel('Summary').fill('Monthly on the MIPRs still open in October.');
+  await amend.getByLabel('Why it is amended').fill('');
+  await amend.getByRole('button', { name: 'Amend' }).click();
+  await expect(amend.getByLabel('Why it is amended')).toBeFocused();
+  await expect(amend.getByRole('alert')).toHaveCount(1);
+
+  // The server's own refusal of a field goes to that field too; one that names no field here is said below the form.
+  await amend.getByLabel('Why it is amended').fill('The summary named the wrong month.');
+  const refuse = (fieldErrors: Record<string, string>) => lead.page.route('**/api/records/counselings/*/amend', (route) => route.fulfill({ status: 400, contentType: 'application/json', body: JSON.stringify({ error: 'That amendment was refused.', fieldErrors }) }), { times: 1 });
+  await refuse({ goals_set: 'Too long.' });
+  await amend.getByRole('button', { name: 'Amend' }).click();
+  await expect(amend.getByLabel('Goals set')).toBeFocused();
+  await expect(amend.getByRole('alert')).toHaveText('Too long.');
+  await refuse({ stage: 'Not now.' });
+  await amend.getByRole('button', { name: 'Amend' }).click();
+  await expect(amend.getByRole('alert')).toHaveText('Not now.');
+  await lead.context.close();
+});
+
+test('a counselor keeps the signed worksheet with a final counseling, and its Marine opens it and cannot remove it', async ({ page, browser }) => {
+  test.setTimeout(90_000);
+  const lead = await leader(browser);
+  const id = await marine(page, lead.page);
+  const summary = `Initial counseling on the approving official role ${unique('s')}`;
+  const made = await lead.page.request.post('/api/records/counselings', { headers: H, data: { user_id: id, unit_id: 'G8', visibility: 'unit', summary, date: '2026-11-01', type: 'initial', stage: 'final' } });
+  expect(made.ok(), await made.text()).toBeTruthy();
+  const link = `/career/counseling?open=${(await made.json()).id}`;
+
+  await lead.page.goto(link);
+  const view = lead.page.getByRole('dialog', { name: /counseling/i });
+  const files = view.getByRole('group', { name: 'Files' });
+  await expect(files).toContainText('No files yet.');
+  await expect(view).not.toContainText('managed by the leader who recorded it');
+  await files.locator('input[type=file]').setInputFiles({ name: 'signed-worksheet.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.7\n% synthetic signed worksheet\ntrailer<<>>\n%%EOF\n') });
+  await toast(lead.page, 'Attached signed-worksheet.pdf.');
+  await expect(files.getByRole('link', { name: 'signed-worksheet.pdf' })).toBeVisible();
+  await expect(files.getByRole('button', { name: 'Remove signed-worksheet.pdf' })).toBeVisible();
+  expect(await axe(lead.page), 'a counseling with its signed worksheet').toEqual([]);
+
+  await page.goto(link);
+  const theirs = page.getByRole('dialog', { name: /counseling/i }).getByRole('group', { name: 'Files' });
+  await expect(theirs.getByRole('link', { name: 'signed-worksheet.pdf' })).toBeVisible();
+  await expect(theirs.getByRole('button')).toHaveCount(0);
+  await lead.context.close();
+});
+
+test('a worksheet prints the same whether its reader set Text size to Standard or Large', async ({ page, browser }) => {
+  test.setTimeout(90_000);
+  const lead = await leader(browser);
+  const id = await marine(page, lead.page);
+  const words = 'Traced every open obligation to its source document and closed the ones past due. ';
+  const made = await lead.page.request.post('/api/records/counselings', { headers: H, data: { user_id: id, unit_id: 'G8', visibility: 'unit', summary: words.repeat(5), strengths: words.repeat(4), improvements: words.repeat(4), goals_set: words.repeat(4), date: '2026-11-01', type: 'monthly', stage: 'final' } });
+  expect(made.ok(), await made.text()).toBeTruthy();
+  const link = `/career/counseling/${(await made.json()).id}/print`;
+  const printed = async (textSize: 'standard' | 'large') => {
+    const saved = await page.request.put('/api/me/prefs', { headers: H, data: { textSize } });
+    expect(saved.ok(), await saved.text()).toBeTruthy();
+    await page.goto(link);
+    await expect(page.getByRole('heading', { level: 1, name: 'COUNSELING WORKSHEET' })).toBeVisible();
+    await expect.poll(() => page.evaluate(() => document.documentElement.getAttribute('data-text-size'))).toBe(textSize === 'large' ? 'large' : null);
+    await page.emulateMedia({ media: 'print' });
+    const paper = await page.evaluate(() => ({
+      root: getComputedStyle(document.documentElement).fontSize,
+      words: getComputedStyle(document.querySelector('.cw-narrative')!).fontSize,
+      height: document.querySelector('.report-print')!.getBoundingClientRect().height,
+    }));
+    await page.emulateMedia({ media: 'screen' });
+    return paper;
+  };
+  const standard = await printed('standard');
+  expect(standard.root).toBe('16px');
+  expect(await printed('large'), 'the form takes the same paper').toEqual(standard);
   await lead.context.close();
 });
 

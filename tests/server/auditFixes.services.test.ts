@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs';
 import { startApp, enroll, today, type TestApp } from './helpers.ts';
 import { parseEml } from '../../server/lib/eml.ts';
 import { composeDigest } from '../../server/services/digest.ts';
+import { reconcileInterruptedJobs, storedBytesFor } from '../../server/services/intake.ts';
 import { parseRoster, planSync, applySync } from '../../server/services/personnel.ts';
 import { audit } from '../../server/services/audit.ts';
 import { buildPersonalExportZip } from '../../server/services/personalExport.ts';
@@ -80,6 +81,25 @@ test('B22: the same .eml imported twice is one thread, and a reply joins the thr
   assert.notEqual(theirs.body.thread.id, first.body.thread.id);
 });
 
+test('a reply asked to be private stays with the person who imported it, though it answers a thread the unit reads', async () => {
+  const send = (raw: Buffer, visibility: string) => app.call('POST', '/api/correspondence/messages/import', { token: op.token, raw, headers: { 'content-type': 'message/rfc822', 'x-unit-id': 'G8', 'x-visibility': visibility } });
+  const message = (id: string, answers: string | null, body: string) => eml(['From: "Vendor" <ap@vendor.com>', 'To: bolger@example.mil', 'Subject: Invoice 5120', `Message-ID: <${id}@vendor.com>`,
+    ...(answers ? [`In-Reply-To: <${answers}@vendor.com>`] : []), 'Date: Fri, 2 Oct 2026 10:00:00 -0400'], body);
+  const held = (id: string) => (app.ctx.db.prepare('SELECT COUNT(*) AS n FROM thread_messages WHERE thread_id = ?').get(id) as { n: number }).n;
+
+  const shared = await send(message('inv5120', null, 'Please see attached.'), 'unit');
+  assert.equal(shared.body.thread.visibility, 'unit', JSON.stringify(shared.body));
+  const mine = await send(message('inv5120-2', 'inv5120', 'For you only.'), 'private');
+  assert.equal(mine.status, 201, JSON.stringify(mine.body));
+  assert.equal(mine.body.created, true);
+  assert.deepEqual({ owner: mine.body.thread.owner_id, visibility: mine.body.thread.visibility }, { owner: op.id, visibility: 'private' });
+  assert.equal(held(shared.body.thread.id), 1, 'nothing was added where the unit reads');
+
+  // A private reply still joins a private thread of the person's own.
+  const next = await send(message('inv5120-3', 'inv5120-2', 'And this.'), 'private');
+  assert.deepEqual({ created: next.body.created, thread: next.body.thread.id }, { created: false, thread: mine.body.thread.id });
+});
+
 test('B9: the weekly digest counts every overdue task, not just the five it lists', async () => {
   for (let i = 0; i < 9; i += 1) {
     const r = await app.call('POST', '/api/records/tasks', { token: op.token, body: { title: `Overdue task ${i}`, due_date: `2026-01-0${i + 1}`, status: 'active' } });
@@ -125,6 +145,65 @@ test('B11: a private import never lands in a unit, so preview and commit agree; 
   assert.equal(shared.body.keys.length, 2);
   const job = app.ctx.db.prepare("SELECT status FROM import_jobs WHERE user_id = ? AND visibility = 'unit' ORDER BY created_at DESC LIMIT 1").get(op.id) as { status: string };
   assert.equal(job.status, 'failed');
+});
+
+test('B11c: an import that failed is not answered as done when it is tried again; the retry runs', async () => {
+  // The state B11 left: G8 holds another Marine's N0001 and N0002, so a shared import of them is refused.
+  const retry = { 'idempotency-key': 'retry-after-clash' };
+  const source = await uploadUmt(op.token, 'G8', 'unit');
+  const first = await app.call('POST', '/api/work/imports', { token: op.token, headers: retry, body: umtPlan(source, 'G8', 'unit') });
+  assert.equal(first.status, 409, JSON.stringify(first.body));
+  // The import button pressed again: the same request, refused for the same reason. It used to come back 201 with the
+  // failed job, which the wizard showed as finished with nothing imported.
+  const again = await app.call('POST', '/api/work/imports', { token: op.token, headers: retry, body: umtPlan(source, 'G8', 'unit') });
+  assert.equal(again.status, 409, JSON.stringify(again.body));
+  assert.equal(again.body.code, 'import_key_conflict');
+  // Then what the refusal advises, in the same wizard and so under the same key: import privately. It runs.
+  const alone = await app.call('POST', '/api/work/imports', { token: op.token, headers: retry, body: umtPlan(await uploadUmt(op.token, 'G8', 'private'), 'G8', 'private') });
+  assert.equal(alone.status, 201, JSON.stringify(alone.body));
+  assert.equal(alone.body.status, 'completed');
+  assert.equal(alone.body.unchanged_rows, 2, 'the two rows this Marine already holds privately');
+  // A finished import asked for again is still answered with the job it made, once.
+  const replay = await app.call('POST', '/api/work/imports', { token: op.token, headers: retry, body: umtPlan(await uploadUmt(op.token, 'G8', 'private'), 'G8', 'private') });
+  assert.equal(replay.status, 201);
+  assert.equal(replay.body.id, alone.body.id);
+  const failed = app.ctx.db.prepare("SELECT COUNT(*) AS n FROM import_jobs WHERE user_id = ? AND status = 'failed' AND idempotency_key IS NOT NULL").get(op.id) as { n: number };
+  assert.equal(failed.n, 0, 'a failed job holds no key a retry could be answered with');
+});
+
+test('B11d: an import the restart found unfinished runs when it is tried again from the same wizard', async () => {
+  // What a restart in the middle of an import leaves: a job still marked running, holding the request's retry key.
+  const job = app.ctx.db.prepare("SELECT id FROM import_jobs WHERE user_id = ? AND status = 'failed' ORDER BY created_at DESC LIMIT 1").get(op.id) as { id: string };
+  app.ctx.db.prepare("UPDATE import_jobs SET status = 'running', idempotency_key = ? WHERE id = ?").run(`${op.id}:after-restart`, job.id);
+  assert.equal(reconcileInterruptedJobs(app.ctx), 1);
+  // Its message says to run it again. The wizard still open in the browser sends the key it has had all along.
+  const again = await app.call('POST', '/api/work/imports', { token: op.token, headers: { 'idempotency-key': 'after-restart' }, body: umtPlan(await uploadUmt(op.token, 'G8', 'private'), 'G8', 'private') });
+  assert.equal(again.status, 201, JSON.stringify(again.body));
+  assert.notEqual(again.body.id, job.id, 'a new job, not the interrupted one handed back');
+  assert.equal(again.body.status, 'completed');
+});
+
+test('an upload whose scan a restart cut off is cleared at the start, unless something refers to it or a hold keeps it', () => {
+  const at = new Date().toISOString();
+  const put = app.ctx.db.prepare(`INSERT INTO source_files (id, user_id, filename, content_type, kind, byte_size, sha256, scan_status, content, created_at)
+    VALUES (?, ?, 'tracker.csv', 'text/csv', 'delimited', ?, 'x', ?, zeroblob(8), ?)`);
+  const left = () => (app.ctx.db.prepare("SELECT id FROM source_files WHERE id LIKE 'cut-%' ORDER BY id").all() as Array<{ id: string }>).map((r) => r.id);
+  const held = storedBytesFor(app.ctx, bravo.id);
+  put.run('cut-unread', bravo.id, 1000, 'quarantined', at);
+  put.run('cut-clean', bravo.id, 8, 'clean', at);
+  put.run('cut-used', bravo.id, 8, 'quarantined', at);
+  app.ctx.db.prepare("INSERT INTO import_jobs (id, source_file_id, user_id, sheet_name, status, created_at, updated_at) VALUES ('cut-job', 'cut-used', ?, 'Sheet1', 'failed', ?, ?)").run(bravo.id, at, at);
+  // A hold on the person keeps what they sent, as it does when a source's bytes are released.
+  app.ctx.db.prepare("INSERT INTO legal_holds (id, scope, subject_id, reason, placed_by, placed_at) VALUES ('cut-hold', 'user', ?, 'Preserve pending review', ?, ?)").run(bravo.id, op.id, at);
+  assert.equal(reconcileInterruptedJobs(app.ctx), 0);
+  assert.deepEqual(left(), ['cut-clean', 'cut-unread', 'cut-used']);
+
+  app.ctx.db.prepare("UPDATE legal_holds SET released_at = ? WHERE id = 'cut-hold'").run(at);
+  assert.equal(reconcileInterruptedJobs(app.ctx), 0, 'the count stays the imports it settled');
+  assert.deepEqual(left(), ['cut-clean', 'cut-used']);
+  assert.equal(storedBytesFor(app.ctx, bravo.id), held + 16, 'and it no longer counts toward the person’s limit');
+  app.ctx.db.prepare("DELETE FROM import_jobs WHERE id = 'cut-job'").run();
+  app.ctx.db.prepare("DELETE FROM source_files WHERE id LIKE 'cut-%'").run();
 });
 
 test('B11b: a different report keyed by the same document number does not overwrite the case; a re-export of the same report still updates it', async () => {

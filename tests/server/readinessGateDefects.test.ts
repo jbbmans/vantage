@@ -105,6 +105,35 @@ test('team workload, and its report and export, read the units beneath only wher
   assert.equal((leader.body.members as Array<{ id: string; assigned: number }>).find((m) => m.id === kid.id)?.assigned, 1);
 });
 
+test('each document a leader’s workload lists says whether the leader may open it: a team’s own documents open to that team', async () => {
+  // Whoever creates a unit is a member of it, so this leader is another: G8's, with a role that reaches down to FISCAL.
+  const role = await app.call('POST', '/api/org/roles', { token: op.token, body: { unit_id: 'G8', name: 'Staff Lead', position: 50, permissions: PERMISSIONS.VIEW_UNIT | PERMISSIONS.VIEW_RECORDS } });
+  assert.equal(role.status, 201, JSON.stringify(role.body));
+  const u = await app.register('stafflead');
+  await enroll(app, op.token, 'G8', u.id);
+  assert.equal((await app.call('POST', `/api/org/team/${u.id}/roles`, { token: op.token, body: { role_id: role.body.id, unit_id: 'G8' } })).status, 200);
+  const lead = (await app.login('stafflead')).body.token as string;
+  const late = async (unit_id: string) => {
+    const made = await app.call('POST', '/api/work/items', { token: op.token, body: { title: `${unit_id} late case`, unit_id, visibility: 'unit', due_date: day(-9) } });
+    assert.equal(made.status, 201, JSON.stringify(made.body));
+    return made.body.id as string;
+  };
+  const theirs = await late('FISCAL');
+  const ours = await late('G8');
+
+  const read = await app.call('GET', '/api/work/workload?unit_id=G8', { token: lead });
+  assert.equal(read.status, 200, JSON.stringify(read.body));
+  for (const list of ['unassigned', 'attention'] as const) {
+    const rows = read.body[list] as Array<{ id: string; title: string; open?: boolean }>;
+    assert.equal(rows.find((r) => r.id === theirs)?.open, false, `${list}: the team’s document is listed, and marked as not the leader’s to open`);
+    assert.equal(rows.find((r) => r.id === ours)?.open, true, `${list}: the leader’s own unit’s document opens`);
+    for (const r of rows) {
+      const page = await app.call('GET', `/api/work/items/${r.id}`, { token: lead });
+      assert.equal(page.status, r.open ? 200 : 403, `${list}: ${r.title} answers as it was marked`);
+    }
+  }
+});
+
 test('a unit-measured goal reads the units beneath only where its setter does, and its contributors only where their reader does', async () => {
   const goal = (token: string, visibility: 'private' | 'unit') => app.call('POST', '/api/records/goals', {
     token, body: { title: 'G8 obligations', status: 'active', visibility, unit_id: 'G8', measure_scope: 'unit', metric_id: 'money:obligated', direction: 'increase', target_value: 1, period_start: day(-30), period_end: day(30), filters: { user_id: kid.id } },
@@ -452,16 +481,21 @@ test('an archive is taken only by a fresh instance: one account, one Unit Instan
     for (const [what, prepare] of [
       ['a training on file', async (t: TestApp, token: string) => { assert.equal((await t.call('POST', '/api/records/trainings', { token, body: { title: 'Annual training', date: day(-5) } })).status, 201); }],
       ['a second Unit Instance', async (t: TestApp, token: string) => { assert.equal((await t.call('POST', '/api/platform/orgs', { token, body: { name: 'Example Command G-1', code: 'G1' } })).status, 201); }],
+      ['a document in the queue', async (t: TestApp, token: string) => { assert.equal((await t.call('POST', '/api/work/items', { token, body: { unit_id: 'G8', title: 'Unmatched disbursement', reference: 'SYN-FRESH-1' } })).status, 201); }],
+      ['a report draft', async (t: TestApp, token: string) => { assert.equal((await t.call('POST', '/api/studio/reports', { token, body: { title: 'Quarterly input', period_start: day(-30), period_end: day(-1) } })).status, 201); }],
     ] as const) {
       const busy = await startApp();
       try {
         const busyOp = await busy.setupOperator();
         await prepare(busy, busyOp.token);
         const before = (busy.ctx.db.prepare('SELECT COUNT(*) AS n FROM audit_log').get() as { n: number }).n;
+        const work = () => ['work_items', 'work_events', 'report_drafts'].map((table) => (busy.ctx.db.prepare(`SELECT COUNT(*) AS n FROM ${table}`).get() as { n: number }).n);
+        const held = work();
         const res = await busy.call('POST', '/api/platform/import', { token: busyOp.token, body: archive });
         assert.equal(res.status, 400, `${what}: ${res.text.slice(0, 200)}`);
         assert.match(String(res.body.error), /fresh instance/, what);
         assert.ok((busy.ctx.db.prepare('SELECT COUNT(*) AS n FROM audit_log').get() as { n: number }).n >= before, `${what}: its trail is kept`);
+        assert.deepEqual(work(), held, `${what}: its queue, case history and drafts are kept`);
       } finally { await busy.close(); }
     }
   } finally { await source.close(); }
@@ -993,9 +1027,67 @@ test('an SMTP_URL whose sign-in holds a % that starts no escape stops the start 
   assert.equal(refusal({ ...smtp, SMTP_URL: 'smtps://mailer:50%25off@relay.example.mil:465' }), null);
   assert.deepEqual(tlsOnlyTransport('smtps://mailer:50%25off@relay.example.mil:465').auth, { user: 'mailer', pass: '50%off' });
   assert.doesNotThrow(() => tlsOnlyTransport('smtps://mailer:50%off@relay.example.mil:465'), 'the transport never throws on what the start would refuse');
-  // 0 keeps uploaded workbooks until their owners remove them.
+  // 0 keeps uploaded workbooks for good.
   assert.equal(refusal({ ...MCEN_ENV, VANTAGE_INTAKE_RETAIN_DAYS: '0' }), null);
   assert.equal(loadConfig({ ...TEST_ENV, VANTAGE_INTAKE_RETAIN_DAYS: '0' } as NodeJS.ProcessEnv).intake.retainDays, 0);
+});
+
+test('a mail relay that accepts the connection and says nothing is given up on in seconds, and one that greets may be quiet while it scans', async (t) => {
+  const { createServer } = await import('node:net');
+  const { createMailer, relayTransport, tlsOnlyTransport } = await import('../../server/services/email.ts');
+  const limits = { connectionTimeout: 15_000, greetingTimeout: 15_000, socketTimeout: 120_000 };
+  const { connectionTimeout, greetingTimeout, socketTimeout } = tlsOnlyTransport('smtp://relay.example.mil:587');
+  assert.deepEqual({ connectionTimeout, greetingTimeout, socketTimeout }, limits);
+  const outside = (query: string) => {
+    const options = relayTransport(`smtp://relay.example.com:25${query}`).options as Partial<typeof limits>;
+    return { connectionTimeout: options.connectionTimeout, greetingTimeout: options.greetingTimeout, socketTimeout: options.socketTimeout };
+  };
+  assert.deepEqual(outside(''), limits);
+  // The connection limit runs on through the greeting, so an address that names only a longer greeting gets room for it.
+  assert.deepEqual(outside('?greetingTimeout=60000'), { ...limits, connectionTimeout: 75_000, greetingTimeout: 60_000 });
+  assert.deepEqual(outside('?greetingTimeout=60000&connectionTimeout=20000'), { ...limits, connectionTimeout: 20_000, greetingTimeout: 60_000 }, 'a connection limit in the address wins');
+  assert.equal(outside('?greetingTimeout=soon').connectionTimeout, 15_000, 'a greeting that is no number adds nothing');
+  // An address that names no relay still stops the start, as it did: nothing is guessed from it.
+  assert.throws(() => relayTransport('relay.example.com:25'));
+  const held: Array<{ destroy: () => void }> = [];
+  const silent = createServer((sock) => { held.push(sock); sock.on('error', () => {}); });
+  await new Promise<void>((r) => silent.listen(0, '127.0.0.1', () => r()));
+  const url = `smtp://127.0.0.1:${(silent.address() as { port: number }).port}`;
+  const app = await startApp({ VANTAGE_EMAIL_PROVIDER: 'smtp', SMTP_URL: url });
+  try {
+    // Outside MCEN the address's own settings are kept, and win over these limits.
+    assert.deepEqual(relayTransport(`${url}?ignoreTLS=true&connectionTimeout=900&greetingTimeout=400&tls.rejectUnauthorized=false`).options, { ...relayTransport(url).options, ignoreTLS: true, connectionTimeout: 900, greetingTimeout: 400, tls: { rejectUnauthorized: false } });
+    // The clock is wound by hand, so fifteen seconds take none: twenty are allowed, and the library's own limit is thirty.
+    t.mock.timers.enable({ apis: ['setTimeout'] });
+    const turn = () => new Promise<void>((r) => { setImmediate(r); });
+    const start = async (email: { requireTls: boolean; smtpUrl: string }) => {
+      const mailer = createMailer({ ...app.ctx.config, email: { ...app.ctx.config.email, ...email } }, app.ctx.db);
+      const before = held.length;
+      let sent: { ok: boolean } | null = null;
+      void mailer.send({ to: 'pat.example@example.mil', subject: 'Invitation', text: 'Join', html: '<p>Join</p>', kind: 'invite' }).then((r) => { sent = r; });
+      while (held.length === before) await turn();
+      /** What came of the message once this many more seconds have gone by: null while the relay is still waited for. */
+      return async (seconds: number) => {
+        for (let second = 0; second < seconds && !sent; second += 1) { for (let i = 0; i < 20; i += 1) await turn(); t.mock.timers.tick(1000); }
+        for (let i = 0; i < 20 && !sent; i += 1) await turn();
+        return sent as { ok: boolean } | null;
+      };
+    };
+    for (const requireTls of [false, true]) {
+      const after = await start({ requireTls, smtpUrl: url });
+      assert.equal((await after(20))?.ok, false, `given up on within twenty seconds (TLS required: ${requireTls})`);
+    }
+    // A relay whose address allows it a minute to greet is given the minute, and no more.
+    const after = await start({ requireTls: false, smtpUrl: `${url}?greetingTimeout=60000` });
+    assert.equal(await after(50), null, 'still waited for at fifty seconds');
+    assert.equal((await after(20))?.ok, false, 'given up on after its minute');
+    assert.deepEqual(app.ctx.db.prepare("SELECT status FROM email_log WHERE kind = 'invite'").pluck().all(), ['failed', 'failed', 'failed']);
+  } finally {
+    t.mock.timers.reset();
+    for (const sock of held) sock.destroy();
+    await app.close();
+    await new Promise<void>((r) => silent.close(() => r()));
+  }
 });
 
 // Database copies and restores (ADR-0040)

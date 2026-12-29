@@ -1,7 +1,7 @@
 import { Info } from 'lucide-react';
 import { Button, Badge, Progress } from '@/components/ui/primitives';
 import { DateText, StatusBadge } from '@/components/common';
-import { formatNumber, formatDollars } from '../../../shared/metrics';
+import { goalFigure, goalNumber } from '../../../shared/metrics';
 import { daysUntil } from '../../../shared/evaluationTracks';
 import { canonicalMetricId, goalPace, type Pace } from '../../../shared/metricEngine';
 import { humanize, cn } from '@/lib/utils';
@@ -13,10 +13,6 @@ const PACE: Record<Pace, { label: string; tone: string }> = {
   on: { label: 'On pace', tone: 'text-ink-2' },
   behind: { label: 'Behind pace', tone: 'text-warn' },
 };
-
-// "21 of 30 UMTs", "60 of 100% complete": the unit once, on the target, and a percent sign against its number.
-const bare = (g: { metric_id?: string | null }, n: number) => (String(g.metric_id || '').startsWith('money:') ? formatDollars(n) : formatNumber(n));
-const format = (g: { metric_id?: string | null; unit_label?: string | null }, n: number) => (String(g.metric_id || '').startsWith('money:') || !g.unit_label ? bare(g, n) : `${formatNumber(n)}${String(g.unit_label).startsWith('%') ? '' : ' '}${g.unit_label}`);
 
 type GoalsPage = ReturnType<typeof useGoalsPage>;
 type Props = Pick<GoalsPage, 'canEditRow' | 'setCounted' | 'setDraft' | 'setConfirm'> & { g: GoalsPage['list'][number] };
@@ -51,8 +47,8 @@ export function GoalCard({ g, canEditRow, setCounted, setDraft, setConfirm }: Pr
         <div className="flex items-baseline justify-between text-sm">
           <span className="fig font-semibold text-ink">
             {g.target_value != null && g.direction !== 'completion'
-              ? <>{bare(g, p.current)}<span className="font-normal text-ink-3"> of {format(g, Number(g.target_value))}</span></>
-              : format(g, p.current)}
+              ? <>{goalNumber(g, p.current)}<span className="font-normal text-ink-3"> of {goalFigure(g, Number(g.target_value))}</span></>
+              : goalFigure(g, p.current)}
           </span>
           <span className="fig text-xs text-ink-3">
             {pace && <span className={cn('font-medium', PACE[pace.pace].tone)} title={`${Math.round(p.percent)}% done with ${pace.expected}% of the period gone`}>{PACE[pace.pace].label} · </span>}

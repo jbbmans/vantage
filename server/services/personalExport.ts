@@ -1,6 +1,6 @@
 import type { AppContext } from '../context.ts';
 import { FITNESS_REPORT_COLUMNS, reportsForExport } from './fitnessReports.ts';
-import { RECORD_TABLE_NAMES, getRecord, hydrate, withGoalProgress } from './records.ts';
+import { RECORD_TABLE_NAMES, getRecord, hydrate, isAnonymizedAward, withGoalProgress } from './records.ts';
 import { withCourseDetail } from './courses.ts';
 import { scopeFor } from '../authz/scope.ts';
 import { canRead } from '../authz/records.ts';
@@ -13,9 +13,11 @@ import { writeWorkbook, type SheetOut } from '../lib/workbook.ts';
 import { badRequest } from '../lib/errors.ts';
 import { VERSION } from '../version.ts';
 import { now } from '../lib/ids.ts';
+import { chosenUsername, isCardUsername, nameForFile, withoutCardNumbers } from '../lib/people.ts';
 import { buildZip, type ZipEntry } from '../lib/zip.ts';
 import { membershipHistory } from './membership.ts';
 import { billetSides } from './personnelRecords.ts';
+import { isAnonymizedCounseling } from './counselings.ts';
 import { isAnonymizedDuty } from './duties.ts';
 import { exportableNotices } from './notifications.ts';
 import { withoutEdipis } from './auditQuery.ts';
@@ -28,7 +30,7 @@ type Row = Record<string, unknown>;
  * carries another person's EDIPI, as the roster download does not (routes/orgs.ts).
  */
 const nameOf = (p: string) =>
-  `CASE WHEN ${p}.username GLOB 'edipi-[0-9]*' THEN COALESCE((SELECT abbr || ' ' FROM ranks WHERE id = ${p}.rank_id), '') || ${p}.last_name || ', ' || ${p}.first_name ELSE ${p}.username END`;
+  `COALESCE(${chosenUsername(p)}, COALESCE((SELECT abbr || ' ' FROM ranks WHERE id = ${p}.rank_id), '') || ${p}.last_name || ', ' || ${p}.first_name)`;
 
 /** A person as their own export names them: "Cpl Diaz, Ana". */
 function personLabel(ctx: AppContext, id: unknown): string | null {
@@ -98,9 +100,8 @@ export function buildPersonalExport(ctx: AppContext, userId: string, { attachmen
   }
   // Who wrote what someone else wrote about the Marine: a counseling's counselor, an award's recorder. The ids are this
   // instance's, so the export names them too; an import keeps the name, never the id (ADR-0019).
-  for (const r of records.counselings ?? []) if (r.counselor_id && r.counselor_id !== userId) r.counselor_label = personLabel(ctx, r.counselor_id);
-  for (const r of records.awards ?? []) if (r.recorded_by && r.recorded_by !== userId) r.recorder_label = personLabel(ctx, r.recorded_by);
-  for (const r of records.counselings ?? []) if (r.user_id !== userId) r.subject_label = personLabel(ctx, r.user_id);
+  for (const r of records.counselings ?? []) withCounselingLabels(ctx, r, userId);
+  for (const r of records.awards ?? []) withAwardLabel(ctx, r, userId);
   for (const r of records.duties ?? []) withDutyLabels(ctx, r, userId);
   // What each training's course values were verified against travels with it, as its page shows it (ADR-0029).
   if (records.trainings) records.trainings = withCourseDetail(ctx, records.trainings);
@@ -143,7 +144,8 @@ export function buildPersonalExport(ctx: AppContext, userId: string, { attachmen
   // What others said on the Marine's records, as it stands: words its author or a moderator removed are not theirs to take.
   const commentRows = [...ownComments, ...onOwnRecords(commentColumns, 'comments').filter((c) => c.author_id === userId || c.deleted_at == null)]
     .filter((c) => { const id = String(c.id); if (seenComments.has(id)) return false; seenComments.add(id); return true; })
-    .sort((a, b) => String(a.created_at).localeCompare(String(b.created_at)));
+    .sort((a, b) => String(a.created_at).localeCompare(String(b.created_at)))
+    .map((c) => ({ ...c, body: withoutCardNumbers(db, String(c.body ?? '')) }));
   const { rows: auditTrail, cut: auditTrailCut } = personalAuditTrail(ctx, userId);
   const aiUsage = db.prepare('SELECT day, workflow, model, requests, prompt_tokens, completion_tokens, total_tokens, failures FROM ai_usage_daily WHERE user_id = ? ORDER BY day DESC').all(userId) as Row[];
   const emails = db.prepare('SELECT id, to_address, kind, subject, status, error, created_at FROM email_log WHERE user_id = ? ORDER BY created_at DESC').all(userId) as Row[];
@@ -206,7 +208,8 @@ function narrowExport<T extends Record<string, unknown> & { records: Record<stri
   const account = sel.account;
   const out: Record<string, unknown> = {
     format: full.format, version: full.version, exported_at: full.exported_at, instance: full.instance, sections: sel.keys,
-    owner: { id: full.profile.id, username: full.profile.username, first_name: full.profile.first_name, last_name: full.profile.last_name },
+    // Some of one's records may be handed to somebody else, who is told whose they are and not a card's number.
+    owner: { id: full.profile.id, username: isCardUsername(String(full.profile.username)) ? null : full.profile.username, first_name: full.profile.first_name, last_name: full.profile.last_name },
     ...(sel.profile ? { profile: full.profile, readiness: full.readiness, fitness_reports: full.fitness_reports } : {}),
     ...(account ? { units: full.units, memberships: full.memberships, membership_history: full.membership_history, roles: full.roles, notifications: full.notifications, comments: full.comments, audit_trail: full.audit_trail, audit_trail_cut: full.audit_trail_cut, ai_usage: full.ai_usage, email_log: full.email_log, maradmin_state: full.maradmin_state, contributions: full.contributions, drafts: full.drafts, saved_drafts: full.saved_drafts, record_moves: full.record_moves, security: full.security } : {}),
     ...(sel.personnel ? { personnel: full.personnel } : {}),
@@ -263,6 +266,7 @@ export function personalAuditTrail(ctx: AppContext, userId: string, max = PERSON
 }
 
 const flat = (row: Row): Row => Object.fromEntries(Object.entries(row).map(([k, v]) => [k, v != null && typeof v === 'object' ? JSON.stringify(v) : v]));
+const fileOwner = (ctx: AppContext, userId: string) => nameForFile(ctx.db.prepare('SELECT username, first_name, last_name FROM users WHERE id = ?').get(userId) as Parameters<typeof nameForFile>[0]);
 const safeName = (s: string) => s.replace(/[^A-Za-z0-9._-]+/g, '_').slice(0, 80) || 'file';
 
 type Archive = Omit<ReturnType<typeof buildPersonalExport>, '_files'>;
@@ -281,13 +285,14 @@ const CSV_NAMES: Record<string, string> = { career_steps: 'career-steps' };
 
 /**
  * The export as a ZIP: README, vantage-export.json, a CSV per dataset, and the files. Each record type's CSV uses the
- * columns an import reads, so the CSVs come back as well as the JSON does.
+ * columns an import reads, so the CSVs come back as well as the JSON does. `day` is the reader's today (todayOf), which
+ * the file and its README are named for; without one it is the UTC day. exported_at stays the moment itself.
  */
-export function buildPersonalExportZip(ctx: AppContext, userId: string, { sections = null as readonly string[] | null } = {}): { buffer: Buffer; filename: string; counts: Record<string, number> } {
+export function buildPersonalExportZip(ctx: AppContext, userId: string, { sections = null as readonly string[] | null, day = null as string | null } = {}): { buffer: Buffer; filename: string; counts: Record<string, number> } {
   const data = buildPersonalExport(ctx, userId, { sections });
   const { _files, ...archive } = data;
-  const stamp = archive.exported_at.slice(0, 10);
-  const owner = String((archive.profile as Row | undefined)?.username ?? (archive as unknown as { owner: Row }).owner?.username ?? 'export');
+  const stamp = day ?? archive.exported_at.slice(0, 10);
+  const owner = fileOwner(ctx, userId);
   const entries: ZipEntry[] = [];
   const readme = [
     `Vantage personal export for ${owner} (${stamp})`, '',
@@ -347,6 +352,21 @@ const extraHeaders = (table: string) => (table === 'counselings' || table === 'a
 const extraColumns = (table: string, r: Row): Row => (table === 'counselings' ? { 'Recorded By': r.counselor_label ?? '' } : table === 'awards' || table === 'duties' ? { 'Recorded By': r.recorder_label ?? '' } : {});
 
 /**
+ * Who counseled, for anyone's file but the counselor's own, and in that one, whom they counseled. A counseling a retention
+ * schedule anonymized names nobody, in a file as on its page and worksheet (`isAnonymizedCounseling`).
+ */
+function withCounselingLabels(ctx: AppContext, r: Row, readerId: string) {
+  if (isAnonymizedCounseling(r)) return;
+  if (r.counselor_id && r.counselor_id !== readerId) r.counselor_label = personLabel(ctx, r.counselor_id);
+  if (r.user_id !== readerId) r.subject_label = personLabel(ctx, r.user_id);
+}
+
+/** Who recommended an award, where that is not the Marine it is for. An anonymized one names nobody here either. */
+function withAwardLabel(ctx: AppContext, r: Row, ownerId: string) {
+  if (r.recorded_by && r.recorded_by !== ownerId && !isAnonymizedAward(r)) r.recorder_label = personLabel(ctx, r.recorded_by);
+}
+
+/**
  * A duty as a file keeps it: its type by code and name (its id is this instance's, and an import finds the type again by
  * code, ADR-0023), and who recorded it and who reviewed it by name, never id. A duty a retention schedule anonymized
  * names nobody, in a file as on a page (`isAnonymizedDuty`).
@@ -376,16 +396,18 @@ function dutyReviewHistory(ctx: AppContext, duties: Row[], userId: string): Row[
 
 /**
  * The amendment history of the counselings in the export (ADR-0027): what each said before each amendment, who amended
- * it (by name, never id; "me" for the exporter), when and why. Kept as written; anonymized ones carry the retention notice.
+ * it (by name, never id; "me" for the exporter), when and why. Kept as written; anonymized ones carry the retention notice, and name
+ * nobody.
  */
 function counselingRevisionHistory(ctx: AppContext, counselings: Row[], userId: string): Row[] {
   if (!counselings.length) return [];
+  const anonymized = new Set(counselings.filter((c) => isAnonymizedCounseling(c)).map((c) => String(c.id)));
   const rows = ctx.db.prepare(`SELECT id, counseling_id, revision, content, finalized_at, acknowledged_at, amended_by, reason, changed, created_at
                                FROM counseling_revisions WHERE counseling_id IN (SELECT value FROM json_each(?)) ORDER BY counseling_id, revision`).all(JSON.stringify(counselings.map((c) => String(c.id)))) as Row[];
   return rows.map(({ amended_by, content, ...r }) => {
     let parsed: unknown = content;
     try { parsed = JSON.parse(String(content)); } catch { /* the retention notice, kept as it is */ }
-    return { ...r, content: parsed, amended_by: amended_by === userId ? 'me' : personLabel(ctx, String(amended_by)) };
+    return { ...r, content: parsed, amended_by: amended_by === userId ? 'me' : anonymized.has(String(r.counseling_id)) ? null : personLabel(ctx, String(amended_by)) };
   });
 }
 
@@ -400,11 +422,11 @@ const ownRows = (rows: Row[], userId: string) => rows.filter((r) => !r.user_id |
 const FITNESS_REPORT_HEADERS = ['id', ...FITNESS_REPORT_COLUMNS, 'version', 'created_at', 'updated_at', 'deleted_at'];
 
 /** The export as one workbook: a sheet per record type under the import's columns, the profile, and an About sheet. */
-export function buildPersonalExportWorkbook(ctx: AppContext, userId: string, { sections = null as readonly string[] | null } = {}): { buffer: Buffer; filename: string; counts: Record<string, number> } {
+export function buildPersonalExportWorkbook(ctx: AppContext, userId: string, { sections = null as readonly string[] | null, day = null as string | null } = {}): { buffer: Buffer; filename: string; counts: Record<string, number> } {
   const { _files, ...archive } = buildPersonalExport(ctx, userId, { sections, attachments: false });
   void _files;
-  const stamp = archive.exported_at.slice(0, 10);
-  const owner = String((archive.profile as Row | undefined)?.username ?? (archive as unknown as { owner: Row }).owner?.username ?? 'export');
+  const stamp = day ?? archive.exported_at.slice(0, 10);
+  const owner = fileOwner(ctx, userId);
   const sheets: SheetOut[] = [];
   const grid = (headers: string[], rows: Row[]): SheetOut['rows'] => [headers, ...rows.map((r) => headers.map((h) => cellValue(r[h])))];
   if (archive.profile) { const row = profileRow(archive); sheets.push({ name: 'Profile', rows: grid(Object.keys(row), [row]) }); }
@@ -431,13 +453,13 @@ export function buildPersonalExportWorkbook(ctx: AppContext, userId: string, { s
 const cellValue = (v: unknown): string | number | null => (v == null ? null : typeof v === 'number' ? v : typeof v === 'object' ? JSON.stringify(v) : String(v));
 
 /** One category as a CSV, under the import's columns: one record type, or the profile. */
-export function buildPersonalExportCsv(ctx: AppContext, userId: string, key: string): { text: string; filename: string; counts: Record<string, number> } {
+export function buildPersonalExportCsv(ctx: AppContext, userId: string, key: string, day: string | null = null): { text: string; filename: string; counts: Record<string, number> } {
   const category = categoryOf(key);
   if (!category || (!category.table && key !== 'profile')) throw badRequest('A CSV holds one record type. Choose one category, or download a ZIP or a workbook.', { code: 'csv_one_category' });
   const { _files, ...archive } = buildPersonalExport(ctx, userId, { sections: [key], attachments: false });
   void _files;
-  const stamp = archive.exported_at.slice(0, 10);
-  const owner = String((archive as unknown as { owner: Row }).owner?.username ?? 'export');
+  const stamp = day ?? archive.exported_at.slice(0, 10);
+  const owner = fileOwner(ctx, userId);
   if (key === 'profile') return { text: `\uFEFF${rowsToCsv([profileRow(archive)])}`, filename: `vantage-${safeName(owner)}-profile-${stamp}.csv`, counts: { profile: 1 } };
   const t = category.table!;
   const rows = t === 'career_steps' ? archive.career?.steps ?? [] : ownRows(archive.records[t] ?? [], userId);
@@ -459,8 +481,8 @@ export function buildRecordExport(ctx: AppContext, table: ImportTable, row: Row,
   const meta = row.deleted_at ? [] : (ctx.db.prepare('SELECT id, record_table, record_id, original_name, mime_type, size_bytes, sha256, created_at, kind, description, scan_status, uploaded_by FROM attachments WHERE record_table = ? AND record_id = ? AND deleted_at IS NULL ORDER BY created_at').all(table, String(row.id)) as Row[])
     .map(({ uploaded_by, ...a }) => ({ ...a, uploader_label: personLabel(ctx, uploaded_by), file: attachmentPath(a) }) as Row);
   const record: Row = { ...row };
-  if (table === 'counselings' && row.counselor_id && row.counselor_id !== row.user_id) record.counselor_label = personLabel(ctx, row.counselor_id);
-  if (table === 'awards' && row.recorded_by && row.recorded_by !== row.user_id) record.recorder_label = personLabel(ctx, row.recorded_by);
+  if (table === 'counselings') withCounselingLabels(ctx, record, String(row.user_id));
+  if (table === 'awards') withAwardLabel(ctx, record, String(row.user_id));
   if (table === 'duties') withDutyLabels(ctx, record, String(row.user_id));
   if (table === 'trainings') Object.assign(record, withCourseDetail(ctx, [record])[0]);
   const doc = { format: RECORD_FORMAT, version: VERSION, exported_at: now(), table, record, attachments: meta };

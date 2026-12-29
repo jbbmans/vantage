@@ -76,12 +76,15 @@ export interface RecordListRows {
 
 /**
  * What the Activities page adds up from the whole filtered list: how many, the dollars that add up (aggregateMetrics),
- * how many say an outcome. The possible duplicates, whether any entry is someone else's and whether there is any entry
+ * how many say an outcome. A planned entry is listed and counted, and adds nothing to the other two until it is done, as
+ * the Analysis has it; `planned` says how many wait, where any do. The possible duplicates, whether any entry is someone else's and whether there is any entry
  * at all are of every entry the reader may read in the live list (or the bin), as the page has always counted them,
  * whatever the filters: an empty list then says whether nothing is logged yet or nothing matches.
  */
 export interface ActivityListSummary {
   count: number; summable_dollars: number; with_outcome: number; duplicates: number; has_shared: boolean; has_entries: boolean;
+  /** The entries listed that are planned and not yet done. Left out when there are none. */
+  planned?: number;
   /** The duplicate screen reads at most the per-person record limit, the reader's own first; set when there were more. */
   duplicates_more?: boolean;
 }
@@ -137,7 +140,7 @@ export interface ProjectChoices {
 }
 
 /** One row of a CSV file, as the import dialog screens it: its position in the file, its id if it names one, and what a duplicate is judged by. */
-export interface ImportScreenRow { index: number; id?: string | null; title?: string | null; date?: string | null; dollar_amount?: number | null; quantity?: number | null }
+export interface ImportScreenRow { index: number; id?: string | null; title?: string | null; date?: string | null; start_time?: string | null; dollar_amount?: number | null; quantity?: number | null }
 /**
  * What the server found against the reader's own live activities (screenImport, as the record import screens): the rows
  * that update one of them, with where it stands now, and of the rest, the exact and near duplicates by their index.

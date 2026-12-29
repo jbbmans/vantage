@@ -32,6 +32,8 @@ export interface DataTransfer {
 }
 
 export const SERVICE_ARCHIVE_FORMAT = 'vantage-instance/1';
+/** The largest service archive the import takes, in megabytes: the browser and the server each hold the whole file as one string. */
+export const SERVICE_ARCHIVE_MAX_MB = 512;
 /** The formats of Vantage's data exports: one Unit Instance's, one unit's, one person's. */
 export const DATA_EXPORT_FORMATS = ['vantage-organization/1', 'vantage-unit-configuration/1', 'vantage-personal/1', 'vantage-record/1'] as const;
 

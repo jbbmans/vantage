@@ -118,8 +118,8 @@ export const ROLES: ManualChapter = {
           steps: [
             { text: 'Open **Administration → Roles**. The page lists the roles of the unit in view.' },
             { text: 'Select **New role**.', screen: 'role-editor' },
-            { text: 'Enter a **Name**, and a **Description** that says who the role is for. Choose a **Color** if you like.' },
-            { text: 'Set **Position**. It must be lower than your own highest role in the unit; the field shows the range you may use.' },
+            { text: 'Enter a **Name**, and a **Description** that says who the role is for.' },
+            { text: 'Leave **Position and colour** closed unless the order of the roles is wrong. Open it to set the **Position**, which must be lower than your own highest role in the unit, or to choose a **Color**. The field shows the range of positions you may use.' },
             { text: 'Select a standard role after **Start from:** to begin with its permissions, then tick or clear each permission under its group.' },
             { text: 'Select **Save role**.' },
           ],
@@ -204,7 +204,7 @@ export const ROLES: ManualChapter = {
         columns: ['Role', 'What it does'],
         rows: [
           ['Lead Unit Manager', 'Everything a Unit Manager does, and also assigns the Unit Instance’s roles, decides whether Vantage support needs approval to look, and runs retention, legal holds and the privacy inventory. The Unit Owner holds it.'],
-          ['Unit Manager', 'Runs the structure and configuration: members, units and teams, billets, unit roles, duty and training configuration, work settings, the personnel feed and its exports.'],
+          ['Unit Manager', 'Runs the structure and configuration: members, units and teams, billets, unit roles, duty and training configuration, work settings, the personnel feed and its exports. Reads the audit trail.'],
           ['Records Officer', 'Retention schedules, legal holds, the privacy inventory and the audit trail.'],
           ['Unit Auditor', 'Reads the audit trail and the privacy inventory. Changes nothing.'],
         ],

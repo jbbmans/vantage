@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { ChevronDown, History } from 'lucide-react';
-import { Badge, Button, Field, Input, NumberInput, Panel, Textarea } from '@/components/ui/primitives';
+import { Badge, Button, Field, Input, NumberInput, Panel, Select, Textarea } from '@/components/ui/primitives';
 import { Dialog } from '@/components/ui/Dialog';
 import { useToast } from '@/components/ui/toast';
 import { personName } from '@/components/work';
@@ -8,8 +8,9 @@ import { useIdentity } from '@/lib/queries';
 import * as api from '@/lib/api';
 import { cn, formatStamp, timeAgo } from '@/lib/utils';
 import { describeEvent } from '../../../shared/caseModel';
-import { stepObject, actedOn, midSentence, type Procedure } from '../../../shared/procedures';
-import type { CaseEventView, CaseIntegrity } from '../../../shared/caseView';
+import { fieldsOf, stepObject, actedOn, midSentence, type Procedure } from '../../../shared/procedures';
+import { parseMoney } from '../../../shared/money';
+import type { CaseEventView, CaseIntegrity, EventBody } from '../../../shared/caseView';
 import { NO_VALUE } from '../../../shared/metrics';
 import { IntegrityBadge } from './IntegrityBadge';
 import { newKey } from './newKey';
@@ -30,7 +31,7 @@ export function HistoryPanel({ itemId, events, people, procedure, canCorrect, on
     <Panel title="History" subtitle="Every change, who made it, and where each value came from. Nothing is edited; corrections are added." action={<span className="flex items-center gap-2"><IntegrityBadge integrity={integrity} /><History className="h-4 w-4 text-ink-3" aria-hidden /></span>} bodyClassName="p-0">
       <ol className="divide-y divide-line">
         {visible.map((e) => (
-          <li key={e.id} className={cn('group flex gap-3 px-5 py-3 text-sm', e.superseded && 'opacity-60')}>
+          <li key={e.id} className="group flex gap-3 px-5 py-3 text-sm">
             <span className="w-24 shrink-0 text-xs text-ink-3"><time dateTime={e.created_at} className="block">{timeAgo(e.created_at)}</time><span className="fig block text-2xs">{formatStamp(e.created_at)}</span></span>
             <span className="min-w-0 flex-1">
               <span className="text-ink">
@@ -54,11 +55,12 @@ export function HistoryPanel({ itemId, events, people, procedure, canCorrect, on
                 {Boolean(e.body.source) && e.kind === 'observation' && <Badge tone={e.body.source === 'source_file' ? 'neutral' : 'info'}>{e.body.source === 'source_file' ? 'From the imported sheet' : 'Read by hand'}</Badge>}
                 {typeof e.body.reference === 'string' && e.body.reference && <Badge>{e.body.reference}</Badge>}
                 {e.step && stepTitle(e.step) && <span className="text-xs text-ink-3">{stepTitle(e.step)}</span>}
-                {e.superseded && <Badge tone="warn">Corrected later</Badge>}
-                {e.supersedes_id && <Badge tone="info">Correction</Badge>}
+                {e.superseded && <Badge tone="warn">{e.kind === 'resolved' ? 'Undone' : 'Corrected later'}</Badge>}
+                {e.supersedes_id && e.kind !== 'reopened' && <Badge tone="info">Correction</Badge>}
                 {e.body.backfilled ? <span className="text-xs text-ink-3">(from before history was kept)</span> : null}
+                {/* At a desk it waits for the pointer to reach the row. A touch screen has no pointer to wait for, so it is always drawn there. */}
                 {canCorrect && e.kind === 'observation' && !e.superseded && (
-                  <button type="button" onClick={() => setCorrecting(e)} className="ml-1 text-xs font-medium text-accent opacity-0 transition-opacity hover:underline focus:opacity-100 group-hover:opacity-100">Correct</button>
+                  <button type="button" onClick={() => setCorrecting(e)} className="ml-1 text-xs font-medium text-accent transition-opacity hover:underline focus:opacity-100 group-hover:opacity-100 [@media(hover:hover)]:opacity-0">Correct</button>
                 )}
               </span>
             </span>
@@ -70,7 +72,7 @@ export function HistoryPanel({ itemId, events, people, procedure, canCorrect, on
           <Button size="xs" variant="ghost" onClick={() => setShowAll((v) => !v)}><ChevronDown className={cn('h-3.5 w-3.5 transition-transform', showAll && 'rotate-180')} />{showAll ? 'Show less' : `Show all ${ordered.length}`}</Button>
         </div>
       )}
-      {correcting && <CorrectDialog itemId={itemId} entry={correcting} onClose={() => setCorrecting(null)} onDone={() => { setCorrecting(null); onDone(); }} />}
+      {correcting && <CorrectDialog itemId={itemId} entry={correcting} events={events} procedure={procedure} onRefresh={onDone} onClose={() => setCorrecting(null)} onDone={() => { setCorrecting(null); onDone(); }} />}
     </Panel>
   );
 }
@@ -99,7 +101,7 @@ function historySentence(e: CaseEventView, procedure: Procedure | null): string 
     case 'claimed': return 'claimed this';
     case 'released': return 'released this';
     case 'resolved': return b.self_resolved ? 'resolved this, having verified its outcome themselves' : 'resolved this';
-    case 'reopened': return 'reopened this';
+    case 'reopened': return e.supersedes_id ? 'undid the close and reopened this' : 'reopened this';
     case 'created': return 'brought this in';
     case 'source_revised': return `saw the source sheet change${Array.isArray(b.changes) ? ` (${b.changes.length} value${b.changes.length === 1 ? '' : 's'})` : ''}`;
     case 'procedure_applied': return b.confirms ? `confirmed ${procedure?.title || b.procedure} v${b.version}, which the import chose from the words on the row` : b.from_version ? `moved this to procedure v${b.version} from v${b.from_version}` : `put this under ${procedure?.title || b.procedure} v${b.version}`;
@@ -107,35 +109,90 @@ function historySentence(e: CaseEventView, procedure: Procedure | null): string 
   }
 }
 
-function CorrectDialog({ itemId, entry, onClose, onDone }: { itemId: string; entry: CaseEventView; onClose: () => void; onDone: () => void }) {
+function CorrectDialog({ itemId, entry, events, procedure, onRefresh, onClose, onDone }: { itemId: string; entry: CaseEventView; events: CaseEventView[]; procedure: Procedure | null; onRefresh: () => void; onClose: () => void; onDone: () => void }) {
   const toast = useToast();
-  const money = Number.isSafeInteger(entry.body.amount_cents) || entry.body.not_shown;
+  // The field as the research step offers it: a chosen value is corrected from the same list, as the server takes nothing
+  // else, and a quantity as a count. A value under no field of this procedure keeps the plain box.
+  const field = fieldsOf(procedure).find((f) => f.key === entry.body.field);
+  const money = !field?.quantity && (Number.isSafeInteger(entry.body.amount_cents) || entry.body.not_shown);
   const [value, setValue] = useState('');
   const [notShown, setNotShown] = useState(false);
+  // A correction is read by hand, so it does not carry over that the value it replaces came from the sheet. One recorded
+  // with no source starts with none: what is corrected may be something else.
+  const [system, setSystem] = useState(() => (entry.body.source === 'source_file' ? 'DAI' : String(entry.body.system ?? '')));
   const [reason, setReason] = useState('');
   const [busy, setBusy] = useState(false);
-  const [key] = useState(newKey);
+  // The value and the reason are two requests, each with its own key. A try that failed goes again under the same key, so
+  // one the server did save, its answer lost on the way, is not recorded twice.
+  const [key, setKey] = useState(newKey);
+  const [whyKey, setWhyKey] = useState(newKey);
+  // What stands recorded: the entry, or the correction this dialog has saved. An entry is corrected once, so a value
+  // changed after that corrects the correction. One saved without an answer is found on the case once it is read again.
+  const [target, setTarget] = useState(entry);
+  const [unheard, setUnheard] = useState(false);
+  const current = (unheard && events.find((e) => e.supersedes_id === target.id)) || target;
+
+  /** True when the correction already saved says what the form says, so only the reason is left to send. */
+  const saved = () => {
+    if (current.id === entry.id || String(current.body.system ?? '') !== system.trim()) return false;
+    if (notShown) return current.body.not_shown === true;
+    if (!money) return String(current.body.value_text ?? '').trim() === value.trim();
+    const amount = parseMoney(value);
+    return amount.ok && amount.cents === current.body.amount_cents;
+  };
+
+  const submit = async () => {
+    setBusy(true);
+    let sending: 'value' | 'reason' = 'value';
+    try {
+      if (!saved()) {
+        const { event } = await api.recordEntry(itemId, {
+          kind: 'observation', field: entry.body.field, label: entry.body.label, step: entry.step ?? null, supersedes: current.id,
+          ...(notShown ? { not_shown: true } : money ? { amount: value } : { value_text: value }),
+          // The words beside a value under no field are what names it, so they go with the correction. A named value's words
+          // describe the reading being replaced, and stay with that.
+          ...(entry.body.field === 'other' && entry.body.text ? { text: entry.body.text } : {}),
+          system, reference: entry.body.reference || null, observed_on: null,
+        }, key);
+        setTarget({ ...current, id: event.id, supersedes_id: event.supersedes_id, body: JSON.parse(event.body) as EventBody });
+        setUnheard(false); setKey(newKey());
+      }
+      sending = 'reason';
+      await api.recordEntry(itemId, { kind: 'note', text: `Corrected ${String(entry.body.label || entry.body.field).toLowerCase()}: ${reason}`, step: entry.step ?? null }, whyKey);
+      toast.success('Corrected. The original is kept.');
+      onDone();
+    } catch (e) {
+      // The earlier try was saved and this one differs: show the case as it is, and let the change go as a new entry.
+      if (e instanceof api.ApiError && e.code === 'idempotency_conflict') {
+        if (sending === 'reason') setWhyKey(newKey());
+        else { setTarget(current); setUnheard(true); setKey(newKey()); }
+        // Only after an answer: with the connection down the read fails too, and the page would give way to its error
+        // screen, taking this dialog and the reason typed in it.
+        onRefresh();
+      }
+      toast.error(api.errorText(e));
+    }
+    finally { setBusy(false); }
+  };
+
+  /** Closed with the correction saved and its reason not: the history behind still has to show the correction. */
+  const close = () => { if (target.id !== entry.id) onRefresh(); onClose(); };
+
   return (
-    <Dialog open onOpenChange={(o) => { if (!o) onClose(); }} title={`Correct: ${entry.body.label || entry.body.field}`} size="sm"
+    <Dialog open onOpenChange={(o) => { if (!o) close(); }} title={`Correct: ${entry.body.label || entry.body.field}`} size="sm"
       description="The original stays in the history, marked as corrected. Calculations that used it will show as stale."
-      footer={<><Button variant="ghost" onClick={onClose}>Cancel</Button><Button variant="primary" loading={busy} disabled={(!value.trim() && !notShown) || !reason.trim()} onClick={async () => {
-        setBusy(true);
-        try {
-          await api.recordEntry(itemId, {
-            kind: 'observation', field: entry.body.field, label: entry.body.label, step: entry.step ?? null, supersedes: entry.id,
-            ...(notShown ? { not_shown: true } : money ? { amount: value } : { value_text: value }),
-            system: entry.body.system || 'DAI', reference: entry.body.reference || null, observed_on: null,
-          }, key);
-          await api.recordEntry(itemId, { kind: 'note', text: `Corrected ${String(entry.body.label || entry.body.field).toLowerCase()}: ${reason}`, step: entry.step ?? null }, `${key}-why`);
-          toast.success('Corrected. The original is kept.');
-          onDone();
-        } catch (e) { toast.error(api.errorText(e)); }
-        finally { setBusy(false); }
-      }}>Record the correction</Button></>}>
+      footer={<><Button variant="ghost" onClick={close}>Cancel</Button><Button variant="primary" loading={busy} disabled={(!value.trim() && !notShown) || !reason.trim()} onClick={submit}>Record the correction</Button></>}>
       <div className="space-y-3">
-        <p className="text-sm text-ink-2">Recorded: <span className="fig font-medium text-ink">{String(entry.body.display ?? '')}</span></p>
-        <Field label="Correct value">{money ? <NumberInput value={value} disabled={notShown} onChange={(e) => setValue(e.target.value)} placeholder="0.00" /> : <Input value={value} onChange={(e) => setValue(e.target.value)} />}</Field>
+        <p className="text-sm text-ink-2">Recorded: <span className="fig font-medium text-ink">{String(current.body.display ?? '')}</span></p>
+        <Field label="Correct value" hint={field?.quantity ? 'A count, not dollars' : undefined}>
+          {field?.options
+            ? <Select value={value} onValueChange={setValue} placeholder="Choose" options={field.options.map((o) => ({ value: o.key, label: o.label }))} />
+            : money || field?.quantity
+              ? <NumberInput value={value} disabled={notShown} onChange={(e) => setValue(e.target.value)} placeholder={field?.quantity ? '0' : '0.00'} />
+              : <Input value={value} onChange={(e) => setValue(e.target.value)} />}
+        </Field>
         {typeof entry.body.field === 'string' && entry.body.field.endsWith('_amount') && <label className="flex items-center gap-2 text-sm text-ink-2"><input type="checkbox" checked={notShown} onChange={(e) => setNotShown(e.target.checked)} />The source shows no amount</label>}
+        <Field label="Where you read it" hint="The system of record, or the report"><Input value={system} onChange={(e) => setSystem(e.target.value)} /></Field>
         <Field label="Why" required><Textarea rows={2} value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Read the wrong line; the award is 91,000.00." /></Field>
       </div>
     </Dialog>

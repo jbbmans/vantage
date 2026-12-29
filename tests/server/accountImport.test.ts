@@ -2,6 +2,8 @@ import { test, after, before } from 'node:test';
 import assert from 'node:assert/strict';
 import { startApp, enroll, PASSWORD, type TestApp } from './helpers.ts';
 import { buildZip } from '../../server/lib/zip.ts';
+import { writeWorkbook } from '../../server/lib/workbook.ts';
+import { readRoster } from '../../server/services/accountImport.ts';
 import { PERMISSIONS } from '../../shared/permissions.ts';
 
 let app: TestApp;
@@ -17,6 +19,7 @@ const CSV = [
   'Cpl,Finley,Boss,Test Command,Bravo Cell,finley.boss,,CedarMeadowRun7#,Unit Leader,',
   'Wizard,Harper,Odd,Test Command,Bravo Cell,harper.odd,avery.stone@example.mil,CedarMeadowRun7#,NCO,',
 ].join('\n');
+const LEFT_ALONE = 'An account with this username already exists; it is left as it is. Review its team, billet and role separately.';
 const csv = { 'content-type': 'text/csv', 'x-vantage-filename': 'roster.csv' };
 
 before(async () => {
@@ -72,6 +75,64 @@ test('applying creates the accounts, their units, ranks, roles and billets, all 
   const again = await app.call('POST', '/api/orgs/G8/accounts/import?apply=1', { token: op.token, raw: Buffer.from(CSV), headers: csv });
   assert.equal(again.body.created, 0, 'importing the same roster twice changes nothing');
   assert.equal(again.body.counts.exists, 4);
+  const [first] = again.body.accounts as Array<{ username: string; warnings: string[] }>;
+  assert.equal(first.username, 'avery.stone');
+  assert.deepEqual(first.warnings, [LEFT_ALONE], 'and says nothing of their own email belonging to another account');
+});
+
+test('a row for an account that exists, or one that is skipped, promises no unit, role or email', async () => {
+  const head = 'Rank,First Name,Last Name,Command,Team,Username,Email,Role,Billet';
+  const send = (line: string, apply = '') => app.call('POST', `/api/orgs/G8/accounts/import${apply}`, { token: op.token, raw: Buffer.from(`${head}\n${line}`), headers: csv });
+
+  const r = await send('SSgt,Avery,Stone,Test Command,Delta Cell,avery.stone,avery.stone@example.mil,,Fire Team Leader', '?apply=1');
+  assert.equal(r.status, 200, JSON.stringify(r.body));
+  assert.deepEqual(r.body.counts, { create: 0, exists: 1, error: 0, new_units: 0 });
+  assert.deepEqual(r.body.units, []);
+  assert.deepEqual(r.body.accounts[0].warnings, [LEFT_ALONE]);
+  assert.equal(app.ctx.db.prepare("SELECT 1 FROM units WHERE name = 'Delta Cell'").get(), undefined);
+  const { detail } = app.ctx.db.prepare("SELECT detail FROM audit_log WHERE action = 'accounts_imported' ORDER BY rowid DESC LIMIT 1").get() as { detail: string };
+  assert.match(detail, /^0 created; 1 already existed; 0 skipped; 0 new units;/, 'the trail records no unit that was never made');
+
+  const unplaced = await send('Wizard,Avery,Stone,,,avery.stone,not-an-address,,');
+  assert.deepEqual(unplaced.body.accounts[0].warnings, [LEFT_ALONE], 'nor where the account joins, nor what it is made without');
+
+  const skipped = await send('Cpl,Drew,Bad,Test Command,Charlie Cell,drew bad,,Marine,');
+  assert.deepEqual(skipped.body.counts, { create: 0, exists: 0, error: 1, new_units: 0 });
+  const made = await send('Cpl,Drew,Bad,Test Command,Charlie Cell,drew.bad,,Marine,');
+  assert.deepEqual(made.body.counts, { create: 1, exists: 0, error: 0, new_units: 1 }, 'a row that makes the account still names its new unit');
+});
+
+test('a role the unit no longer has is said in the preview, and the trail records what was given', async () => {
+  const lines = ['First Name,Last Name,Command,Team,Username,Role', 'Emery,North,Test Command,Alpha Cell,emery.north,NCO', 'Finley,North,Test Command,Echo Cell,finley.north,NCO', 'Avery,Stone,Test Command,Alpha Cell,avery.stone,NCO'];
+  const send = (apply = '') => app.call('POST', `/api/orgs/G8/accounts/import${apply}`, { token: op.token, raw: Buffer.from(lines.join('\n')), headers: csv });
+  const warnings = (r: { body: { accounts: Array<{ username: string; warnings: string[] }> } }) => Object.fromEntries(r.body.accounts.map((a) => [a.username, a.warnings]));
+  assert.deepEqual(warnings(await send())['emery.north'], [], 'nothing to say while the unit has the role');
+  assert.equal((await app.call('DELETE', '/api/org/roles/ALPHA-CELL:nco', { token: op.token })).status, 200);
+
+  const missing = 'Alpha Cell has no NCO role, so the account is created without it.';
+  assert.deepEqual(warnings(await send()), { 'emery.north': [missing], 'finley.north': [], 'avery.stone': [LEFT_ALONE] }, 'a unit the import makes has every role, and an account that exists is left as it is');
+  const done = await send('?apply=1');
+  assert.deepEqual([done.body.created, warnings(done)['emery.north'], done.body.withheld], [2, [missing], []]);
+  const entry = (username: string) => (app.ctx.db.prepare("SELECT l.detail FROM audit_log l JOIN users u ON u.id = l.subject_id WHERE l.action = 'account_imported' AND u.username = ?").get(username) as { detail: string }).detail;
+  assert.equal(entry('emery.north'), 'emery.north; Marine; the unit has no NCO role');
+  assert.equal(entry('finley.north'), 'finley.north; NCO');
+});
+
+test('a skipped row does not keep its email address from a later row', async () => {
+  const send = (apply: string, ...lines: string[]) => app.call('POST', `/api/orgs/G8/accounts/import${apply}`, {
+    token: op.token, raw: Buffer.from(['First Name,Last Name,Command,Username,Email', ...lines].join('\n')), headers: csv,
+  });
+  const skipped = 'Casey,North,Test Command,casey north,casey.stone@example.mil';
+  const valid = 'Casey,Stone,Test Command,casey.stone,casey.stone@example.mil';
+  const third = 'Casey,Rivers,Test Command,casey.rivers,casey.stone@example.mil';
+
+  const r = await send('?apply=1', skipped, valid, third);
+  assert.equal(r.status, 200, JSON.stringify(r.body));
+  assert.deepEqual(r.body.accounts.map((a: { status: string }) => a.status), ['error', 'create', 'create']);
+  assert.deepEqual([r.body.accounts[1].email, r.body.accounts[1].warnings], ['casey.stone@example.mil', []]);
+  assert.match(r.body.accounts[2].warnings.join(' '), /email already belongs/, 'a row that takes the address still keeps it from the next');
+  const emails = app.ctx.db.prepare("SELECT username, email FROM users WHERE username IN ('casey.stone', 'casey.rivers') ORDER BY username").all();
+  assert.deepEqual(emails, [{ username: 'casey.rivers', email: null }, { username: 'casey.stone', email: 'casey.stone@example.mil' }]);
 });
 
 test('an .xlsx roster works, and only an organization administrator who recently confirmed their password may import', async () => {
@@ -101,6 +162,37 @@ test('an .xlsx roster works, and only an organization administrator who recently
   assert.equal(r.body.created, 1);
   assert.equal(r.body.generated.length, 1);
   assert.equal((app.ctx.db.prepare(`SELECT rank_id FROM users WHERE username = 'jordan.lee'`).get() as { rank_id: string }).rank_id, 'Cpl');
+});
+
+/** A roster sheet: the header, then `people` numbered from `first`. */
+const HEADER = ['Username', 'First Name', 'Last Name'];
+const people = (count: number, first = 1) => Array.from({ length: count }, (_, i) => [`avery.stone${first + i}`, 'Avery', 'Stone']);
+const blank = (count: number) => Array.from({ length: count }, (): string[] => []);
+const roster = (rows: string[][]) => readRoster(writeWorkbook([{ name: 'People', rows }]), 'people.xlsx');
+
+test('blank rows in a workbook roster do not cost the people under them their accounts', () => {
+  const rows = roster([HEADER, ...people(250), ...blank(25), ...people(250, 251)]);
+  assert.equal(rows.length, 500);
+  assert.deepEqual([rows[499].values.username, rows[499].line], ['avery.stone500', 526], 'down to the last person, at their own row of the sheet');
+  assert.throws(() => roster([HEADER, ...people(250), ...blank(25), ...people(251, 251)]), /Import at most 500 accounts at a time/, 'the limit is still on people');
+  assert.throws(() => roster([HEADER, ...people(6000)]), /Import at most 500 accounts at a time/);
+});
+
+test('a workbook roster is refused when somebody sits below the rows the import reads, and not for empty rows there', () => {
+  assert.deepEqual(roster([HEADER, ...people(3), ...blank(6000)]).map((r) => r.values.username), ['avery.stone1', 'avery.stone2', 'avery.stone3'], 'formatting down the sheet is not a person');
+  assert.deepEqual(roster([HEADER, ...people(3), ...blank(6000), [' ']]).length, 3, 'nor is a space');
+  assert.equal(roster([HEADER, ...people(2), ...blank(4996), ...people(1, 3)])[2].line, 5000, 'the last row read is row 5,000');
+  assert.throws(() => roster([HEADER, ...people(3), ...blank(6000), ...people(1, 4)]), /first 5,000 rows/);
+
+  // Excel leaves out the rows nobody touched, so the next row it writes can be far below the one before.
+  const cells = (n: number, values: string[]) => `<row r="${n}">${values.map((v, i) => `<c r="${'ABC'[i]}${n}" t="str"><v>${v}</v></c>`).join('')}</row>`;
+  const sparse = (last: string) => readRoster(buildZip([
+    { name: 'xl/workbook.xml', data: '<workbook xmlns:r="r"><sheets><sheet name="People" sheetId="1" r:id="rId1"/></sheets></workbook>' },
+    { name: 'xl/_rels/workbook.xml.rels', data: '<Relationships><Relationship Id="rId1" Target="worksheets/sheet1.xml"/></Relationships>' },
+    { name: 'xl/worksheets/sheet1.xml', data: `<worksheet><sheetData>${cells(1, HEADER)}${cells(2, people(1)[0])}${last}</sheetData></worksheet>` },
+  ]), 'people.xlsx');
+  assert.equal(sparse('<row r="1048576" ht="15"/>').length, 1);
+  assert.throws(() => sparse(cells(9000, people(1, 2)[0])), /first 5,000 rows/);
 });
 
 test('a file with no usable header is refused plainly', async () => {

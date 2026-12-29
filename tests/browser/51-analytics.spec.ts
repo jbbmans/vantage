@@ -49,7 +49,10 @@ test('casework: each figure answers a question, opens the cases it counts, and h
   await openNow.focus();
   await page.keyboard.press('Shift+Tab'); await page.keyboard.press('Tab');
   await expect(openNow).toBeFocused();
-  expect(await openNow.evaluate((el) => getComputedStyle(el).boxShadow), 'a focused tile shows its ring').toMatch(/inset/);
+  // The ring stands inside the tile's own edge: the grid cuts off one drawn outside it.
+  const ring = await openNow.evaluate((el) => { const c = getComputedStyle(el); return { style: c.outlineStyle, width: parseFloat(c.outlineWidth), offset: parseFloat(c.outlineOffset) }; });
+  expect(ring.style, 'a focused tile shows its ring').not.toBe('none');
+  expect(ring.offset, 'inside its own edge').toBeLessThanOrEqual(-ring.width);
   await openNow.click();
   const list = page.getByRole('dialog', { name: 'Open now' });
   await expect(list).toBeVisible();
@@ -101,6 +104,22 @@ test('casework: each figure answers a question, opens the cases it counts, and h
 
   await page.setViewportSize({ width: 390, height: 844 });
   await noSidewaysScroll(page, 'casework at phone width');
+});
+
+test('a list cut at its limit says how many there are, and promises no file that does not list them', async ({ page }) => {
+  const made = await page.request.post('/api/work/items', { headers: H, data: { unit_id: 'G8', title: `Long list check ${unique('')}` } });
+  expect(made.ok(), await made.text()).toBeTruthy();
+  // The answer as a unit with 1,200 open documents would get it: the first 200, and how many there are.
+  await page.route(/\/analytics\/work\/drill\?/, async (route) => {
+    const res = await route.fetch();
+    const drill = await res.json();
+    const records = Array.from({ length: 200 }, (_, i) => ({ ...drill.records[0], id: `invented-${i}`, title: `Invented document ${i + 1}`, value: 1 }));
+    await route.fulfill({ response: res, json: { ...drill, count: 1200, value: 1200, records } });
+  });
+  await page.goto('/team/dashboard?unit=G8&show=work');
+  await page.getByRole('button', { name: /^Open now: \d+\. Show the \d+ documents?$/ }).click();
+  const list = page.getByRole('dialog', { name: 'Open now' });
+  await expect(list.getByText(/^Showing the first/)).toHaveText('Showing the first 200 of 1,200.');
 });
 
 test('duty, training and personnel each answer their questions, in both themes and at phone width', async ({ page }) => {
@@ -312,4 +331,40 @@ test('Today’s “Who holds what” is a figure with a table, and analytics fit
   await ledger.focus();
   await page.keyboard.press('ArrowRight');
   await expect.poll(() => ledger.evaluate((el) => el.scrollLeft)).toBeGreaterThan(0);
+});
+
+test('a page printed from the dark theme is dark ink on white paper, in a palette with an ink of its own', async ({ page }) => {
+  await page.goto('/team/dashboard?unit=G8');
+  await expect(page.getByRole('tab', { name: 'Output', selected: true })).toBeVisible();
+  // The tabs are drawn before the unit's figures arrive, and there is no card to read until they do.
+  await expect(page.getByRole('tabpanel', { name: 'Output' }).locator('.card').first()).toBeVisible();
+  // A tone's contrast on white paper, read as the page resolves it.
+  const look = (mode: 'light' | 'dark', accent: string) => page.evaluate(([t, a]) => {
+    const root = document.documentElement;
+    root.setAttribute('data-theme', t);
+    root.setAttribute('data-accent', a);
+    const token = (name: string) => getComputedStyle(root).getPropertyValue(name).trim();
+    const onWhite = (rgb: string) => {
+      const [r, g, b] = rgb.split(/\s+/).map((n) => { const c = Number(n) / 255; return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; });
+      return 1.05 / (0.2126 * r + 0.7152 * g + 0.0722 * b + 0.05);
+    };
+    return {
+      title: getComputedStyle(document.querySelector('h1')!).color,
+      card: getComputedStyle(document.querySelector('.card')!).backgroundColor,
+      accent: token('--accent'),
+      faint: ['--ink-2', '--ink-3', '--good', '--warn', '--bad', '--info', '--accent', '--accent-2'].filter((name) => onWhite(token(name)) < 4.5),
+    };
+  }, [mode, accent] as const);
+
+  const onScreen = (await look('light', 'ocean')).accent;
+  await page.emulateMedia({ media: 'print' });
+  for (const accent of ['ocean', 'cobalt']) {
+    const printed = await look('dark', accent);
+    expect(printed.title, `the title, printed from dark ${accent}`).toBe('rgb(0, 0, 0)');
+    expect(printed.card, `a card, printed from dark ${accent}`).toBe('rgb(255, 255, 255)');
+    expect(printed.faint, `tones too pale for paper, printed from dark ${accent}`).toEqual([]);
+  }
+  const light = await look('light', 'ocean');
+  expect(light.title).toBe('rgb(0, 0, 0)');
+  expect(light.accent, 'a light page prints in the reader’s own palette').toBe(onScreen);
 });

@@ -9,19 +9,19 @@ import { formatDTG } from '../../../shared/metrics.ts';
 import { STAGE_LABEL, type Stage } from '../../../shared/caseModel.ts';
 import { PERSONNEL_STATUSES, type ReportColumn, type ReportQuery, type ReportSection } from '../../../shared/reportCatalog.ts';
 import { SCAN_READ, scanned, cutNote, DAY_MS, words, personName, table, namesOf } from './helpers.ts';
-import { type ReportTarget, type Period, NO_DETAIL, detailNotes, type Built, sourceNote, SPAN_NOTE } from './target.ts';
+import { type ReportTarget, type Period, NO_DETAIL, detailNotes, type Built, sourceNote, SPAN_NOTE, plannedNotes } from './target.ts';
 
 /**
  * The unit performance, leadership, personnel and workload reports.
  */
 
-const dashboardOf = (ctx: AppContext, t: ReportTarget, period: Period) =>
-  unitDashboard(ctx, t.unitId!, period.from || '1970-01-01', period.to || zonedDay(t.zone), { units: t.unitIds, detailIn: new Set(t.detailUnits) }, t.zone);
+const dashboardOf = (ctx: AppContext, user: SessionUser, scope: Scope, t: ReportTarget, period: Period) =>
+  unitDashboard(ctx, t.unitId!, period.from || '1970-01-01', period.to || zonedDay(t.zone), { units: t.unitIds, detailIn: new Set(t.detailUnits) }, { id: user.id, scope }, t.zone);
 const memberLabel = (m: { rank_abbr: string | null; name: string }) => `${m.rank_abbr ? `${m.rank_abbr} ` : ''}${m.name}`;
 
-export function buildUnit(ctx: AppContext, t: ReportTarget, period: Period): Built {
+export function buildUnit(ctx: AppContext, user: SessionUser, scope: Scope, t: ReportTarget, period: Period): Built {
   const cfg = ctx.runtime.metrics;
-  const d = dashboardOf(ctx, t, period);
+  const d = dashboardOf(ctx, user, scope, t, period);
   // Marines are listed from the units the reader sees by Marine, as on the Output tab (unitDashboard).
   const named = t.detailUnits.length > 0;
   const sections: ReportSection[] = [
@@ -70,12 +70,12 @@ export function buildUnit(ctx: AppContext, t: ReportTarget, period: Period): Bui
       { label: 'Awards in progress', value: d.totals.awards_in_progress, kind: 'number' },
     ],
     sections, primary: named ? 'members' : 'weeks',
-    notes: [sourceNote(ctx, t), SPAN_NOTE, 'An entry begun before the period counts in its first week.', ...detailNotes(t)],
+    notes: [sourceNote(ctx, t), SPAN_NOTE, 'An entry begun before the period counts in its first week.', ...plannedNotes(d.totals.planned), ...detailNotes(t)],
   };
 }
 
-export function buildLeadership(ctx: AppContext, user: SessionUser, t: ReportTarget, period: Period): Built {
-  const d = dashboardOf(ctx, t, period);
+export function buildLeadership(ctx: AppContext, user: SessionUser, scope: Scope, t: ReportTarget, period: Period): Built {
+  const d = dashboardOf(ctx, user, scope, t, period);
   const named = t.detailUnits.length > 0;
   const units = JSON.stringify(t.unitIds);
   const today = zonedDay(zoneOf(ctx, user));
@@ -90,6 +90,9 @@ export function buildLeadership(ctx: AppContext, user: SessionUser, t: ReportTar
   const names = namesOf(ctx, [...awards.map((a) => a.user_id), ...tasks.map((x) => x.assignee_id || x.user_id)]);
   const due = d.members.filter((m) => m.counseling_due);
   const unready = d.members.filter((m) => m.readiness_complete < 5);
+  // The averages count only Marines whose records the reader may open, and say how many when that is not everyone.
+  const scored = d.totals.readiness_members;
+  const scoredHint = scored < d.totals.members ? { hint: `Of the ${scored} ${scored === 1 ? 'Marine' : 'Marines'} whose records you may open` } : {};
   const sections: ReportSection[] = [];
   if (named) {
     sections.push({
@@ -127,7 +130,7 @@ export function buildLeadership(ctx: AppContext, user: SessionUser, t: ReportTar
       ...(named ? [{ label: 'Counseling due', value: due.length, kind: 'number' as const }] : []),
       { label: 'Awards in progress', value: awardCount, kind: 'number' }, { label: 'Overdue tasks', value: taskCount, kind: 'number' },
       ...(named ? [{ label: 'Readiness incomplete', value: unready.length, kind: 'number' as const }] : []),
-      { label: 'Average PFT', value: d.totals.avg_pft, kind: 'number' }, { label: 'Average CFT', value: d.totals.avg_cft, kind: 'number' },
+      ...(scored ? [{ label: 'Average PFT', value: d.totals.avg_pft, kind: 'number' as const, ...scoredHint }, { label: 'Average CFT', value: d.totals.avg_cft, kind: 'number' as const, ...scoredHint }] : []),
     ],
     sections, primary: named ? 'counseling' : 'awards',
     notes: [

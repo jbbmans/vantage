@@ -1,12 +1,14 @@
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Copy, Ticket } from 'lucide-react';
-import { Button, Field, Input, Select, EmptyState, Badge, Panel } from '@/components/ui/primitives';
+import { Button, Field, Input, Select, EmptyState, Badge, Panel, Skeleton } from '@/components/ui/primitives';
 import { ConfirmDialog } from '@/components/ui/Dialog';
 import { useToast } from '@/components/ui/toast';
+import { QueryFailure } from '@/components/QueryFailure';
 import { DateText, Table } from '@/components/common';
 import { useRoles } from '@/lib/queries';
 import * as api from '@/lib/api';
+import { readFailed } from '@/lib/loadState';
 import { copyToClipboard } from '@/lib/utils';
 import type { JoinCode } from '../../../shared/api/org';
 
@@ -22,7 +24,7 @@ function joinCodeState(c: { revoked_at: string | null; expires_at: string | null
 /** One code a leader reads out at formation or posts to the section chat; each Marine enters it in Settings and joins. */
 export function JoinCodes({ unitId, unitLabel }: { unitId: string; unitLabel: (id: string) => string }) {
   const toast = useToast(); const { data: rolesData } = useRoles();
-  const { data, refetch } = useQuery({ queryKey: ['join-codes', unitId], queryFn: () => api.listJoinCodes(unitId), enabled: Boolean(unitId) });
+  const { data, isPending, error, refetch } = useQuery({ queryKey: ['join-codes', unitId], queryFn: () => api.listJoinCodes(unitId), enabled: Boolean(unitId) });
   const [form, setForm] = useState({ role_id: '', note: '', max_uses: '', lifetime: '168' });
   const [busy, setBusy] = useState(false); const [created, setCreated] = useState<{ code: string } | null>(null); const [revoking, setRevoking] = useState<JoinCode | null>(null);
   const roles = (rolesData?.roles || []).filter((r) => r.unit_id === unitId && r.key !== 'unit-leader' && !r.is_default);
@@ -50,7 +52,7 @@ export function JoinCodes({ unitId, unitLabel }: { unitId: string; unitLabel: (i
         </div>
       </Panel>
       <Panel title="Join codes" className="lg:col-span-2" padded={false}>
-        {!codes.length ? <EmptyState title="No join codes" description="Create one to enroll a group at once." /> : (
+        {isPending ? <Skeleton className="m-4 h-24" /> : readFailed({ data, error }) ? <QueryFailure error={error} onRetry={() => refetch()} what="Join codes" className="py-2" /> : !codes.length ? <EmptyState title="No join codes" description="Create one to enroll a group at once." /> : (
           <Table label="Join codes" head={<><th scope="col">Code</th><th scope="col">Role · note</th><th scope="col" className="w-20">Used</th><th scope="col" className="w-28">Expires</th><th scope="col" className="relative w-24"><span className="sr-only">Actions</span></th></>}>
             {codes.map((c) => { const state = joinCodeState(c); return (
               <tr key={c.id}><td className="font-mono text-xs text-ink">{c.code_hint}-·····</td><td className="text-xs text-ink-2">{roles.find((r) => r.id === c.role_id)?.name || 'Marine'}{c.note ? ` · ${c.note}` : ''}</td><td className="fig text-xs">{c.uses}{c.max_uses != null ? ` of ${c.max_uses}` : ''}</td><td className="text-xs">{c.expires_at ? <DateText value={c.expires_at} /> : <span className="text-ink-3">Until revoked</span>}</td><td className="text-right">{state.label === 'Live' ? <Button size="xs" variant="ghost" aria-label={`Revoke join code ${c.code_hint}`} onClick={() => setRevoking(c)}>Revoke</Button> : <Badge tone={state.tone}>{state.label}</Badge>}</td></tr>

@@ -204,6 +204,13 @@ test('evidence strength grades each attribute by the writer’s strength points,
   assert.equal(attr(fitrepEvidence([STRONG_1] as never, window), 'Developing Subordinates').level, 'some');
   const leadership = ev.find((s) => s.section === 'F')!;
   assert.equal(leadership.tagged, 3);
+  // Work logged twice is one entry in both counts of the section, so it never reads "1 entry, 2 tagged here".
+  const twice = fitrepEvidence([STRONG_1, { ...STRONG_1, id: 'again' }] as never, window).find((s) => s.section === 'F')!;
+  assert.deepEqual([twice.entries, twice.tagged], [1, 1]);
+  // A course goes in a block of its own on the worksheet and is still evidence. Logged twice, it is one entry in both as well.
+  const course = { date: '2026-08-05', title: 'Completed Sergeants Course', eval_area: 'Intellect and Wisdom', category: 'Training & PME' };
+  const pme = fitrepEvidence([{ ...course, id: 'one' }, { ...course, id: 'two' }] as never, window).find((s) => s.section === 'G')!;
+  assert.deepEqual([pme.entries, pme.tagged], [1, 1]);
   assert.equal(leadership.counts.strong + leadership.counts.some + leadership.counts.thin + leadership.counts.none, leadership.attributes.length);
   // An award for an earlier period is not this period's evidence.
   const award = fitrepEvidence([{ date: '2026-08-02', title: "Awarded a NAM for last year's deployment", eval_area: 'Leadership' }] as never, window);
@@ -220,6 +227,16 @@ test('evidence strength grades each attribute by the writer’s strength points,
   // The coaching reads the same evidence.
   const recs = recommendFitrep({}, { total: 3, withOutcome: 2 }, { evidence: ev, daysToEnd: 90 });
   assert.ok(recs.some((r) => r.id === 'thin-evidence' && /Ensuring Well-Being of Subordinates/.test(r.detail)));
+});
+
+test('work logged twice is one piece of evidence, as it is one sentence in the Section C draft', () => {
+  const ulos = (date: string) => ({ date, title: 'Reconciled 14 ULOs in DAI', quantity: 14, unit_label: 'ULOs', result: 'all cleared on the next report', eval_area: 'Mission Accomplishment' });
+  const performance = (...dates: string[]) => { const a = attr(fitrepEvidence(dates.map(ulos) as never), 'Performance'); return [a.level, a.entries, a.strong]; };
+  assert.deepEqual(performance('2026-12-01', '2026-12-02'), ['some', 1, 1]);
+  assert.deepEqual(performance('2026-12-01', '2026-12-15'), ['strong', 2, 2], 'the same count two weeks on is more work');
+  // So is an entry routed to a worksheet block: the food pantry logged twice is one shift.
+  const shift = (date: string) => ({ date, title: 'Volunteered at the base food pantry', quantity: 12, unit_label: 'hours', category: 'Volunteer Service' });
+  assert.equal(attr(fitrepEvidence([shift('2026-12-01'), shift('2026-12-02')] as never), 'Initiative').entries, 1);
 });
 
 test('the report body: marks read in any case, a blank is null, and the ranges and order of the figures hold', () => {

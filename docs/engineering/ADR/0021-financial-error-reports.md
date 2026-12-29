@@ -67,7 +67,8 @@ form of their name. A name two Marines share names neither. Every column kept is
 it. The next report of a series starts with the last one's layout.
 
 The **preview** writes nothing. It shows the rows, open count and value, refusals and notes, the statuses found, owners
-named and matched, and what changed against the report before. Filing is refused for the same file twice in a series
+named and matched, and what changed against the report before. Once filed, the number a report refused opens those
+rows, each with its row in the sheet and why. Filing is refused for the same file twice in a series
 (by SHA-256) and for a second report on one day while the first stands.
 
 ### 3. Kept as filed: never changed, never deleted, withdrawn with a reason

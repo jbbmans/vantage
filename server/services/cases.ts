@@ -8,14 +8,16 @@ import { audit } from './audit.ts';
 import { notify, retractNotice } from './notifications.ts';
 import { closeRequests, openReviewRequesters, reopenRequests, whoActs } from './comments.ts';
 import { sealEvent, caseIntegrity } from './caseSeal.ts';
-import { STAGE_TO_STATE, STATE_TO_STAGE, CLOSED_STAGES, RESEARCH_KINDS, type ProcedurePick, type Stage, type WaitingCategory } from '../../shared/caseModel.ts';
+import { STAGE_TO_STATE, STATE_TO_STAGE, CLOSED_STAGES, NOT_CONTRIBUTION_KINDS, RESEARCH_KINDS, type ProcedurePick, type Stage, type WaitingCategory } from '../../shared/caseModel.ts';
 import { entrySchema, stageChangeSchema, handoffSchema, type EntryInput } from '../../shared/caseSchemas.ts';
 import {
-  pinnedProcedure, procedureFor, progress, latestFundsCheck, observationCents, stepApplies, isVerified, resolutionMet, resolutionChecks,
+  pinnedProcedure, procedureFor, progress, latestFundsCheck, latestVerification, observationCents, stepApplies, isVerified, resolutionMet, resolutionChecks,
   fieldsOf, calculationState, decisionRule, midSentence, outcomeVerifier, selfResolved, FORMULAS, PROCEDURES,
   type CaseEvent, type Procedure, type ProcedureStep,
 } from '../../shared/procedures.ts';
+import type { HandoffCandidate } from '../../shared/bulkWork.ts';
 import { formatCents } from '../../shared/money.ts';
+import { showsNoFigure } from '../../shared/sheetValues.ts';
 import type { CalculationBody, CaseView, FundsCheckBody } from '../../shared/caseView.ts';
 import type { CaseEntryResult, WorkEventRow as EventRow } from '../../shared/api/work.ts';
 import { parse } from '../lib/http.ts';
@@ -65,6 +67,17 @@ export const caseEventsOf = (rows: EventRow[]) => rows.map((r, i) => toCaseEvent
 
 export function eventsFor(ctx: AppContext, itemId: string): EventRow[] {
   return ctx.db.prepare('SELECT * FROM work_events WHERE work_item_id = ? ORDER BY created_at, rowid').all(itemId) as EventRow[];
+}
+
+/** What eventsFor gives for each document of a list, in one statement however long the list; one with no entries is not in it. */
+export function eventsForEach(ctx: AppContext, itemIds: string[]): Map<string, EventRow[]> {
+  const byItem = new Map<string, EventRow[]>();
+  if (!itemIds.length) return byItem;
+  const all = ctx.db.prepare(
+    'SELECT * FROM work_events WHERE work_item_id IN (SELECT value FROM json_each(?)) ORDER BY created_at, rowid'
+  ).all(JSON.stringify(itemIds)) as EventRow[];
+  for (const e of all) { const list = byItem.get(e.work_item_id); if (list) list.push(e); else byItem.set(e.work_item_id, [e]); }
+  return byItem;
 }
 
 export const stageOf = (row: Pick<WorkItemRow, 'state'> & { stage?: string | null }): Stage =>
@@ -155,7 +168,7 @@ export function caseView(ctx: AppContext, user: SessionUser, scope: Scope, row: 
       occurred_at: e.occurred_at, created_at: e.created_at,
     })),
     people,
-    contributors: contributorsFromEvents(events, people),
+    contributors: contributorsFromEvents(events, caseEvents, people),
     permissions: {
       claim: mayClaim(scope, user, row),
       act: mayAct(scope, user, row),
@@ -180,19 +193,22 @@ function peopleFor(ctx: AppContext, ids: Array<string | null | undefined>) {
   return Object.fromEntries(rows.map((p) => [p.id, { id: p.id, name: `${p.first_name} ${p.last_name}`, rank: p.rank }]));
 }
 
-function contributorsFromEvents(events: EventRow[], people: Record<string, { id: string; name: string; rank: string | null }>) {
-  const superseded = new Set(events.map((e) => e.supersedes_id).filter(Boolean));
+function contributorsFromEvents(events: EventRow[], caseEvents: CaseEvent[], people: Record<string, { id: string; name: string; rank: string | null }>) {
+  // Verified as a person's record counts it: each check once, for whoever recorded the reading of it that stands.
+  const checks = [...new Set(caseEvents.filter((e) => e.kind === 'verification').map((e) => String(e.body.check)))];
+  const verified = new Set(checks.map((check) => latestVerification(caseEvents, check)).filter((e) => e?.body.result === 'verified').map((e) => e!.id));
+  const undone = new Set(events.map((e) => e.supersedes_id).filter(Boolean));
   const by = new Map<string, { user_id: string; research: number; submitted: number; verified: number; handoffs: number; resolved: number; actions: number; first_at: string; last_at: string }>();
   for (const e of events) {
-    if (!e.actor_id) continue;
+    // A close its closer took back is not a resolution of theirs, as their record counts it.
+    if (!e.actor_id || (e.kind === 'resolved' && undone.has(e.id))) continue;
     const c = by.get(e.actor_id) || { user_id: e.actor_id, research: 0, submitted: 0, verified: 0, handoffs: 0, resolved: 0, actions: 0, first_at: e.occurred_at, last_at: e.occurred_at };
-    const body = JSON.parse(e.body || '{}');
     if (RESEARCH_KINDS.includes(e.kind as never)) c.research += 1;
     if (e.kind === 'action_submitted') c.submitted += 1;
-    if (e.kind === 'verification' && body.result === 'verified' && !superseded.has(e.id)) c.verified += 1;
+    if (verified.has(e.id)) c.verified += 1;
     if (e.kind === 'handed_off') c.handoffs += 1;
     if (e.kind === 'resolved') c.resolved += 1;
-    if (!['claimed', 'released', 'assigned', 'claim_expired', 'created', 'procedure_applied', 'source_revised', 'stage_changed', 'waiting_started', 'waiting_ended', 'reopened'].includes(e.kind)) c.actions += 1;
+    if (!NOT_CONTRIBUTION_KINDS.includes(e.kind as never)) c.actions += 1;
     if (e.occurred_at < c.first_at) c.first_at = e.occurred_at;
     if (e.occurred_at > c.last_at) c.last_at = e.occurred_at;
     by.set(e.actor_id, c);
@@ -276,6 +292,8 @@ export function recordEntry(ctx: AppContext, user: SessionUser, scope: Scope, id
             const key = String(input.value_text || '');
             if (!field.options.some((o) => o.key === key)) throw badRequest(`Choose one of: ${field.options.map((o) => o.label).join(', ')}.`, { fieldErrors: { value_text: 'Choose an option.' } });
           }
+          // Refused even with the count beside it: the entry would show the dollars and be compared by the count.
+          if (field?.quantity && cents) throw badRequest(`${field.label} is a count, not an amount.`, { fieldErrors: { amount: 'Enter a count, not an amount.' } });
           if (field?.quantity && !/^\d+(\.\d+)?$/.test(String(input.value_text || '').replace(/,/g, ''))) {
             throw badRequest(`${field.label} needs a count.`, { fieldErrors: { value_text: 'Enter a number.' } });
           }
@@ -373,7 +391,7 @@ export function moveStage(
   row: CaseRow,
   actorId: string | null,
   to: Stage,
-  opts: { reason: string | null; category: WaitingCategory | null; expectedBy?: string | null; correlationId?: string | null; selfResolved?: boolean },
+  opts: { reason: string | null; category: WaitingCategory | null; expectedBy?: string | null; correlationId?: string | null; selfResolved?: boolean; undoes?: string | null },
 ) {
   const from = stageOf(row);
   const at = now();
@@ -387,7 +405,7 @@ export function moveStage(
   }
   // A resolution by whoever verified the outcome says so on the sealed history, where no later setting can unsay it.
   if (to === 'resolved') appendEvent(ctx, { item: row, actorId, kind: 'resolved', body: { reason: opts.reason, ...(opts.selfResolved ? { self_resolved: true } : {}) }, correlationId: opts.correlationId });
-  if (CLOSED_STAGES.has(from) && !CLOSED_STAGES.has(to)) appendEvent(ctx, { item: row, actorId, kind: 'reopened', body: { reason: opts.reason }, correlationId: opts.correlationId });
+  if (CLOSED_STAGES.has(from) && !CLOSED_STAGES.has(to)) appendEvent(ctx, { item: row, actorId, kind: 'reopened', body: { reason: opts.reason }, supersedesId: opts.undoes, correlationId: opts.correlationId });
 
   const waiting = to === 'waiting';
   ctx.db.prepare(
@@ -439,12 +457,14 @@ const TAKE_BACK_MS = 2 * 60_000;
 
 /**
  * The Undo on "is done": whoever closed a case reopens it moments later, and says it is an undo. That close is taken
- * back whole. The requests it closed are open again, a holder who has not read that it was closed is not told, and a
- * case that was waiting has waited since when it did. A reopening by anyone else, or later, is a new decision about the
- * case, and so is one to another stage than the case was closed from: this does nothing, and the reopening goes ahead
- * as any other. Returns when the wait began, for a case put back to waiting.
+ * back whole. The requests it closed are open again, a holder who has not read that it was closed is not told, a case
+ * that was waiting has waited since when it did, and nobody is credited with resolving it. A reopening by anyone else,
+ * or later, is a new decision about the case, and so is one to another stage than the case was closed from: this does
+ * nothing, and the reopening goes ahead as any other. Returns when the wait began, for a case put back to waiting, and
+ * the resolution the close wrote down, for the reopening to name. A close to "Not applicable" wrote none, and one the
+ * case had before is left standing.
  */
-function takeBackClose(ctx: AppContext, user: SessionUser, row: CaseRow, to: Stage): { waitingSince: string | null } | null {
+function takeBackClose(ctx: AppContext, user: SessionUser, row: CaseRow, to: Stage): { waitingSince: string | null; resolvedId: string | null } | null {
   const bodyOf = (event: { body: string } | undefined) => { try { return JSON.parse(event?.body || '{}') as Record<string, unknown>; } catch { return {}; } };
   const close = ctx.db.prepare(`SELECT actor_id, created_at, body FROM work_events WHERE work_item_id = ? AND kind = 'stage_changed' ORDER BY created_at DESC LIMIT 1`)
     .get(row.id) as { actor_id: string | null; created_at: string; body: string } | undefined;
@@ -452,12 +472,17 @@ function takeBackClose(ctx: AppContext, user: SessionUser, row: CaseRow, to: Sta
   reopenRequests(ctx, 'work_items', row.id, close.created_at, user.id);
   // The close told the holder under the version the case had before it (caseClosed).
   if (row.claimed_by && row.claimed_by !== user.id) retractNotice(ctx, row.claimed_by, `work-closed:${row.id}:${row.claimed_by}:v${row.version - 1}`);
-  if (to !== 'waiting') return { waitingSince: null };
+  // The last change of stage is the close, so a resolution written with it is the case's last.
+  const resolvedId = bodyOf(close).to === 'resolved'
+    ? (ctx.db.prepare(`SELECT id FROM work_events WHERE work_item_id = ? AND kind = 'resolved' AND created_at >= ? ORDER BY created_at DESC LIMIT 1`)
+      .get(row.id, close.created_at) as { id: string } | undefined)?.id ?? null
+    : null;
+  if (to !== 'waiting') return { waitingSince: null, resolvedId };
   // Leaving "waiting" for the close wrote down since when it had waited, just before the close itself.
   const waited = ctx.db.prepare(`SELECT body FROM work_events WHERE work_item_id = ? AND kind = 'waiting_ended' AND created_at <= ? ORDER BY created_at DESC LIMIT 1`)
     .get(row.id, close.created_at) as { body: string } | undefined;
   const since = bodyOf(waited).since;
-  return { waitingSince: typeof since === 'string' ? since : null };
+  return { waitingSince: typeof since === 'string' ? since : null, resolvedId };
 }
 
 export function changeStage(ctx: AppContext, user: SessionUser, scope: Scope, id: string, body: unknown) {
@@ -487,7 +512,7 @@ export function changeStage(ctx: AppContext, user: SessionUser, scope: Scope, id
     }
     // Before the reopening is written down: the last change of stage on the case is still the close being undone.
     const tookBack = reopening && input.undo ? takeBackClose(ctx, user, row, to) : null;
-    moveStage(ctx, row, user.id, to, { reason: input.reason ?? null, category: (input.waiting_category ?? null) as WaitingCategory | null, expectedBy: input.expected_by ?? null, selfResolved: facts?.selfResolved });
+    moveStage(ctx, row, user.id, to, { reason: input.reason ?? null, category: (input.waiting_category ?? null) as WaitingCategory | null, expectedBy: input.expected_by ?? null, selfResolved: facts?.selfResolved, undoes: tookBack?.resolvedId });
     if (tookBack?.waitingSince) ctx.db.prepare('UPDATE work_items SET waiting_since = ? WHERE id = ?').run(tookBack.waitingSince, id);
     if (closing || reopening) audit(ctx, { actor_id: user.id, action: closing ? 'work_closed' : 'work_reopened', entity: 'work_items', entity_id: id, unit_id: row.unit_id, detail: facts?.selfResolved ? `${to}; ${SELF_RESOLVED_DETAIL}` : tookBack ? `${to}; close undone` : to });
     if (returning) tellReturned(ctx, user, row);
@@ -646,7 +671,7 @@ export function seedBody(field: { key: string; label: string; money?: boolean; a
   const system = imported ? 'Imported sheet' : 'Entered with the work';
   const base = { field: field.key, label: field.label, source: 'source_file', system };
   const raw = seed.amount ?? seed.value_text ?? null;
-  const blank = seed.not_shown || raw == null || String(raw).trim() === '' || /^[-–\u2014]$/.test(String(raw).trim());
+  const blank = seed.not_shown || raw == null || showsNoFigure(String(raw));
   if (field.money) {
     if (blank) return field.allowNotShown ? { ...base, not_shown: true, display: 'Not shown', value_text: null } : null;
     const cents = observationCents(String(raw));
@@ -662,7 +687,7 @@ export function seedBody(field: { key: string; label: string; money?: boolean; a
   return { ...base, value_text: text, display: text };
 }
 
-type RosterMember = SessionUser & { rank_abbr: string | null };
+type RosterMember = SessionUser & { rank_abbr: string | null; rank_sort: number | null; joined_order: number };
 
 /**
  * A unit's active members in the order a handoff list shows them: by rank, then last name, then first name, and people
@@ -670,28 +695,43 @@ type RosterMember = SessionUser & { rank_abbr: string | null };
  */
 function handoffRoster(ctx: AppContext, unitId: string): RosterMember[] {
   return ctx.db.prepare(
-    `SELECT u.* , r.abbr AS rank_abbr FROM unit_members um JOIN users u ON u.id = um.user_id LEFT JOIN ranks r ON r.id = u.rank_id
-      WHERE um.unit_id = ? AND u.active = 1 ORDER BY r.sort DESC, u.last_name, u.first_name, um.rowid`
+    `SELECT u.* , r.abbr AS rank_abbr, r.sort AS rank_sort, um.rowid AS joined_order FROM unit_members um JOIN users u ON u.id = um.user_id LEFT JOIN ranks r ON r.id = u.rank_id
+      WHERE um.unit_id = ? AND u.active = 1 ORDER BY r.sort DESC, u.last_name, u.first_name, joined_order`
   ).all(unitId) as RosterMember[];
 }
+
+const byText = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
+/** handoffRoster's order for people drawn from more than one list, on the same keys: people with no rank come last there too. */
+const inRosterOrder = (a: RosterMember, b: RosterMember) => (b.rank_sort ?? 0) - (a.rank_sort ?? 0)
+  || byText(a.last_name, b.last_name) || byText(a.first_name, b.first_name) || a.joined_order - b.joined_order;
+const asCandidate = (m: RosterMember): HandoffCandidate => ({ id: m.id, name: `${m.first_name} ${m.last_name}`, rank: m.rank_abbr });
 
 /**
  * Who may be handed each case: everyone in its unit but the person holding it who can open it and claim it. Each unit's
  * roster is read once and everyone's scope is built at once (scopesFor), kept in `scopes` for the next call, rather than
  * several statements for each person on each roster. The cases are ones the caller has already been allowed to hand off.
  */
-export function handoffCandidatesFor(ctx: AppContext, rows: readonly WorkItemRow[], scopes = new Map<string, Scope>()) {
+function handoffCandidatesFor(ctx: AppContext, rows: readonly WorkItemRow[], scopes = new Map<string, Scope>()): RosterMember[][] {
   const rosters = new Map<string, RosterMember[]>();
   for (const row of rows) if (row.unit_id && !rosters.has(row.unit_id)) rosters.set(row.unit_id, handoffRoster(ctx, row.unit_id));
   const missing = [...rosters.values()].flat().map((m) => m.id).filter((id) => !scopes.has(id));
   if (missing.length) for (const [id, s] of scopesFor(ctx, missing)) scopes.set(id, s);
   return rows.map((row) => (row.unit_id ? rosters.get(row.unit_id)! : [])
-    .filter((m) => m.id !== (row.claimed_by || '') && readable(scopes.get(m.id)!, m, row) && mayClaim(scopes.get(m.id)!, m, row))
-    .map((m) => ({ id: m.id, name: `${m.first_name} ${m.last_name}`, rank: m.rank_abbr })));
+    .filter((m) => m.id !== (row.claimed_by || '') && readable(scopes.get(m.id)!, m, row) && mayClaim(scopes.get(m.id)!, m, row)));
+}
+
+/**
+ * Everyone who may be handed at least one of these cases, once each, in the order one case's own list shows them. A
+ * case's list leaves out its holder, so the lists are put in order together rather than one after another.
+ */
+export function handoffCandidatesAcross(ctx: AppContext, rows: readonly WorkItemRow[]): HandoffCandidate[] {
+  const people = new Map<string, RosterMember>();
+  for (const list of handoffCandidatesFor(ctx, rows)) for (const m of list) if (!people.has(m.id)) people.set(m.id, m);
+  return [...people.values()].sort(inRosterOrder).map(asCandidate);
 }
 
 export function handoffCandidates(ctx: AppContext, user: SessionUser, scope: Scope, id: string) {
   const row = load(ctx, user, scope, id);
   if (row.claimed_by !== user.id && !mayReassign(scope, user, row)) throw forbidden('Only the person holding this work, or a leader who can reassign it, can hand it off.');
-  return handoffCandidatesFor(ctx, [row])[0];
+  return handoffCandidatesFor(ctx, [row])[0].map(asCandidate);
 }

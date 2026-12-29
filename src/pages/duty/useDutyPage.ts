@@ -9,6 +9,7 @@ import type { DutyMode } from '@/components/DutyDialog';
 import { entryHref, type MovedEntry } from '@/components/MoveRecordDialog';
 import { keys, useDeleteRecord, useDutyPages, useDutyReviewQueue, useDutySummary, useIdentity, useRestoreRecord } from '@/lib/queries';
 import * as api from '@/lib/api';
+import { stillWaiting } from '@/lib/nextPage';
 import { DUTY_STATUSES, type DutyStatus } from '../../../shared/duty';
 import type { Duty as DutyRow } from '../../../shared/types';
 import { usePlace } from '@/lib/place';
@@ -87,7 +88,8 @@ export function useDutyPage() {
   }, [moreFrom, rows, list.isFetchingNextPage]);
   const showMore = () => {
     const from = rows.length;
-    list.fetchNextPage().then((r) => { if (!r.isFetchNextPageError) setMoreFrom(from); });
+    const waiting = stillWaiting();
+    list.fetchNextPage().then((r) => { if (waiting() && !r.isFetchNextPageError) setMoreFrom(from); });
   };
 
   // A notification, a timeline entry or a move opens the duty it is about: from the lists when they hold it, otherwise
@@ -108,6 +110,7 @@ export function useDutyPage() {
     if (r) { openedFor.current = openId; setView(r); }
   }, [openId, loaded, opened.data]);
   const openFailed = Boolean(openId) && !loaded && !view && opened.isError;
+  const opening = Boolean(openId) && !view && !openFailed;
 
   // The open duty as the lists hold it now, so a decision made on it (here or by someone else) shows without reopening.
   // Whichever is newer wins: a decision just made is ahead of a list still being read again.
@@ -154,7 +157,7 @@ export function useDutyPage() {
   return {
     place, toast, identity, me, setOpenId, setWho, range, custom, unit, setUnit, status, setStatus, queueUnit, setQueueUnit, summary, tabs, queue, reviewer,
     waiting, whoShown, listWho, filtered, list, rows, first, del, restore, form, setForm, setView, confirm, setConfirm, importing, setImporting, queueRows,
-    queueRegion, setDecided, showMore, opened, openFailed, viewed, goTo, refreshView, openSaved, editViewed, onView, onEdit, onDelete, clearFilters, own, queueTotal, showTabs,
+    queueRegion, setDecided, showMore, opened, openFailed, opening, viewed, goTo, refreshView, openSaved, editViewed, onView, onEdit, onDelete, clearFilters, own, queueTotal, showTabs,
     panel, unitChoices, showFilters, queueChoices, queueUnitGone, queueUnitName,
   };
 }

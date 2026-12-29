@@ -1,10 +1,12 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { startApp, enroll } from './helpers.ts';
-import { saveSchedule, placeHold, runDisposition, REDACTED } from '../../server/services/retention.ts';
+import { saveSchedule, placeHold, releaseHold, runDisposition, REDACTED } from '../../server/services/retention.ts';
 import { buildInventory, inventoryMarkdown, DECLARATIONS } from '../../server/services/privacyInventory.ts';
 import { purgeDeleted } from '../../server/services/records.ts';
+import { removeMember } from '../../server/services/org.ts';
 import { pruneSources } from '../../server/services/intake.ts';
+import { ORG_ROLES, PLATFORM_ROLES, type OrgPermission } from '../../shared/permissions.ts';
 
 const daysAgo = (n: number) => new Date(Date.now() - n * 86_400_000).toISOString().slice(0, 10);
 // Retention is an organization's, over the work shared with its units (ADR-0006); these entries are shared with G8.
@@ -151,6 +153,27 @@ test('the inventory is built from the live schema and names its own gaps', async
     assert.equal(users.stale.length, 0, 'the users declaration matches the live schema');
     assert.ok(Array.isArray(inv.summary.undeclared));
     assert.equal(typeof inv.summary.unclassifiedColumns, 'number');
+  } finally { await app.close(); }
+});
+
+test('the inventory names, by role, everyone who can read the schedules, the holds, the runs, the roster loads and the trail', async () => {
+  const app = await startApp();
+  try {
+    await app.setupOperator();
+    const inv = buildInventory(app.ctx, 'G8');
+    const access = (table: string) => inv.tables.find((t) => t.table === table)!.access!;
+    const holders = (permission: OrgPermission) => Object.values(ORG_ROLES).filter((r) => r.permissions.includes(permission)).map((r) => `${r.label}s`);
+    const readers: Array<[string, string[]]> = [
+      ['retention_schedules', holders('org.retention')], ['legal_holds', holders('org.holds')], ['disposition_runs', holders('org.retention')],
+      ['personnel_sync_runs', holders('org.personnel')],
+      ['audit_log', [...holders('org.audit'), ...Object.values(PLATFORM_ROLES).filter((r) => r.permissions.includes('platform.audit')).map((r) => `${r.label}s`)]],
+    ];
+    for (const [table, roles] of readers) {
+      assert.doesNotMatch(access(table), /The owner/, table);
+      // A Lead Unit Manager named is not a Unit Manager named.
+      for (const role of roles) assert.ok(access(table).replaceAll(`Lead ${role}`, '').includes(role), `${table} names ${role}: ${access(table)}`);
+    }
+    assert.match(access('legal_holds'), /Lead Vantage Administrators/, 'who hold the service-wide holds');
   } finally { await app.close(); }
 });
 
@@ -389,5 +412,183 @@ test('a record anonymized before its discussion went with its words has the disc
     assert.deepEqual([again.eligible, again.acted, again.discussions], [0, 0, undefined]);
     assert.deepEqual(comments(), after);
     assert.equal(runs(), 1);
+  } finally { await app.close(); }
+});
+
+test('a record a person under a legal hold wrote on, or added a file to, is destroyed by neither a schedule nor the recycle bin until the hold is released', async () => {
+  const app = await startApp();
+  try {
+    const op = await app.setupOperator();
+    const rivera = await app.register('rivera');
+    await enroll(app, op.token, 'G8', rivera.id, 'sncoic');
+    rivera.token = (await app.login('rivera')).body.token;
+    const db = app.ctx.db;
+    const entry = async (title: string) => {
+      const made = await app.call('POST', '/api/records/activities', { token: op.token, body: { title, date: daysAgo(900), category: 'Fiscal & Financial', eval_area: 'MOS / Mission Accomplishment', visibility: 'unit', unit_id: 'G8' } });
+      assert.equal(made.status, 201, JSON.stringify(made.body));
+      return made.body.id as string;
+    };
+    const attach = (id: string, recordId: string, deletedAt: string | null = null) => db.prepare(`INSERT INTO attachments (id, record_table, record_id, uploaded_by, unit_id, original_name, mime_type, size_bytes, sha256, content, created_at, deleted_at)
+      VALUES (?, 'activities', ?, ?, 'G8', 'memo.txt', 'text/plain', 4, ?, ?, ?, ?)`).run(id, recordId, rivera.id, id, Buffer.from('memo'), longAgo(800), deletedAt);
+    // None of these is Rivera's: one Rivera commented on, one Rivera added a file to, one whose file Rivera has since
+    // taken off again, which the bin keeps for the hold too, and one Rivera never touched.
+    const commented = await entry('Commented on by Rivera');
+    const said = await app.call('POST', `/api/records/activities/${commented}/comments`, { token: rivera.token, body: { body: 'The ledger was altered on 3 May.' } });
+    assert.equal(said.status, 201, JSON.stringify(said.body));
+    const filed = await entry('Holds a file from Rivera');
+    attach('file-rivera', filed);
+    const removed = await entry('Held a file from Rivera');
+    attach('file-removed', removed, longAgo(40));
+    const untouched = await entry('Nothing from Rivera');
+    const rows = () => (db.prepare('SELECT id FROM activities ORDER BY title').all() as Array<{ id: string }>).map((r) => r.id);
+    const words = () => (db.prepare('SELECT id FROM comments UNION ALL SELECT id FROM attachments ORDER BY 1').all() as Array<{ id: string }>).map((r) => r.id);
+    const all = [said.body.id as string, 'file-rivera', 'file-removed'].sort();
+
+    placeHold(app.ctx, 'G8', { scope: 'user', subject_id: rivera.id, reason: 'IG inquiry 2026-14' }, op.id);
+    saveSchedule(app.ctx, 'G8', { record_type: 'activities', retain_days: 365, disposition: 'destroy', enabled: true }, op.id);
+    const run = (dryRun: boolean) => runDisposition(app.ctx, { orgId: 'G8', dryRun, actorId: op.id }).lines.find((l) => l.record_type === 'activities')!;
+    const preview = run(true);
+    assert.deepEqual([preview.eligible, preview.held], [1, 3], 'a preview counts what the hold keeps as held, not as due');
+    const applied = run(false);
+    assert.deepEqual([applied.eligible, applied.acted, applied.held], [1, 1, 3], 'and the run does what the preview said');
+    assert.deepEqual(rows(), [commented, removed, filed], 'only the entry with nothing from Rivera went');
+    assert.deepEqual(words(), all, 'what Rivera said and filed is still there');
+
+    // The same three in the recycle bin, past its thirty days.
+    db.prepare('UPDATE activities SET deleted_at = ?').run(longAgo(40));
+    const purge = purgeDeleted(app.ctx);
+    assert.deepEqual([purge.records, purge.attachments, purge.comments, purge.held], [0, 0, 0, 3]);
+    assert.deepEqual(rows(), [commented, removed, filed]);
+    assert.deepEqual(words(), all);
+
+    db.prepare('UPDATE legal_holds SET released_at = ?, released_by = ?').run(new Date().toISOString(), op.id);
+    const released = purgeDeleted(app.ctx);
+    assert.deepEqual([released.records, released.attachments, released.comments, released.held], [3, 2, 1, 0], 'released, they go');
+    assert.deepEqual([rows(), words()], [[], []]);
+    assert.equal(rows().includes(untouched), false);
+  } finally { await app.close(); }
+});
+
+test('a hold on a leader keeps whole what they wrote, recorded, amended or reviewed on anyone’s record: no schedule and no purge takes it until the release', async () => {
+  const app = await startApp();
+  try {
+    const op = await app.setupOperator();
+    const rivera = await app.register('rivera');
+    await enroll(app, op.token, 'G8', rivera.id, 'sncoic');
+    const db = app.ctx.db;
+    const at = longAgo(900); const day = daysAgo(900);
+    // Every record is the operator's. For each kind: what Rivera wrote on it, and one nobody is named on, whose empty author
+    // column must leave it neither held nor passed over.
+    const counseling = db.prepare("INSERT INTO counselings (id, user_id, counselor_id, unit_id, visibility, date, summary, created_at, updated_at) VALUES (?, ?, ?, 'G8', 'unit', ?, ?, ?, ?)");
+    counseling.run('c-wrote', op.id, rivera.id, day, 'What Rivera counseled.', at, at);
+    counseling.run('c-amended', op.id, null, day, 'What Rivera corrected.', at, at);
+    counseling.run('c-nobody', op.id, null, day, 'The operator’s own notes.', at, at);
+    db.prepare(`INSERT INTO counseling_revisions (id, counseling_id, unit_id, revision, content, amended_by, reason, changed, created_at) VALUES ('r-1', 'c-amended', 'G8', 1, '{"summary":"Before"}', ?, 'Rivera’s reason.', 'summary', ?)`).run(rivera.id, at);
+    const award = db.prepare("INSERT INTO awards (id, user_id, recorded_by, unit_id, visibility, date, name, citation, created_at, updated_at) VALUES (?, ?, ?, 'G8', 'unit', ?, 'Certificate of Commendation', ?, ?, ?)");
+    award.run('a-recorded', op.id, rivera.id, day, 'What Rivera recommended.', at, at);
+    award.run('a-nobody', op.id, null, day, 'Copied from the certificate.', at, at);
+    db.prepare("INSERT INTO duty_types (id, org_id, code, name, created_at, updated_at) VALUES ('dt-1', 'G8', 'WATCH', 'Section watch', ?, ?)").run(at, at);
+    const duty = db.prepare("INSERT INTO duties (id, user_id, recorded_by, unit_id, duty_type_id, title, date, start_time, end_date, end_time, hours, days, submitted_at, created_at, updated_at) VALUES (?, ?, ?, 'G8', 'dt-1', ?, ?, '08:00', ?, '16:00', 8, 1, ?, ?, ?)");
+    duty.run('d-recorded', op.id, rivera.id, 'What Rivera recorded.', day, day, at, at, at);
+    duty.run('d-reviewed', op.id, null, 'What Rivera sent back.', day, day, at, at, at);
+    duty.run('d-nobody', op.id, null, 'Stood without a recorder.', day, day, at, at, at);
+    db.prepare("INSERT INTO duty_reviews (id, duty_id, unit_id, actor_id, event, from_status, to_status, reason, created_at) VALUES ('v-1', 'd-reviewed', 'G8', ?, 'returned', 'pending', 'returned', 'Rivera’s review.', ?)").run(rivera.id, at);
+    // An earlier run anonymized this one, before the hold. A comment and a file have been added to it since.
+    counseling.run('c-done', op.id, rivera.id, day, REDACTED, at, at);
+    db.prepare("UPDATE counselings SET strengths = @r, improvements = @r, goals_set = @r, counselor_name = @r, particulars = @r WHERE id = 'c-done'").run({ r: REDACTED });
+    const say = db.prepare("INSERT INTO comments (id, record_table, record_id, author_id, unit_id, body, mentions, kind, created_at, deleted_at) VALUES (?, 'counselings', ?, ?, 'G8', 'Said by the operator.', '[]', 'comment', ?, ?)");
+    const attach = db.prepare(`INSERT INTO attachments (id, record_table, record_id, uploaded_by, unit_id, original_name, mime_type, size_bytes, sha256, content, created_at, deleted_at)
+      VALUES (?, 'counselings', ?, ?, 'G8', 'memo.txt', 'text/plain', 4, ?, ?, ?, ?)`);
+    for (const [on, gone] of [['c-done', null], ['c-wrote', longAgo(40)]] as const) {
+      say.run(`k-${on}`, on, op.id, at, gone);
+      attach.run(`f-${on}`, on, op.id, on, Buffer.from('memo'), at, gone);
+    }
+
+    const kinds = ['counselings', 'awards', 'duties'] as const;
+    const everything = () => ['counselings', 'counseling_revisions', 'awards', 'duties', 'duty_reviews', 'comments', 'attachments']
+      .flatMap((t) => (db.prepare(`SELECT * FROM ${t} ORDER BY id`).all() as Array<Record<string, unknown>>).map((r) => ({ ...r })));
+    const written = () => everything().filter((r) => !String(r.id).endsWith('-nobody'));
+    const ids = (table: string) => (db.prepare(`SELECT id FROM ${table} ORDER BY id`).all() as Array<{ id: string }>).map((r) => r.id);
+    const schedule = (disposition: 'anonymize' | 'destroy') => kinds.forEach((record_type) => saveSchedule(app.ctx, 'G8', { record_type, retain_days: 365, disposition, enabled: true }, op.id));
+    const run = (dryRun: boolean) => { const { lines } = runDisposition(app.ctx, { orgId: 'G8', dryRun, actorId: op.id }); return kinds.map((k) => { const l = lines.find((x) => x.record_type === k)!; return [l.eligible, l.acted, l.held, l.files ?? 0, l.discussions ?? 0]; }); };
+
+    const hold = placeHold(app.ctx, 'G8', { scope: 'user', subject_id: rivera.id, reason: 'IG inquiry 2026-14' }, op.id);
+    const before = written();
+    schedule('anonymize');
+    assert.deepEqual(run(true), [[1, 0, 3, 0, 0], [1, 0, 1, 0, 0], [1, 0, 2, 0, 0]], 'a preview counts what Rivera wrote as held');
+    assert.deepEqual(run(false), [[1, 1, 3, 0, 0], [1, 1, 1, 0, 0], [1, 1, 2, 0, 0]], 'and the run does what the preview said');
+    assert.deepEqual(written(), before, 'nothing on a record Rivera wrote is redacted or removed');
+    assert.equal((db.prepare("SELECT summary FROM counselings WHERE id = 'c-nobody'").get() as { summary: string }).summary, REDACTED);
+
+    schedule('destroy');
+    assert.deepEqual(run(false), [[1, 1, 3, 0, 0], [1, 1, 1, 0, 0], [1, 1, 2, 0, 0]]);
+    assert.deepEqual(everything(), before, 'only the records with no word of Rivera’s went');
+
+    for (const k of kinds) db.prepare(`UPDATE ${k} SET deleted_at = ?`).run(longAgo(40));
+    const kept = purgeDeleted(app.ctx);
+    assert.deepEqual([kept.records, kept.attachments, kept.comments, kept.held], [0, 0, 0, 6], 'nor does the recycle bin, or anything taken off such a record');
+    assert.deepEqual(kinds.map(ids), [['c-amended', 'c-done', 'c-wrote'], ['a-recorded'], ['d-recorded', 'd-reviewed']]);
+    assert.equal(ids('comments').length + ids('attachments').length, 4);
+
+    releaseHold(app.ctx, 'G8', hold.id, op.id);
+    const released = purgeDeleted(app.ctx);
+    assert.deepEqual([released.records, released.held], [6, 0], 'released, they go');
+    assert.deepEqual(everything(), []);
+  } finally { await app.close(); }
+});
+
+test('a Unit Instance can hold somebody who has left it, whose shared records it still keeps, and nobody who never served there', async () => {
+  const app = await startApp();
+  try {
+    const op = await app.setupOperator();
+    const rivera = await app.register('rivera');
+    const sato = await app.register('sato');
+    await enroll(app, op.token, 'G8', rivera.id);
+    const token = (await app.login('rivera')).body.token as string;
+    const made = await app.call('POST', '/api/records/activities', { token, body: { title: 'Reconciled the ledger', date: daysAgo(900), category: 'Fiscal & Financial', eval_area: 'MOS / Mission Accomplishment', visibility: 'unit', unit_id: 'G8' } });
+    assert.equal(made.status, 201, JSON.stringify(made.body));
+    removeMember(app.ctx, rivera.id, 'G8', op.id);
+    const people = async (q: string) => (await app.call('GET', `/api/orgs/G8/holds/people?q=${q}`, { token: op.token })).body.people;
+    const hold = () => placeHold(app.ctx, 'G8', { scope: 'user', subject_id: rivera.id, reason: 'IG inquiry 2026-14' }, op.id);
+    const open = async () => ((await app.call('GET', '/api/orgs/G8/retention', { token: op.token })).body.holds as Array<{ id: string; subject_name: string | null }>).map((h) => [h.id, h.subject_name]);
+
+    const placed = hold();
+    const [found] = await people('rivera');
+    assert.deepEqual([found.id, found.left], [rivera.id, true], 'the form offers them, marked as having left');
+    assert.deepEqual(await open(), [[placed.id, `${found.rank} ${found.name}`]], 'and the open hold says who it covers');
+    saveSchedule(app.ctx, 'G8', { record_type: 'activities', retain_days: 365, disposition: 'anonymize', enabled: true }, op.id);
+    const line = runDisposition(app.ctx, { orgId: 'G8', dryRun: false, actorId: op.id }).lines.find((l) => l.record_type === 'activities')!;
+    assert.deepEqual([line.eligible, line.acted, line.held], [0, 0, 1]);
+    releaseHold(app.ctx, 'G8', placed.id, op.id);
+
+    // Memberships that ended before their history was kept have no period: what they shared there still says they served.
+    app.ctx.db.prepare('DELETE FROM unit_membership_periods WHERE user_id = ?').run(rivera.id);
+    assert.equal((await people('rivera')).length, 1);
+    releaseHold(app.ctx, 'G8', hold().id, op.id);
+    app.ctx.db.prepare("UPDATE activities SET visibility = 'private'").run();
+    assert.throws(hold, /A hold can name only a person in this Unit Instance\./, 'a private entry is no tie to the Unit Instance');
+
+    assert.throws(() => placeHold(app.ctx, 'G8', { scope: 'user', subject_id: sato.id, reason: 'IG inquiry 2026-14' }, op.id), /A hold can name only a person in this Unit Instance\./);
+    assert.deepEqual(await people('sato'), []);
+    // Vantage staff may hold them everywhere. That is listed here without a name, as it was.
+    const everywhere = placeHold(app.ctx, null, { scope: 'user', subject_id: rivera.id, reason: 'IG inquiry 2026-15' }, op.id);
+    app.ctx.db.prepare("UPDATE activities SET visibility = 'unit'").run();
+    assert.deepEqual(await open(), [[everywhere.id, null]]);
+  } finally { await app.close(); }
+});
+
+test('the holds over the whole service say whom each covers, to those who may place them', async () => {
+  const app = await startApp();
+  try {
+    const op = await app.setupOperator();
+    const [rivera, sato] = [await app.register('rivera', { rank_id: 'SSgt' }), await app.register('sato', { rank_id: 'Cpl' })];
+    const place = (body: Record<string, unknown>) => placeHold(app.ctx, null, { reason: 'IG inquiry 2026-15', ...body } as Parameters<typeof placeHold>[2], op.id).id;
+    const [one, two, kind] = [place({ scope: 'user', subject_id: rivera.id }), place({ scope: 'user', subject_id: sato.id }), place({ scope: 'record_type', record_type: 'awards' })];
+    const listed = await app.call('GET', '/api/platform/holds', { token: op.token });
+    assert.equal(listed.status, 200);
+    const names = new Map((listed.body.holds as Array<{ id: string; subject_name: string | null }>).map((h) => [h.id, h.subject_name]));
+    const name = (id: string) => { const u = app.ctx.db.prepare('SELECT rank_id, first_name, last_name FROM users WHERE id = ?').get(id) as { rank_id: string; first_name: string; last_name: string }; return `${u.rank_id} ${u.first_name} ${u.last_name}`; };
+    assert.deepEqual([one, two, kind].map((id) => names.get(id)), [name(rivera.id), name(sato.id), null]);
+    assert.equal((await app.call('GET', '/api/platform/holds', { token: rivera.token })).status, 403);
   } finally { await app.close(); }
 });

@@ -1,11 +1,13 @@
 import type { AppContext } from '../context.ts';
 import { newId, now } from '../lib/ids.ts';
+import { nameWords } from '../lib/people.ts';
+import { holdsWords } from '../../shared/nameSearch.ts';
 import { audit } from './audit.ts';
-import { RECORD_TABLE_NAMES, destroyLineage, destroyRecords, forgetImportSnapshots, lineageHeld } from './records.ts';
+import { RECORD_TABLE_NAMES, destroyLineage, destroyRecords, forgetImportSnapshots, forgetImportedFiles, lineageHeld } from './records.ts';
 import type { RecordTable } from '../../shared/schemas.ts';
-import type { Disposition, DispositionLine, DispositionRun, LegalHold, RetentionSchedule } from '../../shared/api/orgs.ts';
+import type { Disposition, DispositionLine, DispositionRun, HoldPeople, HoldPerson, LegalHold, OrgHold, RetentionSchedule } from '../../shared/api/orgs.ts';
 import { badRequest } from '../lib/errors.ts';
-import { holdState } from './holds.ts';
+import { heldRecordsClause, heldWritingClause, holdState } from './holds.ts';
 import { REDACTED } from '../../shared/constants.ts';
 import { forgetNotices } from './notifications.ts';
 
@@ -90,13 +92,65 @@ export function openHolds(ctx: AppContext, orgId?: string | null): LegalHold[] {
   return ctx.db.prepare('SELECT * FROM legal_holds WHERE released_at IS NULL AND (org_id IS ? OR org_id IS NULL) ORDER BY placed_at DESC').all(orgId) as LegalHold[];
 }
 
+const MEMBER_OF = 'IN (SELECT um.user_id FROM unit_members um JOIN units un ON un.id = um.unit_id WHERE un.org_id = ?)';
+
+/**
+ * Whom an organization may hold: its members, whoever was one, and whoever owns a record shared with it. A Marine who
+ * leaves takes neither their shared records nor its schedules' reach over them with them (ADR-0006), so a hold has to
+ * reach them too. The records are asked for as well because a membership that had ended before its history was kept
+ * (migration 018) has no period to show.
+ */
+const HOLDABLE_IN = `IN (WITH here AS (SELECT id FROM units WHERE org_id = ?)
+  SELECT user_id FROM unit_members WHERE unit_id IN (SELECT id FROM here)
+  UNION SELECT user_id FROM unit_membership_periods WHERE unit_id IN (SELECT id FROM here)
+  ${RECORD_TABLE_NAMES.map((t) => `UNION SELECT user_id FROM ${t} WHERE visibility = 'unit' AND unit_id IN (SELECT id FROM here)`).join(' ')})`;
+
+const NAME_OF = `SELECT rk.abbr AS rank, u.first_name || ' ' || u.last_name AS name FROM users u LEFT JOIN ranks rk ON rk.id = u.rank_id WHERE u.id = ?`;
+const named = (hold: LegalHold, found: unknown): OrgHold => {
+  const person = found as Omit<HoldPerson, 'id'> | null | undefined;
+  return { ...hold, subject_name: person ? `${person.rank ? `${person.rank} ` : ''}${person.name}` : null };
+};
+
+/**
+ * The open holds that bind an organization, its own over one person with their rank and name, whether or not they have
+ * left since. A platform-wide hold can cover somebody who serves elsewhere: it names only a member, since who else is
+ * held is not this one's to learn.
+ */
+export function namedHolds(ctx: AppContext, orgId: string): OrgHold[] {
+  const ours = ctx.db.prepare(`${NAME_OF} AND u.id ${HOLDABLE_IN}`);
+  const member = ctx.db.prepare(`${NAME_OF} AND u.id ${MEMBER_OF}`);
+  return openHolds(ctx, orgId).map((h) => named(h, h.subject_id ? (h.org_id ? ours : member).get(h.subject_id, orgId) : null));
+}
+
+/** The open holds over the whole service, each over one person with their rank and name: whoever places these chooses from every account. */
+export function serviceHolds(ctx: AppContext): OrgHold[] {
+  const anyone = ctx.db.prepare(NAME_OF);
+  return openHolds(ctx).filter((h) => !h.org_id).map((h) => named(h, h.subject_id ? anyone.get(h.subject_id) : null));
+}
+
+/** The most people one search for a hold answers with. */
+const HOLD_PEOPLE = 20;
+
+/**
+ * The people an organization may hold, by name, its members first and whoever has left marked so. Whoever places holds need not hold the member
+ * list, so this says only what choosing takes: an id, a rank and a name, never an EDIPI, an address or a sign-in state.
+ * The name is matched here rather than in the statement, so either database reads it alike (ADR-0069).
+ */
+export function holdPeople(ctx: AppContext, orgId: string, q: string): HoldPeople {
+  const words = nameWords(q);
+  const everyone = ctx.db.prepare(`SELECT u.id, rk.abbr AS rank, u.first_name, u.middle_initial, u.last_name, CASE WHEN u.id ${MEMBER_OF} THEN 0 ELSE 1 END AS gone FROM users u LEFT JOIN ranks rk ON rk.id = u.rank_id
+     WHERE u.id ${HOLDABLE_IN} ORDER BY gone, lower(u.last_name), lower(u.first_name), u.id`).all(orgId, orgId) as Array<{ id: string; rank: string | null; first_name: string; middle_initial: string | null; last_name: string; gone: number }>;
+  const found = q.trim() && !words.length ? [] : everyone.filter((m) => holdsWords(`${m.first_name} ${m.middle_initial ?? ''} ${m.last_name}`, words));
+  return { people: found.slice(0, HOLD_PEOPLE).map((m) => ({ id: m.id, rank: m.rank, name: `${m.first_name} ${m.last_name}`, ...(m.gone ? { left: true as const } : {}) })), more: found.length > HOLD_PEOPLE };
+}
+
 export function placeHold(ctx: AppContext, orgId: string | null, input: { scope: LegalHold['scope']; subject_id?: string | null; record_type?: string | null; reason: string }, actorId: string): LegalHold {
   if (!input.reason?.trim()) throw badRequest('A hold needs a reason.');
   if (input.scope === 'user' && !input.subject_id) throw badRequest('A user hold needs the person it covers.');
   if (input.scope === 'record_type' && !input.record_type) throw badRequest('A record-type hold needs the record type it covers.');
   if (input.scope === 'record_type' && !(HOLDABLE_TYPES as readonly string[]).includes(String(input.record_type))) throw badRequest(`A hold cannot name ${input.record_type}: nothing by that name is kept here.`);
   const id = newId(); const at = now();
-  if (orgId && input.scope === 'user' && !ctx.db.prepare('SELECT 1 FROM unit_members um JOIN units u ON u.id = um.unit_id WHERE um.user_id = ? AND u.org_id = ?').get(input.subject_id, orgId)) {
+  if (orgId && input.scope === 'user' && !ctx.db.prepare(`SELECT 1 FROM users u WHERE u.id = ? AND u.id ${HOLDABLE_IN}`).get(input.subject_id, orgId)) {
     throw badRequest('A hold can name only a person in this Unit Instance.');
   }
   ctx.db.prepare(`INSERT INTO legal_holds (id, scope, subject_id, record_type, reason, placed_by, placed_at, org_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`)
@@ -142,20 +196,23 @@ export function runDisposition(ctx: AppContext, opts: { orgId: string; dryRun: b
 
     const table = schedule.record_type as RecordTable;
     const heldUsers = [...holds.users];
-    const exclusion = heldUsers.length ? ` AND user_id NOT IN (${heldUsers.map(() => '?').join(',')})` : '';
     // A hold on a person keeps what they wrote, on anyone's record: the files they added and what they said.
     const authored = heldUsers.length ? ` AND author_id NOT IN (${heldUsers.map(() => '?').join(',')})` : '';
+    // A record a held person owns or wrote is passed over whole and counted as held, whatever the schedule does. So is one
+    // they only commented on or added a file to, where the schedule destroys, since that would take both with it;
+    // anonymizing it leaves theirs on it.
+    const kept = schedule.disposition === 'destroy' ? heldRecordsClause(holds, table) : heldWritingClause(holds, table);
     // An anonymized row stays past the cutoff for good. It is done, not due again at every run.
     const columns = schedule.disposition === 'anonymize' ? identifyingColumns(ctx, table) : [];
     const anonymized = columns.map((c) => `${c} IS ?`).join(' AND ');
     const done = columns.length ? ` AND NOT (${anonymized})` : '';
     const owned = ` AND visibility = 'unit' AND unit_id IN (SELECT value FROM json_each(?))`;
-    const due = `${clock} IS NOT NULL AND ${clock} < ?${owned}${exclusion}${done}`;
-    const params = [cutoff, orgUnits, ...heldUsers, ...columns.map(() => REDACTED)];
+    const due = `${clock} IS NOT NULL AND ${clock} < ?${owned}${kept.sql}${done}`;
+    const params = [cutoff, orgUnits, ...kept.params, ...columns.map(() => REDACTED)];
 
     const eligible = (ctx.db.prepare(`SELECT COUNT(*) AS n FROM ${table} WHERE ${due}`).get(...params) as { n: number }).n;
     const held = heldUsers.length
-      ? (ctx.db.prepare(`SELECT COUNT(*) AS n FROM ${table} WHERE ${clock} IS NOT NULL AND ${clock} < ?${owned} AND user_id IN (${heldUsers.map(() => '?').join(',')})`).get(cutoff, orgUnits, ...heldUsers) as { n: number }).n
+      ? (ctx.db.prepare(`SELECT COUNT(*) AS n FROM ${table} WHERE ${clock} IS NOT NULL AND ${clock} < ?${owned}${kept.onlySql}`).get(cutoff, orgUnits, ...kept.params) as { n: number }).n
       : 0;
 
     // An anonymized record holds no files (ADR-0025): a certificate, a transcript or a roster names the Marine in its
@@ -166,14 +223,14 @@ export function runDisposition(ctx: AppContext, opts: { orgId: string; dryRun: b
     const anonymizes = schedule.disposition === 'anonymize' && columns.length > 0;
     let fileIds: string[] = [];
     if (anonymizes) {
-      const records = `SELECT id FROM ${table} WHERE visibility = 'unit' AND unit_id IN (SELECT value FROM json_each(?))${exclusion} AND ((${clock} IS NOT NULL AND ${clock} < ?) OR (${anonymized}))`;
+      const records = `SELECT id FROM ${table} WHERE visibility = 'unit' AND unit_id IN (SELECT value FROM json_each(?))${kept.sql} AND ((${clock} IS NOT NULL AND ${clock} < ?) OR (${anonymized}))`;
       // A hold on a person keeps the files they added, on anyone's record, as the recycle-bin purge does.
       const uploader = heldUsers.length ? ` AND a.uploaded_by NOT IN (${heldUsers.map(() => '?').join(',')})` : '';
       const onFile = ctx.db.prepare(`SELECT a.id, a.record_id FROM attachments a WHERE a.record_table = ? AND a.record_id IN (${records})${uploader}`)
-        .all(table, orgUnits, ...heldUsers, cutoff, ...columns.map(() => REDACTED), ...heldUsers) as Array<{ id: string; record_id: string }>;
+        .all(table, orgUnits, ...kept.params, cutoff, ...columns.map(() => REDACTED), ...heldUsers) as Array<{ id: string; record_id: string }>;
       // A hold over a record type the entry has been keeps its lineage as evidence (destroyLineage). Its files stay with it.
-      const kept = lineageHeld(ctx, table, [...new Set(onFile.map((f) => f.record_id))], holds);
-      fileIds = onFile.filter((f) => !kept.has(f.record_id)).map((f) => f.id);
+      const evidence = lineageHeld(ctx, table, [...new Set(onFile.map((f) => f.record_id))], holds);
+      fileIds = onFile.filter((f) => !evidence.has(f.record_id)).map((f) => f.id);
     }
     let files = fileIds.length;
 
@@ -192,8 +249,8 @@ export function runDisposition(ctx: AppContext, opts: { orgId: string; dryRun: b
     // something left to take, so a run with nothing left changes nothing.
     let earlier: string[] = [];
     if (anonymizes) {
-      const json = JSON.stringify((ctx.db.prepare(`SELECT id FROM ${table} WHERE ${anonymized}${owned}${exclusion}`)
-        .all(...columns.map(() => REDACTED), orgUnits, ...heldUsers) as Array<{ id: string }>).map((r) => r.id));
+      const json = JSON.stringify((ctx.db.prepare(`SELECT id FROM ${table} WHERE ${anonymized}${owned}${kept.sql}`)
+        .all(...columns.map(() => REDACTED), orgUnits, ...kept.params) as Array<{ id: string }>).map((r) => r.id));
       earlier = (ctx.db.prepare(`SELECT record_id AS id FROM comments WHERE record_table = ? AND record_id IN (SELECT value FROM json_each(?)) AND ((body IS NOT ?${authored}) OR state = 'open')
         UNION SELECT entity_id FROM notifications WHERE entity = ? AND entity_id IN (SELECT value FROM json_each(?))`)
         .all(table, json, REDACTED, ...heldUsers, table, json) as Array<{ id: string }>).map((r) => r.id);
@@ -212,7 +269,7 @@ export function runDisposition(ctx: AppContext, opts: { orgId: string; dryRun: b
           acted = ctx.db.prepare(`UPDATE ${table} SET ${columns.map((c) => `${c} = ?`).join(', ')}, updated_at = ? WHERE ${due}`)
             .run(...columns.map(() => REDACTED), stamp, ...params).changes;
           // What an anonymized entry said before it was moved is in its lineage: that goes too, and the move with it (ADR-0015);
-          // so does what it said before an import changed it, which an undo would otherwise write back (ADR-0019).
+          // so does what an import says about it, and what it said before an import changed it (ADR-0019).
           destroyLineage(ctx, table, ids, holds);
           forgetImportSnapshots(ctx, table, ids);
           silence(ids);
@@ -237,6 +294,7 @@ export function runDisposition(ctx: AppContext, opts: { orgId: string; dryRun: b
           }
         }
         silence(earlier);
+        forgetImportedFiles(ctx, fileIds);
         if (fileIds.length) files = ctx.db.prepare('DELETE FROM attachments WHERE id IN (SELECT value FROM json_each(?))').run(JSON.stringify(fileIds)).changes;
       })();
     }

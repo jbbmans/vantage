@@ -319,15 +319,20 @@ test('a Unit Instance announcement reaches its members and nobody else, and goes
 test('maintenance scheduled ahead is told on the sign-in page with its planned end, and goes when cancelled', async ({ page }) => {
   await loginAs(page, OPERATOR.username);
   const message = unique('Vantage is moving to a new host ');
+  const reason = `${'Moving the database to the new host. '.repeat(5)}Asked for in ${unique('ticket-')}`;
   let id: string | null = null;
   try {
-    const made = await page.request.post('/api/platform/maintenance/schedule', { headers: H, data: { reason: 'Moving the database to the new host', message, startsAt: new Date(Date.now() + 26 * 3_600_000).toISOString(), endsAt: new Date(Date.now() + 28 * 3_600_000).toISOString() } });
+    const made = await page.request.post('/api/platform/maintenance/schedule', { headers: H, data: { reason, message, startsAt: new Date(Date.now() + 26 * 3_600_000).toISOString(), endsAt: new Date(Date.now() + 28 * 3_600_000).toISOString() } });
     expect(made.ok(), await made.text()).toBeTruthy();
     id = (await made.json()).scheduled.id;
     await open(page, '/admin/maintenance', 'Maintenance');
     const row = page.locator('[data-window="scheduled"]').filter({ hasText: message });
     await expect(row).toBeVisible();
     await expect(row).toContainText('Moving the database to the new host');
+    // The step is in Recent maintenance with its whole detail in the cell, for a finger or the keyboard as for a mouse.
+    const detail = page.getByRole('table', { name: 'Recent maintenance' }).getByRole('cell').filter({ hasText: reason.slice(-20) });
+    await expect(detail).toHaveCount(1);
+    expect(await detail.evaluate((cell) => cell.scrollWidth - cell.clientWidth), 'none of the detail is cut off').toBeLessThanOrEqual(1);
 
     await logout(page);
     await page.goto('/login');

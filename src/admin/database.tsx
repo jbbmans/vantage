@@ -9,11 +9,13 @@ import { Table } from '@/components/common';
 import { ColumnChart, FigureFrame, summaryOf } from '@/components/analytics';
 import { CheckList, plural } from '@/components/InstanceOperations';
 import * as api from '@/lib/api';
+import { readFailed } from '@/lib/loadState';
 import { formatStamp, humanize, timeAgo } from '@/lib/utils';
 import { visualOf } from '../../shared/unitAnalytics';
 import { useAdmin } from './useAdmin';
 import { usePlatformCan } from './people';
-import { BACKUP_TONE, Failed, ReviewUpgradeDialog, SCHEMA_TONE, UPGRADE_RESULT, mb } from './operations';
+import { Failed } from '@/components/Failed';
+import { BACKUP_TONE, ReviewUpgradeDialog, SCHEMA_TONE, UPGRADE_RESULT, mb } from './operations';
 import { RunAnswerNote, RunHistory, useRunNow } from './jobs';
 import type { DatabaseReport, TaskResult, UpgradeRecord, UpkeepRecord } from '../../shared/api/platform';
 
@@ -59,7 +61,7 @@ export function DatabasePage() {
   const [reviewing, setReviewing] = useState<UpgradeRecord | null>(null);
   const upkeepNow = useRunNow(() => { void refetch(); void qc.invalidateQueries({ queryKey: ['admin', 'jobs'] }); });
   if (isPending) return <Skeleton className="h-64" />;
-  if (error || !data) return <Failed error={error} retry={() => refetch()} />;
+  if (readFailed({ data, error }) || !data) return <Failed error={error} retry={() => refetch()} />;
   const { schema, backups, size, upkeep } = data;
   const maintenance = state.data?.maintenance ?? data.maintenance;
   const migrations = allMigrations ? [...schema.catalog].reverse() : [...schema.catalog].reverse().slice(0, 6);

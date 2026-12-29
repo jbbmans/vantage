@@ -66,10 +66,11 @@ export function useParam(name: string, fallback = ''): [string, (v: string) => v
 /**
  * A wide table's sideways scroller (WCAG 2.1.1, 1.3.1). While its content is wider than it, it is a named region with a
  * Tab stop, so someone on a keyboard can reach and scroll the columns that do not fit; otherwise it is a plain box and no
- * extra stop. `label` names it: the table's own caption, as a screen reader hears it.
+ * extra stop. `label` names it: the table's own caption, as a screen reader hears it. `axis` is the way it scrolls, for a
+ * box of a fixed height.
  */
-export function ScrollRegion({ label, className = 'scroll-x', children }: { label: string; className?: string; children: React.ReactNode }) {
-  const [ref, overflows] = useOverflow<HTMLDivElement>('x');
+export function ScrollRegion({ label, className = 'scroll-x', axis = 'x', children }: { label: string; className?: string; axis?: 'x' | 'y' | 'both'; children: React.ReactNode }) {
+  const [ref, overflows] = useOverflow<HTMLDivElement>(axis);
   return <div ref={ref} className={className} {...(overflows ? { role: 'region', 'aria-label': label, tabIndex: 0 } : {})}>{children}</div>;
 }
 

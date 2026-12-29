@@ -8,8 +8,10 @@ import { formatFileSize } from '../../../shared/attachments';
 import { TEAM_MESSAGE_RETENTION_DAYS } from '../../../shared/teamMessages';
 import { Dialog } from '@/components/ui/Dialog';
 import { useToast } from '@/components/ui/toast';
+import { QueryFailure } from '@/components/QueryFailure';
 import { useIdentity } from '@/lib/queries';
 import * as api from '@/lib/api';
+import { readFailed } from '@/lib/loadState';
 
 /** Why some Marines get a team message in Vantage only: no address on file, or one the mailer refuses. */
 function inVantageOnly(noEmail: number, refused: number) {
@@ -30,7 +32,9 @@ export function MessageDialog({ open, onOpenChange, unitId, unitLabel }: { open:
   const toast = useToast();
   const navigate = useNavigate();
   const { data: identity } = useIdentity();
-  const { data: audience } = useQuery({ queryKey: ['team-audience', unitId], queryFn: () => api.teamAudience(unitId), enabled: open });
+  const counted = useQuery({ queryKey: ['team-audience', unitId], queryFn: () => api.teamAudience(unitId), enabled: open });
+  const uncounted = readFailed(counted);
+  const audience = uncounted ? undefined : counted.data;
   const [subject, setSubject] = useState(''); const [body, setBody] = useState(''); const [busy, setBusy] = useState(false);
   const [files, setFiles] = useState<File[]>([]); const [confirmed, setConfirmed] = useState(false); const [failure, setFailure] = useState<string | null>(null);
   const filesHint = useId();
@@ -63,7 +67,7 @@ export function MessageDialog({ open, onOpenChange, unitId, unitLabel }: { open:
     } finally { setBusy(false); }
   };
   const tooMany = Boolean(audience && audience.members > audience.limit);
-  const reach = !audience ? 'Counting…' : !audience.members ? 'Nobody else is on this roster yet.'
+  const reach = uncounted ? 'Vantage could not count who this goes to, so it cannot be sent yet.' : !audience ? 'Counting…' : !audience.members ? 'Nobody else is on this roster yet.'
     : tooMany ? `${audience.members} Marines are in ${unitLabel} and the teams beneath it; one message reaches at most ${audience.limit}. Send it to each team beneath instead.`
     : audience.emailEnabled ? `${audience.members} ${audience.members === 1 ? 'Marine' : 'Marines'}: ${audience.withEmail} by email and in Vantage${audience.appOnly ? `, ${audience.appOnly} in Vantage only (${inVantageOnly(audience.appOnly - (audience.refused || 0), audience.refused || 0)})` : ''}.`
       : `${audience.members} ${audience.members === 1 ? 'Marine' : 'Marines'}, in Vantage. Email is off on Vantage right now.`;
@@ -77,6 +81,7 @@ export function MessageDialog({ open, onOpenChange, unitId, unitLabel }: { open:
   return (
     <Dialog open={open} onOpenChange={close} title={`Email ${unitLabel}`} description={reach} size="md"
       footer={<><span className="mr-auto text-2xs text-ink-3">{identity?.user.email ? `Replies go to ${identity.user.email}.` : 'Add an email to your profile so replies reach you.'}</span><Button variant="ghost" disabled={busy} onClick={() => close(false)}>Cancel</Button><Button variant="primary" onClick={send} loading={busy} disabled={blocked}><Send className="h-4 w-4" />Send</Button></>}>
+      {uncounted && <QueryFailure error={counted.error} onRetry={() => counted.refetch()} what="Who it goes to" className="card mb-3" />}
       {/* Nothing changes while a send is out: what the dialog shows is what went. */}
       <fieldset disabled={busy} className="min-w-0 space-y-3">
         <Field label="Subject"><Input autoFocus value={subject} maxLength={120} onChange={(e) => { setSubject(e.target.value); setFailure(null); }} placeholder="Q4 close-out: what is due Friday" /></Field>

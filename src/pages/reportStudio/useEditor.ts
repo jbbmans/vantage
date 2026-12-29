@@ -1,15 +1,21 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { useToast } from '@/components/ui/toast';
-import { invalidateDomains, useIdentity, useReportDraft } from '@/lib/queries';
+import { invalidateDomains, useIdentity, useMetrics, useReportDraft } from '@/lib/queries';
 import { editorClock, track } from '@/lib/telemetry';
 import * as api from '@/lib/api';
-import { formatDollars, formatNumber } from '../../../shared/metrics';
+import { formatDollarsExact, formatNumber } from '../../../shared/metrics';
+import { valueTypeLabel } from '../../../shared/constants';
 import type { SavedSection as Section, SourceSnapshot, StaleSource } from '../../../shared/api/misc';
-import { BLANK_SECTIONS } from './sections';
+import { BLANK_SECTIONS, sectionTooLong } from './sections';
+
+/** What the author can change, as one string, so a report nobody has edited is told from one somebody has. */
+const written = (title: string, sections: Section[], cited: Iterable<string>, versions: Record<string, number>) =>
+  JSON.stringify([title, sections, [...cited].sort().map((id) => [id, versions[id]])]);
 
 export function useEditor(id: string) {
   const { data: identity } = useIdentity();
+  const cfg = useMetrics();
   const clock = useRef(editorClock());
   const toast = useToast();
   const qc = useQueryClient();
@@ -23,7 +29,9 @@ export function useEditor(id: string) {
   const [stale, setStale] = useState<StaleSource[] | null>(null);
   const [peek, setPeek] = useState<SourceSnapshot | null>(null);
   const [busy, setBusy] = useState(false);
-  const [loaded, setLoaded] = useState(false);
+  // The revision the text on screen was read from or saved as, and that text. A save names this revision and never the
+  // newest one the page has heard of, or the server could not tell that the text was written from an older one.
+  const [base, setBase] = useState<{ revision: number; text: string } | null>(null);
 
   const draft = query.data?.draft;
   const sources = useMemo(() => query.data?.sources || [], [query.data]);
@@ -31,29 +39,37 @@ export function useEditor(id: string) {
   const revisions = query.data?.revisions || [];
 
   const [versions, setVersions] = useState<Record<string, number>>({});
+  // Each cited record as it was when it was cited. The lists below stand over it, and it stands for one neither reaches,
+  // so a record moved outside the period, deleted or closed to the author keeps its kind, its line and its Remove button.
+  const [kept, setKept] = useState<Record<string, SourceSnapshot>>({});
 
   useEffect(() => {
-    if (!query.data || loaded) return;
-    const latest = query.data.latest;
-    setTitle(query.data.draft.title);
-    if (latest) {
-      setSections(latest.sections.length ? latest.sections : BLANK_SECTIONS);
-      setSelected(new Set(latest.source_snapshots.map((s) => s.id)));
-      setVersions(Object.fromEntries(latest.source_snapshots.map((s) => [s.id, s.version])));
-    }
-    setLoaded(true);
-  }, [query.data, loaded]);
+    if (!query.data) return;
+    const { draft: read, latest } = query.data;
+    // Read again, the report replaces what is on screen only when it is newer and nothing here has been edited.
+    if (base && (read.latest_revision <= base.revision || note || written(title, sections, selected, versions) !== base.text)) return;
+    const nextSections = latest?.sections.length ? latest.sections : BLANK_SECTIONS;
+    const snapshots = latest?.source_snapshots ?? [];
+    const nextVersions = Object.fromEntries(snapshots.map((s) => [s.id, s.version]));
+    setTitle(read.title);
+    setSections(nextSections);
+    setSelected(new Set(snapshots.map((s) => s.id)));
+    setVersions(nextVersions);
+    setKept(Object.fromEntries(snapshots.map((s) => [s.id, s])));
+    setBase({ revision: read.latest_revision, text: written(read.title, nextSections, snapshots.map((s) => s.id), nextVersions) });
+  }, [query.data, base, note, title, sections, selected, versions]);
 
-  const sourceById = useMemo(() => new Map(sources.map((s) => [s.id, s])), [sources]);
+  const cited = useMemo(() => query.data?.cited || [], [query.data]);
+  const sourceById = useMemo(() => new Map([...Object.values(kept), ...cited, ...sources].map((s) => [s.id, s])), [kept, cited, sources]);
   const chosen = [...selected].map((sid) => sourceById.get(sid)).filter((s) => s !== undefined);
   const [sectionAi, setSectionAi] = useState<Record<number, { output: Record<string, unknown>; meta: { model: string; tokens: number } }>>({});
   const citedFacts = useMemo(() => chosen.map((s) => [
     s.title,
     s.date,
     s.quantity != null ? `${formatNumber(s.quantity)} ${s.unit_label || ''}`.trim() : '',
-    s.dollar_amount != null ? `${formatDollars(s.dollar_amount)} ${s.dollar_type || ''}`.trim() : '',
+    s.dollar_amount != null ? `${formatDollarsExact(s.dollar_amount)} ${valueTypeLabel(s.dollar_type, cfg)}`.trim() : '',
     s.result || '',
-  ].filter(Boolean).join(' · ')).join('\n'), [chosen]);
+  ].filter(Boolean).join(' · ')).join('\n'), [chosen, cfg]);
 
   const toggle = (sourceId: string) => setSelected((prev) => {
     const next = new Set(prev);
@@ -61,7 +77,10 @@ export function useEditor(id: string) {
     else {
       next.add(sourceId);
       const row = sourceById.get(sourceId);
-      if (row) setVersions((v) => ({ ...v, [sourceId]: row.version }));
+      if (row) {
+        setVersions((v) => ({ ...v, [sourceId]: row.version }));
+        setKept((k) => ({ ...k, [sourceId]: row }));
+      }
     }
     return next;
   });
@@ -70,7 +89,7 @@ export function useEditor(id: string) {
     const fresh = await query.refetch();
     // The new facts did not arrive: nothing is read, so the refusal and its button stay.
     if (fresh.isError) { toast.error(api.errorText(fresh.error)); return; }
-    const current = fresh.data?.sources || sources;
+    const current = fresh.data ? [...fresh.data.cited, ...fresh.data.sources] : [...cited, ...sources];
     // The refusal says what each record it names is now. One deleted (or moved to another kind) stops being cited: kept,
     // every save would be refused for it again. The rest are read at the version they are now.
     const listed = stale ?? [];
@@ -81,11 +100,16 @@ export function useEditor(id: string) {
     }
     setVersions((v) => {
       const next = { ...v };
-      // The refusal's version first, then the list just fetched, which is newer where it holds the record (it may have
-      // changed again since the refusal); the refusal's stands for a record the list does not reach.
+      // The refusal's version first, then the lists just fetched, which are newer where they hold the record (it may have
+      // changed again since the refusal); the refusal's stands for a record neither list reaches.
       for (const s of listed) if (s.actual_version != null) next[s.id] = s.actual_version;
       for (const s of current) if (next[s.id] != null) next[s.id] = s.version;
       for (const sid of gone) delete next[sid];
+      return next;
+    });
+    setKept((k) => {
+      const next = { ...k };
+      for (const s of listed) if (s.actual_version != null && next[s.id]) next[s.id] = { ...next[s.id], version: s.actual_version };
       return next;
     });
     setStale(null);
@@ -95,17 +119,20 @@ export function useEditor(id: string) {
   };
 
   const save = async () => {
+    const tooLong = sections.map(sectionTooLong).find(Boolean);
+    if (tooLong) { toast.error(tooLong); return; }
     setBusy(true);
     setStale(null);
     try {
       const payload = {
         title,
         note: note || null,
-        base_revision: draft!.latest_revision,
+        base_revision: base?.revision ?? null,
         sections: sections.map((s) => ({ heading: s.heading, body: s.body, source_ids: s.source_ids })),
         sources: [...selected].map((sid) => ({ table: sourceById.get(sid)?.table || 'activities', id: sid, version: versions[sid] ?? sourceById.get(sid)?.version ?? 1 })),
       };
-      await api.saveReportRevision(id, payload);
+      const saved = await api.saveReportRevision(id, payload);
+      setBase({ revision: saved.draft.latest_revision, text: written(title, sections, selected, versions) });
       setNote('');
       qc.invalidateQueries({ queryKey: ['report-draft', id] });
       invalidateDomains(qc, 'report');
@@ -119,7 +146,8 @@ export function useEditor(id: string) {
     } catch (e) {
       const err = e as api.ApiError;
       if (err?.code === 'stale_sources') {
-        setStale((err.extra?.stale as StaleSource[] | undefined) || []);
+        // The server no longer has a deleted record's title, so it is named as it is listed here.
+        setStale(((err.extra?.stale as StaleSource[] | undefined) || []).map((s) => ({ ...s, title: s.title || sourceById.get(s.id)?.title || '' })));
         toast.error('A record this report cites has changed. Review it before saving.');
       } else toast.error(api.errorText(e));
     } finally { setBusy(false); }

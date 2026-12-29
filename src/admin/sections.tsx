@@ -1,19 +1,21 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Save, RefreshCw, Unlock, Download, Upload, Database, ShieldCheck, Sparkles, X } from 'lucide-react';
-import { Button, Field, Input, Textarea, Panel, Badge, Switch, Skeleton, Stat, EmptyState } from '@/components/ui/primitives';
+import { Button, Field, Input, Textarea, Panel, Badge, Switch, Skeleton, Stat, EmptyState, useRefusal } from '@/components/ui/primitives';
 import { HistoryTable, LATEST_KEY, useHistoryRefresh, type HistorySource } from '@/components/SettingHistory';
 import { AnnouncementsConsole, type AnnouncementSource } from '@/components/Announcements';
 import { ConfirmDialog, Dialog } from '@/components/ui/Dialog';
 import { useToast } from '@/components/ui/toast';
 import { withSudo } from '@/components/SudoDialog';
 import { useAdmin } from './useAdmin';
+import { Failed, PartFailed } from '@/components/Failed';
 import { Table } from '@/components/common';
 import { keys, signOutEverywhere } from '@/lib/queries';
 import { usePlatformCan } from './people';
 import type { PlatformPermission } from '../../shared/permissions';
 import * as api from '@/lib/api';
+import { readFailed } from '@/lib/loadState';
 import UsageConsole from '@/components/UsageConsole';
 export { UsageConsole };
 import EmailConsole from '@/components/EmailConsole';
@@ -24,7 +26,7 @@ export { PersonnelConsole, RetentionConsole, PrivacyConsole };
 import { formatStamp, humanize, timeAgo } from '@/lib/utils';
 import { DEFAULT_METRICS, CATEGORY_PALETTE, type MetricsConfig } from '../../shared/constants';
 import { AI_DEFAULT_MODEL, aiModelLane, draftsWith, laneRefusal } from '../../shared/aiModels';
-import { DATA_TRANSFERS } from '../../shared/dataTransfer';
+import { DATA_TRANSFERS, SERVICE_ARCHIVE_MAX_MB } from '../../shared/dataTransfer';
 import { NO_VALUE } from '../../shared/metrics';
 import type { AnchorCheck, BackupRecord, RestoreRecord } from '../../shared/api/platform';
 
@@ -50,12 +52,15 @@ const PLATFORM_ANNOUNCEMENTS: AnnouncementSource = {
 
 
 export function MetricsSettings() {
-  const { data, isPending, refetch } = useAdmin('overview', api.platformOverview);
+  const { data, isPending, error, refetch } = useAdmin('overview', api.platformOverview);
   const toast = useToast(); const qc = useQueryClient(); const refreshHistory = useHistoryRefresh();
   const [form, setForm] = useState<MetricsConfig | null>(null); const [busy, setBusy] = useState(false); const [dirty, setDirty] = useState(false);
   const mayChange = usePlatformCan();
   useEffect(() => { if (data?.runtime?.metrics && !form) setForm(structuredClone(data.runtime.metrics)); }, [data, form]);
-  if (isPending || !form) return <Skeleton className="h-64" />;
+  if (isPending) return <Skeleton className="h-64" />;
+  if (!data) return <Failed error={error} retry={() => refetch()} />;
+  // Putting back an earlier version clears the form until it is read again.
+  if (!form) return <Skeleton className="h-64" />;
   const update = (patch: Partial<MetricsConfig>) => { setForm({ ...form, ...patch }); setDirty(true); };
   const slug = (label: string) => label.trim().toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 30);
   const save = async () => {
@@ -81,8 +86,8 @@ export function MetricsSettings() {
           {form.value_types.map((t, i) => (
             <li key={i} className="rounded-md border border-line p-2">
               <div className="grid grid-cols-[1fr_1fr_auto] items-end gap-2">
-                <Field label="Label"><Input aria-label={`Value type ${i + 1} label`} value={t.label} onChange={(e) => { const v = [...form.value_types]; v[i] = { ...t, label: e.target.value, key: t.key || slug(e.target.value) }; update({ value_types: v }); }} placeholder="Reconciled" /></Field>
-                <Field label="Verb" hint="in bullets"><Input aria-label={`Value type ${i + 1} verb`} value={t.verb} onChange={(e) => { const v = [...form.value_types]; v[i] = { ...t, verb: e.target.value }; update({ value_types: v }); }} placeholder="reconciled" /></Field>
+                <Field label="Label"><Input aria-label={`Value type ${i + 1} label`} value={t.label} onChange={(e) => { const v = [...form.value_types]; v[i] = { ...t, label: e.target.value, key: t.key || slug(e.target.value) }; update({ value_types: v }); }} placeholder="Reconciled" maxLength={40} /></Field>
+                <Field label="Verb" hint="in bullets"><Input aria-label={`Value type ${i + 1} verb`} value={t.verb} onChange={(e) => { const v = [...form.value_types]; v[i] = { ...t, verb: e.target.value }; update({ value_types: v }); }} placeholder="reconciled" maxLength={40} /></Field>
                 <button type="button" className="mb-2 text-xs text-ink-3 hover:text-bad" onClick={() => update({ value_types: form.value_types.filter((_, j) => j !== i) })} aria-label={`Remove value type ${t.label || i + 1}`} disabled={form.value_types.length <= 1}>Remove</button>
               </div>
               <Input aria-label={`Value type ${i + 1} definition`} className="mt-2" value={t.definition} onChange={(e) => { const v = [...form.value_types]; v[i] = { ...t, definition: e.target.value }; update({ value_types: v }); }} placeholder="What counts as this type" maxLength={200} />
@@ -119,12 +124,14 @@ export function MetricsSettings() {
 }
 
 export function AiSettings() {
-  const { data, isPending, refetch } = useAdmin('ai', api.platformAi);
+  const { data, isPending, error, refetch } = useAdmin('ai', api.platformAi);
   const toast = useToast(); const qc = useQueryClient(); const refreshHistory = useHistoryRefresh();
   const mayChange = usePlatformCan();
   const [models, setModels] = useState<string[] | null>(null); const [def, setDef] = useState(''); const [enabled, setEnabled] = useState<boolean | null>(null); const [add, setAdd] = useState(''); const [discovered, setDiscovered] = useState<string[] | null>(null); const [busy, setBusy] = useState(false);
   useEffect(() => { if (data && models == null) { setModels(data.models); setDef(data.default_model); setEnabled(data.enabled); } }, [data, models]);
-  if (isPending || !data || models == null) return <Skeleton className="h-64" />;
+  if (isPending) return <Skeleton className="h-64" />;
+  if (!data) return <Failed error={error} retry={() => refetch()} />;
+  if (models == null) return <Skeleton className="h-64" />;
   const blocked = data.last_error_code === 'network_blocked';
   const lastError = data.last_error_code ? (blocked ? 'GenAI.mil refused the last call because this server is outside DoD networks.' : `The last call failed (${data.last_error_code}) ${timeAgo(data.last_error_at)}.`) : null;
   const notices: Array<{ model: string; status: 'deprecated' | 'retired'; successor: string | null; sunset: string | null }> = data.model_notices || [];
@@ -198,18 +205,25 @@ function AuditAnchors() {
   const { data, isPending, error, refetch } = useAdmin('integrity', api.platformIntegrity);
   const toast = useToast();
   const [seq, setSeq] = useState(''); const [hash, setHash] = useState(''); const [busy, setBusy] = useState(false);
-  const [result, setResult] = useState<AnchorCheck | null>(null); const [problem, setProblem] = useState<string | null>(null);
+  const [result, setResult] = useState<AnchorCheck | null>(null); const [errors, setErrors] = useState<{ seq?: string; hash?: string }>({});
+  const form = useRef<HTMLFormElement | null>(null); const refuse = useRefusal(form, toast.error);
   const check = async (e: React.FormEvent) => {
     e.preventDefault();
     const n = Number(seq.trim()); const h = hash.trim();
-    if (!Number.isInteger(n) || n < 1) { setProblem('Enter the entry number the anchor names.'); return; }
-    if (!/^[0-9a-fA-F]{64}$/.test(h)) { setProblem('Enter the 64-character hash the anchor names.'); return; }
-    setProblem(null); setBusy(true);
+    // Each field says its own, so nobody is sent to correct the one that is right.
+    const wrong = {
+      ...(!Number.isInteger(n) || n < 1 ? { seq: 'Enter the entry number the anchor names.' } : {}),
+      ...(/^[0-9a-fA-F]{64}$/.test(h) ? {} : { hash: 'Enter the 64-character hash the anchor names.' }),
+    };
+    setErrors(wrong);
+    const first = Object.values(wrong)[0];
+    if (first) { refuse(first); return; }
+    setBusy(true);
     try { setResult(await withSudo(() => api.platformVerifyAnchor({ seq: n, entry_hash: h }))); refetch(); } catch (err) { toast.error(api.errorText(err)); } finally { setBusy(false); }
   };
   return (
     <Panel title="Audit chain anchors" subtitle="The head of the chain, written into it each day and copied off this host with every entry">
-      {isPending ? <Skeleton className="h-24" /> : error || !data ? <p className="text-sm text-bad">{api.errorText(error)}</p> : (
+      {isPending ? <Skeleton className="h-24" /> : readFailed({ data, error }) || !data ? <PartFailed error={error} retry={() => refetch()} /> : (
         <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
           <div className="space-y-3 text-sm">
             <p><Badge tone={data.audit.ok ? 'good' : 'bad'}>{data.audit.ok ? 'Intact' : 'Broken'}</Badge> <span className="fig text-ink-2">{data.audit.count} entries</span></p>
@@ -222,11 +236,11 @@ function AuditAnchors() {
               {data.lastAnchor ? <dl className="mt-1 space-y-1 text-xs"><AnchorRow label="Entry" value={data.lastAnchor.seq} /><AnchorRow label="Hash" value={<span className="mono">{data.lastAnchor.hash}</span>} /><AnchorRow label="Chain length" value={`${data.lastAnchor.count} entries`} /><AnchorRow label="Written" value={`${timeAgo(data.lastAnchor.at)}${data.lastAnchor.by ? ` by ${data.lastAnchor.by}` : ', on schedule'}`} /></dl> : <p className="mt-1 text-xs text-ink-3">None yet. One is written each day there are new entries, or with Anchor now on the overview.</p>}
             </div>
           </div>
-          <form onSubmit={check} className="space-y-3" aria-label="Check a kept anchor" noValidate>
+          <form ref={form} onSubmit={check} className="space-y-3" aria-label="Check a kept anchor" noValidate>
             <h3 className="text-sm font-medium text-ink">Check a kept anchor</h3>
             <p className="text-xs text-ink-3">From the copy of the trail your SIEM or log collector keeps: the entry number and hash an audit_chain_anchored entry names. The check is recorded, and if it fails every Lead Vantage Administrator is told.</p>
-            <Field label="Entry number"><Input inputMode="numeric" value={seq} onChange={(e) => setSeq(e.target.value)} placeholder="1042" /></Field>
-            <Field label="Entry hash" hint="64 hexadecimal characters" error={problem}><Input className="mono" value={hash} onChange={(e) => setHash(e.target.value)} spellCheck={false} autoComplete="off" /></Field>
+            <Field label="Entry number" error={errors.seq}><Input inputMode="numeric" value={seq} onChange={(e) => setSeq(e.target.value)} placeholder="1042" /></Field>
+            <Field label="Entry hash" hint="64 hexadecimal characters" error={errors.hash}><Input className="mono" value={hash} onChange={(e) => setHash(e.target.value)} spellCheck={false} autoComplete="off" /></Field>
             <Button type="submit" size="sm" loading={busy}><ShieldCheck className="h-3.5 w-3.5" />Check anchor</Button>
             {result && (
               <div role="status" className={`rounded-md border px-3 py-2 text-sm text-ink ${result.ok ? 'border-good/40 bg-good/10' : 'border-bad/40 bg-bad/10'}`}>
@@ -270,9 +284,10 @@ export function DataAdmin() {
   const exportJson = async () => { setBusy('export'); try { await withSudo(() => api.platformOverview()); const n = await api.downloadFile('/api/platform/export', 'vantage-service.json'); toast.success(`Downloaded ${n}.`); } catch (e) { toast.error(api.errorText(e)); } finally { setBusy(''); } };
   const runImport = async () => { if (!importFile) return; setBusy('import'); try { const archive = JSON.parse(await importFile.text()); const r = await withSudo(() => api.platformImport(archive)); toast.success(`Imported: ${Object.entries(r.counts || {}).map(([k, v]) => `${v} ${k}`).join(', ')}. ${r.note}`); setTimeout(() => signOutEverywhere(), 2500); } catch (e) { toast.error(api.errorText(e)); } finally { setBusy(''); } };
   if (isPending) return <Skeleton className="h-64" />;
-  if (error || !data) return <div className="card"><EmptyState title="Could not load" description={api.errorText(error)} action={<Button onClick={() => refetch()}>Retry</Button>} /></div>;
+  if (readFailed({ data, error }) || !data) return <div className="card"><EmptyState title="Could not load" description={api.errorText(error)} action={<Button onClick={() => refetch()}>Retry</Button>} /></div>;
   const { backups, restores } = data;
   const exports = DATA_TRANSFERS.filter((t) => t.kind === 'data');
+  const tooLarge = importFile !== null && importFile.size > SERVICE_ARCHIVE_MAX_MB * 1024 * 1024;
   const shownRestore = restores.history.find((r) => r.id === openRestore) ?? null;
   return (
     <div className="space-y-4">
@@ -299,7 +314,7 @@ export function DataAdmin() {
           <pre className="mono mt-3 whitespace-pre-wrap break-all rounded-md border border-line bg-surface-2/60 p-2 text-2xs text-ink">{DRILL_COMMAND}</pre>
           <pre className="mono mt-2 whitespace-pre-wrap break-all rounded-md border border-line bg-surface-2/60 p-2 text-2xs text-ink">{RESTORE_COMMAND}</pre>
           <p className="mt-2 text-xs text-ink-3">{backups.drills[0] ? `Last drill ${timeAgo(backups.drills[0].at)}: ${backups.drills[0].ok ? 'passed' : backups.drills[0].refused ? 'refused before the backup was rehearsed' : backups.drills[0].stopped ? 'stopped before it finished, so drill it again' : 'failed'}.` : 'No drill recorded yet.'} With <span className="mono">--dry-run</span> the restore command runs the same drill and checks who authorized it, with the service running too.</p>
-          <p className="mt-2 text-xs text-ink-3">The restore refuses while the service has the database open, a backup that fails its check or no longer matches the SHA-256 beside it, one that does not verify under this service’s secret, and a --by that does not name a Lead Vantage Administrator. It keeps the database it replaces beside it, signs everyone out and cancels support approvals waiting. At its next start the service writes the restore into the audit trail and tells Vantage staff and every Unit Instance’s Lead Unit Managers.</p>
+          <p className="mt-2 text-xs text-ink-3">The restore refuses while the service has the database open, a backup that fails its check or no longer matches the SHA-256 beside it, one that does not verify under this service’s secret, and a --by that does not name a Lead Vantage Administrator. It keeps the database it replaces beside it, signs everyone out and cancels support and limit approvals waiting. At its next start the service writes the restore into the audit trail and tells Vantage staff and every Unit Instance’s Lead Unit Managers.</p>
           <p className="mt-2 text-xs text-ink-3">{restores.lineage.kept ? `The service notes its newest audit entry beside the database${restores.lineage.writtenAt ? ` (last ${timeAgo(restores.lineage.writtenAt)})` : ''}, so a database put back any other way is noticed at the next start.` : 'The lineage file is off (VANTAGE_LINEAGE_FILE=off), so a database put back outside the restore script is not noticed.'}</p>
         </Panel>
       </div>
@@ -338,9 +353,11 @@ export function DataAdmin() {
       </Panel>
 
       <Panel title="Service archive" subtitle="The whole service as one portable file">
-        <p className="text-sm text-ink-2">Everything (Unit Instances, accounts, units, roles, records, attachments, the audit trail) as one JSON file, for moving the service onto a fresh host under the same VANTAGE_SECRET. Passwords, passkeys and authenticators carry over. Importing one is recorded as a restore. It takes only a service archive: a Unit Instance’s or a person’s export is refused.</p>
+        <p className="text-sm text-ink-2">Everything (Unit Instances, accounts, units, roles, records, attachments, the audit trail) as one JSON file, for moving the service onto a fresh host under the same VANTAGE_SECRET. Passwords, passkeys and authenticators carry over. Importing one is recorded as a restore. It takes only a service archive, of at most {SERVICE_ARCHIVE_MAX_MB} MB: a Unit Instance’s or a person’s export is refused.</p>
         <p className="mt-2 text-xs text-ink-3">Last exported {backups.lastArchiveExport ? timeAgo(backups.lastArchiveExport) : 'never'}, last imported {backups.lastArchiveImport ? timeAgo(backups.lastArchiveImport) : 'never'}.</p>
-        <div className="mt-3 flex flex-wrap gap-2"><Button onClick={exportJson} loading={busy === 'export'}><Download className="h-4 w-4" />Export the service</Button><label className="inline-flex"><input type="file" aria-label="Choose a service export" accept="application/json,.json" className="sr-only" onChange={(e) => setImportFile(e.target.files?.[0] || null)} /><Button asChild><span><Upload className="h-4 w-4" />{importFile ? importFile.name : 'Choose export to import'}</span></Button></label>{importFile && <Button variant="danger" onClick={() => setConfirmImport(true)} loading={busy === 'import'}>Import and replace</Button>}</div>
+        {!backups.browserBackups && <p className="mt-3 text-sm text-warn">Downloading through the browser is turned off, so the service cannot be exported here. Set VANTAGE_BROWSER_BACKUPS=true and restart the service to export it, then remove the setting afterwards.</p>}
+        <div className="mt-3 flex flex-wrap gap-2"><Button onClick={exportJson} loading={busy === 'export'} disabled={!backups.browserBackups}><Download className="h-4 w-4" />Export the service</Button><label className="inline-flex"><input type="file" aria-label="Choose a service export" accept="application/json,.json" className="sr-only" onChange={(e) => setImportFile(e.target.files?.[0] || null)} /><Button asChild><span><Upload className="h-4 w-4" />{importFile ? importFile.name : 'Choose export to import'}</span></Button></label>{importFile && !tooLarge && <Button variant="danger" onClick={() => setConfirmImport(true)} loading={busy === 'import'}>Import and replace</Button>}</div>
+        {tooLarge && <p role="alert" className="mt-2 text-sm text-bad">{importFile.name} is larger than {SERVICE_ARCHIVE_MAX_MB} MB, so it cannot be imported. A larger service moves as a database backup; see Moving the service to another host, under Operations in the documentation.</p>}
       </Panel>
 
       <Panel title="Not backups: data exports" subtitle="Copies of one Unit Instance’s, unit’s or person’s data, for its own use">
