@@ -14,10 +14,11 @@ export function useAct() {
 /**
  * Runs what it is given, and says whether that is still going: true from the press until the answer or the refusal.
  *
- * `open`, where the button that runs it stands in a dialog that stays on the page when closed: whether that is open. (One
- * that is drawn only while it is open needs none.) What one opening of it sent is not the next one's. An answer that comes after the dialog was closed is null, so it closes nothing opened since and leaves alone
- * what is being typed there, and it keeps no button there busy. What is run is given `here`, which says whether the
- * dialog it was pressed in is still the one on screen.
+ * `open`, where the button that runs it stands in a dialog that stays on the page when closed: whether that is open.
+ * (One that is drawn only while it is open needs none.) What one opening of it sent is not the next one's. An answer
+ * that comes after the dialog was closed is null, so it closes nothing opened since and leaves alone what is being
+ * typed there, and it keeps no button there busy. What is run is given `here`, which says whether the dialog it was
+ * pressed in is still the one on screen.
  */
 export function usePending(open = true) {
   const [opening, setOpening] = useState({ open, n: 0 });
