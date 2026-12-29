@@ -60,7 +60,7 @@ function AttachmentsPanel({ table, id, canEdit, onChanged }: { table: api.Store;
   const empty = !on ? (evidence ? 'No evidence on file. Attachments are turned off on Vantage.' : 'Use evidence links instead.')
     : withheld ? `No ${noun}. Vantage has turned attachments off for this Unit Instance${evidence ? '.' : '; use evidence links instead.'}`
       : evidence ? (canEdit ? `No evidence yet. Add the certificate, the transcript, the completion or qualification document, or the roster. ${typeList(allowed)}, up to ${maxMb} MB each.` : 'No evidence on file.')
-        : `No files yet. Attach the sheet, the signed copy, or the screenshot. Up to ${maxMb} MB each.`;
+        : `No files yet.${canEdit ? ` Attach the sheet, the signed copy, or the screenshot. Up to ${maxMb} MB each.` : ''}`;
 
   return (
     <Panel

@@ -1,6 +1,6 @@
 import { test, expect, type Browser, type Page } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
-import { confirmSudoIfAsked, ensureSetup, joinUnit, loginAs, registerAs, unique, OPERATOR } from './fixtures';
+import { confirmSudoIfAsked, ensureSetup, holdAnswer, joinUnit, loginAs, registerAs, unique, OPERATOR } from './fixtures';
 
 /**
  * Counseling (ADR-0027). A counselor drafts a counseling only they see, may share it with its Marine for review,
@@ -243,6 +243,20 @@ test('an amendment asks before its words are lost, and an untouched one closes a
   await amend.getByRole('button', { name: 'Cancel' }).click();
   await leave.getByRole('button', { name: 'Discard changes' }).click();
   await expect(lead.page.getByRole('dialog')).toHaveCount(0);
+
+  // While it is being saved nothing closes it and nothing is asked: it closes with its answer.
+  await card.getByRole('button', { name: 'Amend…' }).click();
+  await amend.getByLabel('Goals set').fill('Close both by the 25th.');
+  await amend.getByLabel('Why it is amended').fill('The date was wrong.');
+  const answer = await holdAnswer(lead.page, /\/counselings\/[^/]+\/amend$/);
+  await amend.getByRole('button', { name: 'Amend' }).click();
+  await expect(amend.getByRole('button', { name: 'Cancel' })).toBeDisabled();
+  await lead.page.keyboard.press('Escape');
+  await expect(leave).toHaveCount(0);
+  await expect(amend).toBeVisible();
+  answer();
+  await toast(lead.page, /^Amended\. Revision 2 /);
+  await expect(lead.page.getByRole('dialog')).toHaveCount(0);
   await lead.context.close();
 });
 
@@ -296,7 +310,13 @@ test('a counselor keeps the signed worksheet with a final counseling, and its Ma
   await lead.page.goto(link);
   const view = lead.page.getByRole('dialog', { name: /counseling/i });
   const files = view.getByRole('group', { name: 'Files' });
-  await expect(files).toContainText('No files yet.');
+  await expect(files).toContainText('No files yet. Attach the sheet');
+  await expect(view.getByRole('button', { name: 'Add', exact: true })).toBeVisible();
+  // Its Marine reads the files and adds none, so nothing invites them to.
+  await page.goto(link);
+  const marines = page.getByRole('dialog', { name: /counseling/i });
+  await expect(marines.getByRole('group', { name: 'Files' })).toHaveText('No files yet.');
+  await expect(marines.getByRole('button', { name: 'Add', exact: true })).toHaveCount(0);
   await expect(view).not.toContainText('managed by the leader who recorded it');
   await files.locator('input[type=file]').setInputFiles({ name: 'signed-worksheet.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.7\n% synthetic signed worksheet\ntrailer<<>>\n%%EOF\n') });
   await toast(lead.page, 'Attached signed-worksheet.pdf.');
@@ -305,9 +325,10 @@ test('a counselor keeps the signed worksheet with a final counseling, and its Ma
   expect(await axe(lead.page), 'a counseling with its signed worksheet').toEqual([]);
 
   await page.goto(link);
-  const theirs = page.getByRole('dialog', { name: /counseling/i }).getByRole('group', { name: 'Files' });
+  const theirs = marines.getByRole('group', { name: 'Files' });
   await expect(theirs.getByRole('link', { name: 'signed-worksheet.pdf' })).toBeVisible();
   await expect(theirs.getByRole('button')).toHaveCount(0);
+  await expect(marines.getByRole('button', { name: 'Add', exact: true })).toHaveCount(0);
   await lead.context.close();
 });
 

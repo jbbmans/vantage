@@ -521,3 +521,26 @@ test('the Report library says when the Marines or the error reports to choose fr
   await expect(page.getByRole('tablist', { name: 'Whom the report is about' }).getByRole('tab', { name: 'A Marine' }), 'offered once the Marines are read').toBeVisible();
   await expect(noMarines).toHaveCount(0);
 });
+
+test('an entry that can take no more files does not ask for one', async ({ page, browser }) => {
+  const lead = await browser.newContext();
+  const leader = await lead.newPage();
+  await loginAs(leader, OPERATOR.username);
+  const username = unique('nofiles');
+  await registerAs(page, username);
+  await joinUnit(lead.request, page.request);
+  const made = await page.request.post('/api/records/activities', { headers: H, data: { title: 'Trained two Marines', date: '2026-01-05', visibility: 'unit', unit_id: 'G8' } });
+  expect(made.ok(), await made.text()).toBeTruthy();
+  const entry = await made.json() as { id: string; user_id: string };
+  await page.goto(`/records/${entry.id}`);
+  await expect(page.getByText(/^No files yet\. Attach /)).toBeVisible();
+
+  // Its Marine leaves the unit it was shared with. It stays on their record as it was, and nothing on it can be added to.
+  const left = await lead.request.delete(`/api/org/units/G8/members/${entry.user_id}`, { headers: H, data: { reason: 'Moved to another unit' } });
+  expect(left.ok(), await left.text()).toBeTruthy();
+  await loginAs(page, username);
+  await page.goto(`/records/${entry.id}`);
+  await expect(page.getByText('No files yet.', { exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Add', exact: true })).toHaveCount(0);
+  await lead.close();
+});
