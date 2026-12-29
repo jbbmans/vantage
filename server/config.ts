@@ -499,6 +499,16 @@ function smtpUrlProblem(raw: string | undefined): string | null {
 }
 
 /**
+ * Whether SMTP_URL names a relay, outside MCEN. The mailer takes an address with none, such as smtp://, for this server
+ * itself and then fails every message. It does read smtp:relay.example.com, whose slashes were left out, so that stands.
+ */
+function namesRelay(value: string): boolean {
+  if (!/^smtps?:/i.test(value) || !URL.canParse(value)) return false;
+  const { hostname, pathname } = new URL(value);
+  return Boolean(hostname) || /^[^/]/.test(pathname);
+}
+
+/**
  * The service's time zone. A name that is no zone stops the start: days would quietly follow the host's clock, and
  * every message that words a time in the zone would fail.
  */
@@ -587,7 +597,7 @@ export function loadConfig(env = process.env): AppConfig {
   // Read with the other settings, before the database is opened and upgraded: the mailer, built after that, takes no other
   // address. Left empty, email is off and the console says so. MCEN asks more of the address, below.
   const smtpUrl = (env.SMTP_URL || '').trim();
-  if (emailProvider === 'smtp' && smtpUrl && deployment.profile !== 'mcen' && !(/^smtps?:/i.test(smtpUrl) && URL.canParse(smtpUrl))) {
+  if (emailProvider === 'smtp' && smtpUrl && deployment.profile !== 'mcen' && !namesRelay(smtpUrl)) {
     throw new Error("SMTP_URL must be the mail relay's address, such as smtp://relay.example.com:587 (STARTTLS) or smtps://relay.example.com:465.");
   }
   const allowed = parseAllowedDomains(env.VANTAGE_EMAIL_ALLOWED_DOMAINS);

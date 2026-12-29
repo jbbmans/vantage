@@ -1046,6 +1046,7 @@ test('a mail relay that accepts the connection and says nothing is given up on i
   // The connection limit runs on through the greeting, so an address that names only a longer greeting gets room for it.
   assert.deepEqual(outside('?greetingTimeout=60000'), { ...limits, connectionTimeout: 75_000, greetingTimeout: 60_000 });
   assert.deepEqual(outside('?greetingTimeout=60000&connectionTimeout=20000'), { ...limits, connectionTimeout: 20_000, greetingTimeout: 60_000 }, 'a connection limit in the address wins');
+  assert.equal(outside('?greetingTimeout=2147483647').connectionTimeout, 2_147_483_647, 'the longest wait a timer holds; past it a timer fires at once');
   assert.equal(outside('?greetingTimeout=soon').connectionTimeout, 15_000, 'a greeting that is no number adds nothing');
   // An address that names no relay still stops the start, as it did: nothing is guessed from it.
   assert.throws(() => relayTransport('relay.example.com:25'));

@@ -126,6 +126,9 @@ export function tlsOnlyTransport(smtpUrl: string) {
   };
 }
 
+/** The longest wait a timer holds: given more it fires at once, and a greeting limit meant as "no limit" failed every message. */
+const LONGEST_TIMER_MS = 2_147_483_647;
+
 /**
  * The relay connection outside MCEN: SMTP_URL as written, with the limits above where its own query sets none. A
  * greeting limit it does set is added to the connection limit, which would otherwise cut it short; a connection limit of
@@ -135,7 +138,7 @@ export function tlsOnlyTransport(smtpUrl: string) {
 export function relayTransport(smtpUrl: string) {
   if (!/^smtps?:/i.test(smtpUrl)) return nodemailer.createTransport(smtpUrl);
   const greeting = Number(new URLSearchParams(smtpUrl.replace(/^[^?]*|#.*$/g, '')).get('greetingTimeout'));
-  const connectionTimeout = RELAY_LIMITS.connectionTimeout + (greeting > 0 ? greeting : 0);
+  const connectionTimeout = Math.min(LONGEST_TIMER_MS, RELAY_LIMITS.connectionTimeout + (greeting > 0 ? greeting : 0));
   return nodemailer.createTransport({ url: smtpUrl, ...RELAY_LIMITS, connectionTimeout });
 }
 
