@@ -30,7 +30,7 @@ import type {
   AccountRef, DirectoryResponse, Goal, MemberActivity, MemberAward, MemberDetailResponse, PersonnelRecordResponse, Role, RolesResponse, Task, TeamPerson, TeamResponse,
   Training, Unit,
 } from '../../shared/types.ts';
-import { createInvite, listInvites, revokeInvite, peekInvite, redeemInvite } from '../services/invites.ts';
+import { createInvite, listInvites, revokeInvite, peekInvite, redeemInvite, takeRoleOffCodes } from '../services/invites.ts';
 import { assertMayEndInstanceRoles } from '../services/organizations.ts';
 import { mailAllowance, limiters } from '../auth/limiter.ts';
 import { auditTeamMessageRefusal, sendTeamMessage, teamAudience } from '../services/teamMail.ts';
@@ -632,7 +632,7 @@ orgRouter.delete('/roles/:roleId', wrap((req, res) => {
   let revoked = 0;
   ctx.db.transaction(() => {
     for (const h of ctx.db.prepare('SELECT DISTINCT user_id FROM member_roles WHERE role_id = ?').all(role.id) as Array<{ user_id: string }>) revoked += invalidateUserSessions(ctx, h.user_id);
-    ctx.db.prepare('UPDATE unit_invites SET role_id = NULL WHERE role_id = ?').run(role.id);
+    takeRoleOffCodes(ctx, req.user.id, role);
     ctx.db.prepare('DELETE FROM roles WHERE id = ?').run(role.id);
   })();
   audit(ctx, { actor_id: req.user.id, action: 'delete_role', entity: 'role', entity_id: role.id, unit_id: role.unit_id, detail: `${role.name}; sessions revoked: ${revoked}`, ip: clientIp(req) });

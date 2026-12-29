@@ -1,11 +1,12 @@
 import type { AppContext, SessionUser } from '../context.ts';
 import type { Scope } from '../authz/scope.ts';
-import { can, scopeFor, PERMISSIONS } from '../authz/scope.ts';
+import { can, orgOfUnit, scopeFor, PERMISSIONS } from '../authz/scope.ts';
 import { badRequest, conflict, forbidden, notFound } from '../lib/errors.ts';
 import { randomBytes } from 'node:crypto';
 import { newId, now } from '../lib/ids.ts';
 import { sha256 } from '../lib/crypto.ts';
 import { audit } from './audit.ts';
+import { notify } from './notifications.ts';
 import { addMember, assertMayGrantRole, getUnit, guardSelfReach, mayCarryRole, type RoleRow } from './org.ts';
 import type { Ok } from '../../shared/api/common.ts';
 
@@ -89,6 +90,24 @@ export function revokeInvite(ctx: AppContext, actor: SessionUser, scope: Scope, 
   if (!r.changes) throw notFound('No such live invite.');
   audit(ctx, { actor_id: actor.id, action: 'unit_invite_revoked', entity: 'unit', entity_id: unitId, unit_id: unitId, ip });
   return { ok: true };
+}
+
+/**
+ * A role about to be deleted comes off the join codes that give it. Marines still join with them, with the default role
+ * only, so whoever made a code that can still be used is told now: once deleted, nothing on the code says it gave one.
+ */
+export function takeRoleOffCodes(ctx: AppContext, actorId: string, role: { id: string; name: string }): void {
+  const live = ctx.db.prepare(`SELECT unit_id, created_by, note FROM unit_invites WHERE role_id = ? AND revoked_at IS NULL
+                               AND (expires_at IS NULL OR expires_at > ?) AND (max_uses IS NULL OR uses < max_uses)`).all(role.id, now()) as Array<Pick<InviteRow, 'unit_id' | 'created_by' | 'note'>>;
+  for (const row of live) {
+    const unit = getUnit(ctx, row.unit_id);
+    notify(ctx, row.created_by, {
+      kind: 'unit', title: `Your join code for ${unit?.short_name || unit?.name || 'the unit'} no longer gives ${role.name}`,
+      message: `That role was deleted. ${row.note ? `The code noted “${row.note}”` : 'The code'} still works, and whoever joins with it gets the default role only. Give them another role if they need one, or revoke the code and create a new one.`,
+      actionUrl: '/team', actorId, orgId: orgOfUnit(ctx, row.unit_id),
+    });
+  }
+  ctx.db.prepare('UPDATE unit_invites SET role_id = NULL WHERE role_id = ?').run(role.id);
 }
 
 export function peekInvite(ctx: AppContext, code: string) {

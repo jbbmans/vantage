@@ -391,6 +391,32 @@ test('an invitation whose role was deleted still lets the person join, and says 
   assert.match(held?.detail ?? 'nothing recorded', /deleted/);
 });
 
+test('a role deleted while a join code gives it is told to whoever made the code, once for each code still in use', async () => {
+  const token = (await app.login('bolger')).body.token;
+  await app.call('POST', '/api/auth/sudo', { token, body: { password: PASSWORD } });
+  const role = await app.call('POST', '/api/org/roles', { token, body: { name: 'Mail Room', position: 5, permissions: 0, unit_id: 'G8' } });
+  assert.equal(role.status, 201, JSON.stringify(role.body));
+  const maker = await app.register('mailroom', { first_name: 'Sam', last_name: 'Vale' });
+  const code = async (note: string, by = maker.id) => {
+    const made = await app.call('POST', '/api/org/units/G8/join-codes', { token, body: { role_id: role.body.id, note } });
+    assert.equal(made.status, 201, JSON.stringify(made.body));
+    app.ctx.db.prepare('UPDATE unit_invites SET created_by = ? WHERE id = ?').run(by, made.body.id);
+    return made.body as { id: string; code: string };
+  };
+  const live = await code('Second squad');
+  const revoked = await code('Third squad');
+  await code('Made by the person who deletes the role', op.id);
+  assert.equal((await app.call('DELETE', `/api/org/units/G8/join-codes/${revoked.id}`, { token })).status, 200);
+  assert.equal((await app.call('DELETE', `/api/org/roles/${role.body.id}`, { token })).status, 200);
+
+  const told = app.ctx.db.prepare("SELECT user_id, title, message, action_url FROM notifications WHERE title LIKE '%join code%'").all() as Array<{ user_id: string; title: string; message: string; action_url: string }>;
+  assert.deepEqual(told.map((n) => [n.user_id, n.title]), [[maker.id, 'Your join code for G8 no longer gives Mail Room']]);
+  assert.match(told[0].message, /^That role was deleted\. The code noted “Second squad” still works/);
+  assert.ok(!told[0].message.includes(live.code) && !told[0].message.includes(live.code.slice(0, 5)), 'the notice does not repeat the code');
+  const joined = await app.register('mailroom2', { first_name: 'Lee', last_name: 'Marsh' });
+  assert.equal((await app.call('POST', `/api/org/join-codes/${encodeURIComponent(live.code)}/join`, { token: joined.token })).status, 200, 'and the code still lets a Marine in');
+});
+
 test('removing a member returns their assigned unit work to its author', async () => {
   const opToken = (await app.login('bolger')).body.token;
   await app.call('POST', '/api/auth/sudo', { token: opToken, body: { password: PASSWORD } });
