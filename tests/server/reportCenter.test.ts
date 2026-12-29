@@ -518,6 +518,10 @@ test('the activity report’s Area takes in the entries each Marine’s own eval
   assert.deepEqual(await reported(sgt.token, MOS), both, 'a report saved under the other name finds the same');
   assert.deepEqual(await reported(sgt.token, 'Leadership'), []);
   assert.deepEqual(await reported(cpl.token, MOS), await listed(cpl.token, MOS));
+  // Unassigned is the entries with no area, the ones no name of their evaluation counts included.
+  for (const [title, eval_area] of [['No area', null], ['Area left at Unassigned', 'Unassigned']] as const) assert.equal((await post(cpl.token, '/api/records/activities', { title, date: dayAfter(day, -2), category: 'Fiscal & Financial', eval_area })).status, 201);
+  assert.deepEqual(await reported(cpl.token, 'Unassigned'), await listed(cpl.token, 'Unassigned'));
+  assert.deepEqual((await reported(cpl.token, 'Unassigned')).filter((t) => t.includes('rea')), ['Area left at Unassigned', 'No area']);
 
   // In a unit each entry is read by the evaluation of the Marine who owns it, not the reader's.
   const unit = { subject: 'unit', unit_id: 'FISCAL' };

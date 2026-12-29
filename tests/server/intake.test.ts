@@ -80,7 +80,9 @@ test('an import creates work items, and importing the identical file again chang
   const fresh = await startApp();
   try {
     const owner = await fresh.setupOperator();
-    const source = await fresh.call('POST', '/api/work/sources', { token: owner.token, raw: Buffer.from(CSV), headers: H('work.csv', 'text/csv') });
+    // One amount is a zero as an accounting format draws it: no figure, the first time and the next.
+    const sheet = CSV.replace('250.00', '$ -');
+    const source = await fresh.call('POST', '/api/work/sources', { token: owner.token, raw: Buffer.from(sheet), headers: H('work.csv', 'text/csv') });
     const plan = { ...PLAN, source_file_id: source.body.id, sheet_name: 'work.csv' };
     const first = await fresh.call('POST', '/api/work/imports', { token: owner.token, body: plan });
     assert.equal(first.status, 201, JSON.stringify(first.body));
@@ -88,7 +90,7 @@ test('an import creates work items, and importing the identical file again chang
     assert.equal(first.body.updated_rows, 0);
     assert.equal(first.body.rejected_rows, 0);
 
-    const again = await fresh.call('POST', '/api/work/sources', { token: owner.token, raw: Buffer.from(CSV), headers: H('work.csv', 'text/csv') });
+    const again = await fresh.call('POST', '/api/work/sources', { token: owner.token, raw: Buffer.from(sheet), headers: H('work.csv', 'text/csv') });
     const second = await fresh.call('POST', '/api/work/imports', { token: owner.token, body: { ...plan, source_file_id: again.body.id } });
     assert.equal(second.body.inserted_rows, 0, 'an identical reimport creates no duplicate work');
     assert.equal(second.body.updated_rows, 0);
@@ -96,6 +98,7 @@ test('an import creates work items, and importing the identical file again chang
 
     const list = await fresh.call('GET', '/api/work/items', { token: owner.token });
     assert.equal(list.body.total, 3);
+    assert.equal(list.body.items.find((i: any) => i.natural_key === 'ULO-0265').amount, null);
   } finally { await fresh.close(); }
 });
 

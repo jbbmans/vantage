@@ -9,14 +9,16 @@ function xlsx(options: {
   styles?: string;
   /** The workbook's own properties, as attributes: date1904="1" counts its days from 1904. */
   properties?: string;
+  /** The prefix its writer puts on the workbook's own tags: "x:" for <x:workbookPr>. */
+  prefix?: string;
   extraParts?: Record<string, string>;
 } ): Buffer {
-  const { sheets, shared = [], styles, properties, extraParts = {} } = options;
-  const sheetTags = sheets.map((s, i) => `<sheet name="${s.name}" sheetId="${i + 1}"${s.hidden ? ' state="hidden"' : ''} r:id="rId${i + 1}"/>`).join('');
+  const { sheets, shared = [], styles, properties, prefix = '', extraParts = {} } = options;
+  const sheetTags = sheets.map((s, i) => `<${prefix}sheet name="${s.name}" sheetId="${i + 1}"${s.hidden ? ' state="hidden"' : ''} r:id="rId${i + 1}"/>`).join('');
   const rels = sheets.map((_, i) => `<Relationship Id="rId${i + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet${i + 1}.xml"/>`).join('');
   const entries = [
     { name: '[Content_Types].xml', data: '<?xml version="1.0"?><Types/>' },
-    { name: 'xl/workbook.xml', data: `<?xml version="1.0"?><workbook xmlns:r="r">${properties ? `<workbookPr ${properties}/>` : ''}<sheets>${sheetTags}</sheets></workbook>` },
+    { name: 'xl/workbook.xml', data: `<?xml version="1.0"?><${prefix}workbook xmlns:r="r">${properties ? `<${prefix}workbookPr ${properties}/>` : ''}<${prefix}sheets>${sheetTags}</${prefix}sheets></${prefix}workbook>` },
     { name: 'xl/_rels/workbook.xml.rels', data: `<?xml version="1.0"?><Relationships>${rels}</Relationships>` },
     { name: 'xl/sharedStrings.xml', data: `<?xml version="1.0"?><sst count="${shared.length}">${shared.map((s) => `<si><t>${s}</t></si>`).join('')}</sst>` },
     ...(styles ? [{ name: 'xl/styles.xml', data: styles }] : []),
@@ -106,7 +108,8 @@ test('a date cell comes back as a date, not as a serial number', () => {
 });
 
 test('a workbook that counts its days from 1904 reads each date as the day it shows', () => {
-  const read = (properties: string | undefined, value: string) => readWorkbook(xlsx({
+  const read = (properties: string | undefined, value: string, prefix = '') => readWorkbook(xlsx({
+    prefix,
     styles: '<?xml version="1.0"?><styleSheet><cellXfs count="2"><xf numFmtId="0"/><xf numFmtId="14"/></cellXfs></styleSheet>',
     properties,
     sheets: [{ name: 'Dates', xml: sheet(`<row r="1"><c r="A1" s="1"><v>${value}</v></c><c r="B1"><v>${value}</v></c></row>`) }],
@@ -119,6 +122,7 @@ test('a workbook that counts its days from 1904 reads each date as the day it sh
   for (const properties of [undefined, 'date1904="0"', 'date1904="false"', 'defaultThemeVersion="124226"']) {
     assert.deepEqual(read(properties, '44834'), ['2022-09-30', '44834'], `${properties}: counted from 1900`);
   }
+  assert.deepEqual(read('date1904="1"', '44834', 'x:'), ['2026-10-01', '44834'], 'whatever prefix its writer puts on the tags');
   // Zero and below is not a day in either count, and stays the number that was saved.
   assert.equal(read('date1904="1"', '0')[0], '0');
   assert.equal(read('date1904="1"', '-5')[0], '-5');
