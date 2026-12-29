@@ -199,6 +199,19 @@ test('a duty form with words in it asks before it closes, holds while it saves, 
   await page.keyboard.press('Escape');
   await expect(page.getByRole('dialog')).toHaveCount(0);
 
+  // Conditions are a set: the same two checked in another order are what the duty already says.
+  const types = (await (await page.request.get('/api/record/duty/options')).json()).types as Array<{ id: string; code: string }>;
+  const title = `Kept ${unique('dk')}`;
+  const stood = await page.request.post('/api/records/duties', { headers: H, data: { duty_type_id: types.find((t) => t.code === 'SAF')!.id, unit_id: 'G8', title, date: day(4), start_time: '0800', end_date: day(4), end_time: '1600', visibility: 'unit', conditions: ['holiday', 'short_notice'] } });
+  expect(stood.ok(), await stood.text()).toBeTruthy();
+  await page.reload();
+  await page.getByRole('row').filter({ hasText: title }).getByRole('button', { name: 'Edit' }).click();
+  const edit = page.getByRole('dialog', { name: 'Change duty' });
+  await edit.getByRole('checkbox', { name: /^Holiday/ }).uncheck();
+  await edit.getByRole('checkbox', { name: /^Holiday/ }).check();
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('dialog'), 'nothing in it changed, so nothing is asked').toHaveCount(0);
+
   await page.getByRole('button', { name: 'Record duty' }).first().click();
   await expect(form.getByRole('combobox', { name: 'Unit' })).toContainText('G8');
   await form.getByLabel('Notes').fill('Relieved late; the log has the times.');

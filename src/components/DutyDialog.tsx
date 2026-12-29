@@ -60,6 +60,9 @@ function draftOf(mode: DutyMode, today: string): Draft {
   return { unit_id: '', duty_type_id: '', title: '', location: '', date: today, start_time: '', end_date: today, end_time: '', conditions: [], notes: '' };
 }
 
+/** What a draft says, to tell whether anything changed. Its conditions are a set: the same ones in another order are the same. */
+const saidBy = (d: Draft) => JSON.stringify({ ...d, conditions: [...d.conditions].sort() });
+
 const TITLES: Record<DutyMode['kind'], string> = { new: 'Record duty', edit: 'Change duty', move: 'Record this activity as duty' };
 /** A returned duty goes back for review when its correction is saved (ADR-0024). */
 const isReturned = (mode: DutyMode) => mode.kind === 'edit' && mode.row.approval_status === 'returned';
@@ -189,7 +192,7 @@ function DutyForm({ mode, open, onOpenChange, onSaved }: { mode: DutyMode; open:
     }
   };
 
-  const closing = useAskToClose({ changed: reason.trim() !== '' || JSON.stringify(d) !== JSON.stringify(start), saving, onClose: () => onOpenChange(false) });
+  const closing = useAskToClose({ changed: reason.trim() !== '' || saidBy(d) !== saidBy(start), saving, onClose: () => onOpenChange(false) });
 
   const ran = facts ? [formatHours(facts.hours), `${facts.days} duty ${facts.days === 1 ? 'day' : 'days'}`, facts.overnight ? 'overnight' : '', facts.multi_day ? 'more than a day' : '', facts.weekend ? 'on a weekend' : ''].filter(Boolean).join(' · ') : null;
 
