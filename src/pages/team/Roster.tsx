@@ -179,7 +179,7 @@ export function Roster({ unit, unitLabel, canManage, subtree, moveTargets }: { u
       <MoveDialog move={moving} onClose={() => setMoving(null)} targets={moveTargets} unitLabel={unitLabel} />
       <AssignmentDialog target={editing} onClose={() => setEditing(null)} onSaved={refresh} />
       {/* One Marine moves to any team the leader manages; a bulk move stays inside this view, as the bulk route does. */}
-      <PersonnelBulkDialog open={bulk} onOpenChange={setBulk} unitId={unit} unitLabel={unitLabel(unit)} rows={chosen} billets={data?.billets || []} moveTargets={moveTargets.filter((t) => subtree.includes(t.id))} onDone={() => { setSelected(new Set()); refresh(); }} />
+      <PersonnelBulkDialog open={bulk} onOpenChange={setBulk} unitId={unit} unitLabel={unitLabel(unit)} rows={chosen} billets={data?.billets || []} moveTargets={moveTargets.filter((t) => subtree.includes(t.id))} onSaved={refresh} onDone={() => { setBulk(false); setSelected(new Set()); }} />
       <ConfirmDialog
         open={Boolean(removing)} onOpenChange={(o) => { if (!o) setRemoving(null); }}
         title={removing ? `Remove ${shortName(removing.person)} from ${unitLabel(removing.unit)}?` : ''} confirmLabel="Remove"

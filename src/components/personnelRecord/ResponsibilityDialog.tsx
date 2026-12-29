@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Button, Field, Input } from '@/components/ui/primitives';
 import { Dialog } from '@/components/ui/Dialog';
 import { useToast } from '@/components/ui/toast';
+import { usePending } from '@/lib/useAct';
 import * as api from '@/lib/api';
 
 /** A functional responsibility carried beside the billet: Safety NCO, Voting Assistance Officer. It grants nothing. */
@@ -9,21 +10,21 @@ export function ResponsibilityDialog({ target, onClose, onSaved }: { target: { u
   const toast = useToast();
   const [title, setTitle] = useState(''); const [start, setStart] = useState(''); const [end, setEnd] = useState(''); const [reason, setReason] = useState('');
   const [errors, setErrors] = useState<Record<string, string>>({});
-  const [busy, setBusy] = useState(false);
+  const [during, busy] = usePending(Boolean(target));
   useEffect(() => { setTitle(''); setStart(''); setEnd(''); setReason(''); setErrors({}); }, [target]);
-  const save = async () => {
+  const save = () => during(async (here) => {
     if (!target) return;
     if (!title.trim()) { setErrors({ title: 'Name the responsibility.' }); return; }
-    setBusy(true); setErrors({});
+    setErrors({});
     try {
       await api.addResponsibility(target.unitId, target.userId, { title: title.trim(), starts_on: start || null, ends_on: end || null, reason: reason.trim() || null });
       toast.success(`${title.trim()} added for ${target.name}.`);
-      onSaved(); onClose();
+      onSaved(); if (here()) onClose();
     } catch (e) {
-      if (e instanceof api.ApiError && e.fieldErrors) setErrors(e.fieldErrors);
+      if (here() && e instanceof api.ApiError && e.fieldErrors) setErrors(e.fieldErrors);
       toast.error(api.errorText(e));
-    } finally { setBusy(false); }
-  };
+    }
+  });
   return (
     <Dialog open={Boolean(target)} onOpenChange={(o) => { if (!o) onClose(); }} size="sm"
       title={target ? `New responsibility for ${target.name}` : ''}

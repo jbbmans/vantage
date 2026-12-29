@@ -598,3 +598,91 @@ test('a unit or a role saved, or a unit archived, late leaves alone the form or 
   await said(page, 'status', 'Role saved.');
   await expect(role.getByLabel('Description')).toHaveValue('Words of the second');
 });
+
+/** A Marine who registered and joined G8, by the leader signed in on `page`. */
+async function marine(page: Page, browser: Browser, last: string) {
+  const own = await browser.newContext();
+  const reg = await own.request.post('/api/auth/register', { headers: H, data: { username: unique(last.toLowerCase()), password: PASSWORD, first_name: 'Sam', last_name: last, rank_id: 'LCpl' } });
+  expect(reg.ok(), await reg.text()).toBeTruthy();
+  const { user } = await (await own.request.get('/api/me')).json() as { user: { id: string } };
+  await joinUnit(page.request, own.request);
+  return { id: user.id, context: own };
+}
+
+test('a change to several Marines, a responsibility, or a draft let go, answered late leaves alone what was opened since', async ({ page, browser }) => {
+  await loginAs(page, OPERATOR.username);
+  const last = unique('Later');
+  const { id, context } = await marine(page, browser, last);
+  await context.close();
+
+  await page.goto('/team/roster?unit=G8');
+  await page.getByRole('row').filter({ hasText: last }).getByRole('checkbox', { name: `Select LCpl ${last}` }).check();
+  const change = page.getByRole('region', { name: 'Selected Marines' }).getByRole('button', { name: /^Change/ });
+  const bulk = page.getByRole('dialog', { name: 'Change 1 Marine' });
+  const responsibility = bulk.getByLabel('Responsibility', { exact: true });
+  const choose = async (title: string) => {
+    await change.click();
+    await bulk.getByRole('combobox').first().click();
+    await page.getByRole('option', { name: 'Add a responsibility' }).click();
+    await responsibility.fill(title);
+  };
+  await choose('Safety NCO');
+  // A preview is of what was asked: one answered after the change was typed over would let it through unseen.
+  let answer = await holdAnswer(page, /\/personnel\/bulk$/);
+  const answered = page.waitForResponse(/\/personnel\/bulk$/);
+  await bulk.getByRole('button', { name: 'Preview' }).click();
+  await responsibility.fill('Voting Officer');
+  answer();
+  await answered;
+  await expect(bulk.getByRole('button', { name: 'Preview' })).not.toHaveAttribute('aria-busy', 'true');
+  await expect(bulk.getByRole('button', { name: 'Apply to 1' })).toBeDisabled();
+  await bulk.getByRole('button', { name: 'Preview' }).click();
+  await expect(bulk.getByRole('region', { name: 'Preview' })).toContainText('can be changed.');
+  answer = await holdAnswer(page, /\/personnel\/bulk$/);
+  await bulk.getByRole('button', { name: 'Apply to 1' }).click();
+  await bulk.getByRole('button', { name: 'Cancel' }).click();
+  await choose('Words of the second');
+  await expect(bulk.getByRole('button', { name: 'Apply to 1' }), 'the first one’s wait is not this one’s').not.toHaveAttribute('aria-busy', 'true');
+  answer();
+  await said(page, 'status', 'Changed 1 Marine.');
+  await expect(responsibility).toHaveValue('Words of the second');
+
+  await page.goto(`/team/${id}`);
+  const add = page.getByRole('button', { name: 'Add', exact: true });
+  const one = page.getByRole('dialog', { name: `New responsibility for LCpl ${last}` });
+  answer = await holdAnswer(page, /\/responsibilities$/, { answered: (route) => route.fulfill({ status: 503, json: { error: 'The service is being updated.' } }) });
+  await add.click();
+  await one.getByLabel('Responsibility').fill('Barracks NCO');
+  await one.getByRole('button', { name: 'Add' }).click();
+  await one.getByRole('button', { name: 'Cancel' }).click();
+  await add.click();
+  await one.getByLabel('Responsibility').fill('Words of the second');
+  await expect(one.getByRole('button', { name: 'Add' })).not.toHaveAttribute('aria-busy', 'true');
+  answer();
+  await said(page, 'alert', 'The service is being updated.');
+  answer = await holdAnswer(page, /\/responsibilities$/);
+  await one.getByRole('button', { name: 'Add' }).click();
+  await one.getByRole('button', { name: 'Cancel' }).click();
+  await add.click();
+  await one.getByLabel('Responsibility').fill('Words of the third');
+  answer();
+  await said(page, 'status', 'Words of the second added for');
+  await expect(one.getByLabel('Responsibility')).toHaveValue('Words of the third');
+
+  // A draft on its way out keeps its form, as one being saved does.
+  const drafted = await page.request.post('/api/drafts/forms', { headers: H, data: { kind: 'personnel_change', subject_id: id, unit_id: 'G8', payload: { changes: { billet: 'Budget Analyst', reason: 'PCS orders' } } } });
+  expect(drafted.ok(), await drafted.text()).toBeTruthy();
+  await page.goto(`/team/${id}?draft=${(await drafted.json()).id}`);
+  const form = page.getByRole('dialog', { name: /billet and assignment/ });
+  answer = await holdAnswer(page, /\/api\/drafts\/forms\/[^/]+$/, { method: 'DELETE' });
+  await form.getByRole('button', { name: 'Discard draft' }).click();
+  const question = page.getByRole('dialog', { name: 'Discard this draft?' });
+  await question.getByRole('button', { name: 'Discard', exact: true }).click();
+  await question.getByRole('button', { name: 'Cancel' }).click();
+  await expect(question).toHaveCount(0);
+  await page.keyboard.press('Escape');
+  await expect(form.getByRole('button', { name: 'Cancel' })).toBeDisabled();
+  answer();
+  await said(page, 'status', 'Draft discarded.');
+  await expect(form).toHaveCount(0);
+});

@@ -25,7 +25,7 @@ export function useAssignmentDialog(target: AssignmentTarget | null, onClose: ()
   const [checkedIn, setCheckedIn] = useState('');
   const [reason, setReason] = useState('');
   const [errors, setErrors] = useState<Record<string, string>>({});
-  const [busy, setBusy] = useState<'save' | 'draft' | null>(null);
+  const [busy, setBusy] = useState<'save' | 'draft' | 'discard' | null>(null);
   // A change saved as a draft (ADR-0030): the draft it was opened from, as last read, beside the form and never in it.
   const savedRef = useRef<DraftRef | null>(null);
   const [lost, setLost] = useState<Lost | null>(null);
@@ -115,13 +115,14 @@ export function useAssignmentDialog(target: AssignmentTarget | null, onClose: ()
   const discardDraft = async () => {
     const ref = savedRef.current;
     if (!ref) return;
+    setBusy('discard');
     try { await api.discardFormDraft(ref.id, ref.version); toast.success('Draft discarded.'); }
     catch (e) {
       const l = lostFrom(e);
       if (l?.why === 'changed') { setLost(l); setInPlace(false); return; }
       if (!l) { toast.error(api.errorText(e)); return; }
       toast.info('That draft was already sent or discarded.');
-    }
+    } finally { setBusy(null); }
     savedRef.current = null;
     draftsChanged(ref.id);
     close();

@@ -28,8 +28,8 @@ export function AssignmentDialog({ target, onClose, onSaved }: { target: Assignm
         <span className="mr-auto basis-full text-xs text-ink-3 sm:basis-auto">Save draft keeps it to you and changes nothing. Save changes their assignment now, and their history records it.</span>
         {resumed && <Button variant="ghost" onClick={() => setDiscarding(true)} disabled={Boolean(busy)}><Trash2 className="h-4 w-4" />Discard draft</Button>}
         <Button variant="ghost" onClick={askToClose} disabled={Boolean(busy)}>Cancel</Button>
-        <Button onClick={saveDraft} loading={busy === 'draft'} disabled={blocked || busy === 'save'}><Lock className="h-3.5 w-3.5" aria-hidden />Save draft</Button>
-        <Button variant="primary" onClick={() => save()} loading={busy === 'save'} disabled={blocked || busy === 'draft'}>Save</Button>
+        <Button onClick={saveDraft} loading={busy === 'draft'} disabled={blocked || Boolean(busy && busy !== 'draft')}><Lock className="h-3.5 w-3.5" aria-hidden />Save draft</Button>
+        <Button variant="primary" onClick={() => save()} loading={busy === 'save'} disabled={blocked || Boolean(busy && busy !== 'save')}>Save</Button>
       </>}>
       {resumed && !lost && <ResumedNote blocked={target?.saved?.blocked} />}
       {resumed && drift.length > 0 && !lost && <p role="note" className="mb-3 flex items-start gap-2 rounded-md border border-warn/40 bg-warn/[.06] px-3 py-2 text-xs text-ink-2"><AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-warn" aria-hidden /><span>Since you saved this draft, someone changed their {listWords(drift)}. The form shows your draft; check it against their record before you save.</span></p>}
@@ -39,7 +39,7 @@ export function AssignmentDialog({ target, onClose, onSaved }: { target: Assignm
           <ul className="mt-1.5 list-disc pl-5">{moved.map((m) => <li key={m.field}>{m.field}: their record now says {m.now}, and you entered {m.entered}.</li>)}</ul>
         </div>
       )}
-      {inPlace && <div role="alert" className="mb-3 rounded-md border border-line bg-surface-2 px-3 py-2.5 text-sm text-ink-2"><p>This change is already in place: their record says what your draft says.</p><div className="mt-2 flex gap-2"><Button size="sm" onClick={discardDraft}>Discard the draft</Button><Button size="sm" variant="ghost" onClick={() => setInPlace(false)}>Keep it</Button></div></div>}
+      {inPlace && <div role="alert" className="mb-3 rounded-md border border-line bg-surface-2 px-3 py-2.5 text-sm text-ink-2"><p>This change is already in place: their record says what your draft says.</p><div className="mt-2 flex gap-2"><Button size="sm" onClick={discardDraft} loading={busy === 'discard'}>Discard the draft</Button><Button size="sm" variant="ghost" onClick={() => setInPlace(false)}>Keep it</Button></div></div>}
       {lost && <LostDraft lost={lost} busy={Boolean(busy)} addLabel="Save the change now" onAddNew={() => { savedRef.current = null; setLost(null); save(false); }} onSaveNew={() => { savedRef.current = null; setLost(null); saveDraft(); }}
         onLoadNewer={(d) => { const p = d.payload as unknown as AssignmentDraftPayload; if (base) fill(base, p.changes, p.supervisor_label); savedRef.current = { id: d.id, version: d.version }; setLost(null); }}
         onKeepMine={(d) => { if (d && savedRef.current) savedRef.current = { id: d.id, version: d.version }; setLost(null); toast.info('Kept what you have here. Saving replaces the copy saved elsewhere.'); }} />}

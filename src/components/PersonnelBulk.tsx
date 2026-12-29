@@ -1,10 +1,11 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Eye } from 'lucide-react';
 import { ScrollRegion } from '@/components/common';
 import { Button, Field, Input, Select, Badge } from '@/components/ui/primitives';
 import { Dialog } from '@/components/ui/Dialog';
 import { useToast } from '@/components/ui/toast';
 import { SupervisorPicker } from '@/components/PersonnelRecord';
+import { usePending } from '@/lib/useAct';
 import * as api from '@/lib/api';
 import type { PersonnelBulkResponse, PersonnelPersonRef, PersonnelRosterResponse, PersonnelRosterRow } from '../../shared/types';
 
@@ -25,9 +26,11 @@ const CHANGED: Record<string, string> = { billet: 'billet', billet_id: 'billet',
  * One change to several Marines at once (ADR-0017). A preview says what would happen to each; nothing is applied
  * unless every one of them can be changed, and each is decided as its single change would be.
  */
-export default function PersonnelBulkDialog({ open, onOpenChange, unitId, unitLabel, rows, billets, moveTargets, onDone }: {
+export default function PersonnelBulkDialog({ open, onOpenChange, unitId, unitLabel, rows, billets, moveTargets, onSaved, onDone }: {
   open: boolean; onOpenChange: (o: boolean) => void; unitId: string; unitLabel: string; rows: PersonnelRosterRow[];
-  billets: PersonnelRosterResponse['billets']; moveTargets: Array<{ id: string; depth: number; label: string }>; onDone: () => void;
+  billets: PersonnelRosterResponse['billets']; moveTargets: Array<{ id: string; depth: number; label: string }>;
+  /** Something was changed. `onDone` follows it only while the dialog it was asked in is still open. */
+  onSaved: () => void; onDone: () => void;
 }) {
   const toast = useToast();
   const [action, setAction] = useState<BulkAction>('supervisor');
@@ -36,10 +39,13 @@ export default function PersonnelBulkDialog({ open, onOpenChange, unitId, unitLa
   const [reason, setReason] = useState('');
   const [preview, setPreview] = useState<PersonnelBulkResponse | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [busy, setBusy] = useState<'preview' | 'apply' | null>(null);
+  const [during, working] = usePending(open);
+  const [doing, setDoing] = useState<'preview' | 'apply'>('preview');
+  const busy = working ? doing : null;
+  const asked = useRef(0);
   useEffect(() => { if (open) { setAction('supervisor'); setValue(''); setSupervisor(null); setReason(''); setPreview(null); setError(null); } }, [open]);
-  // Any change to what would be done asks for a new preview.
-  useEffect(() => { setPreview(null); setError(null); }, [action, value, supervisor, reason, rows]);
+  // Any change to what would be done asks for a new preview, and one still on its way is of what was asked before.
+  useEffect(() => { asked.current += 1; setPreview(null); setError(null); }, [action, value, supervisor, reason, rows]);
   const names = useMemo(() => new Map(rows.map((r) => [r.id, `${r.rank_abbr || ''} ${r.last_name}, ${r.first_name}`.trim()])), [rows]);
   const targets = moveTargets.filter((t) => rows.some((r) => r.assignment.unit_id !== t.id));
   const sent = (): string | null => {
@@ -47,19 +53,23 @@ export default function PersonnelBulkDialog({ open, onOpenChange, unitId, unitLa
     if (action === 'billet') return value && value !== '__none' ? value : null;
     return value.trim() || null;
   };
-  const run = async (dryRun: boolean) => {
-    setBusy(dryRun ? 'preview' : 'apply'); setError(null);
+  const run = (dryRun: boolean) => during(async (here) => {
+    const mine = asked.current;
+    const current = () => here() && asked.current === mine;
+    setDoing(dryRun ? 'preview' : 'apply'); setError(null);
     try {
       const r = await api.personnelBulk(unitId, { items: rows.map((row) => ({ user_id: row.id, unit_id: row.assignment.unit_id })), action, value: sent(), reason: reason.trim() || null, dry_run: dryRun });
-      if (dryRun) { setPreview(r); return; }
+      if (dryRun) { if (current()) setPreview(r); return; }
       toast.success(`Changed ${r.results.length} ${r.results.length === 1 ? 'Marine' : 'Marines'}.`);
-      onDone(); onOpenChange(false);
+      onSaved(); if (here()) onDone();
     } catch (e) {
+      const text = e instanceof api.ApiError && e.fieldErrors?.value ? e.fieldErrors.value : api.errorText(e);
+      if (!current()) { toast.error(text); return; }
       // A refused apply says why for each Marine, and nothing was changed.
       if (e instanceof api.ApiError && Array.isArray(e.extra.results)) setPreview(e.extra as unknown as PersonnelBulkResponse);
-      setError(e instanceof api.ApiError && e.fieldErrors?.value ? e.fieldErrors.value : api.errorText(e));
-    } finally { setBusy(null); }
-  };
+      setError(text);
+    }
+  });
   const ready = Boolean(preview && preview.dry_run && !preview.refused);
   const n = rows.length;
   const describe = (r: PersonnelBulkResponse['results'][number]) => (!r.ok ? r.error || 'Refused.' : r.changed.length ? `Would change the ${[...new Set(r.changed.map((c) => CHANGED[c] || c))].join(' and ')}.` : 'Already so; nothing to change.');
