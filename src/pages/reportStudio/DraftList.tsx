@@ -1,6 +1,6 @@
 import { useMemo, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { ArrowRight, FileText, Plus } from 'lucide-react';
 import { Button, Field, Input, Badge, EmptyState, Skeleton } from '@/components/ui/primitives';
 import { Dialog } from '@/components/ui/Dialog';
@@ -10,6 +10,7 @@ import { DateText, PageShell } from '@/components/common';
 import { invalidateDomains, useIdentity, useReportDrafts } from '@/lib/queries';
 import * as api from '@/lib/api';
 import { stillWaiting } from '@/lib/nextPage';
+import { usePending } from '@/lib/useAct';
 import { rangeForPeriod, dayKey } from '../../../shared/metrics';
 import { CUSTOM_PERIOD, rangeLabel, rangeProblems } from '../../../shared/dateRange';
 import { REPORT_LIMITS } from '../../../shared/api/misc';
@@ -35,6 +36,7 @@ const studioSeed = (previous: string) => presetSpan(STUDIO_PERIODS.some((p) => p
 export function DraftList({ onOpen, embedded }: { onOpen: (id: string) => void; embedded?: boolean }) {
   const place = usePlace();
   const toast = useToast();
+  const navigate = useNavigate();
   const qc = useQueryClient();
   const { data: identity } = useIdentity();
   const drafts = useReportDrafts();
@@ -49,7 +51,7 @@ export function DraftList({ onOpen, embedded }: { onOpen: (id: string) => void; 
   const [creating, setCreating] = useState(false);
   const [title, setTitle] = useState('');
   const [choice, setChoice] = useState<{ period: string; from?: string; to?: string }>({ period: 'fiscalQuarter' });
-  const [busy, setBusy] = useState(false);
+  const [during, busy] = usePending(creating);
   // What the server said about the days, by the picker's field, until they change.
   const [dayErrors, setDayErrors] = useState<{ from?: string; to?: string }>({});
 
@@ -61,24 +63,23 @@ export function DraftList({ onOpen, embedded }: { onOpen: (id: string) => void; 
   const named = custom ? (problem ? 'Custom dates' : rangeLabel(days.from, days.to)) : rangeForPeriod(choice.period).label;
   const choose = (next: { period: string; from?: string; to?: string }) => { setChoice(next); setDayErrors({}); };
 
-  const create = async () => {
+  const create = () => during(async (here) => {
     if (problem) return;
-    setBusy(true);
+    const called = title.trim() || `${named} input`;
     try {
-      const draft = await api.createReportDraft({
-        title: title.trim() || `${named} input`,
-        period_start: days.from, period_end: days.to,
-      });
+      const draft = await api.createReportDraft({ title: called, period_start: days.from, period_end: days.to });
       // A new package is a draft waiting on its author: Drafts, the menu count and Today list it (ADR-0030).
       invalidateDomains(qc, 'report');
-      setCreating(false); setTitle('');
-      onOpen(draft.id);
+      setTitle((now) => (now === title ? '' : now));
+      // Closed before the answer, it is in the list and opens from there or from here, not over what is on screen since.
+      if (here()) { setCreating(false); onOpen(draft.id); }
+      else toast.success(`Started ${called}.`, { label: 'Open', onClick: () => navigate(`/reports?open=${encodeURIComponent(draft.id)}`) });
     } catch (e) {
       const fields = e instanceof api.ApiError ? e.fieldErrors : null;
-      if (fields?.period_start || fields?.period_end) setDayErrors({ from: fields.period_start, to: fields.period_end });
+      if (here() && (fields?.period_start || fields?.period_end)) setDayErrors({ from: fields.period_start, to: fields.period_end });
       else toast.error(api.errorText(e));
-    } finally { setBusy(false); }
-  };
+    }
+  });
 
   return (
     <PageShell

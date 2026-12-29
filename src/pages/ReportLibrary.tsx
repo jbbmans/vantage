@@ -12,6 +12,7 @@ import { can, useIdentity, useMetrics, useTeam } from '@/lib/queries';
 import { usePlace } from '@/lib/place';
 import { cn, formatRange, humanize } from '@/lib/utils';
 import * as api from '@/lib/api';
+import { usePending } from '@/lib/useAct';
 import { readFailed } from '@/lib/loadState';
 import { PERMISSIONS } from '../../shared/permissions';
 import { EVAL_AREAS, TRAINING_TYPES } from '../../shared/constants';
@@ -257,18 +258,20 @@ function SaveDialog({ open, onOpenChange, type, params, units, defaultUnit, onSa
   const [name, setName] = useState('');
   const [share, setShare] = useState(false);
   const [unit, setUnit] = useState('');
-  const [busy, setBusy] = useState(false);
+  const [during, busy] = usePending(open);
   const [error, setError] = useState<string | null>(null);
   const target = unit || (units.some((u) => u.id === defaultUnit) ? defaultUnit : units[0]?.id || '');
-  const save = async () => {
-    setBusy(true); setError(null);
+  const save = () => during(async (here) => {
+    setError(null);
     try {
       const { type: _type, ...rest } = params;
       await api.saveReportDefinition({ name, type, params: rest, visibility: share ? 'unit' : 'private', unit_id: share ? target : null });
-      toast.success(`Saved ${name.trim()}.`); onSaved(); onOpenChange(false); setName(''); setShare(false);
-    } catch (e) { setError(api.errorText(e)); }
-    finally { setBusy(false); }
-  };
+      toast.success(`Saved ${name.trim()}.`); onSaved();
+      if (here()) { onOpenChange(false); setShare(false); }
+      // Closed meanwhile and opened again, the box keeps a name typed since.
+      setName((now) => (now === name ? '' : now));
+    } catch (e) { if (here()) setError(api.errorText(e)); else toast.error(api.errorText(e)); }
+  });
   return (
     <Dialog open={open} onOpenChange={onOpenChange} size="sm" title="Save these choices" description="The report, whom it is about and its filters, under a name. The records are read fresh each time it runs."
       footer={<><Button onClick={() => onOpenChange(false)}>Cancel</Button><Button variant="primary" loading={busy} disabled={!name.trim()} onClick={save}>Save</Button></>}>
