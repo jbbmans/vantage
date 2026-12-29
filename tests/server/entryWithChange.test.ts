@@ -4,6 +4,8 @@ import { startApp, today, type TestApp } from './helpers.ts';
 import { limiters } from '../../server/auth/limiter.ts';
 import { localClock, runDigestTick } from '../../server/services/digest.ts';
 import { zoneOf } from '../../server/lib/zone.ts';
+import { loadRuntime } from '../../server/runtime.ts';
+import { scheduleMaintenance, sweepScheduledMaintenance } from '../../server/services/maintenanceSchedule.ts';
 
 /**
  * A handler that waits (on a scan, on password hashes, on the mail provider) runs outside the request's transaction, so
@@ -86,5 +88,60 @@ test('a weekly digest that has gone is not sent again within the hour because it
     assert.equal(sent(), 1);
     await runDigestTick(app.ctx, new Date(at.getTime() + 15 * 60_000));
     assert.equal(sent(), 1, 'the next tick of the same hour leaves them alone');
+  } finally { await app.close(); }
+});
+
+/**
+ * Settings are held in memory as well as stored, and only the stored ones go back with a transaction. Where the entry
+ * cannot be written, or the commit itself fails, the ones in memory have to go back too: maintenance that was never kept
+ * would otherwise lock everyone out until the next start, with nothing on the trail to say why.
+ */
+test('maintenance that could not be kept is not in force either, whichever part of it failed', async () => {
+  const app = await startApp();
+  try {
+    const op = await app.setupOperator();
+    const { db } = app.ctx;
+    // A reference looked at only when the change is committed stands in for a disk that fills up at that moment.
+    db.exec('CREATE TABLE synthetic_late (owner TEXT REFERENCES users (id) DEFERRABLE INITIALLY DEFERRED)');
+    const failures = {
+      entry: "SELECT RAISE(ABORT, 'synthetic write failure');",
+      commit: "INSERT INTO synthetic_late VALUES ('nobody');",
+    };
+    const press = (enabled: boolean) => app.call('POST', '/api/platform/maintenance', { token: op.token, body: enabled ? { enabled, reason: 'Replacing the relay host' } : { enabled } });
+    const now = () => ({ inForce: app.ctx.runtime.maintenance, window: Boolean(app.ctx.runtime.maintenanceWindow), stored: loadRuntime(db, app.ctx.config).maintenance });
+    const seen: unknown[] = [];
+    for (const enabled of [true, false]) {
+      for (const [part, statement] of Object.entries(failures)) {
+        db.exec(`CREATE TEMP TRIGGER refuse_entry AFTER INSERT ON audit_log WHEN NEW.action = '${enabled ? 'maintenance_on' : 'maintenance_off'}' BEGIN ${statement} END`);
+        const { status } = await press(enabled);
+        db.exec('DROP TRIGGER refuse_entry');
+        seen.push([part, status, now()]);
+      }
+      seen.push(['kept', (await press(enabled)).status, now()]);
+    }
+    const open = { inForce: false, window: false, stored: false }, closed = { inForce: true, window: true, stored: true };
+    assert.deepEqual(seen, [['entry', 500, open], ['commit', 500, open], ['kept', 200, closed], ['entry', 500, closed], ['commit', 500, closed], ['kept', 200, open]]);
+  } finally { await app.close(); }
+});
+
+test('scheduled maintenance whose start or end could not be recorded is started or ended at the next look', async () => {
+  const app = await startApp();
+  try {
+    const op = await app.setupOperator();
+    const { db } = app.ctx;
+    const actor = { id: op.id, first_name: 'Jordan', last_name: 'Bolger', username: 'bolger' } as Parameters<typeof scheduleMaintenance>[1];
+    const startsAt = Date.now() + 2 * 3_600_000, endsAt = startsAt + 3_600_000;
+    scheduleMaintenance(app.ctx, actor, { reason: 'Moving to the new disk', startsAt: new Date(startsAt).toISOString(), endsAt: new Date(endsAt).toISOString() });
+    const status = () => (db.prepare('SELECT status, reopened_at FROM scheduled_maintenance').get() as { status: string; reopened_at: string | null });
+    for (const [action, at, before] of [['maintenance_on', startsAt, { status: 'scheduled', reopened_at: null }], ['maintenance_off', endsAt, { status: 'started', reopened_at: null }]] as const) {
+      const closed = app.ctx.runtime.maintenance;
+      db.exec(`CREATE TEMP TRIGGER refuse_entry BEFORE INSERT ON audit_log WHEN NEW.action = '${action}' BEGIN SELECT RAISE(ABORT, 'synthetic write failure'); END`);
+      assert.throws(() => sweepScheduledMaintenance(app.ctx, at + 1000), /synthetic write failure/, 'the job says so');
+      db.exec('DROP TRIGGER refuse_entry');
+      assert.deepEqual([action, app.ctx.runtime.maintenance, loadRuntime(db, app.ctx.config).maintenance, status()], [action, closed, closed, before]);
+      sweepScheduledMaintenance(app.ctx, at + 61_000);
+      assert.equal(app.ctx.runtime.maintenance, !closed, action);
+    }
+    assert.ok(status().reopened_at);
   } finally { await app.close(); }
 });

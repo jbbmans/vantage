@@ -501,7 +501,7 @@ platformRouter.post('/announcements/:id/withdraw', requirePlatform('platform.set
 
 platformRouter.get('/ai', requirePlatform('platform.ai'), wrap((req, res) => res.json(aiStatus(req.ctx, { operator: true, userId: req.user.id }) satisfies AiOperatorStatus)));
 platformRouter.post('/ai/discover', requirePlatform('platform.ai'), wrap(async (req, res) => res.json({ models: await discoverModels(req.ctx) } satisfies AiModels)));
-platformRouter.post('/ai/unlock', requirePlatform('platform.ai'), wrap((req, res) => { unlockAi(); audit(req.ctx, { actor_id: req.user.id, action: 'ai_unlocked', entity: 'platform', ip: ip(req) }); res.json(aiStatus(req.ctx, { operator: true }) satisfies AiOperatorStatus); }));
+platformRouter.post('/ai/unlock', requirePlatform('platform.ai'), wrap((req, res) => { audit(req.ctx, { actor_id: req.user.id, action: 'ai_unlocked', entity: 'platform', ip: ip(req) }); unlockAi(); res.json(aiStatus(req.ctx, { operator: true }) satisfies AiOperatorStatus); }));
 
 platformRouter.post('/maradmins/sync', requirePlatform('platform.settings'), wrap(async (req, res) => {
   const result = await syncMaradmins(req.ctx, { force: true });

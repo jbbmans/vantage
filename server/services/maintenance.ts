@@ -66,10 +66,10 @@ export function startMaintenance(ctx: AppContext, actor: SessionUser, input: Mai
   ctx.runtime.maintenance = true;
   ctx.runtime.maintenanceWindow = window;
   ctx.saveRuntime();
-  // The scheduled upkeep does not run during maintenance, and a run under way is stopped so Compact has the database.
-  stopDatabaseUpkeep(ctx);
   audit(ctx, { actor_id: actor.id, action: 'maintenance_on', entity: 'platform', detail: `${reason}${until ? `; expected end ${until}` : ''}`, ip });
   notifyStaff(ctx, 'platform.view', { kind: 'system', title: `${window.startedByName} closed Vantage for maintenance`, message: `${reason} Only Vantage staff can sign in until it ends.`, actionUrl: '/admin/maintenance' }, actor.id);
+  // The scheduled upkeep does not run during maintenance, and a run under way is stopped so Compact has the database.
+  stopDatabaseUpkeep(ctx);
   return window;
 }
 

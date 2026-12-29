@@ -2,6 +2,7 @@ import type { NextFunction, Request, Response, RequestHandler } from 'express';
 import type { ZodType } from 'zod';
 import { BlockList, isIP } from 'node:net';
 import { HttpError } from './errors.ts';
+import { inOneChange } from './oneChange.ts';
 import './plainIssues.ts';
 import { fieldErrors } from '../../shared/schemas.ts';
 
@@ -33,8 +34,9 @@ function holdAnswer(res: Response) {
  * transaction (VANTAGE-DAT-004): its change and the audit entry that records it are written together, or, if the
  * process stops part way, neither is. What a handler wrote before it refused (an HttpError), the refusal's own audit
  * entry among it, is kept, and the refusal goes on to the error handler. Anything else it throws is a failure, an audit
- * entry that could not be written above all: nothing of the change is kept, as the person is told. A handler that awaits
- * commits as it goes; one whose work cannot run inside a transaction is wrapped with wrapOutsideTransaction.
+ * entry that could not be written above all: nothing of the change is kept, as the person is told, and no setting it
+ * changed is in force. A handler that awaits commits as it goes; one whose work cannot run inside a transaction is
+ * wrapped with wrapOutsideTransaction.
  * The answer is written inside the transaction and leaves once it has been committed: a commit can still fail, on a disk
  * that is full above all, and nobody is told that something was saved which was not.
  */
@@ -46,11 +48,10 @@ export const wrap = (fn: Handler): RequestHandler => {
     let thrown: { error: unknown } | null = null;
     let result: unknown;
     const answer = holdAnswer(res);
-    // Immediate: the write lock is taken at the start, so a read made first cannot be overtaken by another connection.
     try {
-      db.transaction(() => {
+      inOneChange(req.ctx, () => {
         try { result = fn(req, res, next); } catch (error) { if (!(error instanceof HttpError)) throw error; thrown = { error }; }
-      }).immediate();
+      });
     } catch (error) { answer.drop(); throw error; }
     answer.send();
     if (thrown) throw (thrown as { error: unknown }).error;
