@@ -4,6 +4,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { captureTimer } from '@/lib/telemetry';
 import { useRefusal } from '@/components/ui/primitives';
 import { useToast } from '@/components/ui/toast';
+import { usePending } from '@/lib/useAct';
 import * as api from '@/lib/api';
 import { errorText, type DraftRef, type Store } from '@/lib/api';
 import { invalidateDomains, invalidateRecords, keys, useCreateRecord, useUpdateRecord } from '@/lib/queries';
@@ -41,12 +42,14 @@ export function useRecordDialog<T extends Record<string, unknown> & { id?: strin
   const [lost, setLost] = useState<Lost | null>(null);
   const [leaving, setLeaving] = useState(false);
   const [discarding, setDiscarding] = useState(false);
+  const [whileAsked] = usePending(discarding);
   // What the form held when it was opened or last saved, as a draft or as the record: closing with anything else asks first.
   const [baseline, setBaseline] = useState('');
   // The action a conflict interrupted, so overwriting finishes what was asked.
   const pending = useRef<SaveAction<T> | undefined>(undefined);
   useEffect(() => {
-    if (!open) return;
+    // Closed, the form holds no saved draft: one discarded late finds nothing of its own here.
+    if (!open) { savedRef.current = null; return; }
     setDraft(initial); setErrors({}); setConflict(null); setLost(null); setLeaving(false);
     setBaseline(JSON.stringify(initial));
     // Seeded once per opening: a page reading its lists again never puts the form back to what was saved.
@@ -99,7 +102,7 @@ export function useRecordDialog<T extends Record<string, unknown> & { id?: strin
     } finally { setSaving(null); }
   };
 
-  const discardDraft = async () => {
+  const discardDraft = async () => { await whileAsked(async (here) => {
     const ref = savedRef.current;
     if (!ref) return;
     try {
@@ -107,17 +110,21 @@ export function useRecordDialog<T extends Record<string, unknown> & { id?: strin
       toast.success('Draft discarded.');
     } catch (err) {
       const l = lostFrom(err);
-      if (l?.why === 'changed') { setLost(l); return; }
-      if (!l) { toast.error(errorText(err)); return; }
+      if (l?.why === 'changed' && savedRef.current === ref) { setLost(l); return; }
+      if (!l || l.why === 'changed') { toast.error(errorText(err)); return; }
       toast.info('That draft was already sent or discarded.');
     }
+    draftsChanged(ref.id);
+    // Another form was opened since: it is no part of this draft.
+    if (savedRef.current !== ref) return;
+    formDraft?.onChange?.();
+    // The question was cancelled meanwhile and the form is being typed in: what is there is a new form, in no draft.
+    if (!here()) { startOver(); return; }
     capture.current?.abandoned('typed_then_left');
     capture.current = null;
     savedRef.current = null;
-    draftsChanged(ref.id);
-    formDraft?.onChange?.();
     close();
-  };
+  }); };
 
   const save = async (versionOverride?: number, action: SaveAction<T> | undefined = actions?.[0]) => {
     const problem = validate?.(draft) || action?.check?.(draft);

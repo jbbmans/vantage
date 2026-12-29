@@ -106,3 +106,44 @@ test('an entry in Log activity answered late leaves alone the one being typed si
   await page.waitForTimeout(200);
   await expect(log.getByLabel('Result')).toHaveValue('');
 });
+
+test('a draft discarded late leaves alone the form opened since, and the form it was in', async ({ page }) => {
+  await registerAs(page, unique('latedraft'));
+  const saved = async (title: string) => {
+    const made = await page.request.post('/api/drafts/forms', { headers: H, data: { kind: 'goal', payload: { title } } });
+    expect(made.ok(), await made.text()).toBeTruthy();
+    return (await made.json() as { id: string }).id;
+  };
+  const form = page.getByRole('dialog', { name: 'New goal' });
+  const goal = form.getByLabel('Goal', { exact: true });
+  const asked = page.getByRole('dialog', { name: 'Discard this draft?' });
+  const discardAndCancel = async () => {
+    const answer = await holdAnswer(page, /\/api\/drafts\/forms\//, { method: 'DELETE' });
+    await form.getByRole('button', { name: 'Discard draft' }).click();
+    await asked.getByRole('button', { name: 'Discard', exact: true }).click();
+    await asked.getByRole('button', { name: 'Cancel' }).click();
+    return answer;
+  };
+  const discarded = page.getByRole('status').filter({ hasText: 'Draft discarded.' });
+
+  await page.goto(`/goals?draft=${await saved('Close the aged orders')}`);
+  await expect(goal).toHaveValue('Close the aged orders');
+  let answer = await discardAndCancel();
+  await form.getByRole('button', { name: 'Cancel' }).click();
+  await page.getByRole('button', { name: 'New goal' }).first().click();
+  await goal.fill('Words of the second');
+  answer();
+  await expect(discarded.first()).toBeAttached();
+  await expect(goal).toHaveValue('Words of the second');
+
+  await page.goto(`/goals?draft=${await saved('Close the open orders')}`);
+  await expect(goal).toHaveValue('Close the open orders');
+  answer = await discardAndCancel();
+  await goal.fill('Close the open orders by June');
+  answer();
+  await expect(discarded.first()).toBeAttached();
+  await expect(form.getByRole('button', { name: 'Discard draft' }), 'what is typed is in no draft now').toHaveCount(0);
+  await expect(goal).toHaveValue('Close the open orders by June');
+  await form.getByRole('button', { name: 'Save draft' }).click();
+  await expect(page.getByRole('status').filter({ hasText: 'Saved to Drafts.' }).first()).toBeAttached();
+});
