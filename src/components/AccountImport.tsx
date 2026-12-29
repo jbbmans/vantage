@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { FileSpreadsheet, UserPlus, Download } from 'lucide-react';
 import { Button, Badge } from '@/components/ui/primitives';
@@ -8,6 +8,7 @@ import { useToast } from '@/components/ui/toast';
 import { withSudo } from '@/components/SudoDialog';
 import { keys } from '@/lib/queries';
 import { downloadText } from '@/lib/utils';
+import { usePending } from '@/lib/useAct';
 import * as api from '@/lib/api';
 import { NO_VALUE } from '../../shared/metrics';
 import type { AccountImport as AccountImportResult, AccountPlan } from '../../shared/api/orgs';
@@ -21,27 +22,29 @@ export default function AccountImport({ orgId, onDone }: { orgId: string; onDone
   const [file, setFile] = useState<File | null>(null);
   const [plan, setPlan] = useState<AccountPlan | null>(null);
   const [done, setDone] = useState<AccountImportResult | null>(null);
-  const [busy, setBusy] = useState(false);
+  const [during, busy] = usePending(open);
+  // The file the dialog is about: another may be chosen while one is still being read.
+  const chosen = useRef<File | null>(null);
   const [downloaded, setDownloaded] = useState(false);
   const [asking, setAsking] = useState(false);
   const toast = useToast();
   const qc = useQueryClient();
 
   const reset = () => { setFile(null); setPlan(null); setDone(null); setDownloaded(false); };
-  const preview = async (f: File) => {
-    setFile(f); setPlan(null); setDone(null); setBusy(true);
-    try { setPlan(await withSudo(() => api.orgImportAccounts(orgId, f, false))); } catch (e) { toast.error(api.errorText(e)); } finally { setBusy(false); }
-  };
-  const apply = async () => {
+  const preview = (f: File) => during(async (here) => {
+    chosen.current = f;
+    setFile(f); setPlan(null); setDone(null);
+    try { const read = await withSudo(() => api.orgImportAccounts(orgId, f, false)); if (here() && chosen.current === f) setPlan(read); } catch (e) { toast.error(api.errorText(e)); }
+  });
+  const apply = () => during(async () => {
     if (!file) return;
-    setBusy(true);
     try {
       const result = await withSudo(() => api.orgImportAccounts(orgId, file, true));
       setDone(result);
       toast.success(`${result.created} ${result.created === 1 ? 'account' : 'accounts'} created.`);
       qc.invalidateQueries({ queryKey: keys.team }); qc.invalidateQueries({ queryKey: keys.me }); onDone();
-    } catch (e) { toast.error(api.errorText(e)); } finally { setBusy(false); }
-  };
+    } catch (e) { toast.error(api.errorText(e)); }
+  });
 
   const applying = busy && Boolean(plan);
   const unsaved = downloaded ? 0 : done?.generated?.length ?? 0;

@@ -7,6 +7,7 @@ import { Table } from '@/components/common';
 import { useToast } from '@/components/ui/toast';
 import { withSudo } from '@/components/SudoDialog';
 import { timeAgo } from '@/lib/utils';
+import { usePending } from '@/lib/useAct';
 import * as api from '@/lib/api';
 import type { SignInAudience, SignInResult } from '../../shared/api/orgs';
 
@@ -24,18 +25,20 @@ const LABEL = { sent: 'Sent', queued: 'Queued', failed: 'Failed', skipped: 'Skip
 export default function SignInDetails({ orgId, onDone }: { orgId: string; onDone: () => void }) {
   const [open, setOpen] = useState(false);
   const [audience, setAudience] = useState<SignInAudience | null>(null);
-  const [loading, setLoading] = useState(false);
   const [scope, setScope] = useState<Scope>('all');
-  const [sending, setSending] = useState(false);
+  const [during, sending] = usePending(open);
   const [outcomes, setOutcomes] = useState<Record<string, Outcome>>({});
   const [sentTo, setSentTo] = useState<string[] | null>(null);
   const stop = useRef(false);
+  const opening = useRef(0);
   const toast = useToast();
   const qc = useQueryClient();
 
+  // Asked for as it opens, so it is the opening it was asked for that it fills in, or closes when it cannot be read.
   const load = async () => {
-    setLoading(true);
-    try { setAudience(await withSudo(() => api.orgSignInAudience(orgId))); } catch (e) { toast.error(api.errorText(e)); setOpen(false); } finally { setLoading(false); }
+    const mine = ++opening.current;
+    try { const found = await withSudo(() => api.orgSignInAudience(orgId)); if (opening.current === mine) setAudience(found); }
+    catch (e) { toast.error(api.errorText(e)); if (opening.current === mine) setOpen(false); }
   };
   const begin = () => { setAudience(null); setOutcomes({}); setSentTo(null); setScope('all'); setOpen(true); void load(); };
 
@@ -46,36 +49,37 @@ export default function SignInDetails({ orgId, onDone }: { orgId: string; onDone
   const done = Object.keys(outcomes).length;
   const count = (s: Outcome['status']) => Object.values(outcomes).filter((o) => o.status === s).length;
 
-  const send = async () => {
+  const send = () => during(async (here) => {
     const ids = scoped[scope].map((p) => p.id);
     if (!ids.length) return;
     stop.current = false;
-    setSentTo(ids); setOutcomes({}); setSending(true);
+    setSentTo(ids); setOutcomes({});
     const collected: Record<string, Outcome> = {};
     let broken = false;
-    for (let i = 0; i < ids.length && !stop.current; i += CHUNK) {
+    // Closed, it stops too. The next opening may be sending by then, and Stop there is not for this one.
+    const stopped = () => !here() || stop.current;
+    for (let i = 0; i < ids.length && !stopped(); i += CHUNK) {
       try {
         const { results } = await withSudo(() => api.orgSendSignInDetails(orgId, ids.slice(i, i + CHUNK)));
         for (const r of results) collected[r.id] = { status: r.status, error: r.error };
-        setOutcomes({ ...collected });
+        if (here()) setOutcomes({ ...collected });
       } catch (e) {
         toast.error(api.errorText(e));
         broken = true;
         break;
       }
     }
-    setSending(false);
     const values = Object.values(collected);
     const delivered = values.filter((o) => o.status === 'sent' || o.status === 'queued').length;
     const failed = values.filter((o) => o.status === 'failed').length;
     if (failed) toast.error(`${delivered} sent, ${failed} failed. The reason is beside each name.`);
-    else if (!broken) toast.success(`Sign-in details sent to ${delivered} ${delivered === 1 ? 'person' : 'people'}${stop.current ? ' before you stopped' : ''}.`);
+    else if (!broken) toast.success(`Sign-in details sent to ${delivered} ${delivered === 1 ? 'person' : 'people'}${stopped() ? ' before you stopped' : ''}.`);
     qc.invalidateQueries({ queryKey: ['org', orgId] });
     onDone();
-  };
+  });
 
   const close = (o: boolean) => {
-    if (!o && sending) { stop.current = true; toast.info('Stopping after the current batch.'); }
+    if (!o && sending) { toast.info('Stopping after the current batch.'); }
     setOpen(o);
   };
 
@@ -98,7 +102,7 @@ export default function SignInDetails({ orgId, onDone }: { orgId: string; onDone
               </Button>
             </>}
       >
-        {loading || !audience ? <p className="py-8 text-center text-sm text-ink-3">Reading accounts…</p> : (
+        {!audience ? <p className="py-8 text-center text-sm text-ink-3">Reading accounts…</p> : (
           <>
             {!audience.emailEnabled && (
               <p role="alert" className="mb-3 rounded-md border border-bad/40 bg-bad/5 px-3 py-2 text-sm text-ink">Email is off on Vantage right now, so nothing can be sent. Set it up on the Email tab first.</p>

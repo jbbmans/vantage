@@ -720,3 +720,66 @@ test('a hold refused, or a schedule saved, late is said in a message and leaves 
   await said(page, 'status', 'Schedule saved.');
   await expect(schedule('Trainings').getByLabel('Authority')).toHaveValue('Example records schedule, item 12');
 });
+
+test('a roster read, or sign-in details sent, late fills in nothing in the dialog opened since', async ({ page, browser }) => {
+  await loginAs(page, OPERATOR.username);
+  const mailed = await browser.newContext();
+  const username = unique('latemail');
+  const reg = await mailed.request.post('/api/auth/register', { headers: H, data: { username, password: PASSWORD, first_name: 'Sam', last_name: 'Later', rank_id: 'LCpl', email: `${username}@example.mil` } });
+  expect(reg.ok(), await reg.text()).toBeTruthy();
+  await joinUnit(page.request, mailed.request);
+  await mailed.close();
+  await page.goto('/console/people');
+  await confirmSudoIfAsked(page);
+
+  const importing = page.getByRole('dialog', { name: 'Import accounts from a roster' });
+  const open = page.getByRole('button', { name: 'Import accounts' });
+  const roster = (first: string) => importing.getByLabel('Choose a roster file').setInputFiles({ name: `${first}.csv`, mimeType: 'text/csv', buffer: Buffer.from(`First Name,Last Name,Username,Role\n${first},Import,${unique(`${first.toLowerCase()}.`)},Marine`) });
+  let answer = await holdAnswer(page, /\/accounts\/import$/);
+  await open.click();
+  await roster('Avery');
+  await expect(importing.getByText('Reading…')).toBeVisible();
+  await importing.getByRole('button', { name: 'Cancel' }).click();
+  await open.click();
+  await expect(importing.getByText('Reading…'), 'nothing was chosen in this one').toHaveCount(0);
+  let answered = page.waitForResponse(/\/accounts\/import$/);
+  answer();
+  await (await answered).finished();
+  await roster('Blake');
+  await expect(importing.getByRole('row').filter({ hasText: 'Blake' })).toBeVisible();
+  await expect(importing.getByRole('row').filter({ hasText: 'Avery' })).toHaveCount(0);
+  await importing.getByRole('button', { name: 'Cancel' }).click();
+  // Another file chosen while the first is still being read is the one the dialog is about.
+  answer = await holdAnswer(page, /\/accounts\/import$/);
+  await open.click();
+  await roster('Avery');
+  await roster('Blake');
+  await expect(importing.getByRole('row').filter({ hasText: 'Blake' })).toBeVisible();
+  answered = page.waitForResponse(/\/accounts\/import$/);
+  answer();
+  await (await answered).finished();
+  await expect(importing.getByRole('row').filter({ hasText: 'Avery' })).toHaveCount(0);
+  await expect(importing.getByRole('row').filter({ hasText: 'Blake' })).toBeVisible();
+  await importing.getByRole('button', { name: 'Cancel' }).click();
+
+  const details = page.getByRole('dialog', { name: 'Email sign-in details' });
+  const begin = page.getByRole('button', { name: 'Email sign-in details' });
+  const send = details.getByRole('button', { name: /^Send to \d+ (person|people)$/ });
+  answer = await holdAnswer(page, /\/accounts\/sign-in-details$/, { method: 'GET', answered: (route) => route.fulfill({ status: 503, json: { error: 'The service is being updated.' } }) });
+  await begin.click();
+  await details.getByRole('button', { name: 'Cancel' }).click();
+  await begin.click();
+  await expect(send).toBeEnabled();
+  answer();
+  await said(page, 'alert', 'The service is being updated.');
+  await expect(send).toBeVisible();
+  // Closing stops it after the batch on its way; what that batch says is not the next opening's.
+  answer = await holdAnswer(page, /\/accounts\/sign-in-details$/, { answered: (route) => route.fulfill({ json: { results: [] } }) });
+  await send.click();
+  await page.keyboard.press('Escape');
+  await begin.click();
+  await expect(send, 'the first one’s wait is not this one’s').toBeEnabled();
+  answer();
+  await said(page, 'status', /^Sign-in details sent to 0 people before you stopped\.$/);
+  await expect(send).toBeEnabled();
+});
