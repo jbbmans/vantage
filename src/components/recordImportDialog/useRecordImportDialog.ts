@@ -21,22 +21,29 @@ export function useRecordImportDialog(open: boolean, onOpenChange: (o: boolean) 
   // Why a row's record could not be restored, kept on the row.
   const [unrestored, setUnrestored] = useState<Record<string, string>>({});
   const resultHeading = useRef<HTMLHeadingElement | null>(null);
-  const reset = () => { setReview(null); setPlan({}); setUnrestored({}); setError(''); setFilter('all'); setOpenRow(null); setMappingOpen(null); };
-  useEffect(() => { if (!open) { setReview(null); setPlan({}); setUnrestored({}); setError(''); setOpenRow(null); setMappingOpen(null); } }, [open]);
+  // The import on screen, counted: closing the dialog or choosing another file ends it, and what is answered after that is
+  // said in a message and never shown as the review of the file read since.
+  const showing = useRef(0);
+  // Only the review of the latest choice is shown, and Import waits for it: an earlier answer arriving late is dropped.
+  const latest = useRef(0);
+  const reset = () => { showing.current += 1; latest.current += 1; setBusy(null); setReview(null); setPlan({}); setUnrestored({}); setError(''); setFilter('all'); setOpenRow(null); setMappingOpen(null); };
+  useEffect(() => { if (!open) reset(); }, [open]);
+  const onScreen = () => { const mine = showing.current; return () => showing.current === mine; };
   // The import button that held focus is gone once it ran: focus goes to what it did.
   const done = review && review.status !== 'staged';
   useEffect(() => { if (done) { const t = window.setTimeout(() => resultHeading.current?.focus(), 0); return () => window.clearTimeout(t); } }, [done]);
 
   const refresh = () => invalidateImported(qc);
 
-  // Only the review of the latest choice is shown, and Import waits for it: an earlier answer arriving late is dropped.
-  const latest = useRef(0);
+  // A file read and not imported is let go: it would lapse on its own, and only one waits at a time.
+  const letGo = (id: string) => { api.cancelRecordImport(id).catch(() => { /* it lapses on its own */ }); };
   const stage = async (file: File) => {
-    latest.current += 1;
+    showing.current += 1; latest.current += 1;
+    const here = onScreen();
     setError(''); setBusy('stage');
-    try { const r = await api.stageRecordImport(file); setReview(r); setPlan({}); setFilter(r.rows.length > 30 && r.rows.some((x) => ATTENTION.includes(x.outcome)) ? 'attention' : 'all'); }
-    catch (e) { setError(api.errorText(e)); }
-    finally { setBusy(null); }
+    try { const r = await api.stageRecordImport(file); if (!here()) { letGo(r.id); return; } setReview(r); setPlan({}); setFilter(r.rows.length > 30 && r.rows.some((x) => ATTENTION.includes(x.outcome)) ? 'attention' : 'all'); }
+    catch (e) { if (here()) setError(api.errorText(e)); else toast.error(api.errorText(e)); }
+    finally { if (here()) setBusy(null); }
   };
   const replan = async (next: ImportPlanBody) => {
     if (!review) return;
@@ -56,41 +63,46 @@ export function useRecordImportDialog(open: boolean, onOpenChange: (o: boolean) 
   const restore = async (row: ImportReviewRow) => {
     const store = api.STORES.find((s) => s === row.duplicateOf?.table);
     if (!store || !row.duplicateOf) return;
+    const here = onScreen();
     setBusy('restore');
     setUnrestored(({ [row.ref]: _was, ...rest }) => rest);
     try { await api.restoreRecord(store, row.duplicateOf.id); invalidateRecords(qc, store); toast.success('Restored.'); }
-    catch (e) { const why = api.errorText(e); setUnrestored((was) => ({ ...was, [row.ref]: why })); }
-    await replan(plan);
+    catch (e) { const why = api.errorText(e); if (here()) setUnrestored((was) => ({ ...was, [row.ref]: why })); else toast.error(why); }
+    if (here()) await replan(plan);
   };
   // Shows an import whose answer was lost, or that was past this step already, as what it became; false when it is not known.
-  const settle = async (e: unknown, id: string, was: ImportReview['status']) => {
+  const settle = async (e: unknown, id: string, was: ImportReview['status'], here: () => boolean) => {
     const found = await importOutcome(e, id);
     if (!found || found.status === was) return false;
-    setReview(found); refresh(); toast.success(outcomeText(found));
+    if (here()) setReview(found);
+    refresh(); toast.success(outcomeText(found));
     return true;
   };
   const commit = async () => {
     if (!review) return;
+    const here = onScreen();
     setBusy('commit');
-    try { const r = await api.commitRecordImport(review.id, { ...plan, expected: { new: review.counts.new, update: review.counts.update, stamp: review.stamp } }); setReview(r); refresh(); toast.success('Imported.'); }
+    try { const r = await api.commitRecordImport(review.id, { ...plan, expected: { new: review.counts.new, update: review.counts.update, stamp: review.stamp } }); if (here()) setReview(r); refresh(); toast.success('Imported.'); }
     catch (e) {
-      if (await settle(e, review.id, review.status)) return;
+      if (await settle(e, review.id, review.status, here)) return;
       toast.error(api.errorText(e));
       // The account changed since the review, or a later review never got here: show the review as it is now.
-      if (e instanceof api.ApiError && e.code === 'import_changed') { try { setReview(await api.planRecordImport(review.id, plan)); } catch { /* the toast said it */ } }
+      if (e instanceof api.ApiError && e.code === 'import_changed' && here()) { try { const r = await api.planRecordImport(review.id, plan); if (here()) setReview(r); } catch { /* the toast said it */ } }
     }
-    finally { setBusy(null); }
+    finally { if (here()) setBusy(null); }
   };
   const undo = async () => {
     if (!review) return;
+    const here = onScreen();
     setBusy('undo');
-    try { setReview(await api.undoRecordImport(review.id)); refresh(); toast.success('Import undone.'); }
-    catch (e) { if (!await settle(e, review.id, review.status)) toast.error(api.errorText(e)); }
-    finally { setBusy(null); }
+    try { const r = await api.undoRecordImport(review.id); if (here()) setReview(r); refresh(); toast.success('Import undone.'); }
+    catch (e) { if (!await settle(e, review.id, review.status, here)) toast.error(api.errorText(e)); }
+    finally { if (here()) setBusy(null); }
   };
-  // A file read and not imported is let go: it would lapse on its own, and only one waits at a time.
-  const release = async () => { if (review?.status === 'staged') { try { await api.cancelRecordImport(review.id); } catch { /* it lapses on its own */ } } };
-  const close = async () => { await release(); onOpenChange(false); };
+  const release = () => { if (review?.status === 'staged') letGo(review.id); };
+  // Both at once, without waiting for the server to let go: an answer to that has nothing left on screen to close or clear.
+  const close = () => { release(); onOpenChange(false); };
+  const another = () => { release(); reset(); };
 
   const groups = useMemo(() => {
     const rows = (review?.rows ?? []).filter((r) => filter === 'all' || ATTENTION.includes(r.outcome) || r.suggestion || r.deleted);
@@ -104,7 +116,7 @@ export function useRecordImportDialog(open: boolean, onOpenChange: (o: boolean) 
   const suggested = review?.rows.filter((r) => r.suggestion && r.as === 'activities' && (r.outcome === 'new' || r.outcome === 'update')).length ?? 0;
 
   return {
-    review, plan, busy, error, filter, setFilter, openRow, setOpenRow, mappingOpen, setMappingOpen, resultHeading, reset, stage, replan, choose, restore, unrestored, commit, undo, release,
+    review, plan, busy, error, filter, setFilter, openRow, setOpenRow, mappingOpen, setMappingOpen, resultHeading, another, stage, replan, choose, restore, unrestored, commit, undo,
     close, groups, writes, profileWrites, fileWrites, suggested,
   };
 }

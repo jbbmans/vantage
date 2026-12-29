@@ -147,3 +147,47 @@ test('a draft discarded late leaves alone the form opened since, and the form it
   await form.getByRole('button', { name: 'Save draft' }).click();
   await expect(page.getByRole('status').filter({ hasText: 'Saved to Drafts.' }).first()).toBeAttached();
 });
+
+const csvFile = (name: string, text: string) => ({ name, mimeType: 'text/csv', buffer: Buffer.from(text) });
+
+test('an import of activities answered late leaves alone the file chosen since', async ({ page }) => {
+  await registerAs(page, unique('lateimport'));
+  await page.goto('/records?import=1&period=all');
+  const activities = page.getByRole('dialog', { name: 'Import activities from CSV' });
+  const answer = await holdAnswer(page, /\/activities\/import$/);
+  await activities.getByLabel('Choose a CSV file').setInputFiles(csvFile('first.csv', 'Date,Title\n2026-02-02,Balanced the first ledger\n'));
+  await activities.getByRole('button', { name: 'Import 1 rows' }).click();
+  await activities.getByRole('button', { name: 'Close' }).click();
+  await page.getByRole('button', { name: 'Import activities' }).click();
+  await activities.getByLabel('Choose a CSV file').setInputFiles(csvFile('second.csv', 'Date,Title\n2026-02-03,Balanced the second ledger\n'));
+  await expect(activities.getByText('second.csv')).toBeVisible();
+  await expect(activities.getByRole('button', { name: 'Import 1 rows' })).not.toHaveAttribute('aria-busy', 'true');
+  answer();
+  await expect(page.getByRole('status').filter({ hasText: 'Imported 1 new, updated 0.' }).first()).toBeAttached();
+  await expect(activities.getByText('second.csv')).toBeVisible();
+});
+
+test('an import of records answered late is not shown over the file chosen since', async ({ page }) => {
+  await registerAs(page, unique('laterecords'));
+  await page.goto('/settings?tab=data&import=1');
+  const records = page.getByRole('dialog', { name: 'Import records' });
+  const choose = (award: string) => records.getByLabel('Choose a file to import').setInputFiles(csvFile('awards.csv', `Name,Type,Status,Date\n${award},certificate,presented,2026-02-02\n`));
+  await choose('Letter of Appreciation');
+  await expect(records.getByRole('checkbox', { name: 'Import Letter of Appreciation' })).toBeVisible();
+  // It goes in, and its answer comes once another file has been read.
+  let late = () => {};
+  const held = new Promise<void>((resolve) => { late = resolve; });
+  await page.route(/\/commit$/, async (route) => { const response = await route.fetch(); await held; await route.fulfill({ response }); }, { times: 1 });
+  const went = page.waitForRequest(/\/commit$/);
+  await records.getByRole('button', { name: 'Import 1 record' }).click();
+  await went;
+  await records.getByRole('button', { name: 'Cancel import' }).click();
+  await expect(records).toHaveCount(0);
+  await page.getByRole('button', { name: 'Import records' }).click();
+  await choose('Meritorious Mast');
+  await expect(records.getByRole('checkbox', { name: 'Import Meritorious Mast' })).toBeVisible();
+  late();
+  await expect(page.getByRole('status').filter({ hasText: 'Imported.' }).first()).toBeAttached();
+  await expect(records.getByRole('checkbox', { name: 'Import Meritorious Mast' })).toBeVisible();
+  await expect(records.getByRole('button', { name: 'Import 1 record' })).toBeEnabled();
+});

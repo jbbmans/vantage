@@ -10,6 +10,7 @@ import { formatTimeframe } from '../../shared/timeframe';
 import * as api from '@/lib/api';
 import { invalidateRecords, useActivityImportScreen, useIdentity } from '@/lib/queries';
 import { ScrollRegion, Table } from '@/components/common';
+import { usePending } from '@/lib/useAct';
 import { placeName } from '@/config/nav';
 import type { ActivityImportResult } from '../../shared/api/records';
 import type { ActivityImportScreen, ImportScreenRow } from '../../shared/recordLists';
@@ -28,12 +29,14 @@ export default function CsvImportDialog({ open, onOpenChange }: { open: boolean;
   const [mapping, setMapping] = useState<Record<string, string>>({});
   const [visibility, setVisibility] = useState<'private' | 'unit' | 'keep'>('keep');
   const [skipDupes, setSkipDupes] = useState(true);
-  const [busy, setBusy] = useState(false);
+  const [during, busy] = usePending(open);
+  const [reading] = usePending(open);
   const [error, setError] = useState('');
   // What an import that brought in rows reading like awards or training did, kept on screen so the way to them is not lost.
   const [done, setDone] = useState<ActivityImportResult | null>(null);
   const doneButton = useRef<HTMLButtonElement | null>(null);
-  useEffect(() => { if (!open) setDone(null); }, [open]);
+  // Each opening starts from no file, however the last one was closed.
+  useEffect(() => { if (!open) { setDone(null); setParsed(null); setError(''); } }, [open]);
   // The import button that held focus is gone; the dialog would otherwise take focus back to itself after it.
   useEffect(() => {
     if (!done) return;
@@ -41,18 +44,19 @@ export default function CsvImportDialog({ open, onOpenChange }: { open: boolean;
     return () => window.clearTimeout(t);
   }, [done]);
 
-  const load = async (file: File) => {
+  const load = (file: File) => reading(async (here) => {
     setError('');
     try {
       const text = await file.text();
+      if (!here()) return;
       const delimiter = file.name.toLowerCase().endsWith('.tsv') || (text.split('\n')[0] || '').includes('\t') ? '\t' : ',';
       const p = parseCsvText(text, delimiter);
       if (!p.rows.length) { setError('That file has a header but no rows.'); return; }
       if (p.rows.length > MAX_IMPORT_ROWS) { setError(`Imports are limited to ${MAX_IMPORT_ROWS} rows per file. Split it and import in batches.`); return; }
       setParsed({ ...p, name: file.name });
       setMapping(guessMapping(p.columns));
-    } catch (e) { setError((e as Error).message); }
-  };
+    } catch (e) { if (here()) setError((e as Error).message); }
+  });
 
   // An entry may be saved with no date, and an export holds it with its Date empty: it comes back so, and the preview says it.
   // Rows are not corrected here, so a time or an end date with no date is said beside its row, before anything is sent.
@@ -89,20 +93,22 @@ export default function CsvImportDialog({ open, onOpenChange }: { open: boolean;
     if (!preview) return;
     const rows = [...preview.updates, ...(skipDupes ? preview.clean : preview.fresh)];
     if (!rows.length) { toast.error('Nothing to import after screening.'); return; }
-    setBusy(true);
-    try {
-      const result = await api.importActivities(rows);
-      invalidateRecords(qc, 'activities');
-      toast.success(`Imported ${result.created} new, updated ${result.updated}${result.duplicates ? `, skipped ${result.duplicates} exact duplicates` : ''}.`);
-      setParsed(null);
-      if (result.elsewhere > 0) setDone(result);
-      else onOpenChange(false);
-    } catch (e) { toast.error(api.errorText(e)); }
-    finally { setBusy(false); }
+    await during(async (here) => {
+      try {
+        const result = await api.importActivities(rows);
+        invalidateRecords(qc, 'activities');
+        toast.success(`Imported ${result.created} new, updated ${result.updated}${result.duplicates ? `, skipped ${result.duplicates} exact duplicates` : ''}.`);
+        // Closed since, and perhaps opened with another file: that one is not this answer's to clear or close.
+        if (!here()) return;
+        setParsed(null);
+        if (result.elsewhere > 0) setDone(result);
+        else onOpenChange(false);
+      } catch (e) { toast.error(api.errorText(e)); }
+    });
   };
 
   return (
-    <Dialog open={open} onOpenChange={(o) => { onOpenChange(o); if (!o) { setParsed(null); setError(''); } }} title="Import activities from CSV" description="Files exported from Vantage round-trip exactly: rows with a Vantage ID update the original entry instead of duplicating it." size="lg"
+    <Dialog open={open} onOpenChange={onOpenChange} title="Import activities from CSV" description="Files exported from Vantage round-trip exactly: rows with a Vantage ID update the original entry instead of duplicating it." size="lg"
       footer={done ? <Button ref={doneButton} variant="primary" onClick={() => onOpenChange(false)}>Done</Button> : <><Button variant="ghost" onClick={() => onOpenChange(false)}>Cancel</Button><Button variant="primary" onClick={run} loading={busy} disabled={!preview || !mapped || mapped.problems.length > 0 || !parsed}>Import {preview ? preview.updates.length + (skipDupes ? preview.clean.length : preview.fresh.length) : 0} rows</Button></>}>
       {done ? (
         <div className="space-y-3 text-sm">

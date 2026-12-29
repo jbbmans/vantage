@@ -36,7 +36,7 @@ const counted = (n: number, t: ImportTable) => `${n} ${n === 1 ? one(t) : TABLE_
  */
 export default function RecordImportDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (o: boolean) => void }) {
   const {
-    review, plan, busy, error, filter, setFilter, openRow, setOpenRow, mappingOpen, setMappingOpen, resultHeading, reset, stage, replan, choose, restore, unrestored, commit, undo, release,
+    review, plan, busy, error, filter, setFilter, openRow, setOpenRow, mappingOpen, setMappingOpen, resultHeading, another, stage, replan, choose, restore, unrestored, commit, undo,
     close, groups, writes, profileWrites, fileWrites, suggested,
   } = useRecordImportDialog(open, onOpenChange);
 
@@ -62,7 +62,7 @@ export default function RecordImportDialog({ open, onOpenChange }: { open: boole
         <div className={cn('space-y-4', busy === 'plan' && 'opacity-70')} aria-busy={busy === 'plan'}>
           <div className="flex flex-wrap items-center gap-2 text-sm">
             <Badge tone="accent">{review.filename || 'File'}</Badge><span className="text-ink-3">{SOURCE[review.source]}{review.exported?.exported_at ? ` · exported ${formatDate(review.exported.exported_at)}` : ''}{review.exported?.username ? ` by @${review.exported.username}` : ''}</span>
-            <Button size="xs" variant="ghost" className="ml-auto" onClick={async () => { await release(); reset(); }}>Choose another file</Button>
+            <Button size="xs" variant="ghost" className="ml-auto" onClick={another}>Choose another file</Button>
           </div>
           {review.notes.length > 0 && <ul className="space-y-1 rounded-md border border-info/30 bg-info/5 p-3 text-xs text-ink-2">{review.notes.map((n) => <li key={n} className="flex gap-2"><Info className="mt-0.5 h-3.5 w-3.5 shrink-0 text-info" aria-hidden />{n}</li>)}</ul>}
 
