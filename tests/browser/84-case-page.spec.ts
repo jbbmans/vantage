@@ -978,6 +978,33 @@ test.describe('a document that changes under an open dialog', () => {
     await context.close();
   });
 
+  test('a hand-off refused on work that cannot be read again says so, and goes through once it can', async ({ page, browser }) => {
+    const { context, name } = await teammate(page, browser);
+    const { id } = await post(page, '', { unit_id: 'G8', title: 'Synthetic case to pass on', reference: unique('UNREAD-') });
+    await post(page, `/${id}/claim`, {});
+    await page.goto(`/work/items/${id}`);
+    await page.getByRole('button', { name: 'Hand off', exact: true }).click();
+    const dialog = page.getByRole('dialog', { name: 'Hand this off' });
+    await dialog.getByRole('combobox').click();
+    await page.getByRole('option', { name: new RegExp(name, 'i') }).click();
+    await dialog.getByLabel(/What they need to know/).fill('Start with the second invoice.');
+    await post(page, `/${id}/entries`, { kind: 'note', text: 'The vendor called back.' });
+    await page.route(`**/api/work/items/${id}`, (route) => route.fulfill({ status: 503, json: { error: 'The server is busy.' } }));
+
+    const send = dialog.getByRole('button', { name: 'Hand off', exact: true });
+    await send.click();
+    // The page behind still shows the document as it was, so nobody is sent to check it.
+    await expect(refusal(page)).toContainText('could not be read again. What you typed is still here. The server is busy.');
+    await expect(page.getByRole('alert').filter({ hasText: 'Check the page behind this' })).toHaveCount(0);
+    await expect(dialog.getByLabel(/What they need to know/)).toHaveValue('Start with the second invoice.');
+    await page.unroute(`**/api/work/items/${id}`);
+    await send.click();
+    await expect(page.getByRole('alert').filter({ hasText: 'Check the page behind this' })).toBeVisible();
+    await send.click();
+    await expect(dialog).toHaveCount(0);
+    await context.close();
+  });
+
   test('an answer that comes after its dialog was closed leaves alone the one opened since', async ({ page, browser }) => {
     const { context, mate, name } = await teammate(page, browser);
     /** Holds the next POST to this path until the returned function is called. */

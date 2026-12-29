@@ -4,6 +4,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { useToast } from '@/components/ui/toast';
 import { discussionKey, useIdentity, useMyRequests, useWorkItem, invalidateWork } from '@/lib/queries';
 import * as api from '@/lib/api';
+import { readFailed } from '@/lib/loadState';
 import { useForgetVisit, useRememberVisit } from '@/lib/recent';
 import type { Stage } from '../../../shared/caseModel';
 
@@ -53,7 +54,12 @@ export function useWorkItemPage() {
   const refused = async (e: unknown) => {
     if (!(e instanceof api.ApiError && e.code === 'version_conflict')) { toast.error(api.errorText(e)); return; }
     refresh();
-    await detail.refetch({ cancelRefetch: false });
+    const read = await detail.refetch({ cancelRefetch: false });
+    if (read.isError) {
+      // The page behind is still the document as it was, or, once it is no longer theirs to open, gone with the dialog.
+      toast.error(readFailed(read) ? api.errorText(read.error) : `This work changed while you were looking at it, and it could not be read again. What you typed is still here. ${api.errorText(read.error)}`);
+      return;
+    }
     toast.error('This work changed while you were looking at it. What you typed is still here. Check the page behind this, then try again.');
   };
   return { id, navigate, toast, qc, identity, detail, focusStep, setFocusStep, handoffOpen, setHandoffOpen, stageOpen, setStageOpen, busy, refresh, run, refused, recordedOn, setRecordedOn };
