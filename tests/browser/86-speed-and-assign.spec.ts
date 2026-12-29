@@ -293,9 +293,10 @@ test('a Unit Manager turns every optional module off in one step with Essentials
     await expect(workPages().getByRole('link', { name: /^Tasks\b/ })).toBeVisible();
     for (const gone of ['Correspondence', 'Projects', 'Error reports', 'Reference']) await expect(workPages().getByRole('link', { name: new RegExp(`^${gone}`) }), `${gone} left out of the menu`).toHaveCount(0);
 
-    await page.getByRole('button', { name: 'Everything on' }).click();
+    await page.getByRole('button', { name: 'Everything on' }).press('Enter');
     await confirmSudoIfAsked(page);
     await expect(page.getByRole('status').filter({ hasText: 'Every module is on.' }).first()).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Everything on' }), 'the keyboard is still on what it pressed').toBeFocused();
     await every('On');
     await member.goto('/work/queue');
     for (const back of ['Correspondence', 'Projects']) await expect(workPages().getByRole('link', { name: new RegExp(`^${back}`) }), `${back} back in the menu`).toBeVisible();

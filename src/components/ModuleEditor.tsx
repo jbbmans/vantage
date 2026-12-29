@@ -51,25 +51,25 @@ export function ModuleEditor({ source, subtitle, className }: { source: ModuleSo
   };
   // Every module at once. A section that only tracks its work and tasks turns the rest off in one step, so its people
   // see a short menu, and turns back on whichever it finds it uses.
-  const [bulk, setBulk] = useState(false);
+  const [bulk, setBulk] = useState<'on' | 'off' | null>(null);
   // Every module off at once reaches everyone's menu, so it is asked first; Everything on is not, as it takes nothing away.
   const [asking, setAsking] = useState(false);
   const all = async (on: boolean) => {
-    setBulk(true);
+    setBulk(on ? 'on' : 'off');
     try {
       await withSudo(() => source.save(Object.fromEntries(MODULES.map((m) => [m.id, on])) as ModuleChoices));
       toast.success(on ? 'Every module is on.' : 'Every module is off. The menu keeps the essentials.');
       void qc.invalidateQueries({ queryKey: keys.me });
       source.onChanged?.();
     } catch (e) { toast.error(api.errorText(e)); }
-    finally { setBulk(false); }
+    finally { setBulk(null); }
   };
   return (
     <Panel title="Modules" subtitle={subtitle} className={className}>
       {editable && (
         <div className="mb-3 flex flex-wrap items-center gap-2 rounded-lg bg-surface-2 px-3 py-2.5">
-          <Button size="sm" variant="primary" loading={bulk} disabled={busy !== null} onClick={() => setAsking(true)}>Essentials only</Button>
-          <Button size="sm" disabled={bulk || busy !== null} onClick={() => void all(true)}>Everything on</Button>
+          <Button size="sm" variant="primary" loading={bulk === 'off'} disabled={bulk !== null || busy !== null} onClick={() => setAsking(true)}>Essentials only</Button>
+          <Button size="sm" loading={bulk === 'on'} disabled={bulk !== null || busy !== null} onClick={() => void all(true)}>Everything on</Button>
           <p className="min-w-0 flex-1 basis-64 text-xs text-ink-2">Essentials only turns off every module below, in one step. The menu keeps Today, the queue, tasks, records, the team and reports. Turn back on only what your people use.</p>
           <ConfirmDialog open={asking} onOpenChange={setAsking} title={`Turn every module off for ${source.reach}?`}
             body={`Everyone in ${source.reach} gets the short menu at once: Today, the queue, tasks, records, the team and reports. What they entered in the other modules is kept, and comes back when a module is turned on again.`}
@@ -91,7 +91,7 @@ export function ModuleEditor({ source, subtitle, className }: { source: ModuleSo
                 <p className="text-sm font-medium text-ink">{m.label}</p>
                 <p className="text-xs text-ink-3">{m.hint}</p>
               </div>
-              <Segmented label={m.label} value={value} options={options} immediate disabled={!editable} saving={busy !== null || bulk} onChange={(v) => void choose(m.id, m.label, v)} />
+              <Segmented label={m.label} value={value} options={options} immediate disabled={!editable} saving={busy !== null || bulk !== null} onChange={(v) => void choose(m.id, m.label, v)} />
             </li>
           );
         })}

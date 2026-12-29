@@ -76,7 +76,7 @@ export function BrandEditor({ source }: { source: BrandSource }) {
   };
   const remove = async () => {
     setBusy('Remove');
-    try { await withSudo(() => source.remove()); toast.success('Mark removed.'); setRemoving(false); after(); }
+    try { await withSudo(() => source.remove()); toast.success('Mark removed.'); after(); }
     catch (e) { toast.error(api.errorText(e)); }
     finally { setBusy(null); }
   };
@@ -85,10 +85,10 @@ export function BrandEditor({ source }: { source: BrandSource }) {
       <Panel title="Palette" subtitle={`Each is tuned for light and dark and checked for contrast. Follow uses ${follow.whose}. A person’s own choice in Settings, Appearance, comes first.`} className="lg:col-span-2">
         <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4" role="group" aria-label="Palette">
           <PaletteChoice accent={follow.choices.accent} theme={theme} on={!brand.accent} label={`Follow ${follow.whose}`} hint={`${accentLabel(follow.choices.accent)} now`}
-            onChoose={() => void choose({ accent: null }, 'Palette')} disabled={!editable || busy !== null} />
+            onChoose={() => void choose({ accent: null }, 'Palette')} disabled={!editable} saving={busy !== null} />
           {ACCENTS.map((a) => (
             <PaletteChoice key={a.id} accent={a.id} theme={theme} on={brand.accent === a.id} label={a.label} hint={a.hint}
-              onChoose={() => void choose({ accent: a.id }, 'Palette')} disabled={!editable || busy !== null} />
+              onChoose={() => void choose({ accent: a.id }, 'Palette')} disabled={!editable} saving={busy !== null} />
           ))}
         </div>
         <LastChanged change={source.latest.accent} className="mt-2 text-xs text-ink-3" />
@@ -129,7 +129,7 @@ export function BrandEditor({ source }: { source: BrandSource }) {
         {problem && <p role="alert" className="mt-2 text-sm text-bad">{problem}</p>}
         <LastChanged change={source.latest.mark} className="mt-2 text-xs text-ink-3" />
         <HistoryDisclosure subject="Mark" {...source.history('mark')} />
-        <ConfirmDialog open={removing} onOpenChange={setRemoving} title="Remove the mark?" confirmLabel="Remove" loading={busy === 'Remove'} onConfirm={() => void remove()}
+        <ConfirmDialog open={removing} onOpenChange={setRemoving} title="Remove the mark?" confirmLabel="Remove" onConfirm={remove}
           body={source.noMark.removed} />
       </Panel>
     </div>

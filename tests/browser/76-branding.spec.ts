@@ -50,9 +50,11 @@ test('a Vantage Administrator chooses the service’s palette and mark, and a ne
   await expect(page.getByRole('heading', { name: 'Branding', level: 1 })).toBeVisible();
   const context = await browser.newContext({ reducedMotion: 'reduce' });
   try {
-    await page.getByRole('group', { name: 'Palette' }).getByRole('button', { name: /^Teal/ }).click();
+    const teal = page.getByRole('group', { name: 'Palette' }).getByRole('button', { name: /^Teal/ });
+    await teal.press('Enter');
     await toast(page, 'Palette saved.');
-    await expect(page.getByRole('group', { name: 'Palette' }).getByRole('button', { name: /^Teal/ })).toHaveAttribute('aria-pressed', 'true');
+    await expect(teal).toHaveAttribute('aria-pressed', 'true');
+    await expect(teal, 'the keyboard is still on what it pressed').toBeFocused();
     await page.locator('input[type=file]').setInputFiles({ name: 'mark.png', mimeType: 'image/png', buffer: png(96, 96) });
     await toast(page, 'Mark saved.');
     await expect(page.getByRole('img', { name: 'The mark in use' })).toBeVisible();
