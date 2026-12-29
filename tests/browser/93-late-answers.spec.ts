@@ -473,3 +473,43 @@ test('a Marine enrolled or removed late leaves alone the dialog about another', 
   await expect(refused(page, 'That Marine has left already.')).toBeAttached();
   await expect(question).toHaveAccessibleName(new RegExp(`Blake${last}`));
 });
+
+test('a duty deleted late, or a summary drafted late, leaves alone the duty or the message opened since', async ({ page }) => {
+  await loginAs(page, OPERATOR.username);
+  const [first, second] = [unique('Late watch A '), unique('Late watch B ')];
+  await sent(page, '/api/orgs/G8/duty-types/standard');
+  const { types } = await (await page.request.get('/api/record/duty/options')).json() as { types: Array<{ id: string; code: string }> };
+  for (const [i, title] of [first, second].entries()) await sent(page, '/api/records/duties', { duty_type_id: types.find((t) => t.code === 'DNCO')!.id, unit_id: 'G8', title, date: instanceDay(i + 1), start_time: '0800', end_date: instanceDay(i + 1), end_time: '1600', visibility: 'unit' });
+  await page.goto('/record/duty');
+  const row = (title: string) => page.getByRole('row').filter({ hasText: title });
+  let answer = await holdAnswer(page, /\/records\/duties\/[^/]+$/, { method: 'DELETE' });
+  await row(first).getByRole('button', { name: 'Delete' }).click();
+  const question = page.getByRole('dialog', { name: 'Delete this duty?' });
+  await question.getByRole('button', { name: 'Delete', exact: true }).click();
+  await question.getByRole('button', { name: 'Cancel' }).click();
+  await row(second).getByRole('button', { name: 'View' }).click();
+  answer();
+  await expect(told(page, 'Deleted.')).toBeAttached();
+  await expect(page.getByRole('dialog', { name: second })).toBeVisible();
+
+  // The feed and the drafting are off in these tests, so both are answered here.
+  await page.route(/\/api\/me$/, async (route) => {
+    const response = await route.fetch();
+    const me = await response.json();
+    await route.fulfill({ response, json: { ...me, instance: { ...me.instance, maradminsEnabled: true, aiEnabled: true } } });
+  });
+  await page.route(/\/api\/ai\/status$/, (route) => route.fulfill({ json: { enabled: true, configured: true, available: true, locked: false, provider: 'test', models: ['test-model'], default_model: 'test-model', workflows: ['maradmin_summary'], notice: '' } }));
+  const message = (n: number) => ({ id: `late-${n}`, number: `90${n}/29`, title: `SYNTHETIC MESSAGE ${n}`, summary: '', url: 'https://www.marines.mil/m/901', tags: [], audience: [], published_at: '2029-01-02T00:00:00.000Z', source_hash: null, fetched_at: '2029-01-02T00:00:00.000Z', read_at: '2029-01-02T00:00:00.000Z', saved_at: null, has_text: false, body_source: null, cancelled_by: null, cancelled_at: null, facts: null, for_you: [] });
+  await page.route(/\/api\/maradmins(\?|$)/, (route) => route.fulfill({ json: { rows: [message(1), message(2)], sync: { enabled: true, source: '', lastSuccess: null, lastError: null, count: 2, withText: 0, error: null } } }));
+  await page.route(/\/api\/maradmins\/late-/, (route) => route.fulfill({ status: 503, json: { error: 'Not here.' } }));
+  await page.goto('/maradmins');
+  answer = await holdAnswer(page, /\/api\/ai\/assist$/, { answered: (route) => route.fulfill({ json: { output: { plain_language: 'About the first message.' }, model: 'test-model', usage: { total_tokens: 1 } } }) });
+  await page.getByRole('button', { name: /SYNTHETIC MESSAGE 1/ }).click();
+  await page.getByRole('dialog', { name: 'MARADMIN 901/29' }).getByRole('button', { name: 'Plain-language summary' }).click();
+  await page.keyboard.press('Escape');
+  await page.getByRole('button', { name: /SYNTHETIC MESSAGE 2/ }).click();
+  answer();
+  await expect(told(page, 'Drafted with test-model.')).toBeAttached();
+  await expect(page.getByRole('dialog', { name: 'MARADMIN 902/29' })).toBeVisible();
+  await expect(page.getByText('About the first message.')).toHaveCount(0);
+});

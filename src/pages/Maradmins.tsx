@@ -43,6 +43,17 @@ function Row({ r, today, reader, onOpen, onSave }: { r: Maradmin; today: string;
   );
 }
 
+/** The summary drafted of one message. Keyed by it, so one that comes late is never shown under the message opened since. */
+function PlainSummary({ id }: { id: string }) {
+  const [out, setOut] = useState<{ output: Record<string, unknown>; meta: { model: string; tokens: number } } | null>(null);
+  return (
+    <div>
+      <AiAction workflow="maradmin_summary" input={{ id }} label="Plain-language summary" onResult={(output, meta) => setOut({ output, meta })} />
+      {out && <div className="mt-3"><AiResult output={out.output} meta={out.meta} primaryKey="plain_language" /></div>}
+    </div>
+  );
+}
+
 export default function Maradmins({ embedded }: { embedded?: boolean } = {}) {
   const place = usePlace();
   const toast = useToast();
@@ -53,7 +64,6 @@ export default function Maradmins({ embedded }: { embedded?: boolean } = {}) {
   const [tag, setTag] = useState('all');
   const [filter, setFilter] = useState<Filter>('all');
   const [open, setOpen] = useParam('open');
-  const [aiOut, setAiOut] = useState<{ output: Record<string, unknown>; meta: { model: string; tokens: number } } | null>(null);
   const today = todayIso();
   const reader = useMemo(() => ({ grade: identity?.user.rank?.grade ?? null, mos: identity?.user.mos ?? null }), [identity]);
   const rows = useMemo(() => data?.rows || [], [data]);
@@ -68,7 +78,7 @@ export default function Maradmins({ embedded }: { embedded?: boolean } = {}) {
     try { const res = await api.maradminState(r.id, patch); qc.setQueryData<MaradminList>(keys.maradmins, (d) => d ? { ...d, rows: d.rows.map((x) => (x.id === r.id ? { ...x, read_at: res.read_at, saved_at: res.saved_at } : x)) } : d); }
     catch (e) { toast.error(api.errorText(e)); }
   };
-  useEffect(() => { setAiOut(null); if (current && !current.read_at) mark(current, { read: true }); // eslint-disable-next-line react-hooks/exhaustive-deps
+  useEffect(() => { if (current && !current.read_at) mark(current, { read: true }); // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [current?.id]);
 
   const unread = rows.filter((r) => !r.read_at).length;
@@ -111,9 +121,7 @@ export default function Maradmins({ embedded }: { embedded?: boolean } = {}) {
         {current && (
           <div className="space-y-4">
             <MessageView key={current.id} message={current} reader={reader} known={known} onOpen={setOpen} />
-            {identity?.instance.aiEnabled && (
-              <div><AiAction workflow="maradmin_summary" input={{ id: current.id }} label="Plain-language summary" onResult={(output, meta) => setAiOut({ output, meta })} />{aiOut && <div className="mt-3"><AiResult output={aiOut.output} meta={aiOut.meta} primaryKey="plain_language" /></div>}</div>
-            )}
+            {identity?.instance.aiEnabled && <PlainSummary key={`summary-${current.id}`} id={current.id} />}
           </div>
         )}
       </Dialog>

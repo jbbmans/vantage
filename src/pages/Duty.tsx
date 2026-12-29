@@ -177,7 +177,7 @@ export default function Duty() {
       <DutyDialog mode={form} open={Boolean(form)} onOpenChange={(o) => { if (!o) setForm(null); }} onSaved={openSaved} />
       <RecordImportDialog open={importing} onOpenChange={setImporting} />
       <ConfirmDialog open={Boolean(confirm)} onOpenChange={(o) => { if (!o) setConfirm(null); }} title="Delete this duty?" body="You can undo right after. It is removed for good after 30 days."
-        onConfirm={async () => { const r = confirm!; try { await del.mutateAsync(r.id); setView(null); toast.success('Deleted.', { label: 'Undo', onClick: () => restore.mutateAsync(r.id).then(() => toast.success('Restored.')).catch((e) => toast.error(api.errorText(e))) }); } catch (e) { toast.error(api.errorText(e)); } }} />
+        onConfirm={async () => { const r = confirm!; try { await del.mutateAsync(r.id); setView((v) => (v?.id === r.id ? null : v)); toast.success('Deleted.', { label: 'Undo', onClick: () => restore.mutateAsync(r.id).then(() => toast.success('Restored.')).catch((e) => toast.error(api.errorText(e))) }); } catch (e) { toast.error(api.errorText(e)); } }} />
     </div>
   );
 }
