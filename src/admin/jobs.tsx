@@ -103,7 +103,7 @@ export function Jobs() {
                   </div>
                   <div className="flex flex-wrap gap-2">
                     <Button size="sm" variant="ghost" onClick={() => setOpen(open === j.name ? null : j.name)} aria-expanded={open === j.name} aria-label={`History of ${j.label}`}><History className="h-3.5 w-3.5" />History</Button>
-                    {canRun && j.byHand && <Button size="sm" onClick={() => now.run(j.name)} loading={now.running === j.name} disabled={Boolean(now.running) || j.running} aria-label={`Run now: ${j.label}`}><Play className="h-3.5 w-3.5" />Run now</Button>}
+                    {canRun && j.byHand && <Button size="sm" onClick={() => now.run(j.name)} loading={now.running === j.name || j.running} disabled={Boolean(now.running)} aria-label={`Run now: ${j.label}`}><Play className="h-3.5 w-3.5" />Run now</Button>}
                   </div>
                 </div>
                 <RunAnswerNote answer={now.answers[j.name]} />

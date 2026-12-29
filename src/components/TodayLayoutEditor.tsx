@@ -5,7 +5,9 @@ import { Button, Panel, Switch } from '@/components/ui/primitives';
 import { useToast } from '@/components/ui/toast';
 import { withSudo } from '@/components/SudoDialog';
 import { HistoryDisclosure, LastChanged, type HistorySource } from '@/components/SettingHistory';
+import { useFocusHandoff } from '@/lib/focusHandoff';
 import { keys } from '@/lib/queries';
+import { cn } from '@/lib/utils';
 import * as api from '@/lib/api';
 import { TODAY_PANELS, TODAY_PANEL_IDS, TODAY_ZONES, movePanel, sameLayout, zoneOf, type TodayLayout, type TodayPanelId } from '../../shared/todayLayout';
 import type { SettingChange } from '../../shared/settings';
@@ -93,16 +95,22 @@ export function TodayLayoutPanel({ source }: { source: TodayLayoutSource }) {
   const toast = useToast(); const qc = useQueryClient();
   // The arrangement being made here, or null while the page shows what is kept.
   const [edited, setEdited] = useState<TodayLayout | null>(null);
-  const [busy, setBusy] = useState(false);
+  const [busy, setBusy] = useState<'save' | 'follow' | null>(null);
   const kept = source.saved ?? source.follow.layout;
   const draft = edited ?? kept;
   const changed = !sameLayout(draft, kept);
+  // Save layout stays in reach with nothing left to save, so the press that saved leaves the keyboard on it. Undo changes
+  // and Follow go away with what they did, and hand the focus to it.
+  const nothingToSave = !changed && source.saved !== null;
+  const actions = useRef<HTMLDivElement>(null);
+  const saveButton = useRef<HTMLButtonElement>(null);
+  useFocusHandoff(actions, () => saveButton.current);
   // A layout put back from the history takes the place of the one on the page, which would otherwise be left over as a
   // change to save, and saving it would take the restore back.
   const { restore } = source.history;
   const history: HistorySource = { ...source.history, restore: restore && { ...restore, onRestored: () => { setEdited(null); restore.onRestored?.(); } } };
   const keep = async (layout: TodayLayout | null, said: string) => {
-    setBusy(true);
+    setBusy(layout ? 'save' : 'follow');
     try {
       await withSudo(() => source.save(layout));
       if (!layout) setEdited(source.follow.layout);
@@ -110,17 +118,18 @@ export function TodayLayoutPanel({ source }: { source: TodayLayoutSource }) {
       void qc.invalidateQueries({ queryKey: keys.me });
       source.onChanged?.();
     } catch (e) { toast.error(api.errorText(e)); }
-    finally { setBusy(false); }
+    finally { setBusy(null); }
   };
   return (
     <Panel title="Today’s layout" subtitle={source.subtitle} className="max-w-3xl">
       <p className="mb-3 text-sm text-ink-2">{source.saved ? 'This layout is chosen here.' : `This follows ${source.follow.whose} layout until you save one here.`} A person who arranges their own Today keeps theirs.</p>
-      <TodayLayoutEditor layout={draft} onChange={setEdited} disabled={!source.editable || busy} />
+      <TodayLayoutEditor layout={draft} onChange={setEdited} disabled={!source.editable || busy !== null} />
       {source.editable && (
-        <div className="mt-4 flex flex-wrap gap-2">
-          <Button variant="primary" size="sm" loading={busy} disabled={busy || (!changed && source.saved !== null)} onClick={() => void keep(draft, 'Today’s layout saved.')}><Save className="h-4 w-4" aria-hidden />Save layout</Button>
-          {source.saved && <Button size="sm" disabled={busy} onClick={() => void keep(null, `Today follows ${source.follow.whose} layout again.`)}><RotateCcw className="h-4 w-4" aria-hidden />Follow {source.follow.whose} layout</Button>}
-          {changed && <Button size="sm" variant="ghost" disabled={busy} onClick={() => setEdited(null)}>Undo changes</Button>}
+        <div ref={actions} className="mt-4 flex flex-wrap gap-2">
+          <Button ref={saveButton} variant="primary" size="sm" loading={busy === 'save'} aria-disabled={nothingToSave || busy !== null || undefined} className={cn(nothingToSave && 'cursor-default opacity-45')}
+            onClick={() => { if (!nothingToSave && !busy) void keep(draft, 'Today’s layout saved.'); }}><Save className="h-4 w-4" aria-hidden />Save layout</Button>
+          {source.saved && <Button size="sm" loading={busy === 'follow'} disabled={busy !== null} onClick={() => void keep(null, `Today follows ${source.follow.whose} layout again.`)}><RotateCcw className="h-4 w-4" aria-hidden />Follow {source.follow.whose} layout</Button>}
+          {changed && <Button size="sm" variant="ghost" disabled={busy !== null} onClick={() => setEdited(null)}>Undo changes</Button>}
         </div>
       )}
       <LastChanged change={source.latest} className="mt-3 text-xs text-ink-3" />

@@ -39,8 +39,17 @@ test('a job started by hand answers its result and heads its history; one that r
   await expect(purge.getByRole('button', { name: /^Run now/ })).toHaveCount(0);
   expect(await axe(page)).toEqual([]);
 
-  await sessions.getByRole('button', { name: 'Run now: Session prune' }).click();
+  // Read again as it ends, the list may still say that the job runs: the button waits, and the keyboard stays on it.
+  await page.route('**/api/platform/jobs', async (route) => {
+    const response = await route.fetch(); const body = await response.json() as { jobs: Array<{ name: string; running: boolean }> };
+    await route.fulfill({ response, json: { ...body, jobs: body.jobs.map((j) => ({ ...j, running: true })) } });
+  });
+  const run = sessions.getByRole('button', { name: 'Run now: Session prune' });
+  await run.press('Enter');
   await confirmSudoIfAsked(page);
+  await expect(sessions.getByText('Running now')).toBeVisible();
+  await expect(run).toBeDisabled();
+  await expect(run).toBeFocused();
   await expect(sessions.getByRole('status')).toContainText(/Ran in \d+ ms: \d+ expired sessions? removed\./);
   const history = panel(page, 'History: Session prune');
   await expect(history).toBeVisible();

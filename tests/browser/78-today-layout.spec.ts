@@ -119,8 +119,13 @@ test('a layout put back from its history is the one the editor shows, with nothi
     await save.click();
     await expect(page.getByText('This layout is chosen here.')).toBeVisible();
     await outcomes.click();
-    await save.click();
+    await page.getByRole('button', { name: 'Undo changes' }).press('Enter');
+    await expect(save, 'what took back the change is gone, and hands on the keyboard').toBeFocused();
+    await outcomes.click();
+    await save.press('Enter');
+    await expect(page.getByRole('button', { name: 'Undo changes' })).toHaveCount(0);
     await expect(save, 'saved, so there is nothing more to save').toBeDisabled();
+    await expect(save, 'and the keyboard is still on it').toBeFocused();
     await expect(outcomes).toHaveAttribute('aria-checked', 'false');
 
     await page.getByRole('button', { name: 'History of today’s layout' }).click();

@@ -111,7 +111,7 @@ export function DatabasePage() {
               <p className="text-sm text-ink-2">{last ? <>Last ran {timeAgo(last.at)}, in {last.ms < 1000 ? `${last.ms} ms` : `${(last.ms / 1000).toFixed(1)} s`}{last.outcome === 'done' ? `, and found no damage; statistics refreshed for ${plural(last.analyzed.length, 'table')}` : last.outcome === 'damaged' ? `, and SQLite's integrity check found damage: ${last.messages[0] ?? 'no message'}` : `, and stopped: ${last.error ?? 'no reason recorded'}`}.</> : 'It has not run yet.'} {upkeep.running ? 'It is running now.' : upkeep.due ? 'It is due.' : ''}</p>
               {data.canRun && (
                 <div className="mt-3">
-                  <Button size="sm" onClick={() => upkeepNow.run('database_upkeep')} loading={upkeepNow.running === 'database_upkeep'} disabled={Boolean(upkeepNow.running) || upkeep.running || maintenance} aria-label="Run upkeep now"><Play className="h-3.5 w-3.5" />Run upkeep now</Button>
+                  <Button size="sm" onClick={() => upkeepNow.run('database_upkeep')} loading={upkeepNow.running === 'database_upkeep' || upkeep.running} disabled={Boolean(upkeepNow.running) || maintenance} aria-label="Run upkeep now"><Play className="h-3.5 w-3.5" />Run upkeep now</Button>
                   {maintenance && <span className="ml-2 text-xs text-ink-3">Upkeep waits for maintenance to end.</span>}
                   <RunAnswerNote answer={upkeepNow.answers.database_upkeep} />
                 </div>
