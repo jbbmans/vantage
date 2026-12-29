@@ -218,6 +218,37 @@ test('a record deleted here is restored from the import that holds it, and a ref
   await expect(row('Certificate of Appreciation').getByText('New', { exact: true })).toBeVisible();
 });
 
+test('a task, an award and a course an import brought in say so, and by whose word, where their dates are', async ({ page }) => {
+  await registerAs(page, unique('broughtin'));
+  const book = writeWorkbook([
+    { name: 'Tasks', rows: [['Title'], ['Send the turnover binder']] },
+    { name: 'Awards', rows: [['Name', 'Type', 'Status', 'Date', 'Recorded By'], ['Letter of Appreciation', 'Certificate', 'presented', '2026-05-01', 'GySgt Bolger']] },
+    { name: 'Training', rows: [['Title', 'Date'], ['Fiscal law refresher', '2026-05-02']] },
+  ]);
+  const staged = await page.request.post('/api/me/imports', { headers: { ...H, 'content-type': 'application/octet-stream', 'x-filename': 'my records.xlsx' }, data: book });
+  expect(staged.ok(), await staged.text()).toBeTruthy();
+  const { id, counts, stamp } = await staged.json();
+  const done = await page.request.post(`/api/me/imports/${id}/commit`, { headers: H, data: { expected: { new: counts.new, update: counts.update, stamp } } });
+  expect(done.ok(), await done.text()).toBeTruthy();
+
+  const [task] = await list(page, 'tasks');
+  await page.goto(`/records/tasks/${task.id}`);
+  await expect(page.getByText(/ · imported \d\d \w{3} \d\d \d{4} from my records\.xlsx$/)).toBeVisible();
+
+  const draft = await (await page.request.post('/api/studio/reports', { headers: H, data: { title: 'Brought in', period_start: '2026-04-01', period_end: '2026-06-30' } })).json();
+  await page.goto(`/reports?open=${draft.id}`);
+  await page.getByRole('button', { name: 'Choose', exact: true }).click();
+  const picker = page.getByRole('dialog', { name: 'Choose the records this report cites' });
+  for (const title of ['Letter of Appreciation', 'Fiscal law refresher']) await picker.getByText(title).click();
+  await picker.getByRole('button', { name: /Use 2 selected/ }).click();
+  for (const [title, word] of [['Letter of Appreciation', ', written by GySgt Bolger'], ['Fiscal law refresher', '']]) {
+    await page.getByRole('button', { name: title, exact: true }).click();
+    const cited = page.getByRole('dialog', { name: title });
+    await expect(cited.getByText(new RegExp(`^Updated .* · version 1 · imported .* from my records\\.xlsx${word}$`))).toBeVisible();
+    await cited.getByRole('button', { name: 'Back to writing' }).click();
+  }
+});
+
 test('a Marine exports the categories they choose, and downloads one record from its page', async ({ page }) => {
   await registerAs(page, unique('exporter'));
   const award = await (await page.request.post('/api/records/awards', { headers: H, data: { name: 'Certificate of Commendation', type: 'certificate', status: 'presented', date: '2026-02-02', visibility: 'private' } })).json();

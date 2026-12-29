@@ -6,14 +6,16 @@ import { Dialog } from '@/components/ui/Dialog';
 import { DateText, DescriptionList } from '@/components/common';
 import { keys, useMetrics } from '@/lib/queries';
 import { readFailed, isWithdrawn } from '@/lib/loadState';
+import { importedWords } from '@/lib/imported';
 import * as api from '@/lib/api';
 import { formatDollarsExact, formatNumber } from '../../../shared/metrics';
 import { valueTypeLabel } from '../../../shared/constants';
 import type { SourceSnapshot } from '../../../shared/api/misc';
+import type { RecordRead } from '../../../shared/api/records';
 import type { Activity, Award, BaseRecord, Counseling, Training } from '../../../shared/types';
 
 /** What the cited-entry drawer shows. Each kind of entry carries some of these fields, and the drawer lists the ones it has. */
-type CitedFields = Pick<BaseRecord, 'updated_at' | 'version'>
+type CitedFields = Pick<BaseRecord, 'updated_at' | 'version'> & Pick<RecordRead<'activities'>, 'imported'>
   & Partial<Pick<Activity, 'date' | 'quantity' | 'unit_label' | 'dollar_amount' | 'dollar_type' | 'result' | 'system' | 'organization' | 'category' | 'notes'>>
   & Partial<Pick<Training, 'hours' | 'provider'>> & Partial<Pick<Counseling, 'strengths' | 'improvements' | 'goals_set'>> & Partial<Pick<Award, 'citation'>>;
 
@@ -62,7 +64,7 @@ export function CitedEntry({ source, citedVersion, onClose }: { source: SourceSn
             ['Citation', r.citation],
             ['Notes', r.notes ? <span className="whitespace-pre-wrap">{r.notes}</span> : null],
           ]} />
-          <p className="mt-3 text-2xs text-ink-3">Updated <DateText value={r.updated_at} /> · version {r.version}</p>
+          <p className="mt-3 text-2xs text-ink-3">Updated <DateText value={r.updated_at} /> · version {r.version}{importedWords(r.imported)}</p>
         </>
       )}
     </Dialog>

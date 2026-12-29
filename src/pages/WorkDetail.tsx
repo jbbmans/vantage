@@ -13,10 +13,12 @@ import * as api from '@/lib/api';
 import { isWithdrawn, readFailed } from '@/lib/loadState';
 import { usePageTitle } from '@/lib/title';
 import { useModulesOff } from '@/lib/useNav';
+import { importedWords } from '@/lib/imported';
 import type { BaseRecord, Goal, Project, Task } from '../../shared/types';
+import type { RecordRead } from '../../shared/api/records';
 
 /** A task, a project or a goal, by the fields this page reads: each kind has some of them. */
-type WorkRow = BaseRecord & Partial<Pick<Task & Project & Goal, 'title' | 'name' | 'description' | 'notes' | 'status' | 'priority' | 'due_date' | 'target_date' | 'start_date' | 'project_id'>>;
+type WorkRow = BaseRecord & Pick<RecordRead<'tasks'>, 'imported'> & Partial<Pick<Task & Project & Goal, 'title' | 'name' | 'description' | 'notes' | 'status' | 'priority' | 'due_date' | 'target_date' | 'start_date' | 'project_id'>>;
 
 /** Back goes to the kind's own page, or to `elsewhere` where the Unit Instance does not offer that page (ADR-0079). */
 const KINDS = {
@@ -99,7 +101,7 @@ export default function WorkDetail() {
             ['Target', row.target_date ? <DateText key="t" value={row.target_date} /> : null],
             ['Started', row.start_date ? <DateText key="b" value={row.start_date} /> : null],
             ['Project', row.project_id ? <Link key="p" className="link" to={`/records/projects/${row.project_id}`}>Open the project</Link> : null],
-            ['Created', <DateText key="c" value={row.created_at} />],
+            ['Created', <span key="c"><DateText value={row.created_at} />{importedWords(row.imported)}</span>],
           ] as Array<[string, React.ReactNode]>}
         />
       </Panel>
