@@ -258,6 +258,10 @@ test('self-registration creates an unattached account and can be disabled', asyn
   const me = await app.call('GET', '/api/me', { token: u.token });
   assert.equal(me.body.unitIds.length, 0);
   assert.equal(me.body.canLead, false);
+  // The names Vantage gives accounts made from a card are not a person's to choose.
+  const kept = await app.call('POST', '/api/auth/register', { body: { username: 'EDIPI-1234567890', password: PASSWORD, first_name: 'Z', last_name: 'Z' } });
+  assert.equal(kept.status, 400);
+  assert.equal(kept.body.fieldErrors.username, 'That form is kept for accounts made from a card. Choose another.');
   app.ctx.runtime.selfRegistration = false;
   assert.equal((await app.call('POST', '/api/auth/register', { body: { username: 'zed', password: PASSWORD, first_name: 'Z', last_name: 'Z' } })).status, 404);
   app.ctx.runtime.selfRegistration = true;

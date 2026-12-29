@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { ensureSetup, joinUnit, loginAs, OPERATOR, PASSWORD, registerAs } from './fixtures';
+import { ensureSetup, loginAs, OPERATOR, PASSWORD } from './fixtures';
 
 const H = { 'content-type': 'application/json', 'x-vantage-client': '1' };
 
@@ -91,13 +91,21 @@ test('a project page holds typed work and says where each row came from', async 
 test('someone who signs in with a card is named in a comment by name, and nobody is shown the card’s number', async ({ page, browser, request }) => {
   await ensureSetup(request);
   await loginAs(page, OPERATOR.username);
-  // An account made from a card is `edipi-` and its number, as a card's first sign-in makes it.
+  // An account made from a card is `edipi-` and its number. Nobody chooses such a name when registering, so this one
+  // comes in on a list, with a password of its own from the first sign-in.
   const number = String(Date.now()).slice(-10);
   const last = `Dyke${number.replace(/\d/g, (d) => 'abcdefghij'[Number(d)])}`;
   const theirs = await browser.newContext();
   const sam = await theirs.newPage();
-  await registerAs(sam, `edipi-${number}`, { first_name: 'Sam', last_name: `Van ${last}`, rank_id: 'SSgt' });
-  await joinUnit(page.request, sam.request);
+  const { orgs } = await (await page.request.get('/api/me')).json();
+  const list = await page.request.post(`/api/orgs/${orgs[0].id}/accounts/import?apply=1`, {
+    headers: { ...H, 'content-type': 'text/csv', 'x-vantage-filename': 'roster.csv' },
+    data: `Rank,First Name,Last Name,Username,Password\nSSgt,Sam,Van ${last},edipi-${number},${PASSWORD}-first`,
+  });
+  expect(list.ok(), await list.text()).toBeTruthy();
+  const signedIn = await sam.request.post('/api/auth/login', { headers: H, data: { username: `edipi-${number}`, password: `${PASSWORD}-first` } });
+  expect(signedIn.ok(), await signedIn.text()).toBeTruthy();
+  expect((await sam.request.post('/api/me/password', { headers: H, data: { current_password: `${PASSWORD}-first`, new_password: PASSWORD } })).ok()).toBeTruthy();
   const assignee = (await (await sam.request.get('/api/me')).json()).user.id as string;
   const made = await page.request.post('/api/records/tasks', { headers: H, data: { title: `Synthetic tasking ${last}`, visibility: 'unit', unit_id: 'G8', assignee_id: assignee } });
   expect(made.status()).toBe(201);

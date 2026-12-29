@@ -164,7 +164,11 @@ export interface CacResolution {
   provisioned: boolean;
 }
 
-export function resolveAccount(ctx: AppContext, identity: CertIdentity): CacResolution {
+/**
+ * The account a card opens. Someone on a Unit Instance's roster who has none yet gets one. `recorded` writes the entry
+ * of an account made, kept with it or neither is.
+ */
+export function resolveAccount(ctx: AppContext, identity: CertIdentity, recorded: (userId: string) => void): CacResolution {
   const { db, config } = ctx;
   const existing = db.prepare('SELECT id, active FROM users WHERE edipi = ?').get(identity.edipi) as { id: string; active: number } | undefined;
   if (existing) {
@@ -180,11 +184,19 @@ export function resolveAccount(ctx: AppContext, identity: CertIdentity): CacReso
 
   const at = now();
   const id = newId();
-  const username = `edipi-${identity.edipi}`;
-  db.prepare(`INSERT INTO users (id, username, password_hash, first_name, last_name, middle_initial, rank_id, mos, eas, edipi, identity_source, identity_synced_at, active, created_at, updated_at)
-              VALUES (?, ?, '', ?, ?, ?, ?, ?, ?, ?, 'roster', ?, 1, ?, ?)`)
-    .run(id, username, roster.first_name, roster.last_name, roster.middle_initial, roster.rank_id, roster.mos, roster.eas, identity.edipi, at, at, at);
-  seatFromRoster(ctx, id, roster);
+  db.transaction(() => {
+    try {
+      db.prepare(`INSERT INTO users (id, username, password_hash, first_name, last_name, middle_initial, rank_id, mos, eas, edipi, identity_source, identity_synced_at, active, created_at, updated_at)
+                  VALUES (?, ?, '', ?, ?, ?, ?, ?, ?, ?, 'roster', ?, 1, ?, ?)`)
+        .run(id, `edipi-${identity.edipi}`, roster.first_name, roster.last_name, roster.middle_initial, roster.rank_id, roster.mos, roster.eas, identity.edipi, at, at, at);
+    } catch (e) {
+      // An account brought in from a list may hold the name without holding the EDIPI (server/services/accountImport.ts).
+      if (String((e as Error).message).includes('UNIQUE')) throw new CacError('An account for that person could not be created because one with the same name already exists. Ask your administrator.', 'cac_conflict');
+      throw e;
+    }
+    seatFromRoster(ctx, id, roster);
+    recorded(id);
+  }).immediate();
   return { identity, userId: id, provisioned: true };
 }
 

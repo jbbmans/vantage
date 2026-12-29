@@ -774,7 +774,8 @@ authRouter.post('/cac', wrap((req, res) => {
 
   let resolution;
   try {
-    resolution = resolveAccount(ctx, identity);
+    const { edipi } = identity;
+    resolution = resolveAccount(ctx, identity, (id) => audit(ctx, { actor_id: id, action: 'cac_provisioned', subject_id: id, ip, detail: `edipi=${maskEdipi(edipi)} from roster` }));
   } catch (error) {
     if (error instanceof CacError) {
       limiters.loginIp.bump(ip);
@@ -788,9 +789,6 @@ authRouter.post('/cac', wrap((req, res) => {
   if (!row) throw unauthorized('That account is not active.', 'cac_inactive');
 
   limiters.loginIp.clear(ip);
-  if (resolution.provisioned) {
-    audit(ctx, { actor_id: row.id, action: 'cac_provisioned', subject_id: row.id, ip, detail: `edipi=${maskEdipi(identity.edipi)} from roster` });
-  }
   audit(ctx, {
     actor_id: row.id, action: 'cac_verified', ip,
     detail: `edipi=${maskEdipi(identity.edipi)} cn=${maskedCommonName(identity.commonName)} issuer=${identity.issuer ?? '(none)'} serial=${identity.serial ?? '(none)'}`,

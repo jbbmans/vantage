@@ -180,6 +180,26 @@ test('auto-provisioning creates an account only for someone the roster lists', a
   } finally { await app.close(); }
 });
 
+test('a card whose account name somebody else holds is refused in words, on the trail, and nothing is half made', async () => {
+  const app = await startApp({ ...proxyEnv, CAC_AUTO_PROVISION: 'true' });
+  try {
+    const op = await app.setupOperator();
+    const at = new Date().toISOString();
+    app.ctx.db.prepare(`INSERT INTO personnel_roster (org_id, edipi, last_name, first_name, rank_id, status, source, row_hash, synced_at, created_at, updated_at)
+                        VALUES ('G8','1234567890','Bolger','Evan','Cpl','active','MCTFS','h',?,?,?)`).run(at, at, at);
+    // As an account brought in from a list could be named: the name, without the EDIPI.
+    app.ctx.db.prepare("UPDATE users SET username = 'edipi-1234567890' WHERE id = ?").run(op.id);
+
+    const taken = await app.call('POST', '/api/auth/cac', { headers: asProxy(USER) });
+    assert.equal(taken.status, 401);
+    assert.equal(taken.body.code, 'cac_conflict');
+    assert.match(taken.body.error, /one with the same name already exists\. Ask your administrator\./);
+    assert.equal((app.ctx.db.prepare('SELECT COUNT(*) AS n FROM users').get() as { n: number }).n, 1);
+    const trail = app.ctx.db.prepare("SELECT action, detail FROM audit_log WHERE action LIKE 'cac_%' OR action = 'personnel_provisioned'").all();
+    assert.deepEqual(trail, [{ action: 'cac_rejected', detail: 'cac_conflict edipi=••••••7890' }]);
+  } finally { await app.close(); }
+});
+
 test('an instance that requires cards refuses passwords and self-registration', async () => {
   const app = await startApp({ ...proxyEnv, CAC_EXCLUSIVE: 'true' });
   try {

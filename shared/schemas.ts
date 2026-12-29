@@ -16,6 +16,7 @@ import { TUTORIAL_IDS } from './tutorials.ts';
 import { TODAY_PANEL_IDS } from './todayLayout.ts';
 import { OCCASIONS, REPORT_TYPES } from './fitrepMethod.ts';
 import { isPlainEmail } from './emailAddress.ts';
+import { isCardUsername } from './cardUsername.ts';
 import { roundMoney } from './money.ts';
 
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
@@ -352,8 +353,10 @@ export const fitnessReportSchema = z.object({
 });
 export type FitnessReportBody = z.infer<typeof fitnessReportSchema>;
 
+/** A username a person chooses for their own account. The names Vantage gives accounts made from a card are kept for it. */
 export const usernameField = z.string().trim().min(3, '3 to 40 characters.').max(40, '3 to 40 characters.')
-  .regex(/^[a-zA-Z0-9._-]+$/, 'Letters, numbers, dot, dash and underscore only.').transform((v) => v.toLowerCase());
+  .regex(/^[a-zA-Z0-9._-]+$/, 'Letters, numbers, dot, dash and underscore only.')
+  .refine((v) => !isCardUsername(v), 'That form is kept for accounts made from a card. Choose another.').transform((v) => v.toLowerCase());
 export const passwordField = z.string().superRefine((v, ctx) => { const p = passwordProblem(v); if (p) ctx.addIssue({ code: 'custom', message: p }); });
 export const optEmail = z.string().trim().max(254).toLowerCase().nullish().or(z.literal('')).transform((v, ctx) => {
   if (v === undefined) return undefined;
