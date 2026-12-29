@@ -678,7 +678,8 @@ export function writeNarrative(entries: EntryInput[], opts: WriterOptions): Writ
     .filter((c) => c.kind !== 'summary' && !chosen.some((x) => x.c.key === c.key) && c.covers.some((k) => !coveredKeys.has(k)))
     .sort((a, b) => byRank(a.weighed, b.weighed))
     .map((c): Sentence => {
-      const like = chosen.find((x) => similar(x.c, c));
+      // An area's summary is chosen once its entries were passed over, so none was passed over for reading like it.
+      const like = chosen.find((x) => x.c.kind !== 'summary' && similar(x.c, c));
       return { ...toSentence(c, false, false), ...(like ? { alike: like.c.key } : {}) };
     });
 

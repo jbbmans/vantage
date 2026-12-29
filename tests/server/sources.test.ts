@@ -208,3 +208,16 @@ test('a sentence left out because the text already says nearly the same is told 
   // Keeping both is the Marine's word that they are two pieces of work, and both are written.
   assert.deepEqual(write(pair, { pin: ['co', 'xo'] }).entries.map((e) => e.status), ['written', 'written']);
 });
+
+test('an entry that did not fit is not called a repeat of the area’s summary, which is chosen after it', () => {
+  const w = write([
+    { id: 'binder', title: 'Rebuilt the turnover binder for the comptroller', result: 'cut check-in from 5 days to 1', eval_area: M, date: '2026-11-20' },
+    { id: 'ulos', title: 'Reconciled 30 ULOs', quantity: 30, unit_label: 'ULOs', result: 'every balance matched to its source document before the quarterly certification was signed and sent to the comptroller of the command for review', eval_area: M, date: '2026-11-09' },
+    { id: 'rejects', title: 'Corrected 9 rejects', quantity: 9, unit_label: 'rejects', result: 'every one posted on the first attempt after the vendor file was rebuilt from the contract by the section and checked against the receipts of the quarter', eval_area: M, date: '2026-11-10' },
+    { id: 'plain', title: 'Reconciled ULOs and corrected rejects Headquarters-wide', eval_area: M, date: '2026-11-03' },
+  ], { limit: 140 });
+  assert.match(w.text, /Reconciled 30 ULOs and corrected 9 rejects\.$/);
+  assert.deepEqual(statuses(w), { binder: 'written', ulos: 'summed', rejects: 'summed', plain: 'left' });
+  assert.equal(went(w).plain.reason, NO_ROOM);
+  assert.equal(w.left.find((s) => s.key === 'plain')?.alike, undefined);
+});
