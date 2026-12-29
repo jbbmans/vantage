@@ -393,8 +393,12 @@ export async function syncMailbox(
     }
   } catch (e) {
     // The pages stored before it stopped stay, so the trail says so as it does at the end: once the mailbox says why it
-    // stopped, which an entry that cannot be written must not lose.
-    const sayStored = () => { if (result.stored) opts.recorded?.(result, false); };
+    // stopped, which an entry that cannot be written must not lose. Nor may that take the place of the error answered:
+    // by it the caller marks a mailbox whose sign-in Microsoft no longer accepts.
+    const sayStored = () => {
+      if (!result.stored) return;
+      try { opts.recorded?.(result, false); } catch (error) { console.error('The audit entry of a mailbox sync that stopped could not be written:', error instanceof Error ? error.message : String(error)); }
+    };
     if (refused) {
       sayStored();
       record(ctx, 'correspondence.sync', { cloud: connector.cloud, stored: result.stored, skipped: result.skipped, pages: result.pages, failed: true }, { id: user.id });
