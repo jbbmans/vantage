@@ -3,6 +3,7 @@ import { ChevronRight } from 'lucide-react';
 import { Panel, Kbd } from '@/components/ui/primitives';
 import { dollarSumRule } from '../../../shared/constants';
 import { useMetrics } from '@/lib/queries';
+import { shortcutLabel } from '@/lib/keyboard';
 import { useNav } from '@/lib/useNav';
 import { HELP, type Answer } from '@/config/help';
 import { placeName } from '@/config/nav';
@@ -91,10 +92,11 @@ function Keys() {
   const letters = [...new Set([...visibleNav.filter((p) => p.key).map((p) => p.key!), ...groups.map((g) => g.key)])].map((k) => k.toUpperCase());
   const shortcuts: Array<[string, string]> = [
     ['N', 'Log activity, from anywhere'],
-    ['⌘K or /', 'Search and jump'],
+    [`${shortcutLabel('K')} or /`, 'Search and jump'],
+    [shortcutLabel('Z'), 'Undo, while a message offers it'],
     ['G then a letter', `Go to a page. Yours are ${letters.join(', ')}; ? says where each goes`],
     ['?', 'The shortcut list'],
-    ['⌘↵', 'Save the open form'],
+    [shortcutLabel('Enter'), 'Save the open form'],
     ['Esc', 'Close a dialog'],
   ];
   return (

@@ -54,7 +54,7 @@ export function Appearance() {
       {/* Single printable keys can be turned off (WCAG 2.1.4): a stray key, or a word said to speech input, acts on none of them. */}
       <Panel title="Keyboard" className="lg:col-span-2">
         <Switch checked={shortcutsOn(prefs)} onChange={(v) => save.mutate({ shortcuts: v })} label="Keyboard shortcuts"
-          description="Single keys: N logs an activity, / searches, ? lists the keys, G then a letter opens a page, and in the work queue's rows J, K, Space, Enter and C move, select, open and claim. None acts in a text field. Off, only ⌘K or Ctrl+K is left, for search." />
+          description="Single keys: N logs an activity, / searches, ? lists the keys, G then a letter opens a page, and in the work queue's rows J, K, Space, Enter and C move, select, open and claim. None acts in a text field. Off, what is left is ⌘K or Ctrl+K, for search, and ⌘Z or Ctrl+Z, for Undo." />
       </Panel>
     </div>
   );

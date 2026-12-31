@@ -1,5 +1,6 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { CheckCircle2, AlertCircle, Info, X } from 'lucide-react';
+import { ariaShortcut, isTextEntry, ownsKeys, shortcutLabel } from '@/lib/keyboard';
 import { cn } from '@/lib/utils';
 
 /** Something a notice offers to do about what it says: Undo, or the step that usually follows. */
@@ -17,6 +18,31 @@ export const useToast = () => useContext(Ctx);
 const lifeOf = (t: Pick<Toast, 'kind' | 'actions'>) => (t.actions.length ? 10_000 : t.kind === 'error' ? 7000 : 3800);
 /** A notice that offers something to do is not pushed off by the notices that follow. At most this many of them stay. */
 const OFFERS_KEPT = 2;
+const undoOf = (t: Toast) => t.actions.find((a) => a.label === 'Undo');
+
+/**
+ * ⌘Z or Ctrl+Z presses the Undo of the newest notice that has one. The notices are the last thing on the page, so from a
+ * row of the queue Tab came to Undo after the whole list, and mostly after the notice had gone. In a field the key is the
+ * browser's own and undoes the typing; behind an open dialog, which may hold words nobody has saved, it does nothing. It is
+ * not a single key, so it works with the single-key shortcuts off (WCAG 2.1.4).
+ */
+function useUndoKey(offer: Toast | undefined, press: (t: Toast, action: ToastAction) => void) {
+  useEffect(() => {
+    const action = offer && undoOf(offer);
+    if (!action) return;
+    const onKey = (event: KeyboardEvent) => {
+      if (!(event.metaKey || event.ctrlKey) || event.shiftKey || event.altKey || event.key.toLowerCase() !== 'z') return;
+      if (event.defaultPrevented || isTextEntry(event.target) || ownsKeys(event.target)) return;
+      if (document.querySelector('[role="dialog"][data-state="open"], [role="alertdialog"][data-state="open"]')) return;
+      // Left to the browser, the key would also undo what was last typed in a field that has lost the focus.
+      event.preventDefault();
+      // A key held down is one press: its repeats would press the Undo of the notice before this one.
+      if (!event.repeat) press(offer, action);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [offer, press]);
+}
 
 export function ToastProvider({ children }: { children: React.ReactNode }) {
   const [toasts, setToasts] = useState<Toast[]>([]);
@@ -38,6 +64,9 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
     arm(toast);
   }, [arm]);
   const api = useMemo<ToastApi>(() => ({ success: (m, a) => push('success', m, a), error: (m, a) => push('error', m, a), info: (m, a) => push('info', m, a) }), [push]);
+  const press = useCallback((t: Toast, action: ToastAction) => { action.onClick(); drop(t.id); }, [drop]);
+  const offer = toasts.findLast(undoOf);
+  useUndoKey(offer, press);
   return (
     <Ctx.Provider value={api}>
       {children}
@@ -50,9 +79,15 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
               className="pointer-events-auto flex w-full max-w-sm items-start gap-3 rounded-2xl bg-surface px-3.5 py-3 text-sm shadow-pop animate-scale-in">
               <span className={cn('flex h-6 w-6 shrink-0 items-center justify-center rounded-lg', t.kind === 'success' && 'bg-good/10 text-good', t.kind === 'error' && 'bg-bad/10 text-bad', t.kind === 'info' && 'bg-info/10 text-info')}><Icon className="h-3.5 w-3.5" /></span>
               <span className="min-w-0 flex-1 pt-0.5 leading-snug text-ink">{t.message}</span>
-              {t.actions.map((a) => (
-                <button key={a.label} type="button" onClick={() => { a.onClick(); drop(t.id); }} className="-my-0.5 shrink-0 rounded px-1 py-1 text-xs font-semibold text-accent hover:underline">{a.label}</button>
-              ))}
+              {t.actions.map((a) => {
+                const keyed = t === offer && a === undoOf(t);
+                return (
+                  <button key={a.label} type="button" onClick={() => press(t, a)} aria-keyshortcuts={keyed ? ariaShortcut('Z') : undefined}
+                    className="-my-0.5 shrink-0 rounded px-1 py-1 text-xs font-semibold text-accent hover:underline">
+                    {a.label}{keyed && <kbd className="kbd ml-1.5 hidden lg:inline-flex" aria-hidden>{shortcutLabel('Z')}</kbd>}
+                  </button>
+                );
+              })}
               <button type="button" onClick={() => drop(t.id)} className="-my-0.5 shrink-0 rounded p-[5px] text-ink-3 hover:text-ink" aria-label="Dismiss"><X className="h-3.5 w-3.5" /></button>
             </div>
           );

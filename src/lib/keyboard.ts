@@ -49,9 +49,11 @@ const appleKeyboard = (): boolean => typeof navigator !== 'undefined' && /Mac|iP
  * A shortcut as the keyboard in front of the person prints it: "⌘K" on a Mac, "Ctrl+K" on Windows, where a hint that
  * shows only the Mac's key tells nobody the shortcut is there. Enter is spelled out where there is no ↵ on the key.
  */
-export const shortcutLabel = (key: 'K' | 'Enter'): string => (appleKeyboard() ? `⌘${key === 'Enter' ? '↵' : key}` : `Ctrl+${key}`);
+export const shortcutLabel = (key: 'K' | 'Z' | 'Enter'): string => (appleKeyboard() ? `⌘${key === 'Enter' ? '↵' : key}` : `Ctrl+${key}`);
+/** The same shortcut as aria-keyshortcuts writes it. */
+export const ariaShortcut = (key: 'Z'): string => `${appleKeyboard() ? 'Meta' : 'Control'}+${key}`;
 
-/** Single-key shortcuts are on unless the person turned them off (WCAG 2.1.4). ⌘K and Ctrl+K are not single keys. */
+/** Single-key shortcuts are on unless the person turned them off (WCAG 2.1.4). ⌘K and Ctrl+K are not single keys, nor are ⌘Z and Ctrl+Z. */
 export const shortcutsOn = (prefs: { shortcuts?: boolean } | null | undefined) => prefs?.shortcuts !== false;
 
 /**

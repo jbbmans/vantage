@@ -679,6 +679,77 @@ test('a key held down presses once on the queue as cards and on Today, where wha
   expect(new URL(page.url()).pathname, 'still on Today').toBe('/');
 });
 
+test('Ctrl+Z presses the Undo a message offers, once for a held key, and not from a field or behind a dialog', async ({ page, request }) => {
+  await ensureSetup(request);
+  await loginAs(page, OPERATOR.username);
+  const tag = unique('TAKE-BACK-');
+  const ids: string[] = [];
+  for (const n of [1, 2]) {
+    const made = await page.request.post('/api/work/items', { headers: { 'x-vantage-client': '1' }, data: { unit_id: 'G8', title: 'Synthetic take back check', reference: `${tag}-${n}`, due_date: `2026-01-0${n}` } });
+    expect(made.ok(), await made.text()).toBeTruthy();
+    ids.push((await made.json()).id);
+  }
+  const held = () => Promise.all(ids.map(async (id) => Boolean((await (await page.request.get(`/api/work/items/${id}`)).json()).item.claimed_by)));
+  const released: string[] = [];
+  page.on('request', (r) => { if (r.method() === 'POST' && r.url().endsWith('/release')) released.push(r.url()); });
+  await page.goto('/work/queue');
+  const search = page.getByLabel('Search the queue');
+  // The rows take no key until the list for these words is in.
+  await Promise.all([page.waitForResponse((r) => r.url().includes(`q=${tag}`)), search.fill(tag)]);
+  await expect(page.locator('tr[data-index]')).toHaveCount(2);
+  const rows = page.getByRole('region', { name: 'Work queue rows' });
+  await expect(rows).not.toHaveAttribute('aria-busy');
+  await rows.focus();
+  const message = (text: string) => page.getByRole('status').filter({ hasText: text });
+  await page.keyboard.press('c');
+  await expect(message(`You picked up ${tag}-1.`)).toBeVisible();
+  await page.keyboard.press('j');
+  await page.keyboard.press('c');
+  // The key is written on the newest of them alone, which is the one it presses.
+  await expect(message(`You picked up ${tag}-2.`).getByRole('button', { name: 'Undo' })).toHaveAttribute('aria-keyshortcuts', 'Control+Z');
+  await expect(message(`You picked up ${tag}-2.`).getByText('Ctrl+Z')).toBeVisible();
+  await expect(message(`You picked up ${tag}-1.`).getByText('Ctrl+Z')).toHaveCount(0);
+
+  // In a field it is the browser's own: the typing is undone, and both documents stay.
+  await search.focus();
+  await page.keyboard.type('x');
+  await expect(search).toHaveValue(`${tag}x`);
+  await page.keyboard.press('Control+z');
+  await expect(search).toHaveValue(tag);
+  await page.keyboard.press('Escape');
+  await expect(search).not.toBeFocused();
+  // A dialog is its own place. This one lists the key.
+  await page.keyboard.press('?');
+  const list = page.getByRole('dialog', { name: 'Keyboard shortcuts' });
+  await expect(list.getByRole('listitem').filter({ hasText: 'Undo, while a message offers it' })).toContainText('Ctrl+Z');
+  // The message does not show a key that presses nothing from here.
+  await expect(page.locator('[data-toasts] kbd')).toBeHidden();
+  await page.keyboard.press('Control+z');
+  // Nor with the focus gone from the dialog to the page behind it.
+  await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+  expect(await page.evaluate(() => document.activeElement === document.body)).toBe(true);
+  await page.keyboard.press('Control+z');
+  await page.keyboard.press('Escape');
+  await expect(list).toHaveCount(0);
+  await expect(page.locator('[data-toasts] kbd')).toBeVisible();
+  expect(released, 'nothing is taken back yet').toEqual([]);
+
+  // Held down, it takes back the newest and leaves the one before it.
+  await page.keyboard.down('Control');
+  for (let n = 0; n < 3; n += 1) await page.keyboard.down('z');
+  await page.keyboard.up('z');
+  await page.keyboard.up('Control');
+  await expect(message(`${tag}-2 is back in the queue.`)).toBeVisible();
+  expect(await held()).toEqual([true, false]);
+  await page.keyboard.press('Control+z');
+  await expect(message(`${tag}-1 is back in the queue.`)).toBeVisible();
+  expect(await held()).toEqual([false, false]);
+  // No message offers anything now.
+  await page.keyboard.press('Control+z');
+  await page.waitForTimeout(200);
+  expect(released).toHaveLength(2);
+});
+
 test('a key held to open a menu or a list of choices opens it and chooses nothing in it', async ({ page, request }) => {
   await ensureSetup(request);
   await loginAs(page, OPERATOR.username);

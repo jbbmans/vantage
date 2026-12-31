@@ -120,15 +120,16 @@ export const NAVIGATING: ManualChapter = {
       id: 'shortcuts',
       title: 'Keyboard shortcuts',
       paragraphs: [
-        'Single-key shortcuts work anywhere except while you are typing in a field. Press `?` to see the full list, including a line for each page and group with a letter: press `G`, then that letter, within about a second. Turn the single-key shortcuts off in the same list, or under **Settings → Appearance**, if they get in the way; `Ctrl`+`K` for search keeps working.',
+        'Single-key shortcuts work anywhere except while you are typing in a field. Press `?` to see the full list, including a line for each page and group with a letter: press `G`, then that letter, within about a second. Turn the single-key shortcuts off in the same list, or under **Settings → Appearance**, if they get in the way; `Ctrl`+`K` for search and `Ctrl`+`Z` for **Undo** keep working (`Command` in place of `Ctrl` on a Mac).',
       ],
       screen: 'shortcuts',
       table: {
-        caption: 'The single-key shortcuts',
+        caption: 'The keyboard shortcuts',
         columns: ['Key', 'What it does'],
         rows: [
           ['`N`', 'Opens Log activity.'],
           ['`/` or `Ctrl`+`K`', 'Opens search.'],
+          ['`Ctrl`+`Z`', 'Undo, while a message offers it.'],
           ['`V`', 'Opens the list of views, for people with more than one.'],
           ['`[`', 'Collapses or widens the menu.'],
           ['`?`', 'Shows the list of shortcuts.'],
