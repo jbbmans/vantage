@@ -605,5 +605,10 @@ test('the holds over the whole service say whom each covers, to those who may pl
     const inUnit = await app.call('GET', '/api/orgs/G8/retention', { token: op.token });
     assert.equal((inUnit.body.holds as Array<{ id: string; subject_name: string | null }>).find((h) => h.id === kind)!.subject_name, null);
     assert.equal((await app.call('GET', '/api/platform/holds', { token: rivera.token })).status, 403);
+    // Nor does the trail say that the hold on a kind of record was on that person when it is released.
+    releaseHold(app.ctx, null, kind, op.id);
+    releaseHold(app.ctx, null, one, op.id);
+    const released = (id: string) => (app.ctx.db.prepare("SELECT subject_id FROM audit_log WHERE action = 'legal_hold_released' AND entity_id = ?").get(id) as { subject_id: string | null }).subject_id;
+    assert.deepEqual([kind, one].map(released), [null, rivera.id]);
   } finally { await app.close(); }
 });

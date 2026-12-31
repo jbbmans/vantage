@@ -524,6 +524,7 @@ test('maintenance a person started is never ended by a schedule, and a start mis
   const missed = (await post(admin.token, '/api/platform/maintenance/schedule', { reason: 'A window the service slept through', startsAt: ahead(2 * HOUR), endsAt: ahead(3 * HOUR) })).body.scheduled.id;
   assert.equal(sweepScheduledMaintenance(app.ctx, Date.now() + 4 * HOUR).missed, 1);
   inWords(toldStaff('Scheduled maintenance did not start'), 2);
+  assert.match(toldStaff('Scheduled maintenance did not start'), /, or the start could not be recorded, so it never closed/, 'the service may have been running');
   assert.equal(app.ctx.runtime.maintenance, false);
   assert.equal(count("SELECT COUNT(*) AS n FROM scheduled_maintenance WHERE id = ? AND status = 'missed'", missed), 1);
 
