@@ -35,6 +35,9 @@ test('digest preview composes the week and sends on the configured slot only', a
 });
 
 test('a goal closing soon says where it stands, a number to bring down among them', async () => {
+  const reader = await app.register('targets');
+  const logged = await app.call('POST', '/api/records/activities', { token: reader.token, body: { title: 'Recovered a lapsed order', date: today(), dollar_amount: 500, dollar_type: 'saved' } });
+  assert.equal(logged.status, 201, JSON.stringify(logged.body));
   const in5 = zonedDay(app.ctx.config.timezone, 5);
   const by = { status: 'active', visibility: 'private', period_start: zonedDay(app.ctx.config.timezone, -30), period_end: in5 };
   for (const goal of [
@@ -44,10 +47,10 @@ test('a goal closing soon says where it stands, a number to bring down among the
     { title: 'Turnover binder', direction: 'completion', current_value: 0, target_value: 1 },
     { title: 'Recover expired funds', direction: 'increase', metric_id: 'money:saved', target_value: 250000 },
   ]) {
-    const made = await app.call('POST', '/api/records/goals', { token: op.token, body: { ...by, ...goal } });
+    const made = await app.call('POST', '/api/records/goals', { token: reader.token, body: { ...by, ...goal } });
     assert.equal(made.status, 201, JSON.stringify(made.body));
   }
-  const { text } = (await app.call('GET', '/api/me/digest/preview', { token: op.token })).body as { text: string };
+  const { text } = (await app.call('GET', '/api/me/digest/preview', { token: reader.token })).body as { text: string };
   // "100 of 50" would read as a goal passed twice over, when nothing has come off the backlog yet.
   for (const line of [
     `Clear forty ULOs closes ${in5} (31 of 40 ULOs)`,
