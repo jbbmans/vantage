@@ -119,6 +119,24 @@ test('measured: a number in the name of a rank, a unit, a form, an MOS or a buil
   assert.ok(tight.text.includes('400 MIPRs'), tight.text);
 });
 
+test('ranking: people are said to be led or trained only where the entry leads, trains or cares for them', () => {
+  const why = (e: EntryInput) => weigh(read(e)).reasons;
+  // People the work was done for or beside are a count, named as the entry names them.
+  assert.deepEqual(why({ title: 'Processed travel claims for 40 Marines' }), ['no outcome', '40 people']);
+  assert.deepEqual(why({ title: 'Audited pay records of 120 Marines in MCTFS' }), ['no outcome', '120 people', 'strong verb (audited)']);
+  assert.deepEqual(why({ title: 'Paid 60 Marines their per diem', quantity: 60, unit_label: 'Marines' }), ['no outcome', '60 Marines']);
+  assert.deepEqual(why({ title: 'Attended a course with 25 students' }), ['no outcome', '25 people', 'weak opening']);
+  // Leading, developing and caring for people (the lexicon's kinds: lead, develop, care) say so.
+  assert.deepEqual(why({ title: 'Trained 40 Marines on DTS' }), ['no outcome', '40 people led or trained', 'strong verb (trained)']);
+  for (const title of ['Led 12 Marines through range qualification', 'Supervised 8 Marines', 'Taught 12 Marines land navigation', 'Mentored 2 Marines through the corporals course', 'Counseled 5 Marines']) {
+    assert.ok(why({ title }).some((r) => / people led or trained$/.test(r)), title);
+  }
+  // The count weighs as any other count does: as much as the claims would, and less than the same people trained.
+  const served = weigh(read({ title: 'Processed travel claims for 40 Marines' }));
+  assert.equal(served.score, weigh(read({ title: 'Processed 40 travel claims', quantity: 40, unit_label: 'travel claims' })).score);
+  assert.ok(served.score < weigh(read({ title: 'Instructed 40 Marines' })).score - 0.25, String(served.score));
+});
+
 test('billets: named, flagged and ranked lower, never held', () => {
   for (const t of BILLETS) {
     const f = read({ title: t, eval_area: M });

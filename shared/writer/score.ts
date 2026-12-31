@@ -1,5 +1,6 @@
 import { formatNumber } from '../metrics.ts';
 import type { Fact } from './facts.ts';
+import { LEADS_PEOPLE } from './lexicon.ts';
 
 /**
  * An entry's weight and why. `tier` is what its outcome says: 2 measured, 1 stated, 0 none. Every entry of a higher tier
@@ -60,8 +61,16 @@ export function weigh(f: Fact, ctx: { peakByUnit: Map<string, number>; recentFro
     }
   }
   if (f.people) {
-    figure = Math.max(figure, Math.min(2, 0.5 + log10(f.people + 1)));
-    reasons.push(`${formatNumber(f.people)} ${f.people === 1 ? 'person' : 'people'} led or trained`);
+    const people = `${formatNumber(f.people)} ${f.people === 1 ? 'person' : 'people'}`;
+    if (f.verb && LEADS_PEOPLE.has(f.verb.kind)) {
+      figure = Math.max(figure, Math.min(2, 0.5 + log10(f.people + 1)));
+      reasons.push(`${people} led or trained`);
+    } else {
+      // People the work was done for or beside ("Processed travel claims for 40 Marines") were not led: a count like any
+      // other, named as the entry names it.
+      figure = Math.max(figure, Math.min(2, log10(f.people + 1)));
+      reasons.push(f.quantity?.kind === 'people' ? `${formatNumber(f.people)} ${f.quantity.unit}` : people);
+    }
   }
   let score = BAND[tier] + Math.min(FIGURE_CAP, figure);
   if (f.verb?.strength === 3) { score += 0.25; reasons.push(`strong verb (${f.verb.past})`); }

@@ -315,6 +315,13 @@ export const AREA_FOR_KIND: Record<VerbKind, 'mission' | 'leadership' | 'charact
   care: 'leadership', communicate: 'leadership', learn: 'intellect', serve: 'character', support: 'mission',
 };
 
+/**
+ * The kinds of work done to people as their leader: leading them (led, supervised, directed), developing them (trained,
+ * taught, mentored, coached) and caring for them (counseled, sponsored). Only these make a count of people "led or
+ * trained" (score.ts); people briefed, paid or served are counted and no more is said of them.
+ */
+export const LEADS_PEOPLE: ReadonlySet<VerbKind> = new Set<VerbKind>(['lead', 'develop', 'care']);
+
 /** Lowercase words kept as written at the start of a clause: acronyms and proper nouns are handled by case already. */
 export const KEEP_CASE = /^(?:[A-Z0-9&/-]{2,}s?\b|Marines?\b|I\b|[A-Z][a-z]+\s+[A-Z])/;
 
