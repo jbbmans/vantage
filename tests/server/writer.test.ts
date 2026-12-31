@@ -1,9 +1,13 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readEntry, clauseOf, type AreaNames } from '../../shared/writer/facts.ts';
-import { sentenceFor, statesAmount, dollars, finish, connectorFor } from '../../shared/writer/realize.ts';
+import { sentenceFor, statesAmount, dollars, finish, connectorFor, plain, printable } from '../../shared/writer/realize.ts';
 import { writeNarrative, type WriterOptions } from '../../shared/writer/compose.ts';
 import { reviewEdit } from '../../shared/writer/review.ts';
+import { ledgerOf } from '../../shared/writer/ledger.ts';
+import { composeNarrative } from '../../shared/narrative.ts';
+import { PLAIN_FORMS } from '../../shared/plainForms.ts';
+import { pdfText } from '../../server/lib/winAnsi.ts';
 import { narrativeConfig as configFor } from '../../shared/evaluation.ts';
 import { buildPackage } from '../../shared/bullets.ts';
 import { WRITER_CORPUS } from './writerCorpus.ts';
@@ -99,6 +103,50 @@ test('a sentence comes out finished: plain characters, one space, punctuation wh
 });
 
 const corpus = WRITER_CORPUS;
+
+test('a character that sets words or figures apart is never dropped to nothing: an arrow, a tab, a special hyphen, a multiplication sign', () => {
+  // A sign reads as the other PDFs print it. "22→3" was "223", and the figures list vouched for 223.
+  assert.equal(plain('cut late vouchers from 22\u21923 a week'), 'cut late vouchers from 22->3 a week');
+  assert.equal(plain('Briefed the S\u20114 on the year\u2011end 14\u2011day report'), 'Briefed the S-4 on the year-end 14-day report');
+  assert.equal(plain('G\u20108 within the 14\u2212day window'), 'G-8 within the 14-day window');
+  assert.equal(plain('\u226595% on time'), '>=95% on time');
+  assert.equal(plain('Processed 3\u00d75 MIPRs and 4 \u00d7 6 cards'), 'Processed 3x5 MIPRs and 4 x 6 cards');
+  // A tab and the other spaces are a space; a line break stays one, however it was typed.
+  assert.equal(plain('Processed\t97\tMIPRs\t$1,250\tDAI'), 'Processed 97 MIPRs $1,250 DAI');
+  assert.equal(plain('a\u2003b 40\u202fhours\r\nnext\rlast'), 'a b 40 hours\nnext\nlast');
+  // Anything else that goes leaves a space between the letters or digits it stood between. A footnote mark is set off
+  // from its figure, a character that takes no room leaves none, and a bullet glyph takes its spacing with it.
+  assert.equal(plain('done\u2705now 22\u21d23 14\u00b9 ULOs'), 'done now 22 3 14^1 ULOs');
+  assert.equal(plain('re\u200bconciled re\u00adconciled'), 'reconciled reconciled');
+  assert.equal(plain('\u2022\tReconciled 14 ULOs\n\u2022\tTrained 6 Marines'), 'Reconciled 14 ULOs\nTrained 6 Marines');
+  // A letter with a plain form takes it, so a name is not cut in two.
+  assert.equal(plain('S\u00f8ren Stra\u00dfe \u0141ukasz'), 'Soren Strasse Lukasz');
+  // What read right before still does, and reading a plain text again changes nothing.
+  assert.equal(plain('r\u00e9sum\u00e9 1\u00bd \u201cquoted\u201d \u2013 \u2026 40\u00a0hours'), 'resume 1 1/2 "quoted" - ... 40 hours');
+  for (const text of ['22\u21923', 'a\tb', '\u2022\tx', '3\u00d75', '14\u00b9']) assert.equal(plain(plain(text)), plain(text));
+  // One table: a character with a plain form reads the same here and in the other PDFs.
+  for (const [ch, as] of Object.entries(PLAIN_FORMS)) {
+    assert.equal(plain(`a${ch}b`), `a${as}b`, `U+${ch.codePointAt(0)!.toString(16)} in the evaluation`);
+    assert.equal(pdfText(`a${ch}b`), `a${as}b`, `U+${ch.codePointAt(0)!.toString(16)} in a PDF`);
+  }
+
+  // The whole way: the sentence keeps both figures apart, the ledger vouches for no joined one, and the limit is
+  // counted on the plain text.
+  const entry = { id: 'a', title: 'Trained 6 Marines on DTS', eval_area: 'Leadership', quantity: 6, unit_label: 'Marines', result: 'cut late vouchers from 22\u21923 a week', date: '2026-11-21' };
+  const w = composeNarrative([entry] as never, { limit: 1000, spellOut: false });
+  assert.equal(w.text, 'LEADERSHIP: Trained 6 Marines on DTS, cutting late vouchers from 22->3 a week.');
+  assert.equal(w.length, w.text.length);
+  const figures = (text: string) => ledgerOf(text, w.facts, [...w.sentences, ...w.left]).lines.map((l) => `${l.text}: ${l.how}`);
+  assert.ok(!figures(w.text).some((f) => f.startsWith('223')), figures(w.text).join(', '));
+  const titled = composeNarrative([{ id: 'b', title: 'Briefed the S\u20114 on the year\u2011end 14\u2011day report', eval_area: M, date: '2026-11-21' }] as never, { limit: 1000, spellOut: false });
+  assert.equal(titled.text, 'MISSION: Briefed the S-4 on the year-end 14-day report.');
+  // An edit pasted from a spreadsheet: the page reads the text as typed and the server reads it as it prints, and
+  // both find the same figures.
+  const paste = '1.\tTrained 6 Marines on DTS.\nProcessed\t97\tMIPRs\t$1,250\tDAI';
+  assert.equal(printable(paste), '1. Trained 6 Marines on DTS.\nProcessed 97 MIPRs $1,250 DAI');
+  assert.deepEqual(figures(printable(paste)), figures(paste));
+  assert.deepEqual(figures(paste), ['1: none', '6: entry', '97: none', '$1,250: none']);
+});
 
 test('the narrative covers every area before any gets a second sentence, and stays inside the limit', () => {
   for (const limit of [300, 500, 1000, 2000]) {

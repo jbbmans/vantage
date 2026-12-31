@@ -3,6 +3,7 @@ import { unitFor } from './units.ts';
 import { clauseOf, type Fact } from './facts.ts';
 import { shortMoney } from './score.ts';
 import { GLOSSARY, NOT_VERBS, NUMBER_WORDS, VERB_FORMS, gerundOf, type VerbEntry } from './lexicon.ts';
+import { NO_ROOM, PLAIN_FORMS, TYPED_LETTERS, WIDE_SPACES } from '../plainForms.ts';
 
 export type Density = 'full' | 'compact';
 /** "bullets" is the form MCO 1616.1 Appendix E shows: a dash, a past-tense verb, the count and context, then the result. */
@@ -275,13 +276,28 @@ export function statesAmount(text: string, amount: number): boolean {
 
 const has = (text: string, part: string) => text.toLowerCase().includes(part.toLowerCase());
 
-/** Plain characters, so the text pastes into any form: straight quotes, hyphens, no ellipsis glyph. */
+const FORMS: Record<string, string> = { ...PLAIN_FORMS, ...TYPED_LETTERS };
+const HAS_FORM = new RegExp(`[${Object.keys(FORMS).join('')}]`, 'g');
+const SPACES = new RegExp(`[\\t\\u00a0${WIDE_SPACES}]`, 'g');
+const TAKES_NO_ROOM = new RegExp(`[\\u00ad${NO_ROOM}]`, 'g');
+
+/**
+ * Plain characters, so the text pastes into any form: straight quotes, hyphens, no ellipsis glyph. A character that
+ * sets words or figures apart is never dropped to nothing, since the figures on either side would read as one.
+ */
 export function plain(text: string): string {
-  return text.replace(/[‘’]/g, "'").replace(/[“”]/g, '"').replace(/[–\u2014]/g, '-').replace(/…/g, '...').replace(/\u00a0/g, ' ')
-    // A fraction keeps its value: "1½" is "1 1/2", never "112".
-    .replace(/(\d)([\u00bc-\u00be\u2150-\u215e])/g, '$1 $2')
-    // Accents to plain letters ("résumé" → "resume"); symbols and emoji, which a form may refuse, go.
-    .normalize('NFKD').replace(/\u2044/g, '/').replace(/[\u0300-\u036f]/g, '').replace(/[^\x20-\x7e\n]/g, '').replace(/ {2,}/g, ' ');
+  return text.replace(/[‘’]/g, "'").replace(/[“”]/g, '"').replace(/[–\u2014]/g, '-').replace(/…/g, '...')
+    // A tab and a space of another width are a space, and a line break is one however it was typed.
+    .replace(SPACES, ' ').replace(/\r\n?/g, '\n').replace(TAKES_NO_ROOM, '')
+    // A sign reads as the other PDFs print it: "22→3" is "22->3", never "223". "×" between figures is "x".
+    .replace(HAS_FORM, (ch) => FORMS[ch]).replace(/(?<=\d ?)×(?= ?\d)/g, 'x')
+    // A fraction keeps its value: "1½" is "1 1/2", never "112". A raised figure, such as a footnote mark, is set off too.
+    .replace(/(\d)([\u00bc-\u00be\u2150-\u215e])/g, '$1 $2').replace(/(\d)(?=[\u00b2\u00b3\u00b9\u2070\u2074-\u2079])/g, '$1^')
+    // Accents to plain letters ("résumé" → "resume").
+    .normalize('NFKD').replace(/\u2044/g, '/').replace(/[\u0300-\u036f]/g, '')
+    // Symbols and emoji, which a form may refuse, go. One at the head of a line (a bullet glyph) takes its spacing with
+    // it; one between two letters or digits leaves a space where it stood.
+    .replace(/^[^\x20-\x7e\n]+ */gm, '').replace(/(?<=[A-Za-z0-9])[^\x20-\x7e\n]+(?=[A-Za-z0-9])/g, ' ').replace(/[^\x20-\x7e\n]/g, '').replace(/ {2,}/g, ' ');
 }
 
 /**

@@ -289,9 +289,10 @@ export default function NarrativeStudio({ report, title, choices, setChoices, on
   const [selected, setSelected] = useState<string | null>(null);
   const [editing, setEditing] = useState(false);
   const chosen = narrative.sentences.find((s) => s.key === selected) || null;
-  // What Copy and the PDF take, and so what is counted and reviewed.
+  // What Copy and the PDF take, and so what is counted and reviewed: an edit as it prints, in plain characters, so the
+  // count and the figures here are the ones the server reads.
   const hasEdit = choices.edited != null && Boolean(printable(choices.edited));
-  const output = hasEdit ? choices.edited! : narrative.text;
+  const output = hasEdit ? printable(choices.edited!) : narrative.text;
   const text = output;
   const limit = narrative.limit;
   // One scale for both: an edit's unchanged sentences keep their entries' reading, so pressing Edit text alone changes nothing.

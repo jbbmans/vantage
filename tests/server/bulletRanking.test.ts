@@ -380,7 +380,8 @@ test('a held entry\'s reason quotes the entry it repeats in plain characters, as
   const A = { id: 'h1', title: 'Trained 12 Marines → 1½ mile PFT prep for the G-8', quantity: 12, unit_label: 'Marines', eval_area: 'Leadership', date: '2026-09-02' };
   const n = narrate([A, { ...A, id: 'h2', date: '2026-09-03' }]);
   assert.equal(n.held.length, 1);
-  assert.match(n.held[0].reason, /“Trained 12 Marines 1 1\/2 mile PFT prep for the G-8”/);
+  // The arrow reads as the other PDFs print it; it is not dropped.
+  assert.match(n.held[0].reason, /“Trained 12 Marines -> 1 1\/2 mile PFT prep for the G-8”/);
   assert.ok(/^[\x20-\x7e“”]*$/.test(n.held[0].reason), n.held[0].reason);
 });
 
