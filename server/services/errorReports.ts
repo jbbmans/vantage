@@ -197,9 +197,11 @@ function readReport(ctx: AppContext, user: SessionUser, scope: Scope, plan: Fili
 
   const raw = sheetRows(ctx, source, plan.sheet_name);
   const ignored = Object.entries(plan.columns).filter(([, role]) => role === 'ignore').map(([h]) => [h, 'ignore'] as const);
+  // Its amounts are read below, in this report's own words. Here the column only tells the sheet's total from an error.
+  const amounts = Object.entries(plan.columns).find(([, role]) => role === 'amount')?.[0];
   const read = normalizeRows(raw, {
     sheet_name: plan.sheet_name, header_row: plan.header_row, headers: [], key_columns: plan.key_columns,
-    mapping: Object.fromEntries(ignored), visibility: 'unit', unit_id: plan.unit_id,
+    mapping: Object.fromEntries(ignored), amount_column: amounts, visibility: 'unit', unit_id: plan.unit_id,
   });
   const roles = rolesOf(read.headers, plan);
   const given = plan.closed_statuses ? new Set(plan.closed_statuses.map(normalStatus).filter(Boolean)) : null;

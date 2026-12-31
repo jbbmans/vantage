@@ -304,6 +304,8 @@ export interface ImportPlan {
   headers: string[];
   key_columns: string[];
   mapping: Mapping;
+  /** The column of amounts, for a caller that reads them itself and maps none: it only tells the sheet's total from a line. */
+  amount_column?: string | null;
   visibility: 'private' | 'unit';
   unit_id: string | null;
   procedure?: string | null;
@@ -400,7 +402,7 @@ export function normalizeRows(rows: string[][], plan: ImportPlan): { rows: Norma
   const blank = (row: string[] | undefined) => (row ?? []).every((c) => !String(c || '').trim());
   let last = rows.length - 1;
   while (last > headerIndex && blank(rows[last])) last -= 1;
-  const amountIndex = headers.map((h) => plan.mapping[h]).lastIndexOf('amount');
+  const amountIndex = plan.amount_column ? columnOf(plan.amount_column) : headers.map((h) => plan.mapping[h]).lastIndexOf('amount');
   /** The amounts of the rows so far, in cents, whether or not each row is brought in: the sheet's total adds them all. */
   const above: number[] = [];
 

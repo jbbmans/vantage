@@ -681,6 +681,27 @@ test('a small amount a workbook stores with an exponent is filed as the figure i
   assert.deepEqual([pv.body.open_cents, notes], [5, ['1.25E-1', '1.2345E3']]);
 });
 
+test('a report’s own total is left out though its row says more than Total, and its sum is not counted as an error', async () => {
+  const umt = errorReportTypesOf(app.ctx, 'G8').find((t) => t.code === 'UMT')!;
+  const preview = async (total: string) => {
+    const sheet = [HEAD,
+      'U1,1,Payment with no document,Unmatched,1118.38,,Open,,G8',
+      'U2,1,Payment with no document,Unmatched,250.00,,Open,,G8',
+      'U3,1,Payment with no document,Unmatched,2236.76,,Open,,G8',
+      `Total UMT,,,,${total},,,,`,
+    ].join('\n');
+    const pv = await post(nco.token, '/api/error-reports/preview', await plan(nco.token, 'UMT total.csv', sheet, { type_id: umt.id }));
+    assert.equal(pv.status, 200, JSON.stringify(pv.body));
+    return pv.body as ErrorReportPreview;
+  };
+  const left = await preview('3605.14');
+  assert.deepEqual([left.rows, left.open, left.open_cents, left.rejected], [3, 3, 360514, 1]);
+  assert.deepEqual(left.rejections, [{ source_row: 5, value: 'Total UMT', reason: 'This row is the sheet’s total, not one of its lines, so it is not imported.' }]);
+  // A cent away from the sum it is a row like any other.
+  const kept = await preview('3605.15');
+  assert.deepEqual([kept.rows, kept.open_cents, kept.rejected], [4, 360514 + 360515, 0]);
+});
+
 test('an owner an earlier report stored as a dash is nobody, as it is on a report filed now', async () => {
   const made = await post(op.token, '/api/orgs/G8/error-report-types', { name: 'Unowned holds', code: 'DASH', description: 'Holds with no Marine on them.' });
   assert.equal(made.status, 201, JSON.stringify(made.body));
