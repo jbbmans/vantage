@@ -58,7 +58,7 @@ export function StepPanel({ itemId, procedure, step, status, caseData, events, c
     if ((takeFocus || pickAgain) && root.current) putCursorIn(root.current);
   }, [takeFocus, pickAgain]);
   const [busy, setBusy] = useState(false);
-  const { values, set, notShown, setNotShown, extra, setExtra, keys, setKeys, setSent } = useStepForm(itemId, step.key);
+  const { values, set, notShown, setNotShown, extra, setExtra, keys, setKeys, pressed: formNow, setSent } = useStepForm(itemId, step.key);
   const recorded = (field: string) => caseData.events.filter((e) => e.kind === 'observation' && e.body.field === field && !e.superseded);
   const applies = stepApplies(step, events);
   const requiresMet = step.requires ? isVerified(events, step.requires.check) : true;
@@ -68,6 +68,7 @@ export function StepPanel({ itemId, procedure, step, status, caseData, events, c
     if (!entries.length) return;
     setBusy(true);
     const pressed = document.activeElement;
+    const atPress = formNow();
     let sending = '';
     const held = { ...keys };
     try {
@@ -85,7 +86,7 @@ export function StepPanel({ itemId, procedure, step, status, caseData, events, c
         // Whoever has moved on to another field while it was sent is left where they are.
         if (clear && !slot && document.activeElement === pressed) setPickAgain((n) => n + 1);
       }
-      setSent();
+      setSent(atPress);
       toast.success(message);
       onDone();
     } catch (e) {

@@ -521,6 +521,63 @@ test('what is typed on a step is still there after a look at another page, and w
   await expect(amend.getByLabel('Note')).toHaveValue('');
 });
 
+/** Leaves the document for Today by the menu and comes back, as a person does to look something up. */
+async function lookAtToday(page: Page, back: Locator) {
+  await page.getByRole('navigation', { name: 'Primary' }).getByRole('link', { name: 'Today', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Today', level: 1 })).toBeVisible();
+  await page.goBack();
+  await expect(back).toBeVisible();
+}
+
+test('a step recorded with nothing typed, its answer lost, is the same entry when pressed again after a look at another page', async ({ page }) => {
+  const id = await procedureCase(page, unique('STEPKEY-'), [
+    entry({ kind: 'observation', step: 'research_award', field: 'current_award', amount: '91,250.00' }),
+    entry({ kind: 'observation', step: 'research_award', field: 'invoice_amount', amount: '45,000.00', reference: 'INV-1' }),
+    entry({ kind: 'observation', step: 'research_award', field: 'invoice_amount', amount: '44,725.00', reference: 'INV-2' }),
+    entry({ kind: 'observation', step: 'record_funding', field: 'requisition_funding', amount: '1,500.00' }),
+    ['calculate', { step: 'calculate' }],
+    entry({ kind: 'decision', step: 'funding_decision', decision: 'funding_decision', choice: 'amend_requisition', rationale: 'The balance does not cover the increase.' }),
+  ]);
+  await page.goto(`/work/items/${id}`);
+  const amend = page.getByRole('region', { name: 'Step: Amend the requisition' });
+  const prepared = amend.getByRole('button', { name: 'Record as prepared' });
+  // Reference and Note are left empty, which the form and the server allow. The entry is stored and its answer lost.
+  const keys: string[] = [];
+  await page.route(`**/api/work/items/${id}/entries`, async (route) => {
+    keys.push(route.request().headers()['idempotency-key']);
+    if (keys.length > 1) return route.continue();
+    await route.fetch();
+    await route.abort('connectionreset');
+  });
+  await prepared.click();
+  await expect(page.getByRole('alert').filter({ hasText: 'Cannot reach the Vantage server.' })).toBeVisible();
+  await lookAtToday(page, amend);
+  // The key went with the words, and there were none: pressed again, it went under a new key and was recorded twice.
+  const again = await pressed(page, id, prepared);
+  expect(again.status(), await again.text()).toBe(200);
+  expect(keys[1]).toBe(keys[0]);
+  const detail = await (await page.request.get(`/api/work/items/${id}`, { headers: H })).json() as { case: { events: Array<{ kind: string }> } };
+  expect(detail.case.events.filter((e) => e.kind === 'action_prepared')).toHaveLength(1);
+});
+
+test('a value typed on a step while another is on its way is still there after a look at another page', async ({ page }) => {
+  const id = await procedureCase(page, unique('STEPWAY-'));
+  await page.goto(`/work/items/${id}`);
+  const step = page.getByRole('region', { name: 'Step: Research the award and invoices' });
+  await step.getByLabel('Current award amount').fill('91,250.00');
+  const answer = await holdAnswer(page, /\/entries$/);
+  await step.getByRole('button', { name: 'Record what you found' }).click();
+  // The award is on its way. The invoice is typed meanwhile and was never sent.
+  await step.getByLabel('Invoice amount').fill('45,000.00');
+  answer();
+  await expect(page.getByRole('status').filter({ hasText: 'Recorded.' })).toBeVisible();
+  await expect(step.getByLabel('Current award amount')).toHaveCount(0);
+  await expect(step.getByLabel('Invoice amount')).toHaveValue('45,000.00');
+  // It was taken for recorded with the award, and so was not kept once the step left the screen.
+  await lookAtToday(page, step);
+  await expect(step.getByLabel('Invoice amount')).toHaveValue('45,000.00');
+});
+
 /** Opens the form that records a value, on a document's Extended view, with one kind of value chosen. */
 async function recordValue(page: Page, which: string) {
   await page.getByRole('button', { name: 'Record a value' }).click();
