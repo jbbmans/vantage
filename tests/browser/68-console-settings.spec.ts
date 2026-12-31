@@ -1,6 +1,6 @@
 import { test, expect, type APIRequestContext, type Page } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
-import { ensureSetup, confirmSudoIfAsked, joinUnit, loginAs, logout, registerAs, unique, OPERATOR, PASSWORD } from './fixtures';
+import { ensureSetup, confirmSudoIfAsked, holdAnswer, joinUnit, loginAs, logout, registerAs, unique, OPERATOR, PASSWORD } from './fixtures';
 
 /**
  * The console's settings, limits and announcements (ADR-0053): the pages read cleanly to assistive technology; a setting
@@ -367,4 +367,94 @@ test.afterAll(async ({ request }) => {
   const ours = (left.announcements ?? []).filter((a: { message: string; state: string }) => /^(The roster feed|Drill weekend)/.test(a.message) && (a.state === 'showing' || a.state === 'scheduled'));
   await withdrawAll(request, '/api/platform/announcements', ours.map((a: { id: string }) => a.id));
   await request.post('/api/auth/logout', { headers: H });
+});
+
+test('scheduled maintenance cancelled or moved late leaves alone the one opened since, and starts it with an empty note', async ({ page }) => {
+  await loginAs(page, OPERATOR.username);
+  const messages = [unique('Closing for the move '), unique('Closing for the test of the copies '), unique('Closing for the new disk ')];
+  const ids: string[] = [];
+  const hours = (n: number) => new Date(Date.now() + n * 3_600_000).toISOString();
+  try {
+    for (const [i, message] of messages.entries()) {
+      const made = await page.request.post('/api/platform/maintenance/schedule', { headers: H, data: { reason: 'Moving the database to the new host', message, startsAt: hours(50 + i * 10), endsAt: hours(52 + i * 10) } });
+      expect(made.ok(), await made.text()).toBeTruthy();
+      ids.push((await made.json()).scheduled.id);
+    }
+    await open(page, '/admin/maintenance', 'Maintenance');
+    const row = (message: string) => page.locator('[data-window="scheduled"]').filter({ hasText: message });
+    const cancel = page.getByRole('dialog', { name: 'Cancel this scheduled maintenance?' });
+    const note = cancel.getByLabel('Note');
+    const cancelled = await holdAnswer(page, /\/api\/platform\/maintenance\/schedule\/[^/]+\/cancel$/);
+    await row(messages[0]).getByRole('button', { name: /^Cancel the maintenance/ }).click();
+    await note.fill('The move is postponed');
+    await cancel.getByRole('button', { name: 'Cancel it' }).click();
+    await cancel.getByRole('button', { name: 'Keep it' }).click();
+    await row(messages[1]).getByRole('button', { name: /^Cancel the maintenance/ }).click();
+    await expect(note, 'what was said of the other is not said of this one').toHaveValue('');
+    await expect(cancel.getByRole('button', { name: 'Cancel it' })).not.toHaveAttribute('aria-busy', 'true');
+    await note.fill('The copies were tested last week');
+    cancelled();
+    await expect(row(messages[0])).toHaveCount(0);
+    await expect(note, 'nor does the answer about the other close it').toHaveValue('The copies were tested last week');
+    await cancel.getByRole('button', { name: 'Cancel it' }).click();
+    await expect(cancel).toHaveCount(0);
+
+    // Moving one is the same: its answer leaves alone the change being made to another.
+    const extra = await page.request.post('/api/platform/maintenance/schedule', { headers: H, data: { reason: 'Moving the database to the new host', message: messages[0], startsAt: hours(90), endsAt: hours(92) } });
+    expect(extra.ok(), await extra.text()).toBeTruthy();
+    ids.push((await extra.json()).scheduled.id);
+    await page.reload();
+    const change = page.getByRole('dialog', { name: 'Change scheduled maintenance' });
+    const reason = change.getByLabel(/^Reason for closing/);
+    const moved = await holdAnswer(page, /\/api\/platform\/maintenance\/schedule\/[^/]+$/, { method: 'PATCH' });
+    await row(messages[0]).getByRole('button', { name: /^Change the maintenance/ }).click();
+    await reason.fill('Moving the database, now with the files');
+    await change.getByRole('button', { name: 'Save' }).click();
+    await expect(change.getByRole('button', { name: 'Save' })).toHaveAttribute('aria-busy', 'true');
+    await change.getByRole('button', { name: 'Cancel' }).click();
+    await row(messages[2]).getByRole('button', { name: /^Change the maintenance/ }).click();
+    await reason.fill('Replacing the disk the copies are on');
+    moved();
+    await expect(row(messages[0])).toContainText('Moving the database, now with the files');
+    await expect(reason).toHaveValue('Replacing the disk the copies are on');
+  } finally {
+    await page.unrouteAll({ behavior: 'ignoreErrors' });
+    for (const id of ids) await page.request.post(`/api/platform/maintenance/schedule/${id}/cancel`, { headers: H, data: {} });
+  }
+});
+
+test('a request about a limit answered late leaves alone the one opened since', async ({ page }) => {
+  await loginAs(page, OPERATOR.username);
+  // Asking takes other Vantage Administrators, so two of their requests are laid over the page's own answer.
+  const asked = (id: string, name: string, value: number) => ({
+    id, setting: 'idleMinutes', value, reason: `Matching the policy ${name} was given`, requested_by: `asked-by-${id}`, requested_by_name: name, requested_at: new Date().toISOString(),
+    status: 'pending', decided_by: null, decided_by_name: null, decided_at: null, decision_note: null, used_at: null, expires_at: new Date(Date.now() + 3_600_000).toISOString(),
+  });
+  let waiting = [asked('one', 'Kit Earlier', 20), asked('two', 'Lou Later', 25)];
+  await page.route('**/api/platform/limits', async (route) => {
+    const answer = await route.fetch();
+    await route.fulfill({ response: answer, json: { ...await answer.json(), approvals: waiting, approvers: 2 } });
+  });
+  await open(page, '/admin/limits', 'Limits');
+  const request = (name: string) => page.locator('[data-limit="idleMinutes"] [data-approval="pending"]').filter({ hasText: name });
+  for (const [press, title, done] of [['Deny', 'Deny this request?', 'deny'], ['Approve', 'Approve idle sign-out at', 'approve']] as const) {
+    waiting = [asked('one', 'Kit Earlier', 20), asked('two', 'Lou Later', 25)];
+    await page.reload();
+    const answered = await holdAnswer(page, new RegExp(`/api/platform/limit-approvals/one/${done}$`), { answered: async (route) => { waiting = waiting.slice(1); await route.fulfill({ json: { approval: { ...asked('one', 'Kit Earlier', 20), status: 'approved' } } }); } });
+    const dialog = page.getByRole('dialog', { name: title });
+    const send = dialog.getByRole('button', { name: press });
+    await request('Kit Earlier').getByRole('button', { name: press }).click();
+    if (press === 'Deny') await dialog.getByLabel('Why').fill('Keep it at the policy');
+    await send.click();
+    await expect(send).toHaveAttribute('aria-busy', 'true');
+    await dialog.getByRole('button', { name: 'Cancel' }).click();
+    await request('Lou Later').getByRole('button', { name: press }).click();
+    await expect(send, `${press}: the other one’s wait is not this one’s`).not.toHaveAttribute('aria-busy', 'true');
+    if (press === 'Deny') await dialog.getByLabel('Why').fill('It was raised last week');
+    answered();
+    await expect(request('Kit Earlier')).toHaveCount(0);
+    await expect(dialog, `${press}: nor does its answer close it`).toBeVisible();
+    if (press === 'Deny') await expect(dialog.getByLabel('Why')).toHaveValue('It was raised last week');
+  }
+  await page.unrouteAll({ behavior: 'ignoreErrors' });
 });

@@ -6,6 +6,7 @@ import { Badge, Button, Field, Input, Panel, Skeleton, Stat, Switch, Textarea, t
 import { ConfirmDialog, Dialog } from '@/components/ui/Dialog';
 import { useToast } from '@/components/ui/toast';
 import { withSudo } from '@/components/SudoDialog';
+import { usePending } from '@/lib/useAct';
 import { Failed } from '@/components/Failed';
 import { Table } from '@/components/common';
 import { BACKUP_STATE, CheckList, InstanceOperationsDetail, RowChanges, StatusBadge, UPGRADE_STATE } from '@/components/InstanceOperations';
@@ -161,14 +162,15 @@ export function InstanceOperationsPage() {
 /** Marking an upgrade that failed or lost rows reviewed, with what was found: from Instance operations and the Database page. */
 export function ReviewUpgradeDialog({ upgrade, names, onClose, onDone }: { upgrade: UpgradeRecord | null; names: Map<string, string>; onClose: () => void; onDone: () => void }) {
   const toast = useToast(); const qc = useQueryClient();
-  const [note, setNote] = useState(''); const [busy, setBusy] = useState(false);
+  const [note, setNote] = useState(''); const [during, busy] = usePending(Boolean(upgrade));
   const reviewing = upgrade;
   useEffect(() => { setNote(''); }, [upgrade?.id]);
   const review = async () => {
     if (!reviewing) return;
-    setBusy(true);
-    try { await withSudo(() => api.platformReviewUpgrade(reviewing.id, note.trim())); toast.success('Marked reviewed.'); onClose(); onDone(); qc.invalidateQueries({ queryKey: ['admin'] }); }
-    catch (e) { toast.error(api.errorText(e)); } finally { setBusy(false); }
+    await during(async (here) => {
+      try { await withSudo(() => api.platformReviewUpgrade(reviewing.id, note.trim())); toast.success('Marked reviewed.'); if (here()) onClose(); onDone(); qc.invalidateQueries({ queryKey: ['admin'] }); }
+      catch (e) { toast.error(api.errorText(e)); }
+    });
   };
   return (
     <Dialog open={Boolean(reviewing)} onOpenChange={(o) => { if (!o) onClose(); }} title="Mark this upgrade reviewed" size="md"

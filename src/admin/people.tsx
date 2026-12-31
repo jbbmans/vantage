@@ -329,7 +329,7 @@ export function Staff() {
       </Dialog>
       <ConfirmDialog open={Boolean(revoke)} onOpenChange={(o) => { if (!o) setRevoke(null); }} title={`Remove ${revoke?.first_name} ${revoke?.last_name} as ${revoke ? data.roles[revoke.role]?.label : ''}?`}
         body="They are signed out. Any Vantage access they hold into a Unit Instance ends when their last staff role does." confirmLabel="Remove"
-        onConfirm={async () => { if (revoke) await act('Removed.', () => api.platformRevokeStaff(revoke.user_id, revoke.role), () => refetch()); setRevoke(null); }} />
+        onConfirm={async () => { if (revoke) await act('Removed.', () => api.platformRevokeStaff(revoke.user_id, revoke.role), () => refetch()); }} />
     </div>
   );
 }

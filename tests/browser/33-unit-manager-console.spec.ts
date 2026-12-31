@@ -1,5 +1,5 @@
 import { readFile } from 'node:fs/promises';
-import { test, expect, type Page } from '@playwright/test';
+import { test, expect, type Browser, type Page } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
 import { ensureSetup, confirmSudoIfAsked, holdAnswer, joinUnit, loginAs, logout, registerAs, unique, OPERATOR, PASSWORD } from './fixtures';
 
@@ -489,6 +489,78 @@ test('signing in at a console’s own sign-in address opens its first page', asy
     await expect(page.getByRole('heading', { level: 1 })).toHaveText(heading);
     await expect(page).toHaveURL(address);
   }
+});
+
+/**
+ * Members whom a Unit Manager may give a Unit Instance role: they join on a section chief's code, since an account that
+ * answered a Unit Manager's own invitation or code gets no such role from that same person (ADR-0013). Gives their ids.
+ */
+async function joinOnAnothersCode(page: Page, browser: Browser, people: Array<{ username: string; first_name: string; last_name: string }>) {
+  const person = async (username: string, name: object) => {
+    const context = await browser.newContext();
+    const theirs = await context.newPage();
+    await registerAs(theirs, username, { ...name });
+    return { context, page: theirs, id: ((await (await theirs.request.get('/api/me')).json()) as { user: { id: string } }).user.id };
+  };
+  const name = unique('chief');
+  const chief = await person(name, { first_name: 'Section', last_name: 'Chief' });
+  await joinUnit(page.request, chief.page.request);
+  const made = await page.request.post(`/api/org/team/${chief.id}/roles`, { headers: H, data: { role_id: 'G8:sncoic', unit_id: 'G8' } });
+  expect(made.ok(), await made.text()).toBeTruthy();
+  await loginAs(chief.page, name);
+  const ids: string[] = [];
+  for (const { username, ...theirs } of people) {
+    const member = await person(username, theirs);
+    await joinUnit(chief.page.request, member.page.request);
+    await member.context.close();
+    ids.push(member.id);
+  }
+  await chief.context.close();
+  return ids;
+}
+
+test('a role granted late, and one removed late, leave alone what was opened since', async ({ page, browser }) => {
+  await loginAs(page, OPERATOR.username);
+  const [first, second] = [unique('Earlier'), unique('Later')];
+  await joinOnAnothersCode(page, browser, [first, second].map((last) => ({ username: last.toLowerCase(), first_name: 'Pat', last_name: last })));
+  await openConsole(page, 'people', 'People');
+  const grant = page.getByRole('dialog', { name: 'Grant a Unit Instance role' });
+  const send = grant.getByRole('button', { name: 'Grant', exact: true });
+  const choose = async (last: string) => {
+    await page.getByRole('button', { name: 'Grant a role' }).click();
+    await grant.getByRole('combobox', { name: 'Person' }).fill(last);
+    await grant.getByRole('option', { name: new RegExp(last) }).click();
+  };
+  const granted = await holdAnswer(page, /\/api\/orgs\/G8\/roles$/);
+  await choose(first);
+  await send.click();
+  await expect(send).toHaveAttribute('aria-busy', 'true');
+  await grant.getByRole('button', { name: 'Cancel' }).click();
+  await choose(second);
+  await expect(send, 'what the first is waiting for does not keep this one busy').not.toHaveAttribute('aria-busy', 'true');
+  granted();
+  const holders = page.getByRole('table', { name: 'Unit Instance roles', includeHidden: true });
+  await expect(holders).toContainText(first);
+  await expect(grant.getByRole('button', { name: new RegExp(`^Change from .*${second} to someone else$`) }), 'nor does its answer close it').toBeVisible();
+  await send.click();
+  await expect(grant).toHaveCount(0);
+
+  const removing = (last: string) => page.getByRole('dialog', { name: new RegExp(`^Remove .*${last} as `) });
+  const removed = await holdAnswer(page, /\/api\/orgs\/G8\/roles\/[^/]+\/admin$/, { method: 'DELETE' });
+  const ask = async (last: string) => {
+    await page.getByRole('table', { name: 'Unit Instance roles' }).getByRole('row').filter({ hasText: last }).getByRole('button', { name: 'Remove' }).click();
+    await expect(removing(last)).toBeVisible();
+  };
+  await ask(first);
+  await removing(first).getByRole('button', { name: 'Remove' }).click();
+  await removing(first).getByRole('button', { name: 'Cancel' }).click();
+  await ask(second);
+  removed();
+  await expect(holders).not.toContainText(first);
+  await expect(removing(second), 'the question about somebody else waits for its own answer').toBeVisible();
+  await removing(second).getByRole('button', { name: 'Remove' }).click();
+  await expect(removing(second)).toHaveCount(0);
+  await expect(holders).not.toContainText(second);
 });
 
 test('People says the roles could not load, not that nobody holds one, and reads them again when asked', async ({ page }) => {

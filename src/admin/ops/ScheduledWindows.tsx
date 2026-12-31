@@ -5,6 +5,7 @@ import { Badge, Button, Field, Input, Panel, Textarea, useRefusal, type Tone } f
 import { Dialog } from '@/components/ui/Dialog';
 import { useToast } from '@/components/ui/toast';
 import { withSudo } from '@/components/SudoDialog';
+import { usePending } from '@/lib/useAct';
 import * as api from '@/lib/api';
 import { formatStamp } from '@/lib/utils';
 import { platformHistory } from '../sections';
@@ -67,20 +68,34 @@ export function ScheduledWindows({ report, allowed, refresh }: { report: Mainten
   const refreshHistory = useHistoryRefresh();
   const [editing, setEditing] = useState<ScheduledMaintenance | null>(null);
   const [cancelling, setCancelling] = useState<ScheduledMaintenance | null>(null);
-  const [note, setNote] = useState(''); const [busy, setBusy] = useState(false); const [cancelError, setCancelError] = useState<string | null>(null);
+  const [note, setNote] = useState(''); const [cancelError, setCancelError] = useState<string | null>(null);
+  const [during, busy] = usePending(Boolean(cancelling));
+  const [moving] = usePending(Boolean(editing));
   const list = useRef<HTMLDivElement>(null);
   const after = () => { refresh(); refreshHistory(); void qc.invalidateQueries({ queryKey: [NOTICES_KEY] }); };
   const upcoming = report.scheduled.filter((w) => w.status === 'scheduled');
   const past = report.scheduled.filter((w) => w.status !== 'scheduled');
   const cancel = async () => {
     if (!cancelling) return;
-    setBusy(true); setCancelError(null);
-    try {
-      await withSudo(() => api.platformCancelMaintenance(cancelling.id, note.trim() || undefined));
-      toast.success('Cancelled. Nobody is told of it any more.'); setNote(''); setCancelling(null); after();
-      // Its row is gone with its buttons: focus goes to the list it was in.
-      window.setTimeout(() => { if (!document.activeElement || document.activeElement === document.body) list.current?.focus(); }, 300);
-    } catch (e) { setCancelError(api.errorText(e)); } finally { setBusy(false); }
+    setCancelError(null);
+    await during(async (here) => {
+      try {
+        await withSudo(() => api.platformCancelMaintenance(cancelling.id, note.trim() || undefined));
+        toast.success('Cancelled. Nobody is told of it any more.'); after();
+        if (here()) setCancelling(null);
+        // Its row is gone with its buttons: focus goes to the list it was in.
+        window.setTimeout(() => { if (!document.activeElement || document.activeElement === document.body) list.current?.focus(); }, 300);
+      } catch (e) { if (here()) setCancelError(api.errorText(e)); else toast.error(api.errorText(e)); }
+    });
+  };
+  const reschedule = async (body: WindowBody) => {
+    if (!editing) return;
+    await moving(async (here) => {
+      // Refused, the form says where; once it has been left, a message does.
+      try { await withSudo(() => api.platformRescheduleMaintenance(editing.id, body)); } catch (e) { if (here()) throw e; toast.error(api.errorText(e)); return; }
+      toast.success('Changed. Everyone is told the new times.'); after();
+      if (here()) setEditing(null);
+    });
   };
   const row = (w: ScheduledMaintenance) => (
     <li key={w.id} className="py-3 first:pt-0 last:pb-0" data-window={w.status}>
@@ -93,7 +108,7 @@ export function ScheduledWindows({ report, allowed, refresh }: { report: Mainten
         {allowed && w.status === 'scheduled' && (
           <div className="flex gap-1">
             <Button size="sm" variant="ghost" onClick={() => setEditing(w)} aria-label={`Change the maintenance scheduled for ${formatStamp(w.startsAt)}`}>Change</Button>
-            <Button size="sm" variant="ghost" className="hover:text-bad" onClick={() => { setCancelError(null); setCancelling(w); }} aria-label={`Cancel the maintenance scheduled for ${formatStamp(w.startsAt)}`}>Cancel</Button>
+            <Button size="sm" variant="ghost" className="hover:text-bad" onClick={() => { setNote(''); setCancelError(null); setCancelling(w); }} aria-label={`Cancel the maintenance scheduled for ${formatStamp(w.startsAt)}`}>Cancel</Button>
           </div>
         )}
       </div>
@@ -122,8 +137,7 @@ export function ScheduledWindows({ report, allowed, refresh }: { report: Mainten
         <HistoryTable label="Scheduled maintenance history" showSetting={false} {...platformHistory({ setting: 'scheduledMaintenance' })} />
       </Panel>
       <Dialog open={Boolean(editing)} onOpenChange={(o) => { if (!o) setEditing(null); }} title="Change scheduled maintenance" size="md">
-        {editing && <WindowForm initial={editing} limits={report.scheduleLimits} submitLabel="Save" onCancel={() => setEditing(null)}
-          onSubmit={async (body) => { await withSudo(() => api.platformRescheduleMaintenance(editing.id, body)); toast.success('Changed. Everyone is told the new times.'); setEditing(null); after(); }} />}
+        {editing && <WindowForm initial={editing} limits={report.scheduleLimits} submitLabel="Save" onCancel={() => setEditing(null)} onSubmit={reschedule} />}
       </Dialog>
       <Dialog open={Boolean(cancelling)} onOpenChange={(o) => { if (!o) setCancelling(null); }} title="Cancel this scheduled maintenance?" size="sm"
         footer={<><Button variant="ghost" onClick={() => setCancelling(null)}>Keep it</Button><Button variant="danger" loading={busy} onClick={cancel}>Cancel it</Button></>}>

@@ -228,7 +228,7 @@ export function DutyScoring({ org, data }: { org: OrgSummary; data: Configuratio
 
       <ConfirmDialog open={Boolean(withdrawing)} onOpenChange={(o) => { if (!o) setWithdrawing(null); }} title={`Withdraw version ${withdrawing?.version ?? ''}?`} confirmLabel="Withdraw"
         body={`It was to take effect ${withdrawing ? formatDate(withdrawing.effective_from) : ''}. It stays on the record as withdrawn, and duty on and after that day is scored under the version before it.`}
-        onConfirm={async () => { if (withdrawing && await send(`Version ${withdrawing.version} withdrawn.`, () => api.orgWithdrawScoringPolicy(org.id, withdrawing.id), refresh)) setWithdrawing(null); }} />
+        onConfirm={async () => { if (withdrawing) await send(`Version ${withdrawing.version} withdrawn.`, () => api.orgWithdrawScoringPolicy(org.id, withdrawing.id), refresh); }} />
     </Panel>
   );
 }

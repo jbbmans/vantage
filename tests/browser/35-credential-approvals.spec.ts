@@ -1,6 +1,6 @@
 import { test, expect, type Page } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
-import { ensureSetup, confirmSudoIfAsked, loginAs, registerAs, unique, OPERATOR, PASSWORD } from './fixtures';
+import { ensureSetup, confirmSudoIfAsked, holdAnswer, loginAs, registerAs, unique, OPERATOR, PASSWORD } from './fixtures';
 import { totpCode } from '../../server/auth/totp.ts';
 
 /**
@@ -100,4 +100,29 @@ test('a temporary password on an account with authority waits for a second staff
   const [entry] = (await trail.json()).rows as Array<{ detail: string; category: string }>;
   expect(entry.detail).toMatch(/approved by Help\w* Marine/);
   expect(entry.category).toBe('enterprise');
+});
+
+test('an account found to need a second staff member after its question was left does not ask over what was opened since', async ({ page, browser }) => {
+  // It leads a unit of its own, so it holds authority.
+  const leader = unique('lead');
+  const theirs = await browser.newContext();
+  await registerAs(await theirs.newPage(), leader);
+  const unit = await theirs.request.post('/api/org/units', { headers: H, data: { name: `${leader} Cell` } });
+  expect(unit.ok(), await unit.text()).toBeTruthy();
+  await theirs.close();
+
+  await loginAs(page, OPERATOR.username);
+  await openAccounts(page);
+  await page.getByLabel('Search accounts').fill(leader);
+  const row = page.getByRole('row').filter({ hasText: `@${leader}` });
+  const refused = await holdAnswer(page, /\/api\/platform\/accounts\/[^/]+\/temporary-password$/);
+  await row.getByRole('button', { name: 'Temp password' }).click();
+  await page.getByRole('dialog', { name: 'Set a temporary password?' }).getByRole('button', { name: 'Set password' }).click();
+  await row.getByRole('button', { name: /CAC/ }).click();
+  const card = page.getByRole('dialog', { name: `CAC link for ${leader}` });
+  await card.getByLabel('Why').fill('Ticket 2210: the roster typo put another Marine’s number here');
+  refused();
+  await expect(page.locator('[data-toasts]'), 'it is told instead').toContainText('second');
+  await expect(page.getByRole('dialog', { name: 'Ask a second staff member to approve' })).toHaveCount(0);
+  await expect(card.getByLabel('Why')).toHaveValue('Ticket 2210: the roster typo put another Marine’s number here');
 });

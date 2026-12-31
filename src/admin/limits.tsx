@@ -5,6 +5,7 @@ import { Badge, Button, EmptyState, Field, Input, Panel, Skeleton, Textarea } fr
 import { ConfirmDialog, Dialog } from '@/components/ui/Dialog';
 import { useToast } from '@/components/ui/toast';
 import { withSudo } from '@/components/SudoDialog';
+import { usePending } from '@/lib/useAct';
 import { Table } from '@/components/common';
 import { HistoryDisclosure, HistoryTable, LastChanged, useHistoryRefresh } from '@/components/SettingHistory';
 import { useIdentity } from '@/lib/queries';
@@ -50,6 +51,7 @@ function LimitItem({ row, approvals, editable, me, approvers, approvalHours, cha
   const [denying, setDenying] = useState<Approval | null>(null);
   const [note, setNote] = useState('');
   const [denyError, setDenyError] = useState<string | null>(null);
+  const [during, refusing] = usePending(Boolean(denying));
   const item = useRef<HTMLLIElement>(null);
   const changeButton = useRef<HTMLButtonElement>(null);
   const wasEditing = useRef(false);
@@ -69,13 +71,15 @@ function LimitItem({ row, approvals, editable, me, approvers, approvalHours, cha
     if (wasEditing.current && !editing) (changeButton.current ?? item.current)?.focus();
     wasEditing.current = editing;
   }, [editing]);
-  /** Runs one action; once the page has read the limit again, focus goes where it can stay. */
+  /** Once the page has read the limit again: focus that went with the button pressed goes where it can stay. */
+  const refocus = () => { if (!document.activeElement || document.activeElement === document.body) (changeButton.current ?? item.current)?.focus(); };
+  /** Runs one action, and reads the limit again. */
   const run = async (fn: () => Promise<unknown>, done: string) => {
     setBusy(true); setError(null);
     try {
       await withSudo(fn); toast.success(done); setDraft(null); setReason('');
       await changed();
-      requestAnimationFrame(() => { if (!item.current?.contains(document.activeElement)) (changeButton.current ?? item.current)?.focus(); });
+      requestAnimationFrame(refocus);
       return true;
     } catch (e) { setError(api.errorText(e)); if (draft === null) toast.error(api.errorText(e)); return false; }
     finally { setBusy(false); }
@@ -91,10 +95,11 @@ function LimitItem({ row, approvals, editable, me, approvers, approvalHours, cha
   };
   const deny = async () => {
     if (!denying) return;
-    setBusy(true); setDenyError(null);
-    try { await withSudo(() => api.platformAnswerLimit(denying.id, false, note.trim())); toast.success('Denied.'); setDenying(null); await changed(); requestAnimationFrame(() => item.current?.focus()); }
-    catch (e) { setDenyError(api.errorText(e)); }
-    finally { setBusy(false); }
+    setDenyError(null);
+    await during(async (here) => {
+      try { await withSudo(() => api.platformAnswerLimit(denying.id, false, note.trim())); toast.success('Denied.'); if (here()) setDenying(null); await changed(); requestAnimationFrame(refocus); }
+      catch (e) { if (here()) setDenyError(api.errorText(e)); else toast.error(api.errorText(e)); }
+    });
   };
   const apply = (a: Approval) => run(async () => {
     const r = await api.platformSetLimit(row.key, a.value, a.id);
@@ -165,12 +170,12 @@ function LimitItem({ row, approvals, editable, me, approvers, approvalHours, cha
       ))}
       <HistoryDisclosure subject={row.label} {...platformHistory({ setting: limitSetting(row.key) })} />
 
-      <ConfirmDialog open={Boolean(approving)} onOpenChange={(o) => { if (!o) setApproving(null); }} danger={false} loading={busy} confirmLabel="Approve"
+      <ConfirmDialog open={Boolean(approving)} onOpenChange={(o) => { if (!o) setApproving(null); }} danger={false} confirmLabel="Approve"
         title={`Approve ${row.label.toLowerCase()} at ${approving ? shown(row.key, approving.value) : ''}?`}
         body={approving ? <><p>{approving.requested_by_name} asked: {approving.reason}</p><p className="mt-2 text-ink-3">They apply it themselves, once, for exactly this value, within {approvalHours} hours of asking. {row.lowering ?? ''}</p></> : null}
-        onConfirm={async () => { if (approving) await run(() => api.platformAnswerLimit(approving.id, true), 'Approved. They can apply it now.'); setApproving(null); }} />
+        onConfirm={async () => { if (approving) await run(() => api.platformAnswerLimit(approving.id, true), 'Approved. They can apply it now.'); }} />
       <Dialog open={Boolean(denying)} onOpenChange={(o) => { if (!o) setDenying(null); }} title="Deny this request?" size="sm"
-        footer={<><Button variant="ghost" onClick={() => setDenying(null)}>Cancel</Button><Button variant="danger" loading={busy} disabled={!note.trim()} onClick={() => void deny()}>Deny</Button></>}>
+        footer={<><Button variant="ghost" onClick={() => setDenying(null)}>Cancel</Button><Button variant="danger" loading={refusing} disabled={!note.trim()} onClick={() => void deny()}>Deny</Button></>}>
         <Field label="Why" required hint="the one who asked reads this" error={denyError}><Textarea rows={2} value={note} onChange={(e) => setNote(e.target.value)} maxLength={300} placeholder="Keep it at the command’s policy" /></Field>
       </Dialog>
     </li>

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useToast } from '@/components/ui/toast';
 import { withSudo } from '@/components/SudoDialog';
@@ -47,6 +47,9 @@ export function useAccounts(can: (permission: PlatformPermission) => boolean) {
   // One for the three dialogs that save here: only one of them is open at a time.
   const [during, sending] = usePending(Boolean(card || asking || deciding));
   const [carrying, setCarrying] = useState<CredentialApproval | null>(null);
+  // Whether one of the dialogs here is open, for an answer that would open another.
+  const opened = useRef(false);
+  useEffect(() => { opened.current = Boolean(confirm || temp || card || asking || deciding || carrying); });
   const refresh = () => { refetch(); approvals.refetch(); };
 
   const saveCard = async () => {
@@ -85,8 +88,9 @@ export function useAccounts(can: (permission: PlatformPermission) => boolean) {
       refetch();
       if ('password' in r) setTemp({ username: user.username, password: r.password });
     } catch (e) {
-      // An account with authority needs a second staff member first: ask, with a reason.
-      if (needsApproval(e) && (kind === 'temporary-password' || kind === 'reset-mfa')) setAsking({ userId: user.id, name: personName(user), action: kind === 'temporary-password' ? 'temporary_password' : 'reset_mfa', edipi: null, reason: '' });
+      // An account with authority needs a second staff member first: ask, with a reason. Not over a dialog opened since,
+      // where the refusal says it.
+      if (needsApproval(e) && !opened.current && (kind === 'temporary-password' || kind === 'reset-mfa')) setAsking({ userId: user.id, name: personName(user), action: kind === 'temporary-password' ? 'temporary_password' : 'reset_mfa', edipi: null, reason: '' });
       else toast.error(api.errorText(e));
     }
   };

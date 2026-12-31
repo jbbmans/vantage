@@ -94,7 +94,8 @@ function usePeople(org: OrgSummary) {
   const [revoke, setRevoke] = useState<OrgRoleHolder | null>(null);
   // CAC sign-in finds an account by its EDIPI alone, so an account made by invitation or registration needs one linked.
   const [cac, setCac] = useState<{ member: OrgMember; edipi: string } | null>(null);
-  const [send, sending] = usePendingAct(Boolean(cac));
+  // One for the two dialogs that save here: only one of them is open at a time.
+  const [send, sending] = usePendingAct(Boolean(cac) || granting);
   const refresh = () => { qc.invalidateQueries({ queryKey: ['org', org.id] }); };
   const saveEdipi = async () => {
     if (!cac) return;
@@ -221,7 +222,7 @@ export function People({ org }: { org: OrgSummary }) {
         body={confirm?.kind === 'remove' ? 'They leave every unit of the Unit Instance: their unit roles and Unit Instance roles end, the work they held is released, and what they shared stays with the units. Their account and their own records stay theirs.' : confirm?.kind === 'unlock' ? 'The failed-attempt lock is lifted now.' : 'Every open session ends. Nothing else changes.'}
         confirmLabel={confirm?.kind === 'remove' ? 'Remove' : confirm?.kind === 'unlock' ? 'Unlock' : 'Sign out'} onConfirm={run} />
       <ConfirmDialog open={Boolean(revoke)} onOpenChange={(o) => { if (!o) setRevoke(null); }} title={`Remove ${revoke ? personName(revoke) : ''} as ${revoke ? roles.data?.catalog.roles[revoke.role].label : ''}?`} body="They are signed out and the role ends now. A Unit Instance always keeps at least one Lead Unit Manager." confirmLabel="Remove"
-        onConfirm={async () => { if (revoke) await act('Role removed.', () => api.orgRevokeRole(org.id, revoke.user_id, revoke.role), refresh); setRevoke(null); }} />
+        onConfirm={async () => { if (revoke) await act('Role removed.', () => api.orgRevokeRole(org.id, revoke.user_id, revoke.role), refresh); }} />
       <Dialog open={granting} onOpenChange={(o) => { setGranting(o); if (!o) { setGrantee(null); clearUntil(); } }} title="Grant a Unit Instance role" size="sm" description="To a member of the Unit Instance. Another Lead Unit Manager grants your own."
         footer={<><Button variant="ghost" onClick={() => { setGranting(false); setGrantee(null); clearUntil(); }}>Cancel</Button><Button variant="primary" loading={sending} disabled={!grantee} onClick={async () => {
           if (!grantee || untilUnread()) return;
