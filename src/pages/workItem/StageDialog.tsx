@@ -7,6 +7,7 @@ import { useToast } from '@/components/ui/toast';
 import { PersonPicker } from '@/components/PersonPicker';
 import { discussionKey, keys } from '@/lib/queries';
 import * as api from '@/lib/api';
+import { usePending } from '@/lib/useAct';
 import { STAGE_LABEL, WAITING_CATEGORIES, WAITING_LABEL, type Stage } from '../../../shared/caseModel';
 import { midSentence, type Procedure } from '../../../shared/procedures';
 import type { CaseView } from '../../../shared/caseView';
@@ -21,7 +22,6 @@ export function StageDialog({ itemId, version, from, stage, holding, procedure, 
   const qc = useQueryClient();
   const [category, setCategory] = useState('');
   const [reason, setReason] = useState('');
-  const [busy, setBusy] = useState(false);
   const [verifier, setVerifier] = useState<Speaker | null>(null);
   const [verifyNote, setVerifyNote] = useState('');
   const host = { kind: 'work', id: itemId } as const;
@@ -50,10 +50,10 @@ export function StageDialog({ itemId, version, from, stage, holding, procedure, 
   // What a try that ended with no plain refusal had asked. It may have been sent and only its answer lost.
   const unanswered = useRef<string | null>(null);
   const cannotAsk = !verifier || !note || noteTooLong;
-  // Set when this was closed before the answer came: nobody is left to press again, so the page only has to catch up. What
-  // was opened since is not this answer's to close.
-  const closed = useRef(false);
-  const close = () => { closed.current = true; onClose(); if (moved) onDone(); };
+  // Left before the answer came, by its own buttons or with the page, nobody is here to press again, so the page only has
+  // to catch up. What was opened since is not this answer's to close.
+  const [during, busy] = usePending();
+  const close = () => { onClose(); if (moved) onDone(); };
 
   /** Asks whoever was chosen to verify it, and says whether they have the request. */
   const ask = async (who: Speaker) => {
@@ -74,21 +74,19 @@ export function StageDialog({ itemId, version, from, stage, holding, procedure, 
     toast.success(`${moved ? '' : `Moved to ${label}. `}${who.name} is asked to verify it.`);
     return true;
   };
-  const submit = async () => {
-    setBusy(true);
+  const submit = () => during(async (here) => {
     if (!moved) {
       try { await api.changeStage(itemId, { stage, waiting_category: category || null, reason: reason.trim() || null, version }); }
-      catch (e) { await onRefused(e, () => closed.current); setBusy(false); return; }
+      catch (e) { await onRefused(e, () => !here()); return; }
     }
     if (asking && verifier) {
-      if (!(await ask(verifier)) && !closed.current) { setMoved(true); setBusy(false); return; }
+      if (!(await ask(verifier)) && here()) { setMoved(true); return; }
     } else {
       toast.success(returning ? 'Returned for correction.' : `Moved to ${label}.`);
     }
-    setBusy(false);
-    if (!closed.current) onClose();
+    if (here()) onClose();
     onDone();
-  };
+  });
 
   const request = (
     <>

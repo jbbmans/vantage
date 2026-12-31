@@ -1037,7 +1037,8 @@ test.describe('a document that changes under an open dialog', () => {
 
   test('a hand-off refused after its dialog was left says it was not made, and of nothing typed that it is still here', async ({ page, browser }) => {
     const { context, name } = await teammate(page, browser);
-    const { id } = await post(page, '', { unit_id: 'G8', title: 'Synthetic case to pass on', reference: unique('LEFT-') });
+    const reference = unique('LEFT-');
+    const { id } = await post(page, '', { unit_id: 'G8', title: 'Synthetic case to pass on', reference });
     await post(page, `/${id}/claim`, {});
     await page.goto(`/work/items/${id}`);
     await page.getByRole('button', { name: 'Hand off', exact: true }).click();
@@ -1049,7 +1050,23 @@ test.describe('a document that changes under an open dialog', () => {
     await dialog.getByRole('button', { name: 'Hand off', exact: true }).click();
     await dialog.getByRole('button', { name: 'Cancel' }).click();
     answer();
-    await expect(page.getByRole('alert').filter({ hasText: 'so your last change to it was not made. Check the page, then try again.' })).toBeVisible();
+    const notMade = page.getByRole('alert').filter({ hasText: 'so your last change to it was not made. Check the page, then try again.' });
+    await expect(notMade).toBeVisible();
+    await expect(refusal(page)).toHaveCount(0);
+
+    // The browser's Back takes the page away, and the dialog and its note with it.
+    await (await findInQueue(page, reference)).getByRole('link').first().click();
+    await page.getByRole('button', { name: 'Hand off', exact: true }).click();
+    await dialog.getByRole('combobox').click();
+    await page.getByRole('option', { name: new RegExp(name, 'i') }).click();
+    await post(page, `/${id}/entries`, { kind: 'note', text: 'The vendor called again.' });
+    const later = await holdAnswer(page, /\/handoff$/);
+    await dialog.getByRole('button', { name: 'Hand off', exact: true }).click();
+    await page.goBack();
+    await expect(page).toHaveURL(/\/work\/queue/);
+    await expect(notMade, 'the first message has gone').toHaveCount(0);
+    later();
+    await expect(notMade).toBeVisible();
     await expect(refusal(page)).toHaveCount(0);
     await context.close();
   });
