@@ -32,6 +32,9 @@ const optDate = isoDate.nullish().or(z.literal('')).transform((v) => (v === unde
 const trimmedText = (max: number) => z.string().trim().max(max, `Keep it under ${max} characters.`);
 export const requiredText = (max: number, message = 'Required.') => trimmedText(max).min(1, message);
 export const optionalText = (max: number) => trimmedText(max).nullish().transform((v) => (v ? v : null));
+/** The most an activity, or an action on a document, says was done or what it was worth. */
+export const QUANTITY_MAX = 1_000_000_000;
+export const AMOUNT_MAX = 1_000_000_000_000;
 const optNumber = (lo: number, hi: number, integer = false) =>
   z.union([z.number(), z.string(), z.null()]).optional().transform((v, ctx) => {
     if (v === undefined) return undefined;
@@ -90,10 +93,10 @@ export const activitySchema = z.object({
   ...timeframeFields,
   category: optText(80),
   eval_area: z.string().max(80).nullish().or(z.literal('')).transform((v) => (v === undefined ? undefined : v && EVAL_AREAS.includes(v) ? v : v ? 'Unassigned' : null)),
-  quantity: optNumber(0, 1_000_000_000),
+  quantity: optNumber(0, QUANTITY_MAX),
   unit_label: optText(60),
   // Kept to the cent (VANTAGE-REP-001).
-  dollar_amount: optNumber(0, 1_000_000_000_000).transform((v) => roundMoney(v)),
+  dollar_amount: optNumber(0, AMOUNT_MAX).transform((v) => roundMoney(v)),
   dollar_type: optText(40).transform((v) => (typeof v === 'string' ? v.trim().toLowerCase() : v)),
   result: optText(RESULT_MAX),
   organization: optText(200),

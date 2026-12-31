@@ -253,6 +253,27 @@ test('B12: the case action form reads typed figures like Quick Log and refuses t
 
 const newItem = async (body: Record<string, unknown> = {}) => app.call('POST', '/api/work/items', { token: op.token, body: { title: 'Clear ULO', unit_id: 'G8', visibility: 'unit', ...body } });
 
+test('an amount or a count on a case action has the upper bound an activity’s has, and one below zero is taken as before', async () => {
+  const item = await newItem();
+  assert.equal(item.status, 201);
+  const act = (body: Record<string, unknown>) => app.call('POST', `/api/work/items/${item.body.id}/actions`, { token: op.token, body: { kind: 'reconciled', dollar_type: 'reconciled', occurred_at: today(), ...body } });
+  for (const [body, fieldErrors] of [
+    [{ dollar_amount: 1e300 }, { dollar_amount: 'Must be at most 1000000000000.' }],
+    [{ dollar_amount: -1e300 }, { dollar_amount: 'Must be at least -1000000000000.' }],
+    [{ quantity: 1e300 }, { quantity: 'Must be at most 1000000000.' }],
+  ] as const) {
+    const refused = await act(body);
+    assert.deepEqual([refused.status, refused.body.fieldErrors], [400, fieldErrors], JSON.stringify(refused.body));
+    const activity = await app.call('POST', '/api/records/activities', { token: op.token, body: { title: 'Too much', date: today(), ...body } });
+    if (Object.values(body)[0] > 0) assert.deepEqual(activity.body.fieldErrors, fieldErrors, 'in the words an activity’s has');
+  }
+  for (const body of [{ dollar_amount: 999_999_999_999.99 }, { dollar_amount: -5000.25 }, { quantity: 1_000_000_000 }, { quantity: -3 }, { quantity: null, dollar_amount: null }]) {
+    const taken = await act(body);
+    assert.equal(taken.status, 201, JSON.stringify(taken.body));
+    for (const [field, value] of Object.entries(body)) assert.equal(taken.body.action[field], value);
+  }
+});
+
 test('B13: a drafted record entry from a case action is held to the activity rules', async () => {
   const item = await newItem();
   assert.equal(item.status, 201);

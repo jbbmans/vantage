@@ -28,7 +28,7 @@ import { teamWorkload, parseWindow } from '../services/record.ts';
 import { PROCEDURES, PROCEDURE_LIST, PROCEDURE_VERSIONS, suggestProcedure } from '../../shared/procedures.ts';
 import { SIMPLE_STAGES, STAGES } from '../../shared/caseModel.ts';
 import { zoneOf } from '../lib/zone.ts';
-import { isoDate, text } from '../../shared/schemas.ts';
+import { AMOUNT_MAX, QUANTITY_MAX, isoDate, text } from '../../shared/schemas.ts';
 import { ACTION_LIMITS } from '../../shared/api/work.ts';
 import { parseBulkWork, previewBulkWork, runBulkWork, bulkHandoffCandidates } from '../services/bulkWork.ts';
 import { BULK_DELETE_LIMIT, BULK_WORK_LIMIT } from '../../shared/bulkWork.ts';
@@ -289,13 +289,16 @@ workRouter.patch('/items/:id', wrap((req, res) => {
   }, q.version ?? null) satisfies WorkItemView);
 }));
 
+/** A figure no larger than an activity's may be. One below zero is taken, as it always was, down to the same size. */
+const figure = (most: number) => z.coerce.number().min(-most, `Must be at least ${-most}.`).max(most, `Must be at most ${most}.`).nullable().optional();
+
 const actionSchema = z.object({
   kind: z.enum(ACTION_KINDS).default('worked'),
   note: text(ACTION_LIMITS.note).nullable().optional(),
   occurred_at: optionalDay,
-  quantity: z.coerce.number().nullable().optional(),
+  quantity: figure(QUANTITY_MAX),
   unit_label: text(ACTION_LIMITS.unit_label).nullable().optional(),
-  dollar_amount: z.coerce.number().nullable().optional(),
+  dollar_amount: figure(AMOUNT_MAX),
   dollar_type: z.string().max(60).nullable().optional(),
   draft_record: z.boolean().default(false),
   resolve: z.boolean().default(false),
