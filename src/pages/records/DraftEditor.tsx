@@ -7,8 +7,14 @@ import { useToast } from '@/components/ui/toast';
 import { DateText } from '@/components/common';
 import { LeaveDialog } from '@/components/FormDrafts';
 import { invalidateDomains } from '@/lib/queries';
+import { useKept } from '@/lib/useKept';
 import * as api from '@/lib/api';
 import type { RecordDraft } from '../../../shared/api/record';
+
+/** What is worded here. The draft it started from is kept with the words, so both are compared when it is opened again. */
+interface Held { title: string; wording: string; from: RecordDraft; unanswered: Array<Pick<RecordDraft, 'title' | 'wording'>> }
+const held = (from: RecordDraft): Held => ({ title: from.title, wording: from.wording, from, unanswered: [] });
+const worded = ({ title, wording, from }: Held) => !from.activity_id && (title.trim() !== from.title.trim() || wording !== from.wording);
 
 /** An entry drawn from work, worded beside the list of drafts (ADR-0030): saved as a draft, or kept in the record. */
 export function DraftEditor({ draft, onUnsaved, leaving, onStay, onLeave, onAway, onChanged, onDelete }: {
@@ -24,8 +30,6 @@ export function DraftEditor({ draft, onUnsaved, leaving, onStay, onLeave, onAway
   const toast = useToast();
   const navigate = useNavigate();
   const qc = useQueryClient();
-  const [title, setTitle] = useState(draft.title);
-  const [wording, setWording] = useState(draft.wording);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
   const form = useRef<HTMLElement>(null);
@@ -35,26 +39,23 @@ export function DraftEditor({ draft, onUnsaved, leaving, onStay, onLeave, onAway
   // what is being typed here, the start stays, so sending this is refused instead of taking those words' place. Right after
   // a save the list still holds the draft from before it, which is no start to go back to. A save can work and its answer
   // never arrive, so words sent without one are this window's own when they come back in the list. The server keeps a title
-  // without the spaces at its ends, so those are never a difference, on either side.
-  const from = useRef(draft);
-  const unanswered = useRef<Array<Pick<RecordDraft, 'title' | 'wording'>>>([]);
-  const [saved, setSaved] = useState(draft);
+  // without the spaces at its ends, so those are never a difference, on either side. All of it is still here when the page is
+  // left and come back to, as if this had stayed open.
+  const [{ title, wording, from, unanswered }, set] = useKept('record-draft', draft.id, () => held(draft), worded);
   useEffect(() => {
-    const was = from.current;
+    const was = from;
     if (draft === was || draft.version < was.version) return;
-    const own = (field: 'title' | 'wording') => unanswered.current.some((words) => words[field] === draft[field]);
+    const own = (field: 'title' | 'wording') => unanswered.some((words) => words[field] === draft[field]);
     const [titled, wasTitled, nowTitled] = [title, was.title, draft.title].map((t) => t.trim());
     const typedOver = (titled !== wasTitled && titled !== nowTitled && nowTitled !== wasTitled && !own('title'))
       || (wording !== was.wording && wording !== draft.wording && draft.wording !== was.wording && draft.wording_source === 'person' && !own('wording'));
     if (typedOver) return;
-    from.current = draft;
     // Where the title is as it was, a space being typed at its end stays.
-    if (titled === wasTitled && nowTitled !== wasTitled) setTitle(draft.title);
-    if (wording === was.wording) setWording(draft.wording);
-  }, [draft, title, wording]);
+    set({ from: draft, ...(titled === wasTitled && nowTitled !== wasTitled ? { title: draft.title } : {}), ...(wording === was.wording ? { wording: draft.wording } : {}) });
+  }, [draft, title, wording, from, unanswered, set]);
   // Kept, it is an entry in the record and is changed there (ADR-0030): this is what was kept, to read.
   const kept = Boolean(draft.activity_id);
-  const stored = saved.version > draft.version ? saved : draft;
+  const stored = from.version > draft.version ? from : draft;
   const dirty = !kept && (title.trim() !== stored.title.trim() || wording !== stored.wording);
   useEffect(() => { onUnsaved(dirty); return () => onUnsaved(false); }, [dirty, onUnsaved]);
 
@@ -69,15 +70,13 @@ export function DraftEditor({ draft, onUnsaved, leaving, onStay, onLeave, onAway
   // Wording nobody typed over is not sent: the server holds it, and a suggestion that went on following the document
   // since this page read it would otherwise come back as the person's own.
   const send = async () => {
-    const was = from.current;
-    const worded = wording !== was.wording;
+    const was = from;
+    const reworded = wording !== was.wording;
     try {
-      from.current = await api.updateDraft(draft.id, { title, ...(worded ? { wording } : {}), version: was.version });
-      if (!worded) setWording((typed) => (typed === was.wording ? from.current.wording : typed));
-      unanswered.current = [];
-      setSaved(from.current);
+      const saved = await api.updateDraft(draft.id, { title, ...(reworded ? { wording } : {}), version: was.version });
+      set((now) => ({ from: saved, unanswered: [], wording: !reworded && now.wording === was.wording ? saved.wording : now.wording }));
     } catch (e) {
-      if (noAnswer(e)) unanswered.current.push({ title: title.trim(), wording });
+      if (noAnswer(e)) set((now) => ({ unanswered: [...now.unanswered, { title: title.trim(), wording }] }));
       throw e;
     }
   };
@@ -103,7 +102,7 @@ export function DraftEditor({ draft, onUnsaved, leaving, onStay, onLeave, onAway
     <section ref={form} className="card p-4 sm:p-5" aria-labelledby="entry-draft-heading">
       <h2 id="entry-draft-heading" data-editor-heading tabIndex={-1} className="mb-3 text-base font-semibold text-ink focus:outline-none">Entry from your work</h2>
       {kept && <p role="note" className="mb-3 rounded-md border border-line bg-surface-2 px-3 py-2 text-xs text-ink-2">This is in your record now. Change the entry there; this draft is what was kept.</p>}
-      <Field label="Title" error={errors.title}><Input value={title} readOnly={kept} onChange={(e) => setTitle(e.target.value)} /></Field>
+      <Field label="Title" error={errors.title}><Input value={title} readOnly={kept} onChange={(e) => set({ title: e.target.value })} /></Field>
       <div className="mt-4">
         <h3 className="text-sm font-semibold text-ink">Facts from your recorded work</h3>
         <p className="text-xs text-ink-3">Taken from your own entries. These are not edited here; each points to the entry it came from.</p>
@@ -116,7 +115,7 @@ export function DraftEditor({ draft, onUnsaved, leaving, onStay, onLeave, onAway
       </div>
       <div className="mt-4">
         <Field label="Wording" error={errors.wording} hint={stored.wording_source === 'template' && !dirty ? 'Suggested wording assembled from the facts above. Edit it before you use it.' : stored.wording_source === 'ai' ? 'An AI draft. Check every word against the facts.' : 'Your wording.'}>
-          <Textarea rows={5} value={wording} readOnly={kept} onChange={(e) => setWording(e.target.value)} />
+          <Textarea rows={5} value={wording} readOnly={kept} onChange={(e) => set({ wording: e.target.value })} />
         </Field>
       </div>
       <div className="mt-4 flex flex-wrap items-center justify-between gap-2">
@@ -128,7 +127,7 @@ export function DraftEditor({ draft, onUnsaved, leaving, onStay, onLeave, onAway
         </span>
       </div>
       {/* Refused, the words stay here with the reason, and nothing else opens. */}
-      <LeaveDialog open={leaving} resumed noun="draft" saving={busy} onStay={onStay} onSave={async () => { if (await save()) onLeave(); else onStay(); }} onLeave={onLeave} />
+      <LeaveDialog open={leaving} resumed noun="draft" saving={busy} onStay={onStay} onSave={async () => { if (await save()) onLeave(); else onStay(); }} onLeave={() => { set(held(stored)); onLeave(); }} />
       <p className="mt-3 text-xs text-ink-3">Nothing is sent to JEPES, a FITREP system or a supervisor. Keeping it adds a private entry to your own record.</p>
     </section>
   );

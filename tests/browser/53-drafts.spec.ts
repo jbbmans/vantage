@@ -772,6 +772,57 @@ test('Open the work, beside an entry being worded, asks first when the words are
   await expect(page).toHaveURL(new RegExp(`/work/items/${id}$`));
 });
 
+test('an entry being worded keeps its words when the page is left by the menu, and does not take another window’s place', async ({ page }) => {
+  await registerAs(page, unique('draftmenu'));
+  const H = { 'x-vantage-client': '1' };
+  const entry = unique('Synthetic double payment ');
+  const made = await page.request.post('/api/work/items', { headers: H, data: { visibility: 'private', title: entry } });
+  expect(made.ok(), await made.text()).toBeTruthy();
+  const { id } = await made.json();
+  expect((await page.request.post(`/api/work/items/${id}/entries`, { headers: H, data: { kind: 'finding', text: 'Found a double payment.' } })).ok()).toBeTruthy();
+  expect((await page.request.post('/api/record/drafts/from-work', { headers: H, data: { work_item_id: id } })).ok()).toBeTruthy();
+  const menu = page.getByRole('navigation', { name: 'Primary' });
+  const wording = page.getByLabel('Wording');
+  const save = page.getByRole('button', { name: 'Save draft' });
+  const lookAway = async (meanwhile?: () => Promise<void>) => {
+    await menu.getByRole('link', { name: 'Today', exact: true }).click();
+    await expect(page.getByRole('heading', { name: 'Today', level: 1 })).toBeVisible();
+    await meanwhile?.();
+    await page.goBack();
+  };
+  /** Worded by hand in another window, over whatever is stored. */
+  const wordElsewhere = async (words: string) => {
+    const [now] = await (await page.request.get('/api/record/drafts', { headers: H })).json() as { id: string; version: number }[];
+    const res = await page.request.put(`/api/record/drafts/${now.id}`, { headers: H, data: { wording: words, version: now.version } });
+    expect(res.ok(), await res.text()).toBeTruthy();
+  };
+  await page.goto('/record/drafts');
+  await page.getByRole('button', { name: entry, exact: true }).click();
+  await wording.fill('Found a double payment and recovered it.');
+  await lookAway();
+  await expect(wording).toHaveValue('Found a double payment and recovered it.');
+  await expect(save).toBeEnabled();
+  await save.click();
+  await toast(page, 'Saved.');
+  await expect(save).toBeDisabled();
+
+  // Worded in another window meanwhile, the words typed here are still here, and saving them over the other window's is refused.
+  await wording.fill('Recovered a double payment, and closed the line.');
+  await lookAway(() => wordElsewhere('Recovered it in June.'));
+  await expect(wording).toHaveValue('Recovered a double payment, and closed the line.');
+  await save.click();
+  await expect(page.getByRole('alert').filter({ hasText: 'This draft changed in another window.' })).toBeVisible();
+  await expect(wording).toHaveValue('Recovered a double payment, and closed the line.');
+
+  // Let go of when asked, they do not come back.
+  await page.getByRole('link', { name: 'Open the work' }).click();
+  await page.getByRole('dialog', { name: 'Keep what you wrote?' }).getByRole('button', { name: 'Discard changes' }).click();
+  await expect(page).toHaveURL(new RegExp(`/work/items/${id}$`));
+  await page.goBack();
+  await expect(wording).toHaveValue('Recovered it in June.');
+  await expect(save).toBeDisabled();
+});
+
 test('an entry someone saved meanwhile shows its newest version once a one-press tag is refused, and the next press tags it', async ({ page }) => {
   await registerAs(page, unique('tagr'));
   const H = { 'x-vantage-client': '1' };

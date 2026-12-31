@@ -187,6 +187,9 @@ no longer applies. Every run records a disposition run, including those a hold s
   - an edit of an existing record has no Save draft: it is already in the record.
 - **Closing a form with unsaved text asks first:** Keep editing, Discard changes, or Save draft. Drafts are still never
   saved on their own (ADR-0026).
+  - Added 31 December 2026: an entry from work left by the menu, Back or a record tab does not ask. Its title and wording
+    stay in the memory of the open page (ADR-0026) with the draft they were typed on, and are there, unsaved, when it is
+    opened again. Discard changes, and discarding the draft, let them go.
   - Keep editing puts focus back in the field the person was typing in. A dialog opened by state has no trigger to
     return focus to, so the leave check and every confirm (`ConfirmDialog`, `useReturnFocus`) put it back themselves.
   - While Save draft is on its way, nothing else can be chosen: the form closes when it is saved.

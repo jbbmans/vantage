@@ -10,8 +10,9 @@ import { EmptyList, PagedFooter, RefreshFailed, usePagedRows } from '@/component
 import { DraftMeta, lostFrom } from '@/components/FormDrafts';
 import { plainClick } from '@/components/shell/helpers';
 import { StageBadge, WorkRow } from '@/components/work';
-import { useAssignedWork, useContributions, useDrafts, useFormDraft, useRecordDrafts, useRecordSummary, invalidateDomains } from '@/lib/queries';
+import { useAssignedWork, useContributions, useDrafts, useFormDraft, useIdentity, useRecordDrafts, useRecordSummary, invalidateDomains } from '@/lib/queries';
 import * as api from '@/lib/api';
+import { draftKey, letFormGo } from '@/lib/drafts';
 import { readFailed } from '@/lib/loadState';
 import { cn, formatRange, humanize, timeAgo } from '@/lib/utils';
 import DateRangePicker from '@/components/DateRangePicker';
@@ -221,6 +222,7 @@ function Drafts() {
   const toast = useToast();
   const navigate = useNavigate();
   const qc = useQueryClient();
+  const me = useIdentity().data?.user.id;
   const all = useDrafts();
   // Entries drawn from work, kept ones too: one just kept stays open here, marked as in the record.
   const entries = useRecordDrafts();
@@ -297,6 +299,8 @@ function Drafts() {
       if (lostFrom(e)?.why === 'changed') invalidateDomains(qc, 'draft');
       if (!(e instanceof api.ApiError && e.status === 404)) { toast.error(api.errorText(e)); return; }
     }
+    // Words typed in an entry and not saved go with it.
+    if (d.source === 'entry') letFormGo(draftKey(me, 'record-draft', d.id));
     if (d.id === openId) setOpenId('');
     if (d.id === readId) setReadId('');
     invalidateDomains(qc, 'draft');
