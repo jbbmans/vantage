@@ -101,7 +101,7 @@ export function PersonPicker({ host, kind, search, label, hideLabel = false, hin
   // A press that takes focus from the field, such as a dialog's Cancel, ends before the list folds away: folding it at once
   // would shrink the dialog under the pointer.
   const afterPress = useAfterPress();
-  const onBlur = () => afterPress(() => { setOpen(false); setActive(-1); });
+  const onBlur = (e: React.FocusEvent<HTMLInputElement>) => afterPress(() => { setOpen(false); setActive(-1); }, e.currentTarget);
 
   const choose = (p: Speaker) => {
     setOpen(false);

@@ -4,8 +4,10 @@ import { useCallback, useEffect, useRef } from 'react';
  * `afterPress(run)` runs something once the press under way is over and its click delivered, or at once when there is
  * none. A press takes the focus from a field as it starts. A page that moves, or lays something over itself, because a
  * field lost the focus does so under the pointer: the press then ends on something else, and its click goes nowhere.
+ *
+ * Give the field that was left as `left`, and nothing is run for a press that ended with the person back in it.
  */
-export function useAfterPress(): (run: () => void) => void {
+export function useAfterPress(): (run: () => void, left?: Element) => void {
   const pressing = useRef(false);
   const waiting = useRef<Array<() => void>>([]);
   useEffect(() => {
@@ -30,8 +32,8 @@ export function useAfterPress(): (run: () => void) => void {
       for (const end of ends) window.removeEventListener(end, over, true);
     };
   }, []);
-  return useCallback((run: () => void) => {
-    if (pressing.current) waiting.current.push(run);
+  return useCallback((run: () => void, left?: Element) => {
+    if (pressing.current) waiting.current.push(() => { if (!left || document.activeElement !== left) run(); });
     else run();
   }, []);
 }

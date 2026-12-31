@@ -61,7 +61,7 @@ export default function DateRangePicker<P extends string = PeriodChoice>({
   const [typing, setTyping] = useState(false);
   // What is said takes a line, and moves what stands below: a press on that ends first.
   const afterPress = useAfterPress();
-  const left = () => afterPress(() => setTyping(false));
+  const left = (e: React.FocusEvent<HTMLInputElement>) => afterPress(() => setTyping(false), e.currentTarget);
   const shown = typing ? null : { from: problem?.fieldErrors.from ?? errors?.from, to: problem?.fieldErrors.to ?? errors?.to };
   const noticeId = useId();
   const described = [describedBy, ignored ? noticeId : null].filter(Boolean).join(' ') || undefined;
@@ -102,7 +102,7 @@ export default function DateRangePicker<P extends string = PeriodChoice>({
 }
 
 /** One day of the range: a native date field with its name beside it, so it sits in a row of filters. */
-function DayField({ label, value, min, max, error, onChange, onBlur }: { label: string; value: string; min: string; max: string; error?: string; onChange: (day: string) => void; onBlur: () => void }) {
+function DayField({ label, value, min, max, error, onChange, onBlur }: { label: string; value: string; min: string; max: string; error?: string; onChange: (day: string) => void; onBlur: (e: React.FocusEvent<HTMLInputElement>) => void }) {
   const errorId = useId();
   return (
     <div className="min-w-0">

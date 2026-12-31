@@ -756,3 +756,29 @@ test('a Marine is found on the roster and in Search by a name typed in either or
     await expect(palette.getByRole('option', { name: new RegExp(`^LCpl ${last}, Sam`) }), typed).toBeVisible();
   }
 });
+
+test('whoever is typing again before the list they left has folded away is still offered people', async ({ page, request }) => {
+  await ensureSetup(request);
+  await loginAs(page, OPERATOR.username);
+  const results = Array.from({ length: 5 }, (_, i) => ({ id: `person-${i + 1}`, username: `example${i + 1}`, last_name: `Example ${i + 1}`, first_name: 'Pat', rank_abbr: 'LCpl' }));
+  await page.route(/\/api\/org\/directory\?/, (route) => route.fulfill({ json: { results, more: false } }));
+  await page.goto('/team/roster?unit=G8');
+  await page.getByRole('button', { name: 'Enroll an existing account' }).click();
+  const enroll = page.getByRole('dialog', { name: 'Enroll in G8' });
+  const field = enroll.getByRole('combobox', { name: 'Find by username or last name' });
+  await field.fill('ex');
+  await expect(enroll.getByRole('option')).toHaveCount(5);
+  // A press elsewhere takes the focus, and on a page that is busy the person is back and typing before the list folds.
+  await field.evaluate((el: HTMLInputElement) => {
+    const mouse = (type: string) => el.dispatchEvent(new MouseEvent(type, { bubbles: true, buttons: type === 'mousedown' ? 1 : 0 }));
+    mouse('mousedown');
+    el.blur();
+    mouse('mouseup');
+    el.focus();
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(el, 'exam');
+    el.dispatchEvent(new Event('input', { bubbles: true }));
+    return new Promise((done) => { window.setTimeout(done, 50); });
+  });
+  await expect(field).toHaveValue('exam');
+  await expect(enroll.getByRole('option')).toHaveCount(5);
+});
