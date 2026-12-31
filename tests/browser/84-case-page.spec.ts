@@ -1,5 +1,5 @@
 import { test, expect, type Browser, type Locator, type Page, type Route } from '@playwright/test';
-import { ensureSetup, holdAnswer, joinUnit, loginAs, OPERATOR, registerAs, unique } from './fixtures';
+import { ensureSetup, holdAnswer, joinUnit, loginAs, OPERATOR, PASSWORD, registerAs, unique } from './fixtures';
 
 // The case page, short by default: what to do next, the whole sheet row, and the work. Extended view adds the history,
 // the diagnosis, the discussion and the rest, and stays on. The queue previews a case without leaving the list.
@@ -395,6 +395,84 @@ test('a finding changed after a try that never heard back shows what was saved, 
   expect(next.status(), await next.text()).toBe(201);
   await expect(form).toHaveCount(0);
   expect(await wordsOf(page, id, 'finding')).toEqual(['The award is on hold.', 'The award is on hold until the vendor answers.']);
+});
+
+test('words typed on a document are still there after a look at another page, and are gone once sent or signed out', async ({ page, browser }) => {
+  test.setTimeout(90_000);
+  const context = await browser.newContext();
+  const next = unique('nexthere');
+  const member = await context.newPage();
+  await registerAs(member, next);
+  await joinUnit(page.request, member.request);
+  await context.close();
+  const made = await page.request.post('/api/work/items', { headers: H, data: { unit_id: 'G8', visibility: 'unit', title: 'Synthetic document to look up', reference: unique('LOOK-') } });
+  expect(made.ok(), await made.text()).toBeTruthy();
+  const { id } = await made.json();
+  expect((await page.request.post(`/api/work/items/${id}/claim`, { headers: H, data: {} })).ok()).toBeTruthy();
+  await openHistory(page, id);
+
+  const did = page.getByRole('region', { name: 'What did you do?' });
+  const happened = did.getByLabel(/^What happened/);
+  const record = did.getByRole('button', { name: 'Record what you did' });
+  const form = page.getByRole('region', { name: 'Add to the history' });
+  const ask = page.getByLabel('What should they review');
+  const lookAway = async (meanwhile?: () => Promise<void>) => {
+    await page.getByRole('navigation', { name: 'Primary' }).getByRole('link', { name: 'Today', exact: true }).click();
+    await expect(page.getByRole('heading', { name: 'Today', level: 1 })).toBeVisible();
+    await meanwhile?.();
+    await page.goBack();
+    await expect(page.getByRole('heading', { level: 1, name: 'Synthetic document to look up' })).toBeVisible();
+  };
+  await happened.fill('Called the vendor about the invoice.');
+  await did.getByLabel(/^How many/).fill('3');
+  await did.getByLabel('Also add this to my own record').uncheck();
+  await page.getByRole('button', { name: 'Add a note' }).click();
+  await form.getByLabel('What you found').fill('The balance is right.');
+  await page.getByText('Ask for review', { exact: true }).first().click();
+  await ask.fill('Check the second line.');
+  await lookAway();
+  await expect(happened).toHaveValue('Called the vendor about the invoice.');
+  await expect(did.getByLabel(/^How many/)).toHaveValue('3');
+  await expect(did.getByLabel('Also add this to my own record')).not.toBeChecked();
+  await expect(form.getByLabel('What you found')).toHaveValue('The balance is right.');
+  await expect(ask, 'and it is still a review that is asked for').toHaveValue('Check the second line.');
+
+  // Stored, with its answer lost: pressed again after a look at another page, it is the same action and not a second one.
+  await page.route(`**/api/work/items/${id}/actions`, async (route) => { await route.fetch(); await route.abort('connectionreset'); }, { times: 1 });
+  await record.click();
+  await expect(page.getByRole('alert').filter({ hasText: 'Cannot reach the Vantage server.' })).toBeVisible();
+  await lookAway();
+  const again = page.waitForResponse((r) => r.request().method() === 'POST' && r.url().endsWith(`/${id}/actions`));
+  await record.click();
+  expect((await again).status(), 'the server answers with the action it already has').toBe(200);
+  await expect(happened).toHaveValue('');
+  // Answered while they are on the other page, what was sent is not there to be sent again.
+  const answer = await holdAnswer(page, /\/entries$/);
+  await form.getByRole('button', { name: 'Add', exact: true }).click();
+  await lookAway(async () => { answer(); await expect(page.getByRole('status').filter({ hasText: 'Added to the history.' })).toBeVisible(); });
+  await expect(happened).toHaveValue('');
+  await expect(form).toHaveCount(0);
+  await page.getByRole('button', { name: 'Add a note' }).click();
+  await form.getByLabel('What you found').fill('Not worth keeping.');
+  await form.getByRole('button', { name: 'Cancel' }).click();
+  await page.getByRole('button', { name: 'Add a note' }).click();
+  await expect(form.getByLabel('What you found'), 'Cancel lets the words go').toHaveValue('');
+  await expect(ask).toHaveValue('Check the second line.');
+
+  // Signed out, and the tab goes on with somebody else, then with the same person again: nothing typed before is there.
+  await happened.fill('Words nobody else reads.');
+  for (const username of [next, OPERATOR.username]) {
+    await page.getByRole('button', { name: 'Account menu' }).click();
+    await page.getByRole('menuitem', { name: 'Sign out' }).click();
+    await page.getByLabel('Username', { exact: true }).fill(username);
+    await page.getByLabel('Password', { exact: true }).fill(PASSWORD);
+    await page.getByRole('button', { name: 'Sign in', exact: true }).click();
+    await expect(page.getByRole('heading', { name: 'Today', level: 1 })).toBeVisible();
+    // The address moves inside the page, for a load would empty its memory by itself.
+    await page.evaluate((to) => { window.history.pushState({}, '', to); window.dispatchEvent(new PopStateEvent('popstate')); }, `/work/items/${id}`);
+    await expect(page.getByLabel('Your question')).toHaveValue('');
+  }
+  await expect(happened).toHaveValue('');
 });
 
 /** Opens the form that records a value, on a document's Extended view, with one kind of value chosen. */

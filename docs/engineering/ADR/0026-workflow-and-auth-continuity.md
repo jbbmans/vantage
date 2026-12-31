@@ -38,6 +38,11 @@ made anew.
 - A fingerprint establishes retry identity, not truth of the financial observation. HMAC seals establish local tamper evidence, not protection from an administrator controlling both records and keys.
 - Batch work is intentionally partial rather than one all-or-nothing transaction. An infrastructure failure returns an error; retrying the same request safely recognizes earlier committed cases.
 - Temporary browser drafts still clear at sign-out. The warning now says so, and retains a server expiry that arrived before the guard mounted. Recovery must not be achieved by silently extending local retention of personnel text.
+- Added 31 December 2026: what is typed into a form on a page and not sent stays while the person opens another page and
+  comes back. It is held in the memory of the open page and nowhere else (src/lib/drafts.ts), so nothing more is kept by
+  the browser: a reload, a closed tab, a sign-out, a session that ended or another person signing in loses it, as before.
+  It covers what was done on a document and an entry in its history, the discussion on a record, a message on a
+  correspondence thread, and a support request with its replies.
 - Migration 034 is additive. Rollback to a build limited to schema 033 requires the pre-upgrade backup and the matching older build; do not hand-edit schema metadata or drop tables on the live database.
 - No direct write-back to DAI, GCSS-MC or other authoritative finance systems is introduced.
 

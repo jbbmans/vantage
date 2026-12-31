@@ -9,7 +9,8 @@ import { Table, useParam } from '@/components/common';
 import { useIdentity } from '@/lib/queries';
 import * as api from '@/lib/api';
 import { readFailed } from '@/lib/loadState';
-import { useNow } from '@/lib/useAct';
+import { emptied } from '@/lib/useAct';
+import { useKept } from '@/lib/useKept';
 import { cn, humanize, timeAgo } from '@/lib/utils';
 import type { SupportMessage } from '../../shared/api/support';
 
@@ -68,24 +69,29 @@ function SupportHome() {
   );
 }
 
+/** What it is about and whom it goes to go with the words. */
+const blankRequest = () => ({ subject: '', body: '', category: 'other', unit_id: '__instance' });
+const requestWorded = (f: ReturnType<typeof blankRequest>) => Boolean(f.subject || f.body);
+
 function NewRequest({ units }: { units: Array<{ unit_id: string; unit_name: string; unit_short: string | null }> }) {
   const toast = useToast(); const qc = useQueryClient(); const navigate = useNavigate();
-  const [form, setForm] = useState({ subject: '', body: '', category: 'other', unit_id: '__instance' });
+  const [form, set] = useKept('support', '', blankRequest, requestWorded);
   const [busy, setBusy] = useState(false); const [errors, setErrors] = useState<Record<string, string>>({});
   const send = async () => {
     setBusy(true); setErrors({});
     try {
       const ticket = await api.raiseSupportTicket({ subject: form.subject, body: form.body, category: form.category, unit_id: form.unit_id === '__instance' ? null : form.unit_id });
+      set((now) => ({ subject: emptied(form.subject)(now.subject), body: emptied(form.body)(now.body) }));
       qc.invalidateQueries({ queryKey: ['support'] }); toast.success('Request sent.'); navigate(`/support/${ticket.id}`);
     } catch (e: any) { setErrors(e?.fieldErrors || {}); toast.error(api.errorText(e)); } finally { setBusy(false); }
   };
   return (
     <Panel title="New request" className="lg:col-span-1">
       <div className="space-y-3">
-        <Field label="What is wrong" error={errors.subject}><Input maxLength={200} value={form.subject} onChange={(e) => setForm({ ...form, subject: e.target.value })} /></Field>
-        <Field label="About"><Select value={form.category} onValueChange={(category) => setForm({ ...form, category })} options={CATEGORIES} /></Field>
-        {units.length > 0 && <Field label="Send to" hint="who answers it"><Select value={form.unit_id} onValueChange={(unit_id) => setForm({ ...form, unit_id })} options={[{ value: '__instance', label: 'The people who run Vantage' }, ...units.map((u) => ({ value: u.unit_id, label: `${u.unit_short || u.unit_name} support staff` }))]} /></Field>}
-        <Field label="What happened" hint="what you tried, and what it said" error={errors.body}><Textarea rows={5} maxLength={8000} value={form.body} onChange={(e) => setForm({ ...form, body: e.target.value })} /></Field>
+        <Field label="What is wrong" error={errors.subject}><Input maxLength={200} value={form.subject} onChange={(e) => set({ subject: e.target.value })} /></Field>
+        <Field label="About"><Select value={form.category} onValueChange={(category) => set({ category })} options={CATEGORIES} /></Field>
+        {units.length > 0 && <Field label="Send to" hint="who answers it"><Select value={form.unit_id} onValueChange={(unit_id) => set({ unit_id })} options={[{ value: '__instance', label: 'The people who run Vantage' }, ...units.map((u) => ({ value: u.unit_id, label: `${u.unit_short || u.unit_name} support staff` }))]} /></Field>}
+        <Field label="What happened" hint="what you tried, and what it said" error={errors.body}><Textarea rows={5} maxLength={8000} value={form.body} onChange={(e) => set({ body: e.target.value })} /></Field>
         <Button variant="primary" className="w-full" onClick={send} loading={busy} disabled={!form.subject.trim() || !form.body.trim()}><Send className="h-4 w-4" />Send request</Button>
         <p className="text-xs text-ink-3">Nobody who answers will ever ask for your password.</p>
       </div>
@@ -93,11 +99,14 @@ function NewRequest({ units }: { units: Array<{ unit_id: string; unit_name: stri
   );
 }
 
+/** Whether it is an internal note goes with the words: a note must never come back as a reply. */
+const blankReply = () => ({ reply: '', internal: false });
+const replyWorded = (f: ReturnType<typeof blankReply>) => Boolean(f.reply);
+
 function TicketView({ id }: { id: string }) {
   const toast = useToast(); const qc = useQueryClient(); const { data: identity } = useIdentity();
   const { data, isPending, error, refetch } = useQuery({ queryKey: ['support', 'ticket', id], queryFn: () => api.supportTicket(id) });
-  const [reply, setReply] = useState(''); const [internal, setInternal] = useState(false); const [busy, setBusy] = useState(false);
-  const typed = useNow(reply);
+  const [{ reply, internal }, set] = useKept('ticket', id, blankReply, replyWorded); const [busy, setBusy] = useState(false);
   if (isPending) return <div className="page page-narrow"><Skeleton className="h-64" /></div>;
   if (readFailed({ data, error }) || !data) return <PageFailure className="page page-narrow" error={error} onRetry={() => refetch()} what="This request" missing="This request is not available" back={<Link className="link" to="/support">All requests</Link>} />;
 
@@ -112,7 +121,7 @@ function TicketView({ id }: { id: string }) {
   // Words typed since stay, and so does whether they are an internal note: they must not turn into a reply on the way.
   const send = async () => {
     setBusy(true);
-    try { await api.replySupportTicket(id, { body: reply, internal }); if (typed() === reply) { setReply(''); setInternal(false); } changed(); toast.success(internal ? 'Note added.' : 'Reply sent.'); }
+    try { await api.replySupportTicket(id, { body: reply, internal }); set((now) => (now.reply === reply ? blankReply() : {})); changed(); toast.success(internal ? 'Note added.' : 'Reply sent.'); }
     catch (e) { toast.error(api.errorText(e)); } finally { setBusy(false); }
   };
   const author = (m: SupportMessage) => (m.author_id ? (m.author_id === me ? 'You' : `${m.first_name} ${m.last_name}`) : ticket.requester_name || ticket.requester_email || 'Someone signed out');
@@ -139,8 +148,8 @@ function TicketView({ id }: { id: string }) {
           {ticket.state === 'closed' && !works ? <p className="text-sm text-ink-3">This request is closed. <Link className="link" to="/support">Raise a new one</Link> if you still need help.</p> : (
             <Panel title={internal ? 'Internal note' : 'Reply'}>
               <div className="space-y-3">
-                <Textarea aria-label={internal ? 'Internal note' : 'Your reply'} rows={4} maxLength={8000} value={reply} onChange={(e) => setReply(e.target.value)} />
-                {works && <Switch checked={internal} onChange={setInternal} label="Internal note" description="Only the people who work the queue see it." />}
+                <Textarea aria-label={internal ? 'Internal note' : 'Your reply'} rows={4} maxLength={8000} value={reply} onChange={(e) => set({ reply: e.target.value })} />
+                {works && <Switch checked={internal} onChange={(v) => set({ internal: v })} label="Internal note" description="Only the people who work the queue see it." />}
                 {mine && ticket.state === 'resolved' && <p className="text-xs text-ink-3">Replying reopens it.</p>}
                 <div className="flex justify-end"><Button variant="primary" onClick={send} loading={busy} disabled={!reply.trim()}><Send className="h-4 w-4" />{internal ? 'Add note' : 'Send reply'}</Button></div>
               </div>

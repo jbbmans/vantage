@@ -4,8 +4,13 @@ import { Button, Textarea } from '@/components/ui/primitives';
 import { PersonPicker } from '@/components/PersonPicker';
 import * as api from '@/lib/api';
 import { emptied } from '@/lib/useAct';
+import { useKept } from '@/lib/useKept';
 import { COMMENT_MAX, REQUEST_MAX, type Speaker } from '../../../shared/workflowMessages';
 import { Count, sendKey, toldLine, type Mode, type Refresh, type Say } from './shared';
+
+/** Which of a remark, a question or a review it is, null until one is chosen, and who is asked, go with the words. */
+const blank = () => ({ chosen: null as Mode | null, draft: '', person: null as Speaker | null });
+const worded = (f: ReturnType<typeof blank>) => Boolean(f.draft);
 
 export function Composer({ host, modes, privateNow, between, say, refresh, textarea }: {
   host: api.DiscussionHost;
@@ -14,9 +19,9 @@ export function Composer({ host, modes, privateNow, between, say, refresh, texta
   textarea: React.MutableRefObject<HTMLTextAreaElement | null>;
 }) {
   const uid = useId();
-  const [mode, setMode] = useState<Mode>(modes[0].value);
-  const [draft, setDraft] = useState('');
-  const [person, setPerson] = useState<Speaker | null>(null);
+  const table = host.kind === 'record' ? host.table : 'work_items';
+  const [{ chosen, draft, person }, set] = useKept('remark', `${table}.${host.id}`, blank, worded);
+  const mode = chosen ?? modes[0].value;
   const [picking, setPicking] = useState(false);
   const [naming, setNaming] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -26,7 +31,6 @@ export function Composer({ host, modes, privateNow, between, say, refresh, texta
   const max = asking ? REQUEST_MAX : COMMENT_MAX;
   const body = draft.trim();
   const over = body.length > max;
-  const table = host.kind === 'record' ? host.table : 'work_items';
 
   const focusText = (caret?: number) => requestAnimationFrame(() => {
     const el = textarea.current;
@@ -43,7 +47,7 @@ export function Composer({ host, modes, privateNow, between, say, refresh, texta
     const before = draft.slice(0, start);
     const after = draft.slice(end);
     const insert = `${before && !/\s$/.test(before) ? ' ' : ''}@${p.username}${/^\s/.test(after) ? '' : ' '}`;
-    setDraft(before + insert + after);
+    set({ draft: before + insert + after });
     setNaming(false);
     say(`Added @${p.username}. ${p.name} is told when you post.`);
     focusText(before.length + insert.length);
@@ -59,13 +63,12 @@ export function Composer({ host, modes, privateNow, between, say, refresh, texta
       if (!asking) {
         if (host.kind !== 'record') return;
         const res = await api.addComment(host.table, host.id, body);
-        setDraft(emptied(draft));
+        set((now) => ({ draft: emptied(draft)(now.draft) }));
         say(toldLine('Posted.', res));
         refresh();
       } else {
         await api.askRequest(host, { kind: mode, addressee_id: person!.id, body });
-        setDraft(emptied(draft));
-        setPerson((now) => (now === person ? null : now));
+        set((now) => ({ draft: emptied(draft)(now.draft), person: now.person === person ? null : now.person }));
         say(`Asked ${person!.name}. They are told, and their answer will show here.`);
         refresh(true);
       }
@@ -96,10 +99,12 @@ export function Composer({ host, modes, privateNow, between, say, refresh, texta
                 <label key={m.value} className="relative">
                   <input type="radio" name={`${uid}-mode`} value={m.value} checked={mode === m.value} className="peer sr-only"
                     onChange={() => {
-                      setMode(m.value); setError(null); setNaming(false);
+                      setError(null); setNaming(false);
                       // On a duty a review goes to fewer people than a question, never to its Marine, so whoever was
                       // chosen is chosen again from those who may review it.
-                      if (table === 'duties' && m.value === 'review_request') { setPerson(null); setPicking(false); }
+                      const again = table === 'duties' && m.value === 'review_request';
+                      set({ chosen: m.value, ...(again ? { person: null } : {}) });
+                      if (again) setPicking(false);
                     }} />
                   <span className="tap inline-flex cursor-pointer items-center gap-1.5 rounded-lg px-3 py-1.5 text-sm font-medium text-ink-2 ring-1 ring-inset ring-line transition-colors hover:bg-surface-2 hover:text-ink peer-checked:bg-accent-soft peer-checked:text-accent peer-checked:ring-accent/30 peer-focus-visible:shadow-[0_0_0_2px_rgb(var(--surface)),0_0_0_4px_rgb(var(--accent)/.6)]">
                     <ModeIcon className="h-3.5 w-3.5" aria-hidden />{m.label}
@@ -119,7 +124,7 @@ export function Composer({ host, modes, privateNow, between, say, refresh, texta
         </p>
       ) : (
         <PersonPicker host={host} kind={mode} label="Ask whom" hint={askHint} autoFocus={picking} inputRef={picker}
-          onChoose={(p) => { setPerson(p); setPicking(false); setError(null); focusText(); }}
+          onChoose={(p) => { set({ person: p }); setPicking(false); setError(null); focusText(); }}
           onCancel={person ? () => { setPicking(false); focusText(); } : undefined} />
       ))}
 
@@ -129,7 +134,7 @@ export function Composer({ host, modes, privateNow, between, say, refresh, texta
         id={`${uid}-text`}
         rows={3}
         value={draft}
-        onChange={(e) => { setDraft(e.target.value); if (error) setError(null); }}
+        onChange={(e) => { set({ draft: e.target.value }); if (error) setError(null); }}
         placeholder={placeholder}
         aria-describedby={`${uid}-count ${uid}-where${error ? ` ${uid}-error` : ''}`}
         aria-invalid={over || undefined}

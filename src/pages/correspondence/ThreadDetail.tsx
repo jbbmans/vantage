@@ -10,10 +10,15 @@ import { AiAction, AiResult } from '@/components/AiPanel';
 import { useThread, invalidateCorrespondence } from '@/lib/queries';
 import * as api from '@/lib/api';
 import { readFailed } from '@/lib/loadState';
+import { emptied } from '@/lib/useAct';
+import { useKept } from '@/lib/useKept';
 import { cn } from '@/lib/utils';
 import { documentNumber } from '../../../shared/documentName';
 import { MESSAGE_TEXT_MAX, THREAD_MOVES } from '../../../shared/api/correspondence';
 import { CONTACT_HIDDEN, STATES, STATE_LABEL, STATE_MEANING, STATE_TONE, type State } from './states';
+
+const blank = () => ({ reply: '' });
+const worded = (f: ReturnType<typeof blank>) => Boolean(f.reply);
 
 export function ThreadDetail({ id, onClose }: { id: string | null; onClose: () => void }) {
   const toast = useToast();
@@ -21,7 +26,7 @@ export function ThreadDetail({ id, onClose }: { id: string | null; onClose: () =
   const detail = useThread(id);
   const fileRef = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState(false);
-  const [reply, setReply] = useState('');
+  const [{ reply }, set] = useKept('thread', id ?? '', blank, worded);
   const [aiOut, setAiOut] = useState<{ output: Record<string, unknown>; meta: { model: string; tokens: number } } | null>(null);
 
   // A later read refused, or answered that it is gone, closes the thread; any other failure leaves it as it was.
@@ -59,7 +64,7 @@ export function ThreadDetail({ id, onClose }: { id: string | null; onClose: () =
     try {
       await api.addThreadMessage(thread.id, { direction: 'outbound', subject: thread.subject, body_text: reply });
       // Only what was sent is cleared: the box can be typed in while it is recorded.
-      setReply((now) => (now === reply ? '' : now));
+      set((now) => ({ reply: emptied(reply)(now.reply) }));
       setAiOut((now) => (now === aiOut ? null : now));
       invalidateCorrespondence(qc, thread.id);
       toast.success('Message recorded. Vantage records what you sent; it does not send it for you.');
@@ -124,7 +129,7 @@ export function ThreadDetail({ id, onClose }: { id: string | null; onClose: () =
           {canEdit && (
             <Panel title="Record what you sent" subtitle="Vantage keeps the record; it does not send mail on your behalf">
               <div className="space-y-3">
-                <Textarea rows={4} value={reply} maxLength={MESSAGE_TEXT_MAX} onChange={(e) => setReply(e.target.value)} placeholder="What you wrote, or the facts you want drafted into a request." />
+                <Textarea rows={4} value={reply} maxLength={MESSAGE_TEXT_MAX} onChange={(e) => set({ reply: e.target.value })} placeholder="What you wrote, or the facts you want drafted into a request." />
                 <div className="flex flex-wrap items-center gap-2">
                   <Button variant="primary" size="sm" loading={busy} disabled={!reply.trim()} onClick={send}><Send className="h-3.5 w-3.5" />Record message</Button>
                   <AiAction
@@ -140,7 +145,7 @@ export function ThreadDetail({ id, onClose }: { id: string | null; onClose: () =
                   <div className="space-y-2">
                     <AiResult output={aiOut.output} meta={aiOut.meta} primaryKey="draft" />
                     {typeof aiOut.output.draft === 'string' && (
-                      <Button size="xs" variant="soft" onClick={() => setReply(String(aiOut.output.draft))}>Use this draft</Button>
+                      <Button size="xs" variant="soft" onClick={() => set({ reply: String(aiOut.output.draft) })}>Use this draft</Button>
                     )}
                   </div>
                 )}

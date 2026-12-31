@@ -301,6 +301,12 @@ test('words typed on one thread stay with it, and another thread opens with an e
   const words = async (id: string) => (await (await page.request.get(`/api/correspondence/threads/${id}`)).json()).messages.map((m: { body_text: string }) => m.body_text);
   expect(await words(secondId)).toEqual(['Asked for the receiving report']);
   expect(await words(firstId)).toEqual([]);
+
+  // Back on the first thread, what was being written there is still in its box, and what was recorded on the other is not.
+  await page.keyboard.press('Escape');
+  await page.getByRole('textbox', { name: 'Search', exact: true }).fill(first);
+  await page.getByRole('button', { name: new RegExp(first) }).click();
+  await expect(drawer.getByPlaceholder(WHAT_YOU_WROTE)).toHaveValue('Vendor says the invoice is disputed');
 });
 
 test('a thread that cannot be read says why, and one that failed to load can be tried again', async ({ page }) => {

@@ -40,6 +40,14 @@ test('a Marine asks a person, the owner answers, and the Marine reads the answer
   const owner = await (await browser.newContext()).newPage();
   await loginAs(owner, OPERATOR.username);
   await owner.goto(url);
+  // A note half written is there after a look at the queue, and it is still a note: it must not go to the Marine as a reply.
+  await owner.getByRole('switch', { name: /Internal note/ }).click();
+  await owner.getByRole('textbox', { name: 'Internal note' }).fill('The export job ran out of memory.');
+  await owner.getByRole('link', { name: 'All requests' }).click();
+  await expect(owner.getByRole('heading', { name: 'Support', level: 1 })).toBeVisible();
+  await owner.goBack();
+  await expect(owner.getByRole('textbox', { name: 'Internal note' })).toHaveValue('The export job ran out of memory.');
+  await owner.getByRole('switch', { name: /Internal note/ }).click();
   await owner.getByLabel('Your reply').fill('Try again now; the export job was stuck.');
   await owner.getByRole('button', { name: 'Send reply' }).click();
   await expect(owner.getByRole('status').filter({ hasText: 'Reply sent.' })).toBeVisible();
