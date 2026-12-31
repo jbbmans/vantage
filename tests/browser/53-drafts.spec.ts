@@ -821,6 +821,28 @@ test('an entry being worded keeps its words when the page is left by the menu, a
   await page.goBack();
   await expect(wording).toHaveValue('Recovered it in June.');
   await expect(save).toBeDisabled();
+
+  // Worded and kept in the record from another window meanwhile, saving is refused, and what is read here from then on is
+  // what was kept, not the words typed here.
+  const title = page.getByLabel('Title', { exact: true });
+  await title.fill(`${entry} recovered`);
+  await wording.fill('Recovered a double payment in July.');
+  await lookAway(async () => {
+    await wordElsewhere('Recovered it in June, and closed the line.');
+    const [{ id: draft }] = await (await page.request.get('/api/record/drafts', { headers: H })).json() as { id: string }[];
+    const kept = await page.request.post(`/api/record/drafts/${draft}/save`, { headers: H });
+    expect(kept.ok(), await kept.text()).toBeTruthy();
+  });
+  await save.click();
+  await expect(page.getByRole('alert').filter({ hasText: 'This draft is already in your record.' })).toBeVisible();
+  const reads = async () => {
+    await expect(page.getByRole('note').filter({ hasText: 'this draft is what was kept' })).toBeVisible();
+    await expect(wording).toHaveValue('Recovered it in June, and closed the line.');
+    await expect(title).toHaveValue(entry);
+  };
+  await reads();
+  await lookAway();
+  await reads();
 });
 
 test('an entry someone saved meanwhile shows its newest version once a one-press tag is refused, and the next press tags it', async ({ page }) => {

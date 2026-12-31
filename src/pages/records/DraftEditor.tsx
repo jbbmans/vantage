@@ -53,7 +53,8 @@ export function DraftEditor({ draft, onUnsaved, leaving, onStay, onLeave, onAway
     // Where the title is as it was, a space being typed at its end stays.
     set({ from: draft, ...(titled === wasTitled && nowTitled !== wasTitled ? { title: draft.title } : {}), ...(wording === was.wording ? { wording: draft.wording } : {}) });
   }, [draft, title, wording, from, unanswered, set]);
-  // Kept, it is an entry in the record and is changed there (ADR-0030): this is what was kept, to read.
+  // Kept, it is an entry in the record and is changed there (ADR-0030): this is what was kept, to read,
+  // and not words typed here that were never saved.
   const kept = Boolean(draft.activity_id);
   const stored = from.version > draft.version ? from : draft;
   const dirty = !kept && (title.trim() !== stored.title.trim() || wording !== stored.wording);
@@ -102,7 +103,7 @@ export function DraftEditor({ draft, onUnsaved, leaving, onStay, onLeave, onAway
     <section ref={form} className="card p-4 sm:p-5" aria-labelledby="entry-draft-heading">
       <h2 id="entry-draft-heading" data-editor-heading tabIndex={-1} className="mb-3 text-base font-semibold text-ink focus:outline-none">Entry from your work</h2>
       {kept && <p role="note" className="mb-3 rounded-md border border-line bg-surface-2 px-3 py-2 text-xs text-ink-2">This is in your record now. Change the entry there; this draft is what was kept.</p>}
-      <Field label="Title" error={errors.title}><Input value={title} readOnly={kept} onChange={(e) => set({ title: e.target.value })} /></Field>
+      <Field label="Title" error={errors.title}><Input value={kept ? draft.title : title} readOnly={kept} onChange={(e) => set({ title: e.target.value })} /></Field>
       <div className="mt-4">
         <h3 className="text-sm font-semibold text-ink">Facts from your recorded work</h3>
         <p className="text-xs text-ink-3">Taken from your own entries. These are not edited here; each points to the entry it came from.</p>
@@ -115,7 +116,7 @@ export function DraftEditor({ draft, onUnsaved, leaving, onStay, onLeave, onAway
       </div>
       <div className="mt-4">
         <Field label="Wording" error={errors.wording} hint={stored.wording_source === 'template' && !dirty ? 'Suggested wording assembled from the facts above. Edit it before you use it.' : stored.wording_source === 'ai' ? 'An AI draft. Check every word against the facts.' : 'Your wording.'}>
-          <Textarea rows={5} value={wording} readOnly={kept} onChange={(e) => set({ wording: e.target.value })} />
+          <Textarea rows={5} value={kept ? draft.wording : wording} readOnly={kept} onChange={(e) => set({ wording: e.target.value })} />
         </Field>
       </div>
       <div className="mt-4 flex flex-wrap items-center justify-between gap-2">
