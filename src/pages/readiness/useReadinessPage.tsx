@@ -2,6 +2,7 @@ import { useMemo, useRef, useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useToast } from '@/components/ui/toast';
 import { useRefusal } from '@/components/ui/primitives';
+import { PartFailed } from '@/components/Failed';
 import { keys, useFitnessReports, useOwnActivities, useReadiness, useTrack } from '@/lib/queries';
 import * as api from '@/lib/api';
 import { recommend, EFFORT_ORDER } from '../../../shared/jepes';
@@ -77,7 +78,7 @@ export function useReadinessPage() {
   // Entries that could not load are said to be missing, never read as none logged.
   const cut = own && own.total > own.rows.length
     ? <p className="mb-3 text-xs text-warn">Counting {formatNumber(own.rows.length)} of your {formatNumber(own.total)} entries: the rest are past this Unit Instance’s per-person limit.</p>
-    : !own && ownList.isError ? <p role="alert" className="mb-3 text-xs text-bad">Your entries could not load, so nothing here counts them. {api.errorText(ownList.error)}</p>
+    : !own && ownList.isError ? <PartFailed className="mb-3" error={ownList.error} what="Your entries" so="nothing here counts them" retry={() => void ownList.refetch()} />
       : null;
   // An entry keeps the area name of the track it was logged under; JEPES balance reads each by its JEPES name.
   const stats = useMemo(() => ({ total: mine.length, withOutcome: mine.filter((a) => hasOutcome(a.result)).length, thinAreas: areaBalance(mine.map((a) => ({ ...a, eval_area: areaAmong(a.eval_area, areasFor('jepes')) })) as never, areasFor('jepes')).filter((b) => b.count === 0).map((b) => b.area) }), [mine]);

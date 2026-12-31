@@ -7,6 +7,7 @@ import { useToast } from '@/components/ui/toast';
 import { Table } from '@/components/common';
 import { QueryFailure } from '@/components/QueryFailure';
 import { OnlyItsRecord } from '@/components/ModuleGate';
+import { RefreshFailed } from '@/components/PagedList';
 import { useModulesOff } from '@/lib/useNav';
 import { TimeframeText } from '@/components/Timeframe';
 import RecordImportDialog from '@/components/RecordImportDialog';
@@ -110,6 +111,7 @@ export default function Duty() {
         <div {...panel}><QueryFailure error={queue.error} what="Duty waiting for your review" onRetry={() => queue.refetch()} /></div>
       ) : (
         <div ref={queueRegion} tabIndex={-1} {...panel} className="card outline-none" style={{ overflow: 'hidden' }}>
+          <RefreshFailed list={queue} className="border-b border-line px-5 py-2" />
           {(queueChoices.length > 1 || queueUnit) && (
             <div className="border-b border-line px-5 py-3">
               <Field label="Unit" className="sm:max-w-xs">
@@ -149,7 +151,7 @@ export default function Duty() {
       )) : list.isPending ? <div {...panel}><Skeleton className="h-48" /></div> : list.isError && !list.data ? (
         <div {...panel}><QueryFailure error={list.error} what={TAB_CAPTION[listWho]} onRetry={() => list.refetch()} /></div>
       ) : rows.length === 0 && !list.hasNextPage ? (
-        <div {...panel} className="card">{filtered ? (
+        <div {...panel} className="card"><RefreshFailed list={list} className="border-b border-line px-5 py-2" />{filtered ? (
           <EmptyState icon={SearchX} title="No duty matches" description="Nothing in this list is in that period, unit or status. Widen what it shows."
             action={<Button onClick={clearFilters}>Show all</Button>} />
         ) : (
@@ -159,7 +161,7 @@ export default function Duty() {
         )}</div>
       ) : (
         <div {...panel} className="card" style={{ overflow: 'hidden' }}>
-          {list.isRefetchError && <p className="border-b border-line px-5 py-2 text-xs text-warn" role="alert">The last refresh failed, so this list may be out of date. {api.errorText(list.error)}</p>}
+          <RefreshFailed list={list} className="border-b border-line px-5 py-2" />
           <Table label={TAB_CAPTION[listWho]} minWidth={760} head={<><th scope="col" className="w-44">When</th><th scope="col">Duty</th><th scope="col" className="w-20 text-right">Hours</th><th scope="col" className="w-24 text-right">Calculated</th><th scope="col" className="w-24 text-right">Approved</th><th scope="col" className="w-28">Status</th><th scope="col" className="w-44"><span className="sr-only">Actions</span></th></>}>
             {rows.map((r) => <DutyTableRow key={r.id} row={r} me={me} identity={identity} onView={onView} onEdit={onEdit} onDelete={onDelete} />)}
           </Table>

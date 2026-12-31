@@ -5,6 +5,7 @@ import { Badge, Button, EmptyState, Field, Input, Select, Skeleton } from '@/com
 import { useToast } from '@/components/ui/toast';
 import { withSudo } from '@/components/SudoDialog';
 import { Table, useParam } from '@/components/common';
+import { RefreshFailed } from '@/components/PagedList';
 import { QueryFailure } from '@/components/QueryFailure';
 import { PersonChip, ShowOnlyPerson, personNamed } from '@/components/PersonFilter';
 import { useFocusWhenShown } from '@/lib/keyboard';
@@ -140,7 +141,7 @@ export default function AuditTrail({ queryKey, load, exportUrl, fileStem = 'vant
         </span>
       </div>
       {chain && !chain.ok && <p className="mb-3 text-sm text-bad">{chain.reason}. {units ? 'Tell Vantage support: the trail is kept for every Unit Instance at once.' : 'Restore from a backup taken before that point and investigate.'}</p>}
-      {trail.isRefetchError && <p className="mb-2 text-xs text-warn" role="alert">The last refresh failed, so this list may be out of date. {api.errorText(trail.error)}</p>}
+      <RefreshFailed list={trail} />
       <div className="card" style={{ overflow: 'hidden' }}>
         {!rows.length ? <EmptyState title="Nothing matches" description={!filtered ? empty : person && !Object.values(filter).some(Boolean) ? 'No entry in this trail is by or about this person.' : 'Try a wider date range, another category or another action.'} /> : (
           <Table label={label} minWidth={oneUnit ? 760 : 900} head={<><th className="w-14">#</th><th className="w-40">When</th><th className="w-36">Actor</th><th className="w-44">Action and category</th><th className="w-32">Subject</th>{!oneUnit && <th className="w-28">Unit</th>}<th>Detail</th>{!oneUnit && <th className="w-28">IP</th>}</>}>

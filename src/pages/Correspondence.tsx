@@ -5,6 +5,7 @@ import { Button, Input, Select, Field, EmptyState, Skeleton, Tabs } from '@/comp
 import { useToast } from '@/components/ui/toast';
 import { PageShell, useParam } from '@/components/common';
 import { OnlyItsRecord } from '@/components/ModuleGate';
+import { EmptyList, RefreshFailed } from '@/components/PagedList';
 import { useModulesOff } from '@/lib/useNav';
 import { useIdentity, useContacts, useThreadPages, correspondenceKeys } from '@/lib/queries';
 import * as api from '@/lib/api';
@@ -139,7 +140,7 @@ export default function Correspondence({ embedded }: { embedded?: boolean } = {}
               <EmptyState icon={ShieldAlert} title="Correspondence could not load" description={api.errorText(threads.error)} action={<Button size="sm" onClick={() => threads.refetch()}>Try again</Button>} />
             </div>
           ) : rows.length === 0 && !threads.hasNextPage ? (
-            <div className="card">
+            <EmptyList list={threads}>
               {filtered ? (
                 <EmptyState icon={SearchIcon} title="Nothing matches those filters" description="Try another subject, or loosen a filter." action={<Button onClick={clearFilters}>Clear filters</Button>} />
               ) : (
@@ -150,10 +151,10 @@ export default function Correspondence({ embedded }: { embedded?: boolean } = {}
                   action={<Button variant="primary" onClick={() => setComposing(true)}><MailPlus className="h-4 w-4" />New thread</Button>}
                 />
               )}
-            </div>
+            </EmptyList>
           ) : (
             <>
-              {threads.isRefetchError && <p className="mb-2 text-xs text-warn" role="alert">The last refresh failed, so this list may be out of date. {api.errorText(threads.error)}</p>}
+              <RefreshFailed list={threads} />
               <ul className={cn('space-y-2 transition-opacity', busy && 'opacity-60')} aria-busy={busy || undefined}>
                 {rows.map((t) => <ThreadRow key={t.id} thread={t} today={today} onOpen={() => setOpenId(t.id)} />)}
               </ul>

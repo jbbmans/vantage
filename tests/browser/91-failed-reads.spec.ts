@@ -406,6 +406,14 @@ test('fitness reports that could not load are asked for again, on the Marine’s
   }
 });
 
+test('Readiness asks again for the entries it could not read, and says nothing is counted until then', async ({ page }) => {
+  await registerAs(page, unique('evidence'), { rank_id: 'SSgt' });
+  await secondRead(page, {
+    read: '/api/record/lists/activities/own', failed: 'Your entries could not load, so nothing here counts them.', never: [/^Section D: /],
+    open: () => page.goto('/career/readiness'), right: () => page.getByRole('heading', { level: 3, name: /^Section D: / }),
+  });
+});
+
 test('both consoles offer a failed read again where it stands', async ({ page }) => {
   test.setTimeout(120_000);
   await loginAs(page, OPERATOR.username);
@@ -500,26 +508,20 @@ test('the Report library says when the Marines or the error reports to choose fr
   expect(reg.ok(), await reg.text()).toBeTruthy();
   await loginAs(page, OPERATOR.username);
   await joinUnit(page.request, request);
-  const people = await failRead(page, '/api/org/team');
+  await secondRead(page, {
+    read: '/api/org/team', failed: 'Your Marines could not load, so a report about one of them is not offered.', never: [],
+    open: () => page.goto('/reports/library?type=individual'),
+    right: () => page.getByRole('tablist', { name: 'Whom the report is about' }).getByRole('tab', { name: 'A Marine' }),
+  });
   const reports = await failRead(page, '/api/error-reports/choices');
-  const noMarines = page.getByText('Your Marines could not load, so a report about one of them is not offered.');
-  const noReports = page.getByText('The error reports could not load.');
-  await page.goto('/reports/library?type=individual');
-  await expect(noMarines).toBeVisible();
   await page.goto('/reports/library?type=comparison&subject=unit&unit_id=G8');
-  await expect(noReports).toBeVisible();
+  const failed = page.getByRole('alert').filter({ hasText: 'The error reports could not load.' });
+  await expect(failed).toBeVisible();
   await expect(page.getByText('This unit has filed no error report yet.')).toHaveCount(0);
-  people(); reports();
-  // The field is drawn before its reports are read, so the answer is waited for.
-  const read = page.waitForResponse((r) => new URL(r.url()).pathname === '/api/error-reports/choices' && r.ok());
-  await page.reload();
-  await read;
-  await page.waitForLoadState('networkidle');
+  reports();
+  await page.locator('div').filter({ has: failed }).last().getByRole('button', { name: 'Try again', exact: true }).click();
+  await expect(failed).toHaveCount(0);
   await expect(page.getByRole('combobox', { name: 'Error report' })).toBeVisible();
-  await expect(noReports).toHaveCount(0);
-  await page.goto('/reports/library?type=individual');
-  await expect(page.getByRole('tablist', { name: 'Whom the report is about' }).getByRole('tab', { name: 'A Marine' }), 'offered once the Marines are read').toBeVisible();
-  await expect(noMarines).toHaveCount(0);
 });
 
 test('an entry that can take no more files does not ask for one', async ({ page, browser }) => {
@@ -543,4 +545,27 @@ test('an entry that can take no more files does not ask for one', async ({ page,
   await expect(page.getByText('No files yet.', { exact: true })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Add', exact: true })).toHaveCount(0);
   await lead.close();
+});
+
+test('a list with nothing in it that could not be read again says so beside it', async ({ page }) => {
+  await page.clock.install();
+  await registerAs(page, unique('nothing'));
+  const stale = page.getByRole('alert').filter({ hasText: 'The last refresh failed, so this list may be out of date.' });
+  for (const [path, read, none] of [
+    ['/record/duty', '/api/record/duty/list', 'No duty recorded'],
+    ['/notifications', '/api/me/notifications', 'No notices yet'],
+    ['/work/correspondence', '/api/correspondence/threads', 'No correspondence yet'],
+  ] as const) {
+    await page.goto(path);
+    await expect(page.getByText(none).first(), path).toBeVisible();
+    await expect(stale).toHaveCount(0);
+    const mend = await failRead(page, read);
+    const again = page.waitForResponse((r) => r.status() === 500);
+    await page.clock.fastForward('01:00');
+    await page.evaluate(() => { window.dispatchEvent(new Event('visibilitychange')); });
+    await again;
+    await expect(stale, path).toBeVisible();
+    await expect(page.getByText(none).first(), 'what was read stays').toBeVisible();
+    mend();
+  }
 });

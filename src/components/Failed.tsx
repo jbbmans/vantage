@@ -15,10 +15,15 @@ export function Failed({ error, retry }: { error: unknown; retry: () => void }) 
  * The same for one part of a page, or in a dialog: asked for again where it stands, with nothing else open or typed lost.
  * One that is gone, or not this person's to read, is not offered again.
  */
-export function PartFailed({ error, retry, what, className }: { error: unknown; retry: () => void; what?: string; className?: string }) {
+export function PartFailed({ error, retry, what, so, className }: {
+  error: unknown; retry: () => void; what?: string;
+  /** What is left out for as long as it is missing, after "could not load, so". */
+  so?: string;
+  className?: string;
+}) {
   return (
     <div className={cn('flex flex-wrap items-center gap-2', className)}>
-      <p role="alert" className="min-w-0 flex-1 text-sm text-bad">{what ? `${what} could not load. ` : ''}{errorText(error)}</p>
+      <p role="alert" className="min-w-0 flex-1 text-sm text-bad">{what ? `${what} could not load${so ? `, so ${so}` : ''}. ` : ''}{errorText(error)}</p>
       {!isWithdrawn(error) && <Button size="sm" onClick={retry}>Try again</Button>}
     </div>
   );

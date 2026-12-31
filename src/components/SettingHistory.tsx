@@ -5,6 +5,7 @@ import { Button, Field, Input, Skeleton, Textarea } from '@/components/ui/primit
 import { ConfirmDialog } from '@/components/ui/Dialog';
 import { useToast } from '@/components/ui/toast';
 import { Table } from '@/components/common';
+import { RefreshFailed } from '@/components/PagedList';
 import { withSudo } from '@/components/SudoDialog';
 import * as api from '@/lib/api';
 import { readFailed } from '@/lib/loadState';
@@ -162,7 +163,7 @@ export function HistoryTable({ label, queryKey, load, restore, showSetting = tru
   // What was read stays when a later page, or a read of it all again, cannot be had.
   if (readFailed(q) || !q.data) return <p className="text-sm text-bad">{api.errorText(q.error)} <Button size="xs" onClick={() => q.refetch()}>Retry</Button></p>;
   const changes = q.data.pages.flatMap((p) => p.changes);
-  if (!changes.length) return <p className="text-sm text-ink-3">No changes recorded yet.</p>;
+  if (!changes.length) return <><RefreshFailed list={q} /><p className="text-sm text-ink-3">No changes recorded yet.</p></>;
   const restorable = (c: SettingChange) => Boolean(restore && !c.itemId && mayRestore(restore.scope, c.setting, restore.holds));
   const offers = changes.some(restorable);
   const putBack = async () => {
@@ -179,6 +180,7 @@ export function HistoryTable({ label, queryKey, load, restore, showSetting = tru
   };
   return (
     <>
+      <RefreshFailed list={q} />
       <Table label={label} minWidth={showSetting ? 720 : 600} head={<><th className="w-32">When</th><th className="w-40">Who</th>{showSetting && <th className="w-40">Setting</th>}<th>Before</th><th>After</th>{offers && <th className="relative w-28"><span className="sr-only">Put back</span></th>}</>}>
         {changes.map((c) => {
           const detail = c.setting === 'metrics' ? metricsChanges(c.before, c.after) : [];

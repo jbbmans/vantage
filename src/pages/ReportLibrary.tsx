@@ -7,6 +7,7 @@ import { Dialog } from '@/components/ui/Dialog';
 import { useToast } from '@/components/ui/toast';
 import type { DownloadChoice } from '@/components/DownloadMenu';
 import { PageShell } from '@/components/common';
+import { PartFailed } from '@/components/Failed';
 import DateRangePicker from '@/components/DateRangePicker';
 import { can, useIdentity, useMetrics, useTeam } from '@/lib/queries';
 import { usePlace } from '@/lib/place';
@@ -88,7 +89,7 @@ export default function ReportLibrary() {
   const qc = useQueryClient();
   const { data: identity } = useIdentity();
   const metrics = useMetrics();
-  const { data: team, error: teamError } = useTeam(Boolean(identity?.canLead));
+  const team = useTeam(Boolean(identity?.canLead));
   const [search, setSearch] = useSearchParams();
   const initialType = isReportType(search.get('type')) ? (search.get('type') as ReportType) : 'individual';
   const [form, setForm] = useState<Params>(() => Object.fromEntries(search.entries()));
@@ -98,8 +99,8 @@ export default function ReportLibrary() {
   const [saving, setSaving] = useState(false);
 
   const units = useMemo(() => (identity?.views || []).filter((v) => v.level === 'full' || can(identity, PERMISSIONS.MANAGE_MEMBERS, v.id)), [identity]);
-  const marines = useMemo(() => (team?.roster || []).filter((p) => p.canOpen && p.id !== identity?.user.id)
-    .map((p) => ({ value: p.id, label: [p.rank_abbr, `${p.last_name}, ${p.first_name}`].filter(Boolean).join(' ') })), [team, identity]);
+  const marines = useMemo(() => (team.data?.roster || []).filter((p) => p.canOpen && p.id !== identity?.user.id)
+    .map((p) => ({ value: p.id, label: [p.rank_abbr, `${p.last_name}, ${p.first_name}`].filter(Boolean).join(' ') })), [team.data, identity]);
   const subjects = spec.subjects.filter((s) => (s === 'member' ? marines.length > 0 : s === 'unit' ? units.length > 0 : true));
   const startUnit = units.find((u) => u.id === identity?.defaultViewId)?.id ?? units[0]?.id ?? null;
   const chosen = withDefaults(form, spec, startUnit);
@@ -165,7 +166,7 @@ export default function ReportLibrary() {
                   }))} options={subjects.map((s) => ({ value: s, label: SUBJECT_LABEL[s] }))} />
                 </div>
               ) : null}
-              {spec.subjects.includes('member') && readFailed({ data: team, error: teamError }) ? <p role="alert" className="text-sm text-ink-2 sm:col-span-2 xl:col-span-3">Your Marines could not load, so a report about one of them is not offered. Reload the page to try again.</p> : null}
+              {spec.subjects.includes('member') && readFailed(team) && <PartFailed className="sm:col-span-2 xl:col-span-3" error={team.error} what="Your Marines" so="a report about one of them is not offered" retry={() => void team.refetch()} />}
               {f.subject === 'member' ? <Field label="Marine" error={fe.user_id}><Select value={f.user_id} onValueChange={(v) => setForm((p) => ({ ...p, user_id: v, unit_id: '' }))} options={marines} placeholder="Choose a Marine" /></Field> : null}
               {f.subject === 'unit' ? <Field label="Unit" hint="With the units beneath it" error={fe.unit_id}><Select value={f.unit_id} onValueChange={(v) => setForm((p) => ({ ...p, unit_id: v, error_type: '', snapshot: '', against: '' }))} options={units.map((u) => ({ value: u.id, label: `${' '.repeat(Math.min(u.depth, 4))}${u.short_name || u.name}` }))} placeholder="Choose a unit" /></Field> : null}
               {spec.filters.includes('period') ? (
@@ -185,7 +186,8 @@ export default function ReportLibrary() {
               {spec.filters.includes('overdue') ? <div className="self-end"><Switch checked={f.overdue === '1'} onChange={(v) => set('overdue', v ? '1' : '')} label="Only overdue documents" /></div> : null}
               {comparing ? (
                 <>
-                  <Field label="Error report" hint={readFailed(choices) ? 'The error reports could not load. Reload the page to try again.' : choices.data && !choices.data.types.length ? 'This unit has filed no error report yet.' : undefined}>
+                  {readFailed(choices) && <PartFailed className="sm:col-span-2 xl:col-span-3" error={choices.error} what="The error reports" retry={() => void choices.refetch()} />}
+                  <Field label="Error report" hint={choices.data && !choices.data.types.length ? 'This unit has filed no error report yet.' : undefined}>
                     <Select value={f.error_type} onValueChange={(v) => setForm((p) => ({ ...p, error_type: v, snapshot: '', against: '' }))} placeholder="Every series, in brief"
                       options={[{ value: '', label: 'Every series, in brief' }, ...(choices.data?.types || []).map((t) => ({ value: t.id, label: `${t.code} · ${t.name}` }))]} />
                   </Field>

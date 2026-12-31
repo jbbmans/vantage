@@ -4,6 +4,7 @@ import { useInfiniteQuery, useQueryClient } from '@tanstack/react-query';
 import { Bell, CheckCheck, CircleHelp, Settings2 } from 'lucide-react';
 import { PageHeader, Panel, Button, Badge, EmptyState, Select, Segmented, Skeleton, Tabs, TabPanel, type Tone } from '@/components/ui/primitives';
 import { useToast } from '@/components/ui/toast';
+import { EmptyList, RefreshFailed } from '@/components/PagedList';
 import { QueryFailure } from '@/components/QueryFailure';
 import { useParam } from '@/components/common';
 import { keys, useMyRequests, useNotifications } from '@/lib/queries';
@@ -173,10 +174,10 @@ function Notices() {
       ) : list.isError && !list.data ? (
         <QueryFailure error={list.error} onRetry={() => list.refetch()} what="Your notices" />
       ) : rows.length === 0 && !list.hasNextPage ? (
-        <div className="card"><EmptyState icon={Bell} title={empty.title} description={empty.description} /></div>
+        <EmptyList list={list}><EmptyState icon={Bell} title={empty.title} description={empty.description} /></EmptyList>
       ) : (
         <>
-          {list.isRefetchError && <p className="mb-2 text-xs text-warn" role="alert">The last refresh failed, so this list may be out of date. {api.errorText(list.error)}</p>}
+          <RefreshFailed list={list} />
           {rows.length > 0 && (
             <ul ref={listRef} tabIndex={-1} aria-label="Notices" className="card divide-y divide-line overflow-hidden focus:outline-none">
               {rows.map((n) => <NoticeItem key={n.id} n={n} onFollow={follow} onMarkRead={markOne} busy={marking === n.id} disabled={marking !== null} />)}

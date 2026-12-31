@@ -53,11 +53,13 @@ export function DrillDialog({ ask, q, onClose }: { ask: DrillAsk; q: api.ErrorCo
     firstNew.current = null;
     if (next.waiting()) body.current?.querySelectorAll<HTMLElement>('tbody > tr')[next.at]?.querySelector<HTMLElement>('summary')?.focus();
   }, [list.length]);
+  // Closed while a page is on its way, the watch ends with the dialog.
+  useEffect(() => () => { firstNew.current?.waiting(); }, []);
   const more = () => { firstNew.current?.waiting(); firstNew.current = { at: list.length, waiting: stillWaiting() }; void rows.fetchNextPage(); };
   return (
     <Dialog open onOpenChange={(o) => { if (!o) onClose(); }} size="xl" title={ask.title}
       description={d ? `${pluralFormatted(d.total, 'row')} · ${formatCents(d.cents)} · from ${earlier && d.before ? `${d.before.filename}, the report of ${day(d.before.as_of)}` : `${d.after.filename}, the report of ${day(d.after.as_of)}`}` : 'The rows this figure counts.'}>
-      {rows.isPending ? <Skeleton className="h-64" /> : !d ? <QueryFailure error={rows.error} what="These rows" className="py-2" /> : !list.length ? <p className="text-sm text-ink-3">No row is behind this figure.</p> : (
+      {rows.isPending ? <Skeleton className="h-64" /> : !d ? <QueryFailure error={rows.error} what="These rows" className="py-2" onRetry={() => void rows.refetch()} /> : !list.length ? <p className="text-sm text-ink-3">No row is behind this figure.</p> : (
         <div ref={body} className="space-y-2">
           <Table label={ask.title} minWidth={900} head={<>
             <th scope="col">Identifier</th><th scope="col">What</th><th scope="col">Owner</th><th scope="col">Status</th><th scope="col" className="text-right">Amount</th>
