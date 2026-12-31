@@ -56,6 +56,13 @@ test.describe('the public site', () => {
     await expect(sheet).toBeHidden();
     await expect(menu).toBeFocused();
 
+    // A press on the page beside the menu closes it, and does nothing else.
+    await menu.click();
+    const address = page.url();
+    await page.mouse.click(20, 500);
+    await expect(sheet).toBeHidden();
+    expect(page.url()).toBe(address);
+
     for (const size of [{ width: 640, height: 400 }, { width: 844, height: 390 }, { width: 360, height: 560 }]) {
       await page.setViewportSize(size);
       await menu.click();

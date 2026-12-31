@@ -134,6 +134,8 @@
 .ps-nav-menu summary { display: grid; place-items: center; width: 44px; height: 44px; border-radius: 8px; cursor: pointer; list-style: none; color: var(--ps-ink); }
 .ps-nav-menu summary::-webkit-details-marker { display: none; }
 .ps-nav-menu summary:hover, .ps-nav-menu[open] summary { background: var(--ps-soft); }
+/* While the menu is open its button reaches over the page behind it, so a press beside the menu closes it, with or without the script. */
+.ps-nav-menu[open] summary::before { content: ''; position: fixed; inset: 0; z-index: -1; cursor: default; }
 .ps-nav-sheet {
   position: absolute; right: 12px; top: calc(100% + 6px); z-index: 50; width: min(320px, calc(100vw - 24px)); padding: 8px;
   max-height: calc(100dvh - 80px); overflow-y: auto; overscroll-behavior: contain; /* the bar stays put, so a menu taller than the window scrolls inside itself */
