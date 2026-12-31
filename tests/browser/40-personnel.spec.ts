@@ -82,6 +82,11 @@ test('a leader sets a billet, supervisor and check-in, changes two Marines at on
   await selection.getByRole('button', { name: 'Change all 2' }).click();
   const bulk = page.getByRole('dialog', { name: 'Change 2 Marines' });
   await expect(bulk.getByRole('button', { name: 'Apply to 2' })).toBeDisabled();
+  // The line at the foot of the form stands beside no field, so it says what is missing.
+  await bulk.getByRole('combobox').first().click();
+  await page.getByRole('option', { name: 'Add a responsibility' }).click();
+  await bulk.getByRole('button', { name: 'Preview' }).click();
+  await expect(bulk.getByRole('alert')).toHaveText('Name the responsibility.');
   await bulk.getByRole('combobox').first().click();
   await page.getByRole('option', { name: 'Set the assignment end' }).click();
   await bulk.getByLabel('Date').fill('2027-09-30');
@@ -378,6 +383,8 @@ test('a move says the assignment dates stay behind, a bulk one offers only teams
   // Only the team beneath this view: the bulk change works inside the view it was opened on.
   await expect(page.getByRole('option')).toHaveText([`LT${tag}`]);
   await page.keyboard.press('Escape');
+  await bulk.getByRole('button', { name: 'Preview' }).click();
+  await expect(bulk.getByRole('alert')).toHaveText('Choose the team to move them to.');
   await bulk.getByRole('button', { name: 'Cancel' }).click();
 
   // Saving a date alone keeps the billet they hold; the other one is chosen by name.

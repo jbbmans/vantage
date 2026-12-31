@@ -63,7 +63,7 @@ export default function PersonnelBulkDialog({ open, onOpenChange, unitId, unitLa
       toast.success(`Changed ${r.results.length} ${r.results.length === 1 ? 'Marine' : 'Marines'}.`);
       onSaved(); if (here()) onDone();
     } catch (e) {
-      const text = e instanceof api.ApiError && e.fieldErrors?.value ? e.fieldErrors.value : api.errorText(e);
+      const text = api.errorText(e);
       if (!current()) { toast.error(text); return; }
       // A refused apply says why for each Marine, and nothing was changed.
       if (e instanceof api.ApiError && Array.isArray(e.extra.results)) setPreview(e.extra as unknown as PersonnelBulkResponse);
