@@ -50,8 +50,8 @@ test('what is sent again after no answer goes under the same name, and after an 
     const oldest = await send(gone, { n: 0 });
     for (let n = 1; n <= 20; n += 1) await send(gone, { n });
     assert.notEqual((await send(gone, { n: 0 })).name, oldest.name);
-    // A password is never kept.
-    for (const path of ['/auth/login', '/me/password']) assert.equal((await send(gone, { password: 'x' }, path)).name, null);
+    // A password or a link's code is never kept, and the page's own counts take nobody's place.
+    for (const path of ['/auth/login', '/me/password', '/me/email/confirm', '/events']) assert.equal((await send(gone, { password: 'x' }, path)).name, null);
     answers.push(() => Response.json({}));
     await api.get('/records/tasks');
     assert.equal(names.at(-1), null);

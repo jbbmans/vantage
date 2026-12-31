@@ -390,7 +390,7 @@ export function addComment(ctx: AppContext, user: SessionUser, scope: Scope, tab
   const commentId = idFor(user.id, `comment on ${host.table} ${host.id}`, name);
   if (madeBefore(ctx, 'comments', commentId)) {
     const said = entryOn(ctx, host, user, commentId);
-    const { told, not_told } = resolveMentions(ctx, host, user, said.body, Boolean(said.private));
+    const { told, not_told } = resolveMentions(ctx, host, user, said.body, Boolean(said.private), new Set(mentionsOf(said)));
     return { ...getComment(ctx, commentId)!, told, not_told };
   }
   assertSpeaks(ctx, host, user, scope);

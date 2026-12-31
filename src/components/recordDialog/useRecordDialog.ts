@@ -27,9 +27,11 @@ function useOneRequest(on: boolean | undefined, store: Store) {
     name: () => (on ? name.current : undefined),
     /** An earlier try was saved, or saved and removed since: the list shows which, and the next press is a request of its own. */
     savedBefore: (err: unknown) => {
-      if (!on || !(err instanceof api.ApiError) || err.status !== 409) return false;
+      if (!on || !(err instanceof api.ApiError)) return false;
+      // With no answer the list is read again too: it shows what was saved to somebody who closes the form instead of pressing again.
+      if (err.status === 0 || err.status >= 502 || err.status === 409) invalidateRecords(qc, store);
+      if (err.status !== 409) return false;
       name.current = newKey();
-      invalidateRecords(qc, store);
       setSaid(errorText(err));
       return true;
     },

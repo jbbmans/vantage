@@ -478,7 +478,9 @@ function recordMadeBefore<T extends RecordTable>(ctx: AppContext, user: SessionU
   // who a private task is for.
   if (table === 'duties') { delete said.conditions; delete said.visibility; }
   if (spec.assignee && row.visibility !== 'unit' && !row.assignee_id) delete said.assignee_id;
-  const differs = (field: string) => said[field] !== undefined && JSON.stringify(said[field] ?? (spec.json.includes(field) ? [] : null)) !== JSON.stringify(row[field] ?? null);
+  // A character cut in half is stored as the sign for one that cannot be read, so words are compared as they are stored.
+  const stored = (value: unknown) => (typeof value === 'string' ? Buffer.from(value).toString() : value);
+  const differs = (field: string) => said[field] !== undefined && JSON.stringify(stored(said[field]) ?? (spec.json.includes(field) ? [] : null)) !== JSON.stringify(row[field] ?? null);
   const own = row.user_id === user.id;
   const other = spec.fields.some(differs) || (own ? differs('visibility') || (Boolean(said.unit_id) && differs('unit_id')) : false)
     || (said.user_id ?? user.id) !== row.user_id || (table === 'counselings' && !own && (said.stage ?? 'final') !== row.stage);

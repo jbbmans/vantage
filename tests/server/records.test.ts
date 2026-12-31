@@ -152,6 +152,19 @@ test('a task or an activity sent again under the same name is the one already ma
   assert.equal((await send('activities', 'lost-3', entry)).body.id, logged.body.id);
   assert.equal((await send('activities', 'lost-4', entry)).body.code, 'duplicate');
   assert.equal(count('activities', entry.title), 1);
+  // Whatever the server settles or stores in a form of its own is no difference: a filter, a course code, a character cut in half.
+  const others: Array<[string, Record<string, unknown>]> = [
+    ['goals', { title: 'Certify forty vouchers', metric: 'activity_quantity', target_value: '40', filters: { system: 'DTS' }, period_start: '2026-09-01', period_end: '2026-09-30' }],
+    ['trainings', { title: ' Voucher course ', date: '2026-09-02', end_date: '2026-09-03', start_time: '800', end_time: '1600', hours: '12.5', course_code: ' marinenet-123 ' }],
+    ['tasks', { title: 'Voucher list', notes: 'Cut off here \ud83d', assignee_id: rivera.id, visibility: 'private' }],
+  ];
+  for (const [table, body] of others) {
+    const made = await send(table, 'lost-5', body);
+    assert.equal(made.status, 201, `${table} ${JSON.stringify(made.body)}`);
+    const repeated = await send(table, 'lost-5', body);
+    assert.equal(repeated.status, 201, `${table} ${JSON.stringify(repeated.body)}`);
+    assert.equal(repeated.body.id, made.body.id, table);
+  }
 });
 
 test('projects and trainings and awards follow the same policy', async () => {

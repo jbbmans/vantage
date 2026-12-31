@@ -848,6 +848,17 @@ test('the suggestions look up what ties each activity to work by index, never by
   assert.equal((await del(okafor.token, `/api/records/activities/${entry.body.id}`)).status, 200);
 });
 
+test('a duty sent again after its answer was lost is the one already recorded, not refused as a second', async () => {
+  const send = (name: string, body: Record<string, unknown>) => app.call('POST', '/api/records/duties', { token: reyes.token, headers: { 'idempotency-key': name }, body: duty(body) });
+  const stood = { date: '2026-01-17', end_date: '2026-01-18', start_time: '0800', end_time: '0800', location: 'Building 1 ', conditions: ['short_notice', 'holiday', 'holiday'] };
+  const first = await send('lost', stood);
+  assert.equal(first.status, 201, JSON.stringify(first.body));
+  const again = await send('lost', stood);
+  assert.equal(again.status, 201, JSON.stringify(again.body));
+  assert.equal(again.body.id, first.body.id);
+  assert.equal((await send('meant', stood)).status, 409, 'under another name it is a second one');
+});
+
 test('one duty is recorded once: the same Marine, type and start is refused however it arrives, until the first is returned or rejected', async () => {
   const vance = await app.register('dutyvance', { rank_id: 'LCpl', last_name: 'Vance' });
   await enroll(app, op.token, 'G8', vance.id);

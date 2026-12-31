@@ -228,11 +228,12 @@ test('a counseling finalized with its answer lost, then changed and finalized ag
   await form.getByLabel('Summary').fill('Went over the open obligations.');
   await finalize.click();
   await expect(lead.page.getByRole('alert').filter({ hasText: 'Cannot reach the Vantage server.' })).toBeVisible();
+  const list = lead.page.locator('article').filter({ hasText: 'Went over the open obligations' });
+  await expect(list, 'the list behind the form shows that it was saved').toHaveCount(1);
   await form.getByLabel('Summary').fill('Went over the open obligations and the travel claims.');
   await finalize.click();
   await expect(form.getByRole('alert')).toContainText('The first try was saved and is in the list.');
-  const list = lead.page.locator('article').filter({ hasText: 'Went over the open obligations' });
-  await expect(list, 'the list behind the form holds it').toHaveCount(1);
+  await expect(list).toHaveCount(1);
   await expect(list).toContainText('Went over the open obligations.');
   // Somebody who does mean a second one presses once more.
   await finalize.click();

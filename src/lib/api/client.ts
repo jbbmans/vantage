@@ -209,8 +209,8 @@ function refusal(status: number, payload: Record<string, unknown> | null = null,
  */
 const unheard = new Map<string, string>();
 const UNHEARD_KEPT = 20;
-/** What signs a person in, or changes how they do: a password or a code is in these, and is not kept here. */
-const SIGN_IN = /^\/(auth\/|me\/(password|mfa|passkeys)\b)/;
+/** What signs a person in, or changes how they do: a password or a code is in these, and is not kept here. Nor are the page's own counts, which would take the place of what somebody typed. */
+const NOT_NAMED = /^\/(auth\/|events$|me\/(password|mfa|passkeys|email)\b)/;
 
 async function named<T>(path: string, body: unknown, init: RequestInit): Promise<T> {
   const what = `${path}\n${JSON.stringify(body)}`;
@@ -236,7 +236,7 @@ export async function request<T = unknown>(method: string, path: string, body?: 
   if (signedInAnew()) await sameReader();
   const own = (init.headers as Record<string, string> | undefined)?.['idempotency-key'];
   // A caller that names its own request keeps its name.
-  const names = method === 'POST' && body !== undefined && !(body instanceof Blob || body instanceof ArrayBuffer) && !own && !SIGN_IN.test(path);
+  const names = method === 'POST' && body !== undefined && !(body instanceof Blob || body instanceof ArrayBuffer) && !own && !NOT_NAMED.test(path);
   return names ? named<T>(path, body, init) : send<T>(method, path, body, init);
 }
 
