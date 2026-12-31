@@ -77,8 +77,10 @@ test('on a very short screen a form scrolls with its buttons, so its fields have
     await expect(close).toBeInViewport({ ratio: 0.99 });
   }
   // The part that scrolls takes a Tab stop, so its end can be read with the arrow keys.
-  const scrolls = form.locator('[tabindex="0"]').filter({ has: page.locator('footer') });
+  // It is the only such stop: the form's own box, which scrolls alone on a taller screen, takes none here.
+  const scrolls = form.locator('div[tabindex="0"]');
   await expect(scrolls).toHaveCount(1);
+  await expect(scrolls.locator('footer')).toHaveCount(1);
   await scrolls.focus();
   // The browser lets go of a key that comes while the scroll before it is still running, so each is let run out first.
   const scrolledBy = async (key: 'Home' | 'End') => {

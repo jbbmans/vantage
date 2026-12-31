@@ -291,6 +291,16 @@ test('the owner imports accounts from a roster: a preview first, then the accoun
   const dialog = page.getByRole('dialog');
   await expect(dialog.getByText('2 to create')).toBeVisible();
   await expect(dialog.getByText(`@riley.${tag}`)).toBeVisible();
+  // The password asked for again and not given makes nothing: the roster stays as it was previewed, to create or leave.
+  const me = await (await page.request.get('/api/me')).json() as { user: { id: string } };
+  expect((await page.request.post(`/api/__test/end-step-up?user=${me.user.id}`)).ok()).toBeTruthy();
+  await dialog.getByRole('button', { name: 'Create 2 accounts' }).click();
+  const sudo = page.getByRole('dialog', { name: 'Confirm it is you' });
+  await sudo.getByRole('button', { name: 'Cancel' }).click();
+  await expect(page.getByText('Confirmation cancelled.')).toBeVisible();
+  await expect(sudo).toHaveCount(0);
+  await expect(dialog.getByRole('heading', { name: 'Accounts created' })).toHaveCount(0);
+  // Both are still to be made, so neither was: an account already there would be skipped here.
   await dialog.getByRole('button', { name: 'Create 2 accounts' }).click();
   await confirmSudoIfAsked(page);
   await expect(dialog.getByRole('heading', { name: 'Accounts created' })).toBeVisible();

@@ -209,8 +209,10 @@ test('demo pages have no serious accessibility violations in either theme', asyn
   for (const theme of ['light', 'dark']) {
     for (const path of ['/', '/work', `/work/items/${item}`, '/record', '/record/contributions', '/career', '/goals']) {
       await page.goto(path);
-      await page.evaluate((t) => document.documentElement.setAttribute('data-theme', t), theme);
+      // Set once the page has settled: the app puts the person's own theme on as it starts, over one set before that.
       await page.waitForLoadState('networkidle');
+      await page.evaluate((t) => document.documentElement.setAttribute('data-theme', t), theme);
+      await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
       const results = await new AxeBuilder({ page }).exclude('[data-radix-popper-content-wrapper]').analyze();
       expect(serious(results.violations), `${path} in ${theme}`).toEqual([]);
     }

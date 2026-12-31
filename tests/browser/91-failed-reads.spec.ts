@@ -1,5 +1,5 @@
 import { test, expect, type Locator, type Page } from '@playwright/test';
-import { confirmSudoIfAsked, ensureSetup, joinUnit, loginAs, registerAs, unique, OPERATOR, PASSWORD } from './fixtures';
+import { confirmSudoIfAsked, ensureSetup, instanceDay, joinUnit, loginAs, registerAs, unique, OPERATOR, PASSWORD } from './fixtures';
 
 /**
  * A read that got no answer says nothing about what it asked for. A page says so and offers to try again, and never
@@ -107,6 +107,8 @@ async function secondRead(page: Page, panel: {
     const failure = page.locator('div').filter({ has: page.getByText(panel.failed) }).filter({ has: button }).last();
     await expect(failure).toBeVisible();
     if (panel.back) await expect(failure.getByText(panel.back, { exact: true }), 'and the way back is there too').toBeVisible();
+    // What a good read shows is not there yet: a heading that stands over a failure too would prove nothing below.
+    await expect(panel.right(), 'what a good read shows waits for one').toHaveCount(0);
     for (const words of panel.never) await expect(page.getByText(words), 'a failed read is not an answer').toHaveCount(0);
     down = false;
     await failure.getByRole('button', { name: panel.button ?? 'Try again', exact: true }).click();
@@ -314,12 +316,13 @@ test('a page about one thing says it could not load and offers it again, and cal
   const context = await browser.newContext({ reducedMotion: 'reduce' });
   try {
     const member = await context.newPage();
-    await registerAs(member, unique('onepage'));
+    const name = unique('Onepage');
+    await registerAs(member, name.toLowerCase());
     await joinUnit(page.request, member.request);
     const { user: { id } } = await (await member.request.get('/api/me')).json();
     await secondRead(page, {
       read: `/api/org/team/${id}/personnel`, failed: 'This Marine’s page could not load', back: 'Back to Personnel', never: ['Cannot open this Marine'],
-      open: () => page.goto(`/team/${id}`), right: heading(/Marine/),
+      open: () => page.goto(`/team/${id}`), right: heading(new RegExp(name)),
     });
     await secondRead(page, {
       read: `/api/org/team/${id}/why`, failed: 'Synthetic failure.', never: [],
@@ -368,7 +371,8 @@ test('a dialog or panel that could not load is asked for again where it stands',
   await secondRead(page, {
     read: '/api/record/duty/options', failed, never: [],
     open: async () => { await page.goto('/record/duty'); await page.getByRole('button', { name: 'Record duty' }).first().click(); },
-    right: () => page.getByRole('dialog', { name: 'Record duty' }).getByLabel('Unit'),
+    // The field is drawn before its units are read, so one of them has to be in it.
+    right: () => page.getByRole('dialog', { name: 'Record duty' }).getByRole('combobox', { name: 'Unit' }).filter({ hasNotText: /^(Choose the unit|No unit)/ }),
   });
   await secondRead(page, {
     read: '/api/reports', failed: 'This report could not load', never: [],
@@ -444,9 +448,13 @@ test('a thread closed to its reader on a later read is taken off the screen', as
 test('a leader is not told that nothing was shared, or nobody invited, when the read failed', async ({ page }) => {
   test.setTimeout(90_000);
   await loginAs(page, OPERATOR.username);
+  // One figure of the week's own: the heading over the figures is there on a failure too.
+  const counted = unique('ledgers ');
+  const shared = await page.request.post('/api/records/activities', { headers: H, data: { title: 'Reconciled the ledgers', date: instanceDay(), visibility: 'unit', unit_id: 'G8', quantity: 7, unit_label: counted } });
+  expect(shared.ok(), await shared.text()).toBeTruthy();
   await secondRead(page, {
     read: '/api/metrics', failed: 'These figures could not load', never: ['Nothing measurable shared in this window', 'Not enough shared outcomes for a chart yet'],
-    open: () => page.goto('/team/dashboard?unit=G8&days=7'), right: () => page.getByRole('heading', { name: 'What the unit produced in this window' }),
+    open: () => page.goto('/team/dashboard?unit=G8&days=7'), right: () => page.getByRole('button', { name: new RegExp(`${counted}.*7.*1 outcome`, 'i') }),
   });
   const invited = unique('Stone');
   expect((await page.request.post('/api/org/units/G8/invites', { headers: H, data: { first_name: 'Avery', last_name: invited } })).ok()).toBeTruthy();
@@ -487,8 +495,11 @@ test('Settings does not show a failed read as no passkey, no device, no import o
   });
 });
 
-test('the Report library says when the Marines or the error reports to choose from could not be read', async ({ page }) => {
+test('the Report library says when the Marines or the error reports to choose from could not be read', async ({ page, request }) => {
+  const reg = await request.post('/api/auth/register', { headers: H, data: { username: unique('chosen'), password: PASSWORD, first_name: 'Pat', last_name: 'Marine', rank_id: 'LCpl' } });
+  expect(reg.ok(), await reg.text()).toBeTruthy();
   await loginAs(page, OPERATOR.username);
+  await joinUnit(page.request, request);
   const people = await failRead(page, '/api/org/team');
   const reports = await failRead(page, '/api/error-reports/choices');
   const noMarines = page.getByText('Your Marines could not load, so a report about one of them is not offered.');
@@ -499,10 +510,14 @@ test('the Report library says when the Marines or the error reports to choose fr
   await expect(noReports).toBeVisible();
   await expect(page.getByText('This unit has filed no error report yet.')).toHaveCount(0);
   people(); reports();
+  // The field is drawn before its reports are read, so the answer is waited for.
+  const read = page.waitForResponse((r) => new URL(r.url()).pathname === '/api/error-reports/choices' && r.ok());
   await page.reload();
+  await read;
+  await page.waitForLoadState('networkidle');
   await expect(page.getByRole('combobox', { name: 'Error report' })).toBeVisible();
   await expect(noReports).toHaveCount(0);
   await page.goto('/reports/library?type=individual');
-  await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+  await expect(page.getByRole('tablist', { name: 'Whom the report is about' }).getByRole('tab', { name: 'A Marine' }), 'offered once the Marines are read').toBeVisible();
   await expect(noMarines).toHaveCount(0);
 });

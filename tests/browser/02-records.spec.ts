@@ -54,7 +54,8 @@ test('quick log parses a sentence, saves it, and the record round-trips through 
   await edit.getByRole('button', { name: 'Save changes' }).click();
   await expect(page.getByText('G-8 Comptroller').first()).toBeVisible();
 
-  await page.goto('/reports/analysis?period=all');
+  // The page opens on the view last chosen, and this reads the narrative.
+  await page.goto('/reports/analysis?period=all&view=narrative');
   await expect(page.getByRole('heading', { name: /JEPES input/ })).toBeVisible();
   // Billet accomplishments in MCO 1616.1's form, under the command input lines.
   await expect(page.getByRole('heading', { name: 'Billet accomplishments' })).toBeVisible();
@@ -427,26 +428,33 @@ test('F10: a page draws its first frame in the accent Settings shows as the defa
 });
 
 test('appearance settings switch theme and accent and persist across reload', async ({ page }) => {
-  await page.goto('/settings?tab=appearance');
-  await page.getByRole('tab', { name: 'Dark' }).click();
-  await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
-  await page.getByRole('button', { name: /Ocean/ }).click();
-  await expect(page.locator('html')).toHaveAttribute('data-accent', 'ocean');
-  await page.reload();
-  await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
-  await expect(page.locator('html')).toHaveAttribute('data-accent', 'ocean');
-  await page.getByRole('tab', { name: 'Light' }).click();
-  // The page stays white paper in every palette (ADR-0064); its ink and the sidebar take the palette's hue.
-  const paint = () => page.evaluate(() => ({
-    ink: getComputedStyle(document.body).color,
-    rail: getComputedStyle(document.querySelector('aside') || document.body).backgroundColor,
-  }));
-  const before = await paint();
-  await page.getByRole('button', { name: /Scarlet/ }).click();
-  await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
-  await expect(page.locator('html')).toHaveAttribute('data-accent', 'scarlet');
-  await expect.poll(async () => (await paint()).ink).not.toBe(before.ink);
-  expect((await paint()).rail).not.toBe(before.rail);
+  // The operator is every other test's too, so their own look is put back whatever happens here.
+  const held = await (await page.request.get('/api/me/prefs')).json() as { theme?: string; accent?: string };
+  try {
+    await page.goto('/settings?tab=appearance');
+    await page.getByRole('tab', { name: 'Dark' }).click();
+    await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
+    await page.getByRole('button', { name: /Ocean/ }).click();
+    await expect(page.locator('html')).toHaveAttribute('data-accent', 'ocean');
+    await page.reload();
+    await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
+    await expect(page.locator('html')).toHaveAttribute('data-accent', 'ocean');
+    await page.getByRole('tab', { name: 'Light' }).click();
+    // The page stays white paper in every palette (ADR-0064); its ink and the sidebar take the palette's hue.
+    const paint = () => page.evaluate(() => ({
+      ink: getComputedStyle(document.body).color,
+      rail: getComputedStyle(document.querySelector('aside') || document.body).backgroundColor,
+    }));
+    const before = await paint();
+    await page.getByRole('button', { name: /Scarlet/ }).click();
+    await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
+    await expect(page.locator('html')).toHaveAttribute('data-accent', 'scarlet');
+    await expect.poll(async () => (await paint()).ink).not.toBe(before.ink);
+    expect((await paint()).rail).not.toBe(before.rail);
+  } finally {
+    const put = await page.request.put('/api/me/prefs', { headers: H, data: { theme: held.theme ?? 'system', accent: held.accent ?? null } });
+    expect(put.ok(), await put.text()).toBeTruthy();
+  }
 });
 
 test('the Activities list says in words which entries only the person sees and which are shared', async ({ page }) => {

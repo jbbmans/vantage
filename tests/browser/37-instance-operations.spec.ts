@@ -1,5 +1,6 @@
 import { test, expect, type Page } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
+import { SERVICE_ARCHIVE_MAX_MB } from '../../shared/dataTransfer';
 import { ensureSetup, confirmSudoIfAsked, loginAs, OPERATOR } from './fixtures';
 
 /**
@@ -78,7 +79,7 @@ test('with browser downloads off, the service archive says why it cannot be expo
   const archive = panel(page, 'Service archive');
   await expect(archive.getByRole('button', { name: 'Export the service' })).toBeDisabled();
   await expect(archive).toContainText('Set VANTAGE_BROWSER_BACKUPS=true');
-  await expect(archive).toContainText('at most 512 MB');
+  await expect(archive).toContainText(`at most ${SERVICE_ARCHIVE_MAX_MB} MB`);
   const choose = archive.getByLabel('Choose a service export');
   await expect(choose).toBeEnabled();
   await choose.setInputFiles({ name: 'service.json', mimeType: 'application/json', buffer: Buffer.from('{}') });
@@ -86,13 +87,13 @@ test('with browser downloads off, the service archive says why it cannot be expo
   expect(await axe(page)).toEqual([]);
 
   // A file the import would refuse is refused here, before it is read or sent.
-  await choose.evaluate((input: HTMLInputElement) => {
+  await choose.evaluate((input: HTMLInputElement, size: number) => {
     const file = new File(['{}'], 'large.json', { type: 'application/json' });
-    Object.defineProperty(file, 'size', { value: 513 * 1024 * 1024 });
+    Object.defineProperty(file, 'size', { value: size });
     Object.defineProperty(input, 'files', { configurable: true, value: [file] });
     input.dispatchEvent(new Event('change', { bubbles: true }));
-  });
-  await expect(archive.getByRole('alert')).toContainText('large.json is larger than 512 MB');
+  }, (SERVICE_ARCHIVE_MAX_MB + 1) * 1024 * 1024);
+  await expect(archive.getByRole('alert')).toContainText(`large.json is larger than ${SERVICE_ARCHIVE_MAX_MB} MB`);
   await expect(archive.getByRole('button', { name: 'Import and replace' })).toBeHidden();
 });
 
