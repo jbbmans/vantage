@@ -95,6 +95,11 @@ test('the Render page restores into a new file, since its Shell goes when the se
   // A lineage file named in the settings is still written by the running service, so the restored database needs its own.
   assert.match(restore, /If `VANTAGE_LINEAGE_FILE` is set, .* give the restored database a new one/);
   assert.ok(restore.indexOf('VANTAGE_LINEAGE_FILE') < at[4], 'said before the settings are changed over');
+  // The way back is the way there: each database is started with the lineage file that was written beside it.
+  const step = (n: number) => restore.split(/ (?=\d\. )/).find((part) => part.startsWith(`${n}. `)) ?? '';
+  assert.match(step(4), /note the values of `VANTAGE_DB` and, if it is set, `VANTAGE_LINEAGE_FILE`/);
+  assert.match(step(5), /set `VANTAGE_DB` back to the value you noted, and `VANTAGE_LINEAGE_FILE` with it/);
+  assert.match(step(6), /`\.lineage` files beside it, or the lineage file you noted/);
   assert.ok(read('docs/operations.md').includes('(deploy-render.md#restoring-a-backup)'));
 });
 

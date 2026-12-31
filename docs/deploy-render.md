@@ -164,13 +164,15 @@ service, and stays only in the old file. Everyone signs in again.
    which this guide does not do, give the restored database a new one in the same command, for example
    `VANTAGE_LINEAGE_FILE=/data/vantage-restored.lineage`: the running service goes on writing the one it has, and the next
    start would report the restored database as put there by hand.
-4. **Environment**: note the value of `VANTAGE_DB`, set `VANTAGE_DB` to the new file and save, with
-   `VANTAGE_LINEAGE_FILE` where step 3 named one. Render restarts the service on it.
+4. **Environment**: note the values of `VANTAGE_DB` and, if it is set, `VANTAGE_LINEAGE_FILE`, then set `VANTAGE_DB` to
+   the new file, with `VANTAGE_LINEAGE_FILE` where step 3 named one, and save. Render restarts the service on it.
 5. The service opens as soon as it is up, unless the backup was taken in maintenance. Sign in at once and start
    maintenance again, then check it: the records, **Backup and restore → Restores** and **Operations**. If it is not
-   right, set `VANTAGE_DB` back to the value you noted.
+   right, set `VANTAGE_DB` back to the value you noted, and `VANTAGE_LINEAGE_FILE` with it where you changed it: each
+   database is started with its own.
 6. **End maintenance.** Keep the old file until nobody needs what it holds, then delete it with the `-wal`, `-shm` and
-   `.lineage` files beside it. Until then the disk holds both databases and the scheduled copies.
+   `.lineage` files beside it, or the lineage file you noted. Until then the disk holds both databases and the scheduled
+   copies.
 
 ## If Render goes away
 
