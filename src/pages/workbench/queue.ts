@@ -20,8 +20,8 @@ export const STATE_LABEL: Record<string, string> = { open: 'Open', in_progress: 
  * The grid's columns. Their fixed widths, the checkbox and the actions come to 844px, so the whole row, its buttons
  * included, fits beside the menu on a 1366px laptop screen with the rest left to the title. The document column holds a
  * fifteen-character standard document number whole; anything longer wraps to a second line rather than being cut.
- * With Text size: Large the columns and the least width of the row (65rem) grow together, so the title keeps its room and
- * the list scrolls sideways where the screen is too narrow for all of it.
+ * A row is never narrower than 65rem (1040px, or 1170px with Text size: Large), which leaves the title 12.25rem at the
+ * least. The columns and that width grow with the text together, and the list scrolls sideways where it has less room.
  */
 export const COLUMNS = [
   { key: 'reference', label: 'Document', width: 'w-[9.25rem]' },

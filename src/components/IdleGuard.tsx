@@ -22,9 +22,11 @@ function askDeadline(): { done: Promise<void>; cancel: () => void } {
   return { done, cancel: () => { window.clearTimeout(timer); control.abort(); } };
 }
 
-/** About how long is left as the question opens: two minutes, or less in a tab that woke late. Never more than there is. */
+/**
+ * About how long is left as the question opens: two minutes, or less in a tab that woke late. Asking the server first
+ * takes a moment of the two minutes, so from 1:45 left it still says two. Below that it never says more than there is.
+ */
 function aboutLeft(ms: number): string {
-  // Asking the server first takes a moment of the two minutes.
   if (ms >= WARN_MS - 15_000) return 'about two minutes';
   const tens = Math.floor(ms / 10_000) * 10;
   return tens ? `about ${tens} seconds` : 'less than 10 seconds';
