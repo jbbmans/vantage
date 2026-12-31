@@ -220,8 +220,8 @@ export function sweepScheduledMaintenance(ctx: AppContext, at = Date.now()) {
 function begin(ctx: AppContext, row: Row, moment: string): 'started' | 'missed' | null {
   if (row.ends_at <= moment) {
     if (!ctx.db.prepare("UPDATE scheduled_maintenance SET status = 'missed' WHERE id = ? AND status = 'scheduled'").run(row.id).changes) return null;
-    audit(ctx, { actor_id: null, action: 'maintenance_window_missed', category: 'enterprise', entity: 'scheduled_maintenance', entity_id: row.id, detail: `${describe({ startsAt: row.starts_at, endsAt: row.ends_at })}: the service was not running at its start` });
-    notifyStaff(ctx, 'platform.view', { kind: 'system', title: 'Scheduled maintenance did not start', message: `The service was not running from ${momentInWords(ctx, row.starts_at)} to ${momentInWords(ctx, row.ends_at)}, so it never closed. Schedule it again if it is still needed.`, actionUrl: '/admin/maintenance' });
+    audit(ctx, { actor_id: null, action: 'maintenance_window_missed', category: 'enterprise', entity: 'scheduled_maintenance', entity_id: row.id, detail: `${describe({ startsAt: row.starts_at, endsAt: row.ends_at })}: the service was not running at its start, or its start could not be recorded` });
+    notifyStaff(ctx, 'platform.view', { kind: 'system', title: 'Scheduled maintenance did not start', message: `The service was not running from ${momentInWords(ctx, row.starts_at)} to ${momentInWords(ctx, row.ends_at)}, or the start could not be recorded, so it never closed. Schedule it again if it is still needed.`, actionUrl: '/admin/maintenance' });
     return 'missed';
   }
   if (!ctx.db.prepare("UPDATE scheduled_maintenance SET status = 'started', started_at = ? WHERE id = ? AND status = 'scheduled'").run(moment, row.id).changes) return null;

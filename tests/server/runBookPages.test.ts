@@ -40,7 +40,7 @@ test('the run books find backups, migrations and access requests on the console 
   for (const script of ['backup', 'start-over']) assert.doesNotMatch(read(`scripts/${script}.ts`), /Audit integrity/, `${script}: no page or panel is called that`);
   assert.ok(read('scripts/backup.ts').includes(pages));
   assert.ok(!read('scripts/start-over.ts').includes(pages));
-  assert.ok(read('scripts/start-over.ts').includes('Look into it with node scripts/backup.ts --verify ${backup}'));
+  assert.ok(read('scripts/start-over.ts').includes('Look into it with node scripts/backup.ts --verify "${backup}"'));
 
   // What an upgrade copy is for is said of the upgrade copies, not of the scheduled backups.
   const said = operations.indexOf('These copies are for undoing an upgrade');

@@ -132,7 +132,7 @@ test('starting over from a database whose audit trail was altered says how to lo
     const kept = readdirSync(dir).find((f) => /^vantage-before-start-over-.*\.db$/.test(f))!;
     assert.match(done.stderr, /does not verify/);
     // The console shows the trail of the database in service, which is the new one from here on.
-    assert.ok(done.stderr.includes(`node scripts/backup.ts --verify ${join(dir, kept)}`), done.stderr);
+    assert.ok(done.stderr.includes(`node scripts/backup.ts --verify "${join(dir, kept)}"`), done.stderr);
     assert.doesNotMatch(done.stderr, /Audit chain/);
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });

@@ -408,6 +408,8 @@ test('a role deleted while a join code gives it is told to whoever made the code
   await code('Fourth squad');
   const expired = await code('Fifth squad');
   app.ctx.db.prepare("UPDATE unit_invites SET expires_at = '2026-01-01T00:00:00.000Z' WHERE id = ?").run(expired.id);
+  const spent = await code('Sixth squad');
+  app.ctx.db.prepare('UPDATE unit_invites SET max_uses = 1, uses = 1 WHERE id = ?').run(spent.id);
   await code('Made by the person who deletes the role', op.id);
   assert.equal((await app.call('DELETE', `/api/org/units/G8/join-codes/${revoked.id}`, { token })).status, 200);
   assert.equal((await app.call('DELETE', `/api/org/roles/${role.body.id}`, { token })).status, 200);
