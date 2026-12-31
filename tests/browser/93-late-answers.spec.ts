@@ -723,6 +723,50 @@ test('a Marine’s profile refused, or saved, late leaves alone the form opened 
   await expect(form.getByLabel('First name')).toHaveValue('Words of the second');
 });
 
+test('a unit’s leader named, or a person added to a role, late leaves alone the form opened since', async ({ page, browser }) => {
+  await loginAs(page, OPERATOR.username);
+  const last = unique('Later');
+  await (await marine(page, browser, last)).context.close();
+  const teams = [unique('Led One '), unique('Led Two ')] as [string, string];
+  for (const name of teams) expect((await page.request.post('/api/org/units', { headers: H, data: { name, short_name: name, echelon: 'fire_team', parent_id: 'G8' } })).ok()).toBeTruthy();
+
+  // Both are answered here and never sent on, so nobody's lead or role changes.
+  await page.goto('/console/G8/units');
+  await confirmSudoIfAsked(page);
+  const leader = (team: string) => page.getByRole('dialog', { name: `Leader for ${team}` });
+  const name = async (team: string) => {
+    await page.getByRole('button', { name: `Set leader for ${team}` }).click();
+    await leader(team).getByRole('combobox', { name: 'Member' }).fill(last);
+    await page.getByRole('option', { name: new RegExp(last) }).click();
+  };
+  let answer = await holdAnswer(page, /\/units\/[^/]+\/leader$/, { answered: (route) => route.fulfill({ json: { sessionsRevoked: 0 } }) });
+  await name(teams[0]);
+  await leader(teams[0]).getByRole('button', { name: 'Set leader' }).click();
+  await leader(teams[0]).getByRole('button', { name: 'Cancel' }).click();
+  await name(teams[1]);
+  await expect(leader(teams[1]).getByRole('button', { name: 'Set leader' }), 'the first one’s wait is not this one’s').not.toHaveAttribute('aria-busy', 'true');
+  answer();
+  await said(page, 'status', 'Leader set.');
+  await expect(leader(teams[1]).getByRole('button', { name: /^Change from / })).toBeVisible();
+
+  await page.goto('/team/roles');
+  const add = page.getByRole('dialog', { name: 'Add a person to NCO' });
+  const choose = async () => {
+    await page.getByRole('button', { name: 'Add person to NCO', exact: true }).click();
+    await add.getByRole('combobox', { name: 'Member' }).click();
+    await page.getByRole('option', { name: new RegExp(last) }).click();
+  };
+  answer = await holdAnswer(page, /\/team\/[^/]+\/roles$/, { answered: (route) => route.fulfill({ json: {} }) });
+  await choose();
+  await add.getByRole('button', { name: 'Add', exact: true }).click();
+  await add.getByRole('button', { name: 'Cancel' }).click();
+  await choose();
+  await expect(add.getByRole('button', { name: 'Add', exact: true })).not.toHaveAttribute('aria-busy', 'true');
+  answer();
+  await said(page, 'status', 'Role granted.');
+  await expect(add.getByRole('combobox', { name: 'Member' })).toContainText(last);
+});
+
 test('a hold refused, or a schedule saved, late is said in a message and leaves alone the form opened since', async ({ page }) => {
   await loginAs(page, OPERATOR.username);
   await page.goto('/console/G8/retention');
