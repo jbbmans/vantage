@@ -34,7 +34,8 @@ export function DraftEditor({ draft, onUnsaved, leaving, onStay, onLeave, onAway
   // another window. What changed replaces what it came after, never words being typed. Where another window worded by hand
   // what is being typed here, the start stays, so sending this is refused instead of taking those words' place. Right after
   // a save the list still holds the draft from before it, which is no start to go back to. A save can work and its answer
-  // never arrive, so words sent without one are this window's own when they come back in the list.
+  // never arrive, so words sent without one are this window's own when they come back in the list. The server keeps a title
+  // without the spaces at its ends, so those are never a difference.
   const from = useRef(draft);
   const unanswered = useRef<Array<Pick<RecordDraft, 'title' | 'wording'>>>([]);
   const [saved, setSaved] = useState(draft);
@@ -42,7 +43,8 @@ export function DraftEditor({ draft, onUnsaved, leaving, onStay, onLeave, onAway
     const was = from.current;
     if (draft === was || draft.version < was.version) return;
     const own = (field: 'title' | 'wording') => unanswered.current.some((words) => words[field] === draft[field]);
-    const typedOver = (title !== was.title && title !== draft.title && draft.title !== was.title && !own('title'))
+    const titled = title.trim();
+    const typedOver = (titled !== was.title && titled !== draft.title && draft.title !== was.title && !own('title'))
       || (wording !== was.wording && wording !== draft.wording && draft.wording !== was.wording && draft.wording_source === 'person' && !own('wording'));
     if (typedOver) return;
     from.current = draft;
@@ -52,7 +54,7 @@ export function DraftEditor({ draft, onUnsaved, leaving, onStay, onLeave, onAway
   // Kept, it is an entry in the record and is changed there (ADR-0030): this is what was kept, to read.
   const kept = Boolean(draft.activity_id);
   const stored = saved.version > draft.version ? saved : draft;
-  const dirty = !kept && (title !== stored.title || wording !== stored.wording);
+  const dirty = !kept && (title.trim() !== stored.title || wording !== stored.wording);
   useEffect(() => { onUnsaved(dirty); return () => onUnsaved(false); }, [dirty, onUnsaved]);
 
   // Refused because the draft changed, or not answered at all, the page reads what it is now, so the next press can go
@@ -74,7 +76,7 @@ export function DraftEditor({ draft, onUnsaved, leaving, onStay, onLeave, onAway
       unanswered.current = [];
       setSaved(from.current);
     } catch (e) {
-      if (noAnswer(e)) unanswered.current.push({ title, wording });
+      if (noAnswer(e)) unanswered.current.push({ title: title.trim(), wording });
       throw e;
     }
   };

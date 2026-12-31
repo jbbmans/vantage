@@ -547,17 +547,21 @@ test('an entry from work that was saved without the answer arriving can be typed
   const answered = () => page.waitForResponse((r) => r.request().method() === 'PUT').then((r) => r.status());
 
   // The connection is back at once: the page reads what was stored, and the next press saves.
+  // The server keeps the title without the space it ends in here, and it is this window's own all the same.
+  const title = page.getByLabel('Title');
   await loseTheAnswer();
+  await title.fill('Recovered a double ');
   await wording.fill('Found a double payment.');
   const read = page.waitForResponse((r) => new URL(r.url()).pathname === '/api/record/drafts' && r.request().method() === 'GET');
   await save.click();
   await expect(page.getByRole('alert').filter({ hasText: 'Cannot reach the Vantage server.' })).toBeVisible();
   await read;
+  await title.fill('Recovered a double payment ');
   await wording.fill('Found a double payment and recovered it.');
   let status = answered();
   await save.click();
   expect(await status).toBe(200);
-  await expect(save).toBeDisabled();
+  await expect(save, 'a space at the end of the title is nothing unsaved').toBeDisabled();
 
   // It is not back until later: the first press is refused, reads what was stored, and the next one saves.
   await loseTheAnswer();
