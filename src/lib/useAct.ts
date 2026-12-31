@@ -37,6 +37,19 @@ export function usePending(open = true) {
 }
 
 /**
+ * For a form that stays on the page: empties a field once what it held was taken, and leaves alone what was typed into it
+ * while the answer was on its way. `setText(emptied(text))`, with `text` as it was sent.
+ */
+export const emptied = (sent: string) => (now: string) => (now === sent ? '' : now);
+
+/** What a form holds now, for an answer that closes the form only where nothing was typed since it was sent. */
+export function useNow<T>(value: T) {
+  const now = useRef(value);
+  useEffect(() => { now.current = value; }, [value]);
+  return () => now.current;
+}
+
+/**
  * useAct for the one button that saves a dialog, with whether it is still working, for the button's `loading`, and
  * usePending's own `during` for one that answers a refusal itself. A list's row buttons keep to useAct: one of them at
  * work must not show every row busy.

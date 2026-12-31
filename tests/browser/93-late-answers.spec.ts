@@ -978,3 +978,89 @@ test('a duty approved late does not come back over the one opened since', async 
   await expect(page.locator('tr').filter({ hasText: titles[0]! }), 'it has left the queue').toHaveCount(0);
   await expect(duty(titles[1]!)).toBeVisible();
 });
+
+test('words typed into a form on the page while its answer is on the way stay there', async ({ page }) => {
+  await loginAs(page, OPERATOR.username);
+  // One line to add a task, made for adding several.
+  await page.goto('/work/tasks');
+  const add = page.getByRole('form', { name: 'Add a task' });
+  const task = add.getByLabel('Task', { exact: true });
+  let answer = await holdAnswer(page, /\/api\/records\/tasks$/);
+  await task.fill(unique('First line '));
+  await add.getByLabel('Due').fill('2027-01-04');
+  await task.press('Enter');
+  await task.fill('Second line');
+  answer();
+  await expect(told(page, 'Task added.')).toBeAttached();
+  await expect(task).toHaveValue('Second line');
+  await expect(add.getByLabel('Due'), 'what went with the first goes with it').toHaveValue('');
+
+  const entry = await sent(page, '/api/records/activities', { title: unique('Reconciled the ledger '), date: '2026-02-02', visibility: 'private' });
+  await page.goto(`/records/${entry.id}`);
+  const remark = page.getByLabel('Write a remark');
+  answer = await holdAnswer(page, /\/comments$/);
+  await remark.fill('The first remark.');
+  await page.getByRole('button', { name: 'Post', exact: true }).click();
+  await remark.fill('The next one.');
+  answer();
+  await expect(page.getByRole('list', { name: 'What has been said' }).getByText('The first remark.')).toBeVisible();
+  await expect(remark).toHaveValue('The next one.');
+
+  // A document's history: the form stays open for what it holds.
+  const work = await sent(page, '/api/work/items', { unit_id: 'G8', title: 'Synthetic document to note', reference: unique('NOTE-') });
+  await sent(page, `/api/work/items/${work.id}/claim`);
+  await page.goto(`/work/items/${work.id}`);
+  const did = page.getByRole('region', { name: 'What did you do?' });
+  answer = await holdAnswer(page, /\/actions$/);
+  await did.getByLabel(/^How many/).fill('3');
+  await did.getByLabel(/^What happened/).fill('Checked three invoices.');
+  await did.getByRole('button', { name: 'Record what you did' }).click();
+  await did.getByLabel(/^What happened/).fill('Called the vendor.');
+  answer();
+  await expect(told(page, /^Recorded/)).toBeAttached();
+  await expect(did.getByLabel(/^What happened/)).toHaveValue('Called the vendor.');
+  await expect(did.getByLabel(/^How many/)).toHaveValue('');
+  await page.getByRole('button', { name: 'Add a note' }).click();
+  const history = page.getByRole('region', { name: 'Add to the history' });
+  answer = await holdAnswer(page, /\/entries$/);
+  await history.getByLabel('What you found').fill('The balance is right.');
+  await history.getByRole('button', { name: 'Add', exact: true }).click();
+  await history.getByLabel('What you found').fill('The vendor is closed today.');
+  answer();
+  await expect(told(page, 'Added to the history.')).toBeAttached();
+  await expect(history.getByLabel('What you found')).toHaveValue('The vendor is closed today.');
+
+  // An invitation and a join code, each of which clears for the next.
+  await page.goto('/team/invitations');
+  answer = await holdAnswer(page, /\/invites$/);
+  await page.getByLabel('First name').fill('Avery');
+  await page.getByLabel('Last name').fill('Stone');
+  await page.getByRole('button', { name: 'Create link' }).click();
+  await page.getByLabel('First name').fill('Blake');
+  answer();
+  await expect(page.getByText('Invitation ready')).toBeVisible();
+  await expect(page.getByLabel('First name')).toHaveValue('Blake');
+  await expect(page.getByLabel('Last name')).toHaveValue('');
+  answer = await holdAnswer(page, /\/join-codes$/);
+  await page.getByLabel(/^Note/).fill('First squad');
+  await page.getByRole('button', { name: 'Create join code' }).click();
+  await page.getByLabel(/^Note/).fill('Second squad');
+  answer();
+  await expect(told(page, 'Join code created.')).toBeAttached();
+  await expect(page.getByLabel(/^Note/)).toHaveValue('Second squad');
+});
+
+test('an internal note begun while another is on its way does not turn into a reply', async ({ page }) => {
+  await loginAs(page, OPERATOR.username);
+  const ticket = await sent(page, '/api/support/tickets', { subject: unique('Cannot open a report '), body: 'It says the page is not here.', category: 'bug' }) as { id: string };
+  await page.goto(`/support/${ticket.id}`);
+  const answer = await holdAnswer(page, /\/api\/support\/tickets\/[^/]+\/messages$/);
+  await page.getByRole('switch', { name: /Internal note/ }).click();
+  await page.getByRole('textbox', { name: 'Internal note' }).fill('Looks like a stale link.');
+  await page.getByRole('button', { name: 'Add note' }).click();
+  await page.getByRole('textbox', { name: 'Internal note' }).fill('Ask whoever sent it.');
+  answer();
+  await expect(told(page, 'Note added.')).toBeAttached();
+  await expect(page.getByRole('textbox', { name: 'Internal note' })).toHaveValue('Ask whoever sent it.');
+  await expect(page.getByRole('switch', { name: /Internal note/ })).toBeChecked();
+});

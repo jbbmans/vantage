@@ -4,6 +4,7 @@ import { useToast } from '@/components/ui/toast';
 import { invalidateDomains, useIdentity, useMetrics, useReportDraft } from '@/lib/queries';
 import { editorClock, track } from '@/lib/telemetry';
 import * as api from '@/lib/api';
+import { emptied } from '@/lib/useAct';
 import { formatDollarsExact, formatNumber } from '../../../shared/metrics';
 import { valueTypeLabel } from '../../../shared/constants';
 import type { SavedSection as Section, SourceSnapshot, StaleSource } from '../../../shared/api/misc';
@@ -136,7 +137,7 @@ export function useEditor(id: string) {
       };
       const saved = await api.saveReportRevision(id, payload);
       setBase({ revision: saved.draft.latest_revision, text: written(title, sections, selected, versions) });
-      setNote('');
+      setNote(emptied(note));
       qc.invalidateQueries({ queryKey: ['report-draft', id] });
       invalidateDomains(qc, 'report');
       track('editor.session', {

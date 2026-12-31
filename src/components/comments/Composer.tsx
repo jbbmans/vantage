@@ -3,6 +3,7 @@ import { AtSign, MessageSquare, Send } from 'lucide-react';
 import { Button, Textarea } from '@/components/ui/primitives';
 import { PersonPicker } from '@/components/PersonPicker';
 import * as api from '@/lib/api';
+import { emptied } from '@/lib/useAct';
 import { COMMENT_MAX, REQUEST_MAX, type Speaker } from '../../../shared/workflowMessages';
 import { Count, sendKey, toldLine, type Mode, type Refresh, type Say } from './shared';
 
@@ -58,13 +59,13 @@ export function Composer({ host, modes, privateNow, between, say, refresh, texta
       if (!asking) {
         if (host.kind !== 'record') return;
         const res = await api.addComment(host.table, host.id, body);
-        setDraft('');
+        setDraft(emptied(draft));
         say(toldLine('Posted.', res));
         refresh();
       } else {
         await api.askRequest(host, { kind: mode, addressee_id: person!.id, body });
-        setDraft('');
-        setPerson(null);
+        setDraft(emptied(draft));
+        setPerson((now) => (now === person ? null : now));
         say(`Asked ${person!.name}. They are told, and their answer will show here.`);
         refresh(true);
       }

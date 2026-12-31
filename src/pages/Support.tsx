@@ -9,6 +9,7 @@ import { Table, useParam } from '@/components/common';
 import { useIdentity } from '@/lib/queries';
 import * as api from '@/lib/api';
 import { readFailed } from '@/lib/loadState';
+import { useNow } from '@/lib/useAct';
 import { cn, humanize, timeAgo } from '@/lib/utils';
 import type { SupportMessage } from '../../shared/api/support';
 
@@ -96,6 +97,7 @@ function TicketView({ id }: { id: string }) {
   const toast = useToast(); const qc = useQueryClient(); const { data: identity } = useIdentity();
   const { data, isPending, error, refetch } = useQuery({ queryKey: ['support', 'ticket', id], queryFn: () => api.supportTicket(id) });
   const [reply, setReply] = useState(''); const [internal, setInternal] = useState(false); const [busy, setBusy] = useState(false);
+  const typed = useNow(reply);
   if (isPending) return <div className="page page-narrow"><Skeleton className="h-64" /></div>;
   if (readFailed({ data, error }) || !data) return <PageFailure className="page page-narrow" error={error} onRetry={() => refetch()} what="This request" missing="This request is not available" back={<Link className="link" to="/support">All requests</Link>} />;
 
@@ -107,9 +109,10 @@ function TicketView({ id }: { id: string }) {
   const update = async (patch: { state?: string; priority?: string; assigned_to?: string | null }) => {
     try { await api.updateSupportTicket(id, { ...patch, version: ticket.version }); changed(); } catch (e) { toast.error(api.errorText(e)); refetch(); }
   };
+  // Words typed since stay, and so does whether they are an internal note: they must not turn into a reply on the way.
   const send = async () => {
     setBusy(true);
-    try { await api.replySupportTicket(id, { body: reply, internal }); setReply(''); setInternal(false); changed(); toast.success(internal ? 'Note added.' : 'Reply sent.'); }
+    try { await api.replySupportTicket(id, { body: reply, internal }); if (typed() === reply) { setReply(''); setInternal(false); } changed(); toast.success(internal ? 'Note added.' : 'Reply sent.'); }
     catch (e) { toast.error(api.errorText(e)); } finally { setBusy(false); }
   };
   const author = (m: SupportMessage) => (m.author_id ? (m.author_id === me ? 'You' : `${m.first_name} ${m.last_name}`) : ticket.requester_name || ticket.requester_email || 'Someone signed out');

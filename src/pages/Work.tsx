@@ -13,6 +13,7 @@ import { EmptyList, PagedFooter, RefreshFailed } from '@/components/PagedList';
 import * as api from '@/lib/api';
 import { WORK_STATUS, PRIORITIES } from '../../shared/constants';
 import { PERMISSIONS } from '../../shared/permissions';
+import { emptied } from '@/lib/useAct';
 import { humanize, cn } from '@/lib/utils';
 import { ASSIGNMENT_NOTE_MAX } from '../../shared/workflowMessages';
 import { projectFocus, taskFocus, type ProjectDraft, type TaskDraft } from './work/common';
@@ -159,8 +160,8 @@ function QuickAddTask({ people, onAdd }: { people: Array<{ id: string; label: st
     try {
       await onAdd({ title, assignee: who === '__me' ? null : who, due });
       toast.success(who === '__me' ? 'Task added.' : `Task added for ${people.find((p) => p.id === who)?.label ?? 'them'}.`);
-      setTitle('');
-      setDue('');
+      setTitle(emptied(title));
+      setDue(emptied(due));
     } catch (err) { toast.error(api.errorText(err)); }
     finally { setBusy(false); }
   };

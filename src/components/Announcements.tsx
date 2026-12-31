@@ -6,7 +6,7 @@ import { ConfirmDialog, Dialog } from '@/components/ui/Dialog';
 import { useToast } from '@/components/ui/toast';
 import { withSudo } from '@/components/SudoDialog';
 import { HistoryTable, useHistoryRefresh, type HistorySource } from '@/components/SettingHistory';
-import { usePending } from '@/lib/useAct';
+import { emptied, usePending } from '@/lib/useAct';
 import * as api from '@/lib/api';
 import { readFailed } from '@/lib/loadState';
 import { formatStamp } from '@/lib/utils';
@@ -69,7 +69,7 @@ function AnnouncementForm({ initial, submitLabel, onSubmit, onDone, onCancel }: 
         ...(startFixed || same(starts, initial?.startsAt) ? {} : { startsAt: fromLocalInput(starts) }),
         ...(same(ends, initial?.endsAt) ? {} : { endsAt: fromLocalInput(ends) }),
       });
-      if (!initial) { setMessage(''); setStarts(''); setEnds(''); }
+      if (!initial) { setMessage(emptied(message)); setStarts(emptied(starts)); setEnds(emptied(ends)); }
       if (here()) onDone?.();
     } catch (e) {
       if (!here()) { toast.error(api.errorText(e)); return; }

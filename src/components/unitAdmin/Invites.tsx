@@ -8,6 +8,7 @@ import { DateText, Table } from '@/components/common';
 import { useIdentity, useOrg, useRoles } from '@/lib/queries';
 import * as api from '@/lib/api';
 import { readFailed } from '@/lib/loadState';
+import { emptied } from '@/lib/useAct';
 import { copyToClipboard } from '@/lib/utils';
 import type { InviteCreated } from '../../../shared/api/org';
 
@@ -17,7 +18,7 @@ export function Invites({ unitId, unitLabel }: { unitId: string; unitLabel: (id:
   const [form, setForm] = useState({ email: '', first_name: '', last_name: '', rank_id: '', billet: '', role_id: '' });
   const [busy, setBusy] = useState(false); const [created, setCreated] = useState<InviteCreated | null>(null);
   const roles = (rolesData?.roles || []).filter((r) => r.unit_id === unitId && r.key !== 'unit-leader' && !r.is_default);
-  const create = async () => { setBusy(true); try { const r = await api.createInvite(unitId, { email: form.email || undefined, first_name: form.first_name || undefined, last_name: form.last_name || undefined, rank_id: form.rank_id || null, billet: form.billet || null, role_id: form.role_id || null }); setCreated(r); refetch(); if (r.emailed) toast.success(`Invitation emailed to ${form.email}.`); else if (r.emailError) toast.error(r.emailError); else toast.success('Invitation link created. Copy it and send it yourself.'); setForm({ email: '', first_name: '', last_name: '', rank_id: '', billet: '', role_id: '' }); } catch (e) { toast.error(api.errorText(e)); } finally { setBusy(false); } };
+  const create = async () => { setBusy(true); try { const r = await api.createInvite(unitId, { email: form.email || undefined, first_name: form.first_name || undefined, last_name: form.last_name || undefined, rank_id: form.rank_id || null, billet: form.billet || null, role_id: form.role_id || null }); setCreated(r); refetch(); if (r.emailed) toast.success(`Invitation emailed to ${form.email}.`); else if (r.emailError) toast.error(r.emailError); else toast.success('Invitation link created. Copy it and send it yourself.'); setForm((now) => ({ email: emptied(form.email)(now.email), first_name: emptied(form.first_name)(now.first_name), last_name: emptied(form.last_name)(now.last_name), rank_id: emptied(form.rank_id)(now.rank_id), billet: emptied(form.billet)(now.billet), role_id: emptied(form.role_id)(now.role_id) })); } catch (e) { toast.error(api.errorText(e)); } finally { setBusy(false); } };
   return (
     <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
       <Panel title={`Invite to ${unitLabel(unitId)}`} subtitle="A link that works for seven days" className="lg:col-span-1">

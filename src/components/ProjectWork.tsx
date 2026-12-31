@@ -7,10 +7,12 @@ import { QueryFailure } from '@/components/QueryFailure';
 import { DateText, StatusBadge } from '@/components/common';
 import * as api from '@/lib/api';
 import { readFailed } from '@/lib/loadState';
+import { useNow } from '@/lib/useAct';
 
 export function ProjectWork({ projectId, unitId, canAdd }: { projectId: string; unitId: string | null; canAdd: boolean }) {
   const toast = useToast();
   const [title, setTitle] = useState('');
+  const typed = useNow(title);
   const [adding, setAdding] = useState(false);
   const [busy, setBusy] = useState(false);
 
@@ -27,7 +29,9 @@ export function ProjectWork({ projectId, unitId, canAdd }: { projectId: string; 
     setBusy(true);
     try {
       await api.createWorkItem({ title: text, project_id: projectId, unit_id: unitId, visibility: unitId ? 'unit' : 'private' });
-      setTitle(''); setAdding(false); refetch();
+      // Another line begun while this one was on its way stays, and so does the box it is in.
+      if (typed() === title) { setTitle(''); setAdding(false); }
+      refetch();
     } catch (e) { toast.error(api.errorText(e)); }
     finally { setBusy(false); }
   };

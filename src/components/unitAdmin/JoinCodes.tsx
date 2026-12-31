@@ -9,6 +9,7 @@ import { DateText, Table } from '@/components/common';
 import { useRoles } from '@/lib/queries';
 import * as api from '@/lib/api';
 import { readFailed } from '@/lib/loadState';
+import { emptied } from '@/lib/useAct';
 import { copyToClipboard } from '@/lib/utils';
 import type { JoinCode } from '../../../shared/api/org';
 
@@ -32,7 +33,7 @@ export function JoinCodes({ unitId, unitLabel }: { unitId: string; unitLabel: (i
     setBusy(true);
     try {
       const r = await api.createJoinCode(unitId, { role_id: form.role_id || null, note: form.note.trim() || null, max_uses: form.max_uses ? Number(form.max_uses) : null, expires_in_hours: form.lifetime === 'never' ? null : Number(form.lifetime) });
-      setCreated(r); refetch(); setForm({ ...form, note: '', max_uses: '' }); toast.success('Join code created.');
+      setCreated(r); refetch(); setForm((now) => ({ ...now, note: emptied(form.note)(now.note), max_uses: emptied(form.max_uses)(now.max_uses) })); toast.success('Join code created.');
     } catch (e) { toast.error(api.errorText(e)); } finally { setBusy(false); }
   };
   const codes = data?.invites || [];

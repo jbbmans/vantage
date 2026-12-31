@@ -5,6 +5,7 @@ import { Button, Field, Input, NumberInput, Select, Textarea } from '@/component
 import { useToast } from '@/components/ui/toast';
 import { useMetrics, invalidateDomains } from '@/lib/queries';
 import * as api from '@/lib/api';
+import { emptied } from '@/lib/useAct';
 import { todayIso } from '@/lib/utils';
 import { formatCents, parseMoney } from '../../../shared/money';
 import { ACTION_LIMITS, actionNoteProblem } from '../../../shared/api/work';
@@ -46,7 +47,7 @@ export function ActionForm({ itemId, item, canResolve, onDone }: { canResolve: b
         draft_record: draftRecord, resolve: canResolve && (resolve || kind === 'resolved'),
       }, key);
       toast.success(res.activity_id ? 'Recorded, and added to your own record.' : 'Recorded.');
-      setKey(newKey()); setNote(''); setQuantity(''); setAmount('');
+      setKey(newKey()); setNote(emptied(note)); setQuantity(emptied(quantity)); setAmount(emptied(amount));
       if (res.activity_id) invalidateDomains(qc, 'activity');
       onDone();
     } catch (e) {

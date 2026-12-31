@@ -3,6 +3,7 @@ import { Check } from 'lucide-react';
 import { Button, Field, Input, NumberInput, Select, Textarea } from '@/components/ui/primitives';
 import { useToast } from '@/components/ui/toast';
 import * as api from '@/lib/api';
+import { useNow } from '@/lib/useAct';
 import type { Procedure } from '../../../shared/procedures';
 import { newKey } from './newKey';
 
@@ -18,6 +19,7 @@ export function EntryComposer({ itemId, procedure, onDone }: { itemId: string; p
   const [open, setOpen] = useState(false);
   const [kind, setKind] = useState<string>('finding');
   const [text, setText] = useState('');
+  const typed = useNow(text);
   const [amount, setAmount] = useState('');
   const [field, setField] = useState('other');
   const [system, setSystem] = useState('DAI');
@@ -42,7 +44,9 @@ export function EntryComposer({ itemId, procedure, onDone }: { itemId: string; p
         : { kind, text };
       await api.recordEntry(itemId, body, key);
       toast.success('Added to the history.');
-      setText(''); setAmount(''); setSystem('DAI'); setKey(newKey()); setOpen(false);
+      setKey(newKey());
+      // Words typed since stay, in the form they are in.
+      if (typed() === text) { setText(''); setAmount(''); setSystem('DAI'); setOpen(false); }
       onDone();
     } catch (e) {
       // The earlier try was saved and this one differs: show the case as it is, and let the change go as a new entry.

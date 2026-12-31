@@ -8,6 +8,7 @@ import { DateText } from '@/components/common';
 import { useConnectors, correspondenceKeys } from '@/lib/queries';
 import * as api from '@/lib/api';
 import { readFailed } from '@/lib/loadState';
+import { emptied } from '@/lib/useAct';
 import { MAILBOX_LABEL_MAX } from '../../../shared/api/correspondence';
 
 const MAILBOX_RETURN: Record<string, string> = {
@@ -59,7 +60,7 @@ export function Mailboxes() {
 
   const add = async () => {
     if (!label.trim()) { toast.error('Name the mailbox by its address, so the sign-in can be checked against it.'); return; }
-    await act('add', async () => { await api.createConnector({ provider: 'microsoft365', cloud, account_label: label }); setLabel(''); }, 'Mailbox added. Nothing is read until it is authorized.');
+    await act('add', async () => { await api.createConnector({ provider: 'microsoft365', cloud, account_label: label }); setLabel(emptied(label)); }, 'Mailbox added. Nothing is read until it is authorized.');
   };
 
   return (
