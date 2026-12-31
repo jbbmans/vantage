@@ -26,7 +26,8 @@ function Fact({ label, value, to }: { label: string; value: React.ReactNode; to?
   return (
     <div className="min-w-0 px-4 py-3">
       <dt className="text-xs text-ink-3">{label}</dt>
-      <dd className="mt-0.5 truncate text-base font-medium text-ink">
+      {/* Kept to one line, it cuts off what is drawn outside it: the room around it is for the link's ring. */}
+      <dd className="-mx-1 -mb-1 -mt-0.5 truncate p-1 text-base font-medium text-ink">
         {empty ? (to ? <Link to={to} className="link text-sm font-normal">Add it</Link> : <span className="text-sm font-normal text-ink-3">Not recorded</span>) : value}
       </dd>
     </div>

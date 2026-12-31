@@ -220,6 +220,8 @@
     font-weight: 600;
     background: rgb(var(--rail-active));
   }
+  /* The menu scrolls where it is taller than the window, and cuts off a ring drawn outside the item at its edge. */
+  .nav-item:focus-visible { outline-offset: -2px; }
   .nav-item svg { opacity: .8; }
   .nav-item[aria-current] svg, .nav-item:has(> a[aria-current='page']) svg { opacity: 1; }
   .nav-label { @apply px-2.5 pb-1.5 text-sm font-semibold text-ink-3; letter-spacing: 0; }

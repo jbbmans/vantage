@@ -199,7 +199,7 @@ export function PersonnelPanel({ record, onTab, onChanged }: { record: Personnel
           <Panel title="Leadership chain" subtitle="Their supervisors, then the leaders of their unit and those above it">
             {record.instances.map((inst) => inst.chain.length > 0 && (
               <ol key={inst.org_id} className="space-y-1.5 text-sm" aria-label={`Leadership chain in ${inst.org_name}`}>
-                {inst.chain.map((p, i) => <li key={`${p.id}-${i}`} className="flex justify-between gap-2"><span className="truncate text-ink">{personLink(p)}</span><span className="shrink-0 text-xs text-ink-3">{p.relation === 'supervisor' ? (i === 0 ? 'Supervisor' : 'Their supervisor') : `Leads ${p.unit_label || 'a unit'}`}</span></li>)}
+                {inst.chain.map((p, i) => <li key={`${p.id}-${i}`} className="flex justify-between gap-2"><span className="-m-1 truncate p-1 text-ink">{personLink(p)}</span><span className="shrink-0 text-xs text-ink-3">{p.relation === 'supervisor' ? (i === 0 ? 'Supervisor' : 'Their supervisor') : `Leads ${p.unit_label || 'a unit'}`}</span></li>)}
               </ol>
             ))}
           </Panel>

@@ -678,6 +678,8 @@
 .ps-doc-toc p { font-size: 13px; font-weight: 600; color: var(--ps-ink-3); }
 .ps-doc-toc ol { margin-top: 10px; display: grid; gap: 2px; border-left: 1px solid var(--ps-line); }
 .ps-doc-toc a { display: block; margin-left: -1px; padding: 5px 0 5px 14px; border-left: 2px solid transparent; font-size: 14px; color: var(--ps-ink-2); }
+/* The list scrolls where it is taller than the window, and cuts off a ring drawn outside the link at its edge. */
+.ps-doc-toc a:focus-visible { outline-offset: -2px; }
 .ps-doc-toc a:hover { color: var(--ps-ink); border-left-color: var(--ps-blue); }
 .ps-doc-body { max-width: 46rem; }
 .ps-doc-body section { scroll-margin-top: 88px; }

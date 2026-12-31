@@ -87,7 +87,7 @@ function ProcedureLedger({ rows }: { rows: Array<{ key: string; short: string; t
       <ul className="-mb-px -mr-px grid grid-cols-2 sm:grid-cols-[repeat(auto-fit,minmax(9.5rem,1fr))] [&>li]:border-b [&>li]:border-r [&>li]:border-line">
         {rows.map((r) => (
           <li key={r.key}>
-            <Link to={`/work?procedure=${encodeURIComponent(r.key)}`} title={r.title} className="group block h-full px-4 py-3 transition-colors hover:bg-surface-2">
+            <Link to={`/work?procedure=${encodeURIComponent(r.key)}`} title={r.title} className="group block h-full px-4 py-3 transition-colors hover:bg-surface-2 focus-visible:-outline-offset-2">
               <span className="block truncate text-xs font-semibold text-ink-3 group-hover:text-accent">{r.short}</span>
               <span className="stat-value mt-1 block text-[1.625rem]"><CountUp value={r.open} /></span>
               <span className="mt-0.5 block text-2xs leading-snug text-ink-3">

@@ -1298,6 +1298,8 @@ test('on a phone, the ring of the control that has focus is whole and in sight: 
   const title = unique('Synthetic ring check');
   const made = await page.request.post('/api/records/activities', { headers: H, data: { title, date: instanceDay() } });
   expect(made.ok(), await made.text()).toBeTruthy();
+  const { id } = await openDocument(page, unique('RINGS-'));
+  expect((await page.request.post(`/api/work/items/${id}/procedure`, { headers: H, data: { key: 'feeder_reject' } })).ok()).toBeTruthy();
   await page.setViewportSize({ width: 390, height: 844 });
   const wrong: string[] = [];
   /** Tabs from one control to another and reads the ring at every stop on the way. */
@@ -1318,6 +1320,18 @@ test('on a phone, the ring of the control that has focus is whole and in sight: 
   await page.goto('/work/queue');
   const whose = page.getByRole('group', { name: 'Whose work' }).getByRole('button');
   await read(whose.first(), whose.last());
+  // A strip of choices, links that fill a card, and the first notice in the bell's list: each box cuts off what is outside it.
+  const choice = page.getByRole('tablist', { name: 'Whose duty' }).getByRole('tab', { selected: true });
+  await page.goto('/record/duty');
+  await read(choice, choice);
+  const procedures = page.getByRole('main').locator('a[href^="/work?procedure="]');
+  await page.goto('/');
+  await read(procedures.first(), procedures.last());
+  await page.route(/\/api\/me\/notifications\?/, (route) => route.fulfill({ json: { rows: [{ id: 'ring', kind: 'system', group: 'operations', title: 'Synthetic ring notice', message: null, label: null, action_url: '/work/queue', count: null, org_name: null, read_at: '2026-08-03T12:00:00.000Z', created_at: '2026-08-03T12:00:00.000Z' }], unread: 0, next_cursor: null } }));
+  await page.goto('/work/queue');
+  await page.getByRole('button', { name: 'Notifications', exact: true }).click();
+  const notice = page.getByRole('dialog', { name: 'Notifications' }).getByRole('link', { name: /^Synthetic ring notice/ });
+  await read(notice, notice);
   expect(wrong).toEqual([]);
 });
 

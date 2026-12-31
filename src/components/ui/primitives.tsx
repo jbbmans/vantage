@@ -262,7 +262,7 @@ export function Segmented<T extends string>({ value, onChange, options, classNam
         return (
           <button key={o.value} ref={(el) => { refs.current[i] = el; }} type="button" role="tab" id={o.id} data-tutorial={o['data-tutorial']} aria-controls={o.controls} aria-selected={active} aria-label={o.ariaLabel} tabIndex={o.value === entry ? 0 : -1} disabled={disabled} aria-disabled={saving || undefined}
             onClick={() => { if (!saving) onChange(o.value); }} onKeyDown={(e) => { if (move(i, e.key)) e.preventDefault(); }}
-            className={cn('shrink-0 whitespace-nowrap rounded-md font-medium transition-[color,background-color,box-shadow] duration-200', size === 'sm' ? 'px-2 py-1 text-xs' : 'px-3 py-1.5 text-base', active ? 'bg-surface text-ink shadow-[0_0_0_1px_rgb(var(--line-strong)),0_1px_1px_rgb(var(--shadow-rgb)/.06)]' : 'text-ink-3 hover:text-ink', off && 'cursor-not-allowed hover:text-ink-3')}>
+            className={cn('shrink-0 whitespace-nowrap rounded-md font-medium transition-[color,background-color,box-shadow] duration-200 focus-visible:-outline-offset-2', size === 'sm' ? 'px-2 py-1 text-xs' : 'px-3 py-1.5 text-base', active ? 'bg-surface text-ink shadow-[0_0_0_1px_rgb(var(--line-strong)),0_1px_1px_rgb(var(--shadow-rgb)/.06)]' : 'text-ink-3 hover:text-ink', off && 'cursor-not-allowed hover:text-ink-3')}>
             {o.label}
           </button>
         );

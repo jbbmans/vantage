@@ -105,7 +105,7 @@ export function NotificationBell() {
           return (
             <li key={n.id}>
               <Link to={noticeHref(n)} onClick={(e) => follow(e, n)}
-                className={cn('flex w-full items-start gap-3 rounded-md px-2.5 py-2.5 text-left transition-colors hover:bg-surface-2', !n.read_at && 'bg-accent-soft/50')}>
+                className={cn('flex w-full items-start gap-3 rounded-md px-2.5 py-2.5 text-left transition-colors hover:bg-surface-2 focus-visible:-outline-offset-2', !n.read_at && 'bg-accent-soft/50')}>
                 <span className={cn('mt-1.5 badge-dot shrink-0', n.read_at ? 'bg-line-strong' : 'bg-accent')} aria-hidden />
                 <span className="min-w-0 flex-1">
                   <span className="flex items-start gap-2">
