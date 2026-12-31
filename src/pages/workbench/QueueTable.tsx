@@ -85,8 +85,9 @@ export function QueueTable({
                   className={cn('cursor-pointer border-b border-line transition-colors', isSelected && 'bg-accent/5', isCursor && 'outline outline-2 -outline-offset-2 outline-accent', !isSelected && 'hover:bg-surface-2')}
                 >
                   <td className="p-0" onClick={(e) => e.stopPropagation()}>
-                    {/* The whole cell answers the click, not only the 16px box (WCAG 2.5.8). */}
-                    <label className="tick-area" style={{ minWidth: 0, ...(compact ? { minHeight: rowHeight } : {}) }}><input type="checkbox" checked={isSelected} onChange={() => toggleSelected(row.id)} aria-label={selectLabel(row)} /></label>
+                    {/* The whole cell answers the click, not only the 16px box (WCAG 2.5.8). The row's line takes a pixel of a
+                        compact row, so filling all of it made every row after the first a pixel taller than the list counts on. */}
+                    <label className="tick-area" style={{ minWidth: 0, ...(compact ? { minHeight: rowHeight - 1 } : {}) }}><input type="checkbox" checked={isSelected} onChange={() => toggleSelected(row.id)} aria-label={selectLabel(row)} /></label>
                   </td>
                   <td className="fig pl-3 pr-1 text-xs font-semibold text-ink-2">
                     {/* A link a keyboard reaches with Tab, and a screen reader lists, opens the case; the row's click is for a mouse. */}

@@ -187,25 +187,33 @@ test('Large makes the text itself larger, in the app, the queue’s rows and the
     expect(res.ok(), await res.text()).toBeTruthy();
   };
   const reference = unique('SIZE-');
-  await dueLongAgo(page, { title: 'Synthetic size check with a title long enough to need a second line in the column it stands in, and a third', reference, due_date: '1999-01-01' });
+  const long = 'Synthetic size check with a title long enough to need a second line in the column it stands in, and a third';
+  await dueLongAgo(page, { title: long, reference, due_date: '1999-01-01' });
+  // A document under a procedure has a tag before its title, in the same two lines.
+  const tagged = await dueLongAgo(page, { title: long, reference: `${reference}-T`, due_date: '1999-01-01' });
+  const applied = await page.request.post(`/api/work/items/${tagged.id}/procedure`, { headers: H, data: { key: 'umt_2way_po_qty' } });
+  expect(applied.ok(), await applied.text()).toBeTruthy();
   const size = (selector: string) => page.locator(selector).first().evaluate((el) => { const c = getComputedStyle(el); return [parseFloat(c.fontSize), parseFloat(c.lineHeight)]; });
   /** The font size and line height of what a person reads, on the page of the person's own look. */
   const measure = async () => {
     await page.setViewportSize({ width: 1366, height: 768 });
     await page.goto('/work/queue');
     await page.getByLabel('Search the queue').fill(reference);
-    await expect(page.locator('main [data-queue-row]')).toHaveCount(1);
-    const row = page.locator('main [data-queue-row]');
+    await expect(page.locator('main [data-queue-row]')).toHaveCount(2);
+    const withTag = page.locator(`main [data-queue-row="${tagged.id}"]`);
+    const row = page.locator(`main [data-queue-row]:not([data-queue-row="${tagged.id}"])`);
+    await expect(withTag.locator('.line-clamp-2.leading-snug .chip')).toHaveCount(1);
     const queue = {
       body: await size('body'), title: await size('h1'), tag: await size('main .chip'), rowTitle: await size('main [data-queue-row] .line-clamp-2.leading-snug'),
       field: await size('main input[type="text"], main input[type="search"], main .field'),
     };
     // The rows are drawn a window at a time, each taken to be as tall as the next: what is in one must not stretch it.
-    expect(Math.floor((await row.boundingBox())!.height), 'a row keeps the height the list counts on').toBe(52);
+    for (const [each, what] of [[row, 'a row'], [withTag, 'a row with a tag']] as const) expect(Math.floor((await each.boundingBox())!.height), `${what} keeps the height the list counts on`).toBe(52);
     const lines = await row.locator('.line-clamp-2.leading-snug').evaluate((el) => ({ lines: el.clientHeight / parseFloat(getComputedStyle(el).lineHeight), width: el.clientWidth / parseFloat(getComputedStyle(el).fontSize) }));
     expect(lines.lines, 'the title keeps both its lines').toBeCloseTo(2, 1);
     await page.getByLabel(/^Compact rows/).check();
-    await expect.poll(async () => Math.floor((await row.boundingBox())?.height ?? 0), { message: 'and so does a compact row' }).toBe(36);
+    // Both are measured, as the table's own edge halves the line of a row that stands alone.
+    for (const each of [row, withTag]) await expect.poll(async () => Math.floor((await each.boundingBox())?.height ?? 0), { message: 'and so does a compact row' }).toBe(36);
     await page.getByLabel(/^Compact rows/).uncheck();
     for (const width of [390, 320]) {
       await page.setViewportSize({ width, height: 844 });
@@ -236,13 +244,14 @@ test('Large makes the text itself larger, in the app, the queue’s rows and the
     expect(standard.phoneField).toBe(16);
     await choose('large');
     const large = await measure();
-    expect(await root(page, 'data-text-size')).toBe('large');
     expect(large.body, 'body text').toEqual([15.75, 23.625]);
     expect(large.tag, 'a tag').toEqual([13.5, 19.125]);
     for (const part of ['title', 'rowTitle', 'field', 'tab'] as const) expect(large[part][0] / standard[part][0], part).toBeCloseTo(1.125, 3);
     expect(large.phoneField).toBe(18);
     // The title's column grows with its letters: it holds about as many of them, give or take one.
     expect(large.titleWidth).toBeGreaterThan(standard.titleWidth * 0.9);
+    // Last, so that text which does not grow is what a failure names, and not the setting behind it.
+    expect(await root(page, 'data-text-size')).toBe('large');
   } finally {
     await choose(held);
   }
