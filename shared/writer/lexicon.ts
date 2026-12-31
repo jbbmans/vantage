@@ -238,11 +238,25 @@ const ON = String.raw`(?:on|by|of|since|until|through|from|in|the)`;
 const ON_DAY = String.raw`(?:on|by|since|until|through)`;
 
 /**
+ * Words a number names a thing after: "MOS 3451", "Bldg 601", "NAVMC 10835", "Form 1149". The ledger of figures reads
+ * the same list (ledger.ts), so what is no figure there is no measure here.
+ */
+export const NAMED_BY_NUMBER = 'fy|cy|mos|pmos|bmos|nmos|fmos|bldg|building|room|rm|section|para|paragraph|phase|class|series|group|order|mco|navmc|secnavinst|form|appendix|chapter|enclosure|encl|annex|tab|line|lot|number|page|step|item|version|maradmin|almar';
+/** A rank or a unit an ordinal is part of the name of: "1stSgt", "2ndLt", "3rd MAW", "26th MEU", "2d Bn", "1st Marine Division". */
+const RANK = String.raw`(?:sgt|sergeant|lt|lieutenant)`;
+const UNIT = String.raw`(?:marine\s+)?(?:maw|meu|meb|mef|mlg|mardiv|marines|bn|battalion|regt|regiment|div|division|wing|group|brigade|squadron|company|co|platoon|plt|squad|battery|btry|fleet|force|district|aircraft|logistics|expeditionary|raider|recon|reconnaissance|lar|ceb|aabn|anglico|radio|intel|intelligence|supply|maint|maintenance|medical|dental|tank|tanks|tracks|light|combat|assault|engineer|landing|law|civil|transportation)`;
+
+/**
  * Dates, fiscal years, quarters and staff sections in an outcome: "on 12 March 2026", "12 MAR 26" (the form Vantage
  * prints), "March 12", "2026-03-12", "FY25-26", "Q3FY26", "the 1st Qtr", "the S-4", "in 2026". They name when or where,
  * not how much, so they are taken out before an outcome is read as measured. A day is 1 to 31; a year is a date beside
  * a month, in a range, or after "in", "during", "since", "through", "until" or "throughout" with no plural noun after
  * it: "fired 2000 rounds", "reduced by 2000" and "mishap-free through 2000 miles" keep their number.
+ *
+ * The number in a name goes the same way: a thing named by its number ("the NAVMC 10835 package", "Bldg 601"; not
+ * "number 1", which is a place taken, and not when a plural noun follows, "the order 12 days early"), and an ordinal
+ * joined to a rank or a unit ("the 1stSgt", "3rd MAW"; not "the 1st platoon to qualify"). "1st place" and "the 1st
+ * attempt" name neither and stay measures.
  */
 export const NOT_A_MEASURE = new RegExp([
   String.raw`\b${DAY}[-\s]?(?:of\s+)?${MONTH}${AND_YEAR}?(?!\d)`,
@@ -260,6 +274,8 @@ export const NOT_A_MEASURE = new RegExp([
   String.raw`\bQ[1-4]\b`,
   String.raw`\b[1-4](?:st|nd|rd|th|d)\s+(?:qtr|quarter)\b`,
   String.raw`\b[SGJN]-\d\b`,
+  String.raw`\b(?:${NAMED_BY_NUMBER.split('|').filter((w) => w !== 'number').join('|')})\.?\s*[a-z]?\d[\d./-]*[a-z]?\b${NOT_A_COUNT}`,
+  String.raw`\b\d{1,3}(?:st|nd|rd|th|d)(?:\s?${RANK}|\s+${UNIT})\b(?!\s+to\b)`,
   String.raw`\b(?:in|during|since|through|until|throughout)\s+(?:(?:early|mid|late)[- ])?${YEAR}(?:\s*[-/]\s*(?:${YEAR}|\d{2}))?\b${NOT_A_COUNT}`,
   String.raw`\b(?:the|its|this|last|next)\s+${YEAR}\b(?=\s+[a-z])${NOT_A_COUNT}`,
 ].join('|'), 'gi');
@@ -270,8 +286,17 @@ export const NOT_A_MEASURE = new RegExp([
  */
 export const MEASURED_RESULT = /(\d|%|\b(?:zero|none|half|halved|doubled|tripled|every|all|each|first|only|record|fastest|ahead of|under budget|on time|before the deadline)\b|\bno (?:errors|discrepancies|findings|defects|returns|rejects|repeats?)\b)/i;
 
-/** Whether an outcome is measured, by MEASURED_RESULT once its dates and designators are out. */
-export const isMeasured = (result: string) => MEASURED_RESULT.test(result.replace(NOT_A_MEASURE, ' '));
+/**
+ * A unit or a pay grade written as capitals, a hyphen and its number: "CLB-6", "VMFA-232", "E-7". Capitals only, so it
+ * is read apart from NOT_A_MEASURE, which reads any case.
+ */
+const DESIGNATOR = /\b(?:[A-Z]{2,6}|[EOW])-\d{1,3}\b/g;
+
+/** A text without the numbers that name when, where or what: what is left of its digits measures something. */
+export const withoutNames = (text: string) => text.replace(DESIGNATOR, ' ').replace(NOT_A_MEASURE, ' ');
+
+/** Whether an outcome is measured, by MEASURED_RESULT once its dates, designators and names are out. */
+export const isMeasured = (result: string) => MEASURED_RESULT.test(withoutNames(result));
 
 /**
  * A title that names the billet or duty instead of what was done in it: "Served as the S-4 chief", "Assigned as platoon

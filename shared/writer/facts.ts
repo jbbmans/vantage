@@ -1,7 +1,7 @@
 import {
   requiredAnnualTraining, AREA_FOR_KIND, CLICHE, FILLER, FIRST_I, FIRST_MINE, FIRST_PERSON, IN_PROGRESS, KEEP_CASE, MEASURE_UNIT, NOMINAL_OPENERS, NOUN_FOLLOWERS, PASSIVE,
   NOT_AFTER_NUMBERED, NUMBERED, PEOPLE_UNIT, PERSONAL_NOUNS, PRAISE_ADVERBS, PRIOR_AWARD, ACRONYMS, NOT_VERBS, NUMBER_WORDS, RESULT_LEADS, RS_JUDGMENT, SUPERLATIVE, VAGUE, VERB_FORMS,
-  WEAK_OPENERS, BILLET_OPENERS, DUTY_LEMMAS, NOT_A_MEASURE, isMeasured, isPrediction, type VerbEntry,
+  WEAK_OPENERS, BILLET_OPENERS, DUTY_LEMMAS, withoutNames, isMeasured, isPrediction, type VerbEntry,
 } from './lexicon.ts';
 import { ATTRIBUTE_AREA, attributesOf, type Attribute } from './attributes.ts';
 import { isTimeUnit, unitKeyOf } from '../metricEngine.ts';
@@ -212,8 +212,8 @@ function restates(result: string, title: string): boolean {
   return words.every((w) => w.length >= 5 && stems.has(w.slice(0, 5)));
 }
 
-/** A number that measures something, once dates, fiscal years, quarters and staff sections ("S-4") are out. */
-const hasNumber = (text: string) => NUMBER.test(text.replace(NOT_A_MEASURE, ' '));
+/** A number that measures something, once dates, fiscal years, quarters, staff sections ("S-4") and names ("MOS 3451", "the 1stSgt") are out. */
+const hasNumber = (text: string) => NUMBER.test(withoutNames(text));
 
 const PEOPLE_IN_TEXT = /\b(\d[\d,]*)\s+((?:junior\s+)?(?:Marines?|personnel|students?|subordinates?|NCOs|SNCOs|sailors?|soldiers?|recruits?|trainees?|mentees?|members?|lance corporals?|privates?))\b/i;
 const NUMBER = /\d/;

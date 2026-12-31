@@ -1,5 +1,6 @@
 import type { CaseWork, Sentence } from './compose.ts';
 import { unitIdentity, type Fact } from './facts.ts';
+import { NAMED_BY_NUMBER } from './lexicon.ts';
 
 /**
  * The ledger of figures (docs/product/REDESIGN_PLAN.md, part 3): every figure a text states, each with the entries it
@@ -39,7 +40,7 @@ const TENS: Record<string, number> = { twenty: 20, thirty: 30, forty: 40, fifty:
 // A number in words counts something only when a word follows it: "thirty ULOs", not "one-on-one" or "two-way".
 const WORDS = new RegExp(`\\b(?:(${Object.keys(TENS).join('|')})(?:[- ](${Object.keys(ONES).join('|')}))?|(${Object.keys(ONES).slice(1).join('|')}|${Object.keys(TEENS).join('|')}))(?=\\s+[A-Za-z])`, 'gi');
 /** A number after one of these names something (a year, an MOS, a room, an order, a day of the month): it is not a count. */
-const NAMED = new RegExp(`(?:\\b(?:fy|cy|mos|pmos|bmos|nmos|fmos|bldg|building|room|rm|section|para|paragraph|phase|class|series|group|order|mco|navmc|secnavinst|form|appendix|chapter|enclosure|encl|annex|tab|line|lot|number|page|step|item|version|maradmin|almar|${MONTH})\\.?\\s*|#\\s*)$`, 'i');
+const NAMED = new RegExp(`(?:\\b(?:${NAMED_BY_NUMBER}|${MONTH})\\.?\\s*|#\\s*)$`, 'i');
 const DATE_AFTER = new RegExp(`^\\s*${MONTH}\\b`, 'i');
 const CLOCK = /^(?:[01]\d|2[0-3])[0-5]\d$/;
 const TIME_BEFORE = /(?:\b(?:at|by|from|until|till|before|after|between|through|thru)\s+|\b\d{1,2}:?\d{2}\s+(?:and|to)\s+)$/i;

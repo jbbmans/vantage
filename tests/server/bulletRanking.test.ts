@@ -87,6 +87,38 @@ test('measured: a number, a zero, every one, a deadline met; never a date, a fis
   assert.ok(read({ title: 'Briefed the S-4 on the FY26 spend plan' }).issues.some((i) => i.code === 'unmeasured'));
 });
 
+test('measured: a number in the name of a rank, a unit, a form, an MOS or a building measures nothing', () => {
+  const named = [
+    'accepted by the 1stSgt', 'adopted for the NAVMC 10835 package', 'used by the MOS 3451 shop', 'relocated to Bldg 601', 'accepted by 3rd MAW',
+    'adopted by the 26th MEU', 'signed by the 2ndLt', 'taken up by 2d Bn', 'adopted by CLB-6', 'approved by the E-7 board',
+  ];
+  for (const result of named) {
+    assert.equal(read({ title: 'Rebuilt the checklist', result }).strongResult, false, result);
+    // Stated and not measured, as "accepted by the G-8" is: the badge withholds both points and says which.
+    assert.deepEqual(coachEntry({ title: 'Rebuilt the checklist', result, eval_area: M }).strength.missing, ['number', 'measured'], result);
+  }
+  assert.deepEqual(coachEntry({ title: 'Rebuilt the checklist', result: 'accepted by the G-8', eval_area: M }).strength.missing, ['number', 'measured']);
+  // A place taken, a try, a count and a time stay measures, beside a name too.
+  for (const result of ['took 1st place', 'passed on the 1st attempt', 'passed 3 inspections', '3 for 3', 'the 1st platoon to qualify', 'received the order 12 days early', '2 of 3 packages accepted by the 1stSgt', 'rated number 1 in the section']) {
+    assert.equal(read({ title: 'Rebuilt the checklist', result }).strongResult, true, result);
+  }
+  // In a title the name is not the number the entry is missing.
+  for (const title of ['Supported the 26th MEU with fiscal advice', 'Completed the DD Form 1149 package', 'Briefed the 1stSgt on the MOS 3451 roadmap']) {
+    assert.ok(read({ title }).issues.some((i) => i.code === 'unmeasured'), title);
+  }
+  // So an entry with 400 MIPRs, $4M and a stated outcome is not outranked by two whose only figure is a name.
+  const entries: EntryInput[] = [
+    { id: 'big', title: 'Processed 400 MIPRs for the G-8', eval_area: M, quantity: 400, unit_label: 'MIPRs', dollar_amount: 4000000, dollar_type: 'obligated', result: 'kept the command within its spending authority', date: '2026-11-20' },
+    { id: 'form', title: 'Rebuilt the checklist', eval_area: M, result: 'adopted for the NAVMC 10835 package', date: '2026-11-21' },
+    { id: 'sgt', title: 'Reconciled the budget', eval_area: M, result: 'accepted by the 1stSgt', date: '2026-11-22' },
+  ];
+  assert.deepEqual(entries.map((e) => coachEntry(e).strength.points), [4, 3, 3]);
+  assert.deepEqual(entries.map((e) => weigh(read(e)).tier), [1, 1, 1]);
+  assert.equal([...entries].reverse().map((e) => ({ id: e.id, weighed: weigh(read(e)) })).sort((x, y) => byRank(x.weighed, y.weighed))[0].id, 'big');
+  const tight = narrate(entries, 'jepes', 200);
+  assert.ok(tight.text.includes('400 MIPRs'), tight.text);
+});
+
 test('billets: named, flagged and ranked lower, never held', () => {
   for (const t of BILLETS) {
     const f = read({ title: t, eval_area: M });
