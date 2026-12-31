@@ -99,7 +99,7 @@ export const GROUPS: NavGroup[] = [
       { to: '/record/activities', label: 'Activities', icon: NotebookPen, hint: 'Every activity you logged' },
       { to: '/career/awards', label: 'Awards', icon: Award, hint: 'Recommendations and what came of them', when: { module: 'awards' } },
       { to: '/career/counseling', label: 'Counseling', icon: MessagesSquare, hint: 'Counselings given and received', when: { module: 'counseling' } },
-      { to: '/record/duty', label: 'Duty', icon: Timer, hint: 'Duty you stood, its hours and its points', when: { module: 'duty' } },
+      { to: '/record/duty', label: 'Duty', icon: Timer, hint: 'Duty you stood, its hours and its points', keywords: 'review duty review approve duty approval return duty to review waiting decide stand duty watch', when: { module: 'duty' } },
       { to: '/record/drafts', label: 'Drafts', icon: FilePen, hint: 'Everything you started and have not finished', count: 'drafts', tab: '/record' },
       { to: '/record/contributions', label: 'Contributions', icon: Workflow, hint: 'What you did on each document you worked', tab: '/record' },
     ],

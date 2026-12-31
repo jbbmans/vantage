@@ -62,6 +62,14 @@ test('the console’s entry says what it opens for someone who has only the Team
   for (const page of ALL_PAGES.filter((p) => p !== entry)) assert.equal(consoleEntry(page, true), page, page.to);
 });
 
+test('Search finds the Duty page by what a reviewer calls the duty waiting there', () => {
+  const duty = pageFor('/record/duty')!;
+  const words = `${duty.label} ${duty.hint} ${duty.keywords ?? ''}`.toLowerCase();
+  for (const typed of ['review', 'review duty', 'duty review', 'duty to review', 'approve duty', 'return duty', 'waiting', 'decide', 'watch', 'stand duty']) {
+    assert.ok(words.includes(typed), typed);
+  }
+});
+
 test('each page sits in one group, and every page in the menu is a route', () => {
   const seen = new Map<string, string>();
   for (const g of GROUPS) for (const p of g.pages) {
