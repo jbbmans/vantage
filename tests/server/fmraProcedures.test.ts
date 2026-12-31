@@ -607,6 +607,12 @@ test('where the public page calls the 2-Way UMT validated, it says by whom and w
   assert.equal(said.length, 1);
   assert.match(said[0], /product owner/);
   assert.match(said[0], /not an approved command SOP/);
+  // Nor is the word used without that in the rest of what the public page and llms.txt say.
+  for (const path of ['src/pages/public/landingCopy.ts', 'public/llms.txt']) {
+    for (const line of readFileSync(new URL(`../../${path}`, import.meta.url), 'utf8').split('\n').filter((l) => /\bvalidated\b/i.test(l))) {
+      assert.match(line, /product owner.*not an approved command SOP/, path);
+    }
+  }
 });
 
 test('the README and the product decision give the 2-Way UMT its version and standing, and the README counts the procedures', () => {

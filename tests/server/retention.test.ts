@@ -4,7 +4,7 @@ import { startApp, enroll } from './helpers.ts';
 import { saveSchedule, placeHold, releaseHold, runDisposition, REDACTED } from '../../server/services/retention.ts';
 import { buildInventory, inventoryMarkdown, DECLARATIONS } from '../../server/services/privacyInventory.ts';
 import { purgeDeleted } from '../../server/services/records.ts';
-import { removeMember } from '../../server/services/org.ts';
+import { addMember, removeMember } from '../../server/services/org.ts';
 import { pruneSources } from '../../server/services/intake.ts';
 import { ORG_ROLES, PLATFORM_ROLES, type OrgPermission } from '../../shared/permissions.ts';
 
@@ -574,6 +574,17 @@ test('a Unit Instance can hold somebody who has left it, whose shared records it
     const everywhere = placeHold(app.ctx, null, { scope: 'user', subject_id: rivera.id, reason: 'IG inquiry 2026-15' }, op.id);
     app.ctx.db.prepare("UPDATE activities SET visibility = 'unit'").run();
     assert.deepEqual(await open(), [[everywhere.id, null]]);
+
+    // A name that many people have: twenty are offered, and the form is told when there are more.
+    const at = new Date().toISOString();
+    const search = async (n: number) => {
+      app.ctx.db.prepare("INSERT INTO users (id, username, password_hash, first_name, last_name, rank_id, active, created_at, updated_at) VALUES (?, ?, 'x', 'Jordan', 'Adams', 'Sgt', 1, ?, ?)").run(`many-${n}`, `many.${n}`, at, at);
+      addMember(app.ctx, `many-${n}`, 'G8', { primary: true });
+      const { body } = await app.call('GET', '/api/orgs/G8/holds/people?q=adams', { token: op.token });
+      return [body.people.length, body.more];
+    };
+    for (let n = 1; n < 20; n++) await search(n);
+    assert.deepEqual([await search(20), await search(21)], [[20, false], [20, true]]);
   } finally { await app.close(); }
 });
 

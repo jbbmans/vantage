@@ -244,6 +244,7 @@ test('a confirmation the receiver asked to try later is not kept past the hour i
     const past = Date.parse(queued.expires_at) - Date.parse(link.expires_at);
     app.ctx.db.prepare('DELETE FROM email_queue WHERE id = ?').run(queued.id);
     assert.ok(past <= 0, `the queued copy outlives its link by ${Math.round(past / 1000)} seconds`);
+    assert.ok(past > -60_000, `and is tried until about then, not given up ${Math.round(-past / 1000)} seconds before`);
   } finally { mx.reply('250 OK'); }
 });
 

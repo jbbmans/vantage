@@ -179,6 +179,8 @@ test('a note longer than an entry takes is refused while it is to go into the re
 
   // The same request with the box unticked goes through, whole; so does a note exactly as long as the entry takes.
   assert.equal((await act(long, false, 'long-note')).status, 201);
+  // Sent again with the box ticked, it is told first that the action is already saved, and not to shorten a note that is.
+  assert.equal((await act(long, true, 'long-note')).body.code, 'idempotency_conflict');
   const full = 'n'.repeat(2000);
   assert.equal((await act(full, true, 'full-note')).status, 201);
   assert.deepEqual(await recorded(), [{ note: long, result: null }, { note: full, result: full }]);

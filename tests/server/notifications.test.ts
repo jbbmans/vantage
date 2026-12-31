@@ -824,6 +824,10 @@ test('a notice about a Unit Instance opens the console on that Unit Instance, fo
   assert.deepEqual(storedFor(g1lead.id).filter((n) => /^Vantage support asks to look at/.test(n.title)).map((n) => [n.org_id, n.action_url]), [['G7', '/console/G7/access']]);
 
   // Every other notice too: an address in the console names the Unit Instance before anything else.
-  const bare = serverSources().flatMap((file) => [...readFileSync(join(ROOT, file), 'utf8').matchAll(/actionUrl: (['`])(\/console[^'`]*)\1/g)].filter((m) => !/^\/console\/\$\{/.test(m[2])).map((m) => `${file}: ${m[2]}`));
+  // It is looked for in the whole of a file that sends notices, so one chosen by a condition or kept in a name counts too.
+  const senders = serverSources().map((file) => ({ file, text: readFileSync(join(ROOT, file), 'utf8') })).filter(({ text }) => /\bnotify(?:Org|Staff)?\(/.test(text));
+  const found = senders.flatMap(({ file, text }) => [...text.matchAll(/['"`](\/console\b[^'"`]*)/g)].map((m) => ({ file, address: m[1] })));
+  assert.ok(found.length > 5, 'the addresses are found');
+  const bare = found.filter(({ address }) => !/^\/console\/\$\{/.test(address)).map(({ file, address }) => `${file}: ${address}`);
   assert.deepEqual(bare, [], 'each names its Unit Instance');
 });

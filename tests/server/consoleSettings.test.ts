@@ -466,9 +466,10 @@ test('at its start the service closes on its own, and at its planned end it open
   const id = made.body.scheduled.id;
   assert.deepEqual(sweepScheduledMaintenance(app.ctx), { started: 0, missed: 0, reopened: 0 }, 'nothing before its start');
   assert.equal(app.ctx.runtime.maintenance, false);
-  assert.equal(sweepScheduledMaintenance(app.ctx, Date.now() + 2 * HOUR + 1000).started, 1);
-  inWords(toldStaff('Scheduled maintenance has started'), 1);
+  // Everything from its start is inside, so whatever fails, the tests after this one find the service open.
   try {
+    assert.equal(sweepScheduledMaintenance(app.ctx, Date.now() + 2 * HOUR + 1000).started, 1);
+    inWords(toldStaff('Scheduled maintenance has started'), 1);
     assert.equal(app.ctx.runtime.maintenance, true);
     assert.equal(app.ctx.runtime.maintenanceWindow?.scheduledId, id);
     assert.equal(app.ctx.runtime.maintenanceWindow?.reason, 'Upgrading the database engine');

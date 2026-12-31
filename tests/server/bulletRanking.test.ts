@@ -56,20 +56,26 @@ test('ranking: with room for one line, the measured outcome gets it', () => {
 });
 
 test('ranking: in 600 seeded entries, every list puts measured outcomes before stated ones, and those before none', () => {
-  const record = seededRecord(600, 38);
   const tiers = (xs: Array<{ tier: number }>) => xs.map((x) => x.tier);
   const sorted = (xs: number[]) => xs.every((t, i) => i === 0 || xs[i - 1] >= t);
-  const facts = record.map((e) => weigh(read(e)));
-  assert.ok(facts.some((w) => w.tier === 2) && facts.some((w) => w.tier === 1) && facts.some((w) => w.tier === 0), 'the record has every tier');
-  for (const track of ['jepes', 'fitrep'] as const) {
-    const cfg = track === 'fitrep' ? FITREP : JEPES;
-    for (const g of writePackage(record, { form: track, areas: cfg.areas, names: cfg.names, limitPerArea: Infinity })) assert.ok(sorted(tiers(g.bullets)), `${track} ${g.area}: ${tiers(g.bullets)}`);
-    const n = narrate(record, track, 1000);
-    assert.ok(sorted(tiers(n.left)), `${track} left out: ${tiers(n.left)}`);
-    // Whatever the narrative leaves out with a measured outcome, it has no room for: nothing it wrote is of a lower tier in that area.
-    for (const s of n.left.filter((x) => x.tier === 2)) {
-      const written = n.sentences.filter((w) => w.area === s.area && (w.kind === 'entry' || w.kind === 'group'));
-      assert.ok(written.every((w) => w.tier === 2 || w.pinned), `${track}: "${s.text}" left out while a lower tier was written`);
+  // And in a few shorter records, where what is left out and what is written last are close enough to change places.
+  for (const [seed, size] of [[38, 600], [38, 60], [3, 60], [6, 120], [2026, 120]]) {
+    const record = seededRecord(size, seed);
+    const facts = record.map((e) => weigh(read(e)));
+    assert.ok(facts.some((w) => w.tier === 2) && facts.some((w) => w.tier === 1) && facts.some((w) => w.tier === 0), `${size} from seed ${seed}: the record has every tier`);
+    for (const track of ['jepes', 'fitrep'] as const) {
+      const cfg = track === 'fitrep' ? FITREP : JEPES;
+      for (const g of writePackage(record, { form: track, areas: cfg.areas, names: cfg.names, limitPerArea: Infinity })) assert.ok(sorted(tiers(g.bullets)), `${size} from seed ${seed}, ${track} ${g.area}: ${tiers(g.bullets)}`);
+      const n = narrate(record, track, 1000);
+      assert.ok(sorted(tiers(n.left)), `${size} from seed ${seed}, ${track} left out: ${tiers(n.left)}`);
+      // Whatever the narrative leaves out with a measured outcome, it has no room for: not even with what it wrote of a
+      // lower tier in that area taken out. A short line can still end the text where a longer one would not fit; the long
+      // record has lines enough of every length that none does.
+      for (const s of n.left.filter((x) => x.tier === 2)) {
+        const lower = n.sentences.filter((w) => w.area === s.area && (w.kind === 'entry' || w.kind === 'group') && w.tier < 2 && !w.pinned);
+        const without = lower.reduce((length, w) => length - `-${w.text}\n`.length, n.length);
+        assert.ok(!lower.length || size < 600 && without + `-${s.text}\n`.length > n.limit, `${size} from seed ${seed}, ${track}: "${s.text}" left out while a lower tier was written`);
+      }
     }
   }
 });

@@ -162,7 +162,7 @@ test('no guide sends a reader to Team, a group the menu no longer has', () => {
   const guides = ['README.md', ...readdirSync(new URL('../../docs/', import.meta.url)).filter((f) => f.endsWith('.md')).map((f) => `docs/${f}`)];
   assert.ok(guides.length > 5, guides.join(', '));
   assert.ok(!GROUPS.some((g) => g.label === 'Team'));
-  for (const path of guides) assert.doesNotMatch(prose(path), /\bTeam(?: →|\*{0,2} in the app\b)/, path);
+  for (const path of guides) assert.doesNotMatch(prose(path), /\bTeam\*{0,2}(?: →| in the app\b)/, path);
 });
 
 test('every old address still lands on a page in the menu, with its query kept', () => {
