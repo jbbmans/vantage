@@ -21,6 +21,9 @@ const FLAGS = new Set(['mcmap_instructor', 'bonus_di_school', 'bonus_recruiter_s
 
 /** The figures as the page's fields hold them: text, and empty where none is recorded. */
 const asTyped = (r: object): Record<string, string> => Object.fromEntries(Object.entries(r).map(([k, v]) => [k, v == null ? '' : String(v)]));
+/** Whether a field holds what is recorded. A switch nobody has recorded reads as off, so off is no change to it. */
+const isRecorded = (recorded: Record<string, string>, k: string, v: string) => v === (recorded[k] || (FLAGS.has(k) ? '0' : ''));
+const changes = (typed: Record<string, string>, recorded: Record<string, string>) => Object.fromEntries(Object.entries(typed).filter(([k, v]) => !isRecorded(recorded, k, v)));
 const nonBlank = (o: Record<string, string>) => Object.fromEntries(Object.entries(o).filter(([, v]) => v.trim() !== ''));
 
 export function useReadinessPage() {
@@ -39,7 +42,7 @@ export function useReadinessPage() {
   const [typed, setTyped] = useState<Record<string, string>>({});
   const recorded = useMemo(() => asTyped(readiness || {}), [readiness]);
   const form = useMemo(() => ({ ...recorded, ...typed }), [recorded, typed]);
-  const dirty = Object.entries(typed).some(([k, v]) => v !== (recorded[k] ?? ''));
+  const dirty = Object.keys(changes(typed, recorded)).length > 0;
   const [whatIf, setWhatIf] = useState<Record<string, string>>({});
   const whatIfResult = useRef<HTMLParagraphElement>(null);
   // A refused save marks its figures and focus goes to the first; a refusal no figure on this track shows is a toast.
@@ -54,16 +57,17 @@ export function useReadinessPage() {
       qc.setQueryData(keys.readiness, data);
       qc.invalidateQueries({ queryKey: keys.readiness });
       toast.success('Readiness saved.');
-      // What was sent is recorded now. A figure typed again while it was on its way is still to be saved.
-      setTyped((t) => Object.fromEntries(Object.entries(t).filter(([k, v]) => v !== sent[k])));
+      // What was sent is recorded now. A figure typed again while it was on its way is still to be saved, unless it was
+      // put back to what is recorded.
+      setTyped((t) => changes(Object.fromEntries(Object.entries(t).filter(([k, v]) => v !== sent[k])), asTyped(data)));
     },
-    onError: (e) => { setErrors((e instanceof api.ApiError && e.fieldErrors) || {}); refuse(api.errorText(e)); },
+    onError: (e) => { setTyped((t) => changes(t, recorded)); setErrors((e instanceof api.ApiError && e.fieldErrors) || {}); refuse(api.errorText(e)); },
   });
   // Put back to what is recorded, a figure is no longer a change: sent with the next one, it could undo a newer value.
-  // While a save is on its way, what is recorded is about to change, so what is typed then stays to be saved.
+  // While a save is on its way, what is recorded is about to change, so what is typed then is weighed once it is answered.
   const set = (k: string) => (v: string) => setTyped((t) => {
     const { [k]: _was, ...others } = t;
-    return !save.isPending && v === (recorded[k] ?? '') ? others : { ...t, [k]: v };
+    return !save.isPending && isRecorded(recorded, k, v) ? others : { ...t, [k]: v };
   });
   const submit = () => save.mutate(typed);
 

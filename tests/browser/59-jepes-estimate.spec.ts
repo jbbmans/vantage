@@ -1,6 +1,6 @@
 import { test, expect, request as playwrightRequest, type Page } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
-import { ensureSetup, joinUnit, loginAs, logout, registerAs, unique, OPERATOR, PASSWORD } from './fixtures';
+import { ensureSetup, holdAnswer, joinUnit, loginAs, logout, registerAs, unique, OPERATOR, PASSWORD } from './fixtures';
 
 /**
  * The JEPES estimate on Readiness (ADR-0046): the order's worksheet worked on the figures a Lance Corporal enters, each
@@ -157,6 +157,13 @@ test('a figure changed and then put back is not sent with the next one saved', a
   await expect(button).toBeEnabled();
   await cft.fill('280');
   await expect(button, 'nothing is left to save').toBeDisabled();
+  // A bonus nobody has recorded reads as off, so turned on and off again it is back to what is recorded.
+  const bonus = page.getByRole('switch', { name: /^Drill Instructor School/ });
+  await bonus.click();
+  await expect(button).toBeEnabled();
+  await bonus.click();
+  await expect(bonus).not.toBeChecked();
+  await expect(button, 'a bonus put back is not to be saved either').toBeDisabled();
   // Another window records a newer figure, which this one must not put back.
   expect((await save({ cft_score: 291 })).ok()).toBeTruthy();
   await pft.fill('261');
@@ -165,6 +172,37 @@ test('a figure changed and then put back is not sent with the next one saved', a
   expect((await sent).postDataJSON()).toEqual({ pft_score: '261' });
   await expect(page.getByText('Readiness saved.')).toBeVisible();
   await expect(cft).toHaveValue('291');
+});
+
+test('a figure put back while a save is on its way is not sent with the next one', async ({ page }) => {
+  await registerAs(page, unique('jepesmid'));
+  const save = (data: Record<string, unknown>) => page.request.put('/api/me/readiness', { headers: H, data });
+  expect((await save({ pft_score: 250, cft_score: 280 })).ok()).toBeTruthy();
+  await page.goto('/career/readiness');
+  const [pft, cft, button] = [page.getByLabel('PFT', { exact: true }), page.getByLabel('CFT', { exact: true }), page.getByRole('button', { name: 'Save' })];
+  await expect(cft).toHaveValue('280');
+  const path = /\/api\/me\/readiness$/;
+  let newer = 290;
+  for (const [refused, first, next] of [[false, '261', '262'], [true, '263', '264']] as const) {
+    const was = await cft.inputValue();
+    const answer = await holdAnswer(page, path, { method: 'PUT', ...(refused ? { answered: (route) => route.fulfill({ status: 500, json: { error: 'Synthetic failure.', code: 'internal' } }) } : {}) });
+    await pft.fill(first);
+    await button.click();
+    await expect(button).toHaveAttribute('aria-busy', 'true');
+    await cft.fill('281');
+    await cft.fill(was);
+    answer();
+    await expect(button).not.toHaveAttribute('aria-busy', 'true');
+    // Another window records a newer figure, which the next save here must not put back.
+    newer += 1;
+    expect((await save({ cft_score: newer })).ok()).toBeTruthy();
+    await pft.fill(next);
+    const sent = page.waitForRequest((r) => r.method() === 'PUT' && path.test(new URL(r.url()).pathname));
+    await button.click();
+    expect((await sent).postDataJSON(), refused ? 'after a save that was refused' : 'after a save that went through').toEqual({ pft_score: next });
+    await expect(cft).toHaveValue(String(newer));
+    await expect(button).toBeDisabled();
+  }
 });
 
 test('figures that could not be read are said to be missing, and no empty form is offered in their place', async ({ page }) => {
