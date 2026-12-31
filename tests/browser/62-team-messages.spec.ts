@@ -46,7 +46,7 @@ test('the dialog takes files, asks for the confirmation before Send, and shows a
   const list = dialog.getByRole('list', { name: 'Files to send' });
   await expect(list.getByRole('listitem')).toHaveCount(2);
   await expect(list).toContainText('Close-out checklist.pdf');
-  await expect(dialog.getByText(/Up to 5 files, 10\.0 MB together/)).toBeVisible();
+  await expect(dialog.getByText(/Up to 5 files, 10 MB together/)).toBeVisible();
   const send = dialog.getByRole('button', { name: 'Send' });
   await expect(send).toBeDisabled();
   const confirm = dialog.getByRole('checkbox', { name: /cannot be withdrawn once the message is sent/ });

@@ -1,6 +1,6 @@
 import { Router } from 'express';
-import express from 'express';
-import { wrap, clientIp, parse, requestName } from '../lib/http.ts';
+import type express from 'express';
+import { wrap, clientIp, parse, rawBody, requestName } from '../lib/http.ts';
 import { HttpError, badRequest, conflict, forbidden, notFound, unauthorized } from '../lib/errors.ts';
 import { requireAuth } from '../auth/middleware.ts';
 import { sessionStands } from '../auth/sessions.ts';
@@ -226,14 +226,8 @@ recordsRouter.get('/counselings/:id/worksheet', wrap((req, res) => {
 // whoever may edit it may add one, correct what is said about one, and remove one. Nothing here asks for a permission
 // of its own: a file is exactly as reachable as the record it hangs on. A counseling's files, a signed worksheet among
 // them, are the exception: they are for whoever may take its worksheet out (ADR-0027 §6a).
-// A file over the limit is refused by its size before anything reads it, and is told the limit as a page words it: the
-// parser's own answer named none.
-const attachmentBody = (req: express.Request, res: express.Response, next: express.NextFunction) => {
-  const maxBytes = limitOf(req.ctx, 'attachmentMaxBytes');
-  express.raw({ type: () => true, limit: maxBytes })(req, res, (error?: unknown) => {
-    next((error as { type?: string } | undefined)?.type === 'entity.too.large' ? new HttpError(413, `Files are limited to ${fileLimit(maxBytes)}.`, 'too_large') : error);
-  });
-};
+// A file over the limit is told the limit as a page words it.
+const attachmentBody = rawBody((req) => limitOf(req.ctx, 'attachmentMaxBytes'), (maxBytes) => `Files are limited to ${fileLimit(maxBytes)}.`);
 
 function attachableRecord(req: express.Request, needEdit = false, again = false) {
   const table = tableParam(req);

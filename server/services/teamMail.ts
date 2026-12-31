@@ -12,7 +12,7 @@ import { inspectAttachment } from './attachments.ts';
 import { scannerFor, MalwareRejected } from './scanner.ts';
 import { databaseRoom } from '../db/size.ts';
 import { recipientDomain } from '../lib/recipientDomains.ts';
-import { formatFileSize } from '../../shared/attachments.ts';
+import { fileLimit, formatFileSize } from '../../shared/attachments.ts';
 import { HttpError, conflict, forbidden, notFound } from '../lib/errors.ts';
 import { newId, now } from '../lib/ids.ts';
 import type { MailAttachment } from './email.ts';
@@ -159,7 +159,7 @@ export async function sendTeamMessage(ctx: AppContext, sender: SessionUser, unit
       else files.push({ name: inspected.filename, mime: inspected.mime, size: inspected.size, sha256: inspected.sha256, content: bytes!, scanner: '' });
     }
     const total = files.reduce((n, f) => n + f.size, 0);
-    if (total > maxBytes) refuse(new HttpError(413, `Together the files are ${formatFileSize(total)}; a message carries at most ${formatFileSize(maxBytes)}.`, 'files_too_large'), `${total} bytes together`);
+    if (total > maxBytes) refuse(new HttpError(413, `Together the files are ${formatFileSize(total)}; a message carries at most ${fileLimit(maxBytes)}.`, 'files_too_large'), `${total} bytes together`);
     if (new Set(files.map((f) => f.sha256)).size !== files.length) refuse(new HttpError(400, 'The same file is chosen twice. Remove one.', 'duplicate_file'), 'a file chosen twice');
     if (total >= databaseRoom(ctx.db, ctx.config.limits.maxDatabaseBytes)) refuse(new HttpError(507, 'The database is too close to its safety threshold for these files. Send the message without them.', 'database_capacity'), `${total} bytes`);
     const route = emailFilesRefusal(ctx, list);

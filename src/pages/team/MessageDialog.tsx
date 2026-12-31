@@ -4,7 +4,7 @@ import { useQuery } from '@tanstack/react-query';
 import { Send, Paperclip } from 'lucide-react';
 import { Button, Field, Input, Textarea } from '@/components/ui/primitives';
 import { FILE_INPUT, acceptFor, typeList } from '@/components/Attachments';
-import { formatFileSize } from '../../../shared/attachments';
+import { fileLimit, formatFileSize } from '../../../shared/attachments';
 import { TEAM_MESSAGE_RETENTION_DAYS } from '../../../shared/teamMessages';
 import { Dialog } from '@/components/ui/Dialog';
 import { useToast } from '@/components/ui/toast';
@@ -45,7 +45,7 @@ export function MessageDialog({ open, onOpenChange, unitId, unitLabel }: { open:
   const fileProblem = !limits || !files.length ? null
     : empty ? `${empty.name} is empty. Remove it.`
       : files.length > limits.maxFiles ? `A message carries at most ${limits.maxFiles} files. Remove ${files.length - limits.maxFiles}.`
-        : total > limits.maxBytes ? `Together the files are ${formatFileSize(total)}; a message carries at most ${formatFileSize(limits.maxBytes)}.`
+        : total > limits.maxBytes ? `Together the files are ${formatFileSize(total)}; a message carries at most ${fileLimit(limits.maxBytes)}.`
           : null;
   const add = (list: FileList | null) => {
     const picked = [...(list ?? [])];
@@ -94,7 +94,7 @@ export function MessageDialog({ open, onOpenChange, unitId, unitLabel }: { open:
                 <input type="file" multiple className={FILE_INPUT} accept={acceptFor(limits.allowedTypes) || undefined} aria-label="Add files" aria-describedby={filesHint}
                   disabled={files.length >= limits.maxFiles} onChange={(e) => { add(e.target.files); e.target.value = ''; }} />
                 <p id={filesHint} className="text-2xs leading-relaxed text-ink-3">
-                  Up to {limits.maxFiles} files, {formatFileSize(limits.maxBytes)} together: {typeList(limits.allowedTypes)}. Each is scanned for malware before the message goes{limits.byEmail ? ', then attached to each Marine’s email' : ''}.
+                  Up to {limits.maxFiles} files, {fileLimit(limits.maxBytes)} together: {typeList(limits.allowedTypes)}. Each is scanned for malware before the message goes{limits.byEmail ? ', then attached to each Marine’s email' : ''}.
                 </p>
               </>
             )}

@@ -1,6 +1,8 @@
-import express, { Router } from 'express';
+import { Router } from 'express';
+import type express from 'express';
 import { z } from 'zod';
-import { wrap, parse, clientIp, requestName } from '../lib/http.ts';
+import { wrap, parse, clientIp, rawBody, requestName } from '../lib/http.ts';
+import { fileLimit } from '../../shared/attachments.ts';
 import { badRequest, conflict, unauthorized } from '../lib/errors.ts';
 import { sessionStands } from '../auth/sessions.ts';
 import { freshAuthority } from '../auth/fresh.ts';
@@ -170,8 +172,7 @@ correspondenceRouter.get('/items/:id/threads', wrap((req, res) => {
     (shown, total) => res.setHeader('X-Vantage-Rows', `${shown}/${total}`)) satisfies ThreadSummary[]);
 }));
 
-const emlBody: express.RequestHandler = (req, res, next) =>
-  express.raw({ type: () => true, limit: limitOf(req.ctx, 'intakeMaxBytes') })(req, res, next);
+const emlBody = rawBody((req) => limitOf(req.ctx, 'intakeMaxBytes'), (maxBytes) => `That message is larger than Vantage reads here: ${fileLimit(maxBytes)} at most.`);
 
 /** Where a saved message is to go, as its request's headers say. */
 const emlTarget = (req: express.Request) => ({

@@ -24,7 +24,7 @@ import { heldUsersClause, holdState, recordDispositionRun } from './holds.ts';
 import { governingInstance, isWithheld } from './instanceFlags.ts';
 import { infrastructureFileProblem } from '../../shared/dataTransfer.ts';
 import { limitOf } from './limits.ts';
-import { formatFileSize } from '../../shared/attachments.ts';
+import { fileLimit, formatFileSize } from '../../shared/attachments.ts';
 import { KEY_SEPARATOR, keyText } from '../../shared/documentName.ts';
 import type {
   ImportJobResult, ImportJobRow, NormalizedRow, PreviewReading, PreviewResult, SheetSummary, SourceFileRow, SourceKind,
@@ -82,7 +82,7 @@ export function assertCapacity(ctx: AppContext, userId: string, incoming: number
     // Nobody removes an upload by hand: its bytes go by age (pruneSources), or never where the deployment keeps them. A
     // Vantage Administrator sees the limit, and only the hosting team raises it past the deployment's own.
     const next = ctx.config.intake.retainDays ? 'Older files are cleared after a time. To upload sooner' : 'To upload more';
-    throw new HttpError(507, `You are holding ${Math.round(held / 1_048_576)} MB of uploaded workbooks, and the limit here is ${Math.round(quota / 1_048_576)} MB. ${next}, ask a Vantage Administrator about the limit.`, 'storage_quota');
+    throw new HttpError(507, `You are holding ${formatFileSize(held)} of uploaded workbooks, and the limit here is ${fileLimit(quota)}. ${next}, ask a Vantage Administrator about the limit.`, 'storage_quota');
   }
 }
 
@@ -152,7 +152,7 @@ export async function uploadSource(
   if (backup) throw badRequest(backup, { code: 'infrastructure_file' });
   const maxBytes = limitOf(ctx, 'intakeMaxBytes');
   if (input.buffer.length > maxBytes) {
-    throw badRequest(`That file is ${formatFileSize(input.buffer.length)}. The limit here is ${formatFileSize(maxBytes)}.`);
+    throw badRequest(`That file is ${formatFileSize(input.buffer.length)}. The limit here is ${fileLimit(maxBytes)}.`);
   }
   assertCanPlace(scope, input.unitId, input.visibility);
   // After the placement check, so whether a feature is withheld is told only to someone who may place work there.

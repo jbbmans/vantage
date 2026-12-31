@@ -1,7 +1,8 @@
 import { Router } from 'express';
-import express from 'express';
+import type express from 'express';
 import { z } from 'zod';
-import { wrap, wrapOutsideTransaction, parse, clientIp, requestName } from '../lib/http.ts';
+import { wrap, wrapOutsideTransaction, parse, clientIp, rawBody, requestName } from '../lib/http.ts';
+import { fileLimit } from '../../shared/attachments.ts';
 import { forbidden, notFound } from '../lib/errors.ts';
 import { requireAuth } from '../auth/middleware.ts';
 import { scopeFor } from '../authz/scope.ts';
@@ -58,8 +59,7 @@ workRouter.post('/bulk/candidates', wrap((req, res) => {
   res.json(bulkHandoffCandidates(req.ctx, req.user, scopeFor(req.ctx, req.user, req), [...new Set(ids)]) satisfies HandoffCandidate[]);
 }));
 
-const uploadBody: express.RequestHandler = (req, res, next) =>
-  express.raw({ type: () => true, limit: limitOf(req.ctx, 'intakeMaxBytes') })(req, res, next);
+const uploadBody = rawBody((req) => limitOf(req.ctx, 'intakeMaxBytes'), (maxBytes) => `That file is larger than an upload takes here: ${fileLimit(maxBytes)} at most.`);
 
 workRouter.post('/sources', uploadBody, wrap(async (req, res) => {
   const scope = scopeFor(req.ctx, req.user, req);

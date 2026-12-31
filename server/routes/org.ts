@@ -35,7 +35,7 @@ import { assertMayEndInstanceRoles } from '../services/organizations.ts';
 import { mailAllowance, limiters } from '../auth/limiter.ts';
 import { auditTeamMessageRefusal, sendTeamMessage, teamAudience } from '../services/teamMail.ts';
 import { TEAM_MESSAGE_MAX_FILES } from '../../shared/teamMessages.ts';
-import { formatFileSize } from '../../shared/attachments.ts';
+import { fileLimit } from '../../shared/attachments.ts';
 import { zonedDay } from '../lib/clock.ts';
 import { checkRange } from '../lib/dateRange.ts';
 import type { Request } from 'express';
@@ -416,7 +416,7 @@ const teamMessageBody = (req: Request, res: Response, next: NextFunction) => {
     try {
       auditTeamMessageRefusal(req.ctx, { senderId: req.user.id, unitId: String(req.params.unitId), code: 'files_too_large', detail: `a request of ${String(req.headers['content-length'] ?? 'unknown')} bytes, more than files within the limit make`, files: null, ip: clientIp(req) });
     } catch (failed) { next(failed); return; }
-    next(new HttpError(413, `Together the files are more than a message carries, ${formatFileSize(maxBytes)} at most. Remove some and send again.`, 'files_too_large'));
+    next(new HttpError(413, `Together the files are more than a message carries, ${fileLimit(maxBytes)} at most. Remove some and send again.`, 'files_too_large'));
   });
 };
 // How many files, and whether each decodes, are the service's to refuse, with a reason and an entry in the trail.

@@ -67,6 +67,26 @@ test('a service archive larger than the import takes is refused with the size it
   } finally { real.close(); }
 });
 
+test('a workbook, a saved message or a personal import over its limit is refused in words that name the limit', async () => {
+  // Each is measured by the body's parser before anything reads it, and the parser's answer, "Request body is too
+  // large.", named no limit. The words each service holds for a file over its limit were never reached.
+  const small = await startApp({ VANTAGE_INTAKE_MAX_BYTES: '262144', VANTAGE_RECORD_IMPORT_MAX_BYTES: '1572864' });
+  try {
+    const owner = await small.setupOperator();
+    const send = (path: string, bytes: number, headers: Record<string, string>) => small.call('POST', path, { token: owner.token, raw: Buffer.alloc(bytes, 0x20), headers });
+    const answer = (r: { status: number; body: { code?: string; error?: string } }) => [r.status, r.body.code, r.body.error];
+    const workbook = await send('/api/work/sources', 262_145, { 'content-type': 'text/csv', 'x-filename': 'ulo.csv', 'x-unit-id': 'G8', 'x-visibility': 'unit' });
+    assert.deepEqual(answer(workbook), [413, 'too_large', 'That file is larger than an upload takes here: 256 KB at most.']);
+    const message = await send('/api/correspondence/messages/import', 262_145, { 'content-type': 'message/rfc822', 'x-unit-id': 'G8', 'x-visibility': 'unit' });
+    assert.deepEqual(answer(message), [413, 'too_large', 'That message is larger than Vantage reads here: 256 KB at most.']);
+    const records = await send('/api/me/imports', 1_572_865, { 'content-type': 'text/csv', 'x-filename': 'awards.csv' });
+    assert.deepEqual(answer(records), [413, 'too_large', 'That file is larger than an import takes here: 1.5 MB at most.']);
+    // A file of exactly the limit is read, and answered for what it holds.
+    const within = await send('/api/work/sources', 262_144, { 'content-type': 'text/csv', 'x-filename': 'ulo.csv', 'x-unit-id': 'G8', 'x-visibility': 'unit' });
+    assert.notEqual(within.status, 413, JSON.stringify(within.body));
+  } finally { await small.close(); }
+});
+
 test('ordinary requests retain size limits and useful 400/415 errors; valid gzip still works', async () => {
   const tooLarge = await app.call('POST', '/api/auth/login', { body: { padding: 'x'.repeat(4 * 1024 * 1024 + 100) } });
   assert.equal(tooLarge.status, 413);

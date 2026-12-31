@@ -1,7 +1,9 @@
-import express, { Router } from 'express';
+import { Router } from 'express';
+import type express from 'express';
 import { z } from 'zod';
 import QRCode from 'qrcode';
-import { wrap, parse, clientIp } from '../lib/http.ts';
+import { wrap, parse, clientIp, rawBody } from '../lib/http.ts';
+import { fileLimit } from '../../shared/attachments.ts';
 import { badRequest, forbidden, notFound } from '../lib/errors.ts';
 import { requireAuth, requireSudo } from '../auth/middleware.ts';
 import { scopeFor, unitsWith, PERMISSIONS, detailUnitsFor, orgOfUnit } from '../authz/scope.ts';
@@ -281,8 +283,7 @@ meRouter.get('/export', requireSudo, wrap(async (req, res) => {
 
 // Importing their own records (ADR-0019): upload, review, correct, import, undo
 
-const importBody: express.RequestHandler = (req, res, next) =>
-  express.raw({ type: () => true, limit: limitOf(req.ctx, 'recordImportMaxBytes') })(req, res, next);
+const importBody = rawBody((req) => limitOf(req.ctx, 'recordImportMaxBytes'), (maxBytes) => `That file is larger than an import takes here: ${fileLimit(maxBytes)} at most.`);
 
 meRouter.post('/imports', importBody, wrap(async (req, res) => {
   const buffer = Buffer.isBuffer(req.body) ? req.body : Buffer.alloc(0);

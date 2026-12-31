@@ -176,6 +176,18 @@ test('every limit shows its deployment ceiling, and a value above it or below th
   assert.equal(above.status, 400);
   assert.equal(above.body.code, 'above_ceiling');
   assert.match(above.body.fieldErrors.value, /At most 10 MB/);
+  // A ceiling that is no whole number of megabytes is said no larger than it is. 1,650,000 bytes read "1.6 MB", so an
+  // administrator who typed 1.6 was refused with "At most 1.6 MB".
+  const odd = await startApp({ VANTAGE_ATTACHMENT_MAX_BYTES: '1650000' });
+  try {
+    const owner = await odd.setupOperator();
+    const typed = await odd.call('PUT', '/api/platform/limits/attachmentMaxBytes', { token: owner.token, body: { value: Math.round(1.6 * 1024 * 1024) } });
+    assert.deepEqual([typed.status, typed.body.code], [400, 'above_ceiling'], JSON.stringify(typed.body));
+    assert.match(typed.body.error, /^The deployment allows at most 1\.5 MB \(VANTAGE_ATTACHMENT_MAX_BYTES\)\./);
+    assert.match(typed.body.fieldErrors.value, /At most 1\.5 MB/);
+    const kept = await odd.call('PUT', '/api/platform/limits/attachmentMaxBytes', { token: owner.token, body: { value: Math.round(1.5 * 1024 * 1024) } });
+    assert.equal(kept.status, 200, JSON.stringify(kept.body));
+  } finally { await odd.close(); }
   const below = await put(op.token, '/api/platform/limits/attachmentMaxBytes', { value: 1000 });
   assert.equal(below.status, 400);
   assert.equal(below.body.code, 'below_floor');

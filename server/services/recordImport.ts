@@ -42,7 +42,7 @@ import {
   type ImportResults, type ImportReview, type ImportReviewRow, type ImportTable, type RowOutcome, type RouteTarget,
 } from '../../shared/recordTransfer.ts';
 import { limitOf } from './limits.ts';
-import { formatFileSize } from '../../shared/attachments.ts';
+import { fileLimit, formatFileSize } from '../../shared/attachments.ts';
 import { REDACTED } from '../../shared/constants.ts';
 import type { Ok } from '../../shared/api/common.ts';
 import type { RecordImportOrigin } from '../../shared/api/records.ts';
@@ -1158,7 +1158,7 @@ export async function stageImport(ctx: AppContext, user: SessionUser, input: { b
   const began = now();
   if (!buffer.length) throw badRequest('That file is empty.');
   const maxBytes = limitOf(ctx, 'recordImportMaxBytes');
-  if (buffer.length > maxBytes) throw badRequest(`That file is ${Math.ceil(buffer.length / 1_048_576)} MB. Imports here take up to ${formatFileSize(maxBytes)}.`, { code: 'too_large' });
+  if (buffer.length > maxBytes) throw badRequest(`That file is ${formatFileSize(buffer.length)}. Imports here take up to ${fileLimit(maxBytes)}.`, { code: 'too_large' });
   // eslint-disable-next-line no-control-regex
   const filename = input.filename.replace(/[\\/]/g, '_').replace(/[\u0000-\u001f\u007f]/g, '').slice(0, 200) || 'import';
   const found = detect(buffer, filename);

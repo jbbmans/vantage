@@ -1,4 +1,4 @@
-import type { NextFunction, Request, Response, RequestHandler } from 'express';
+import express, { type NextFunction, type Request, type Response, type RequestHandler } from 'express';
 import type { ZodType } from 'zod';
 import { BlockList, isIP } from 'node:net';
 import { HttpError } from './errors.ts';
@@ -7,6 +7,17 @@ import './plainIssues.ts';
 import { fieldErrors } from '../../shared/schemas.ts';
 
 type Handler = (req: Request, res: Response, next: NextFunction) => Promise<unknown> | unknown;
+
+/**
+ * A route's whole body as bytes, up to a limit read as the request arrives. A body over the limit is refused by its
+ * size before anything reads it, and is told the limit in the route's own words: the parser's own answer names none.
+ */
+export const rawBody = (limit: (req: Request) => number, tooLarge: (maxBytes: number) => string): RequestHandler => (req, res, next) => {
+  const maxBytes = limit(req);
+  express.raw({ type: () => true, limit: maxBytes })(req, res, (error?: unknown) => {
+    next((error as { type?: string } | undefined)?.type === 'entity.too.large' ? new HttpError(413, tooLarge(maxBytes), 'too_large') : error);
+  });
+};
 
 const READS = new Set(['GET', 'HEAD', 'OPTIONS']);
 const isAsync = (fn: Handler) => fn.constructor.name === 'AsyncFunction';

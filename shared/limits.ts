@@ -7,6 +7,8 @@
  * No schema library here: the consoles load this at startup.
  */
 
+import { fileLimit } from './attachments.ts';
+
 export type LimitGroup = 'files' | 'ai' | 'sessions';
 export type LimitUnit = 'bytes' | 'count' | 'tokens' | 'requests' | 'minutes' | 'hours';
 
@@ -85,11 +87,8 @@ export const limitSetting = (key: string) => `limits.${key}`;
 
 /** A limit's value in words: "10 MB", "15 minutes", "2,000 tokens". */
 export function formatLimit(unit: LimitUnit, value: number): string {
-  if (unit === 'bytes') {
-    if (value >= MIB) { const mb = value / MIB; return `${Number.isInteger(mb) ? mb : mb.toFixed(1)} MB`; }
-    if (value >= KIB) return `${Math.round(value / KIB)} KB`;
-    return `${value} bytes`;
-  }
+  // As a page and a refusal word it to the people it limits: never more than the limit.
+  if (unit === 'bytes') return fileLimit(value) || `${value} bytes`;
   const n = value.toLocaleString('en-US');
   if (unit === 'minutes') return `${n} minute${value === 1 ? '' : 's'}`;
   if (unit === 'hours') return `${n} hour${value === 1 ? '' : 's'}`;

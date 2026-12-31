@@ -6,6 +6,7 @@ import { exportInstance } from '../../server/services/exports.ts';
 import { assertCapacity, pruneSources, storedBytesFor } from '../../server/services/intake.ts';
 import { buildPersonalExport } from '../../server/services/personalExport.ts';
 import { limitSpec } from '../../shared/limits.ts';
+import { fileLimit, formatFileSize } from '../../shared/attachments.ts';
 
 let app: TestApp;
 let op: { token: string; id: string; unitId: string };
@@ -95,11 +96,15 @@ test('an upload is refused once one person is holding their share of the file st
     assert.equal(refused.status, 507, JSON.stringify(refused.body));
     assert.match(refused.body.error, /limit here is/i);
     assert.equal(refused.body.code, 'storage_quota');
+    // What they hold and the limit are said as they are: both were rounded to whole megabytes, so a limit under half a
+    // megabyte read "0 MB" and one and a half megabytes read "2 MB".
+    assert.ok(refused.body.error.startsWith(`You are holding ${formatFileSize(before)} of uploaded workbooks, and the limit here is ${fileLimit(before)}. `), refused.body.error);
+    assert.doesNotMatch(refused.body.error, /\b0 MB\b/);
     // Nobody can remove an upload, and a Vantage Administrator may not be able to raise the limit, so neither is promised.
-    assert.match(refused.body.error, /MB\. Older files are cleared after a time\. To upload sooner, ask a Vantage Administrator about the limit\.$/);
+    assert.match(refused.body.error, /\. Older files are cleared after a time\. To upload sooner, ask a Vantage Administrator about the limit\.$/);
     // Where uploads are kept for good, waiting does not help and is not suggested.
     app.ctx.config.intake.retainDays = 0;
-    assert.match((await upload(op.token, 'one-too-many.csv', CSV)).body.error, /MB\. To upload more, ask a Vantage Administrator about the limit\.$/);
+    assert.match((await upload(op.token, 'one-too-many.csv', CSV)).body.error, /\. To upload more, ask a Vantage Administrator about the limit\.$/);
     assert.doesNotMatch(String(limitSpec('intakeBytesPerUser')?.lowering), /remove some/, 'nor does the console say a person can make room');
     // The other refusal, for a full database, names nothing its reader cannot do either.
     assert.throws(() => assertCapacity(app.ctx, op.id, Number.MAX_SAFE_INTEGER), (e: Error) => !/clear old sources/.test(e.message) && /Ask a Vantage Administrator about its limit\.$/.test(e.message));
