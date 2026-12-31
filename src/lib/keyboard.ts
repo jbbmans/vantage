@@ -79,8 +79,8 @@ function sidewaysBox(el: HTMLElement): HTMLElement | null {
 }
 
 /**
- * Keeps the control that keyboard focus lands on clear of the sticky header, the phone's tab bar and an open tutorial
- * (WCAG 2.4.11).
+ * Keeps the control that keyboard focus lands on clear of the sticky header, the bar for the queue's selection, the
+ * phone's tab bar and an open tutorial (WCAG 2.4.11).
  * Chromium scrolls a focused control just into view and does not apply scroll-padding to it, so a control at the edge
  * of the screen landed under the bar. A frame after focus moves, the page scrolls by what is still covered. Focus from
  * a pointer is left alone (nobody can tap through the bar), and so are controls that sit in the chrome themselves, in
@@ -108,7 +108,13 @@ export function keepFocusClear(): () => void {
     if (!rect.height) return;
     const header = document.querySelector<HTMLElement>('header.sticky');
     const bar = document.querySelector<HTMLElement>('nav.tabbar');
-    const top = header ? header.getBoundingClientRect().bottom + GAP : 0;
+    let top = header ? header.getBoundingClientRect().bottom + GAP : 0;
+    // The queue's bar for the selection stays right under the header on a phone, and the cards after it pass beneath it.
+    const selection = document.querySelector<HTMLElement>('[data-selection-bar]');
+    if (selection && getComputedStyle(selection).position === 'sticky') {
+      if (selection.contains(el)) top -= GAP;
+      else if (selection.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING) top = Math.max(top, selection.getBoundingClientRect().bottom + GAP);
+    }
     let bottom = bar && getComputedStyle(bar).display !== 'none' ? bar.getBoundingClientRect().top - GAP : window.innerHeight;
     // An open tutorial sits at the foot of the screen (ADR-0034): a control in the columns it covers is kept above it.
     const tutorial = document.querySelector<HTMLElement>('[data-tutorial-panel]')?.getBoundingClientRect();

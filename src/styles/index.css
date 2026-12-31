@@ -120,6 +120,8 @@
   html { -webkit-text-size-adjust: 100%; scroll-padding-top: 72px; }
   /* Large text (ADR-0078): every size given in rem grows with the root, spacing with it, so nothing crowds. */
   html[data-text-size='large'] { font-size: 112.5%; }
+  /* The bar for the queue's selection is one row under the header there: a button, and the bar's own padding (QueueControls). */
+  @media (max-width: 1023px) { html:has([data-selection-bar]) { scroll-padding-top: calc(72px + 3.75rem); } }
   @media print { html { scroll-padding-top: 0; } }
   body {
     @apply bg-canvas text-ink font-sans text-base antialiased;

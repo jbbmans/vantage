@@ -78,6 +78,12 @@ export function SelectionCount({ count }: { count: number }) {
   return <p role="status" aria-live="polite" className="sr-only">{count === 0 ? '' : count === 1 ? 'One row is selected.' : `${count} rows are selected.`}</p>;
 }
 
+/**
+ * What can be done with the ticked rows. Beside the queue as cards (below 1024 pixels), which is as long as the page, it is
+ * one row that stays under the page's header, the buttons in a strip that scrolls sideways with Clear in sight after it.
+ * Above the table, which scrolls in a box of its own, it stands still. keepFocusClear (src/lib/keyboard.ts) finds it by
+ * data-selection-bar, and so does the page's scroll padding (src/styles/index.css).
+ */
 export function SelectionBar({ selected, rows, setBulkItems, setBulkOpen, copySelection, setSelected, onDelete, canAssign, assign }:
   Pick<Queue, 'selected' | 'rows' | 'setBulkItems' | 'setBulkOpen' | 'copySelection' | 'setSelected' | 'canAssign' | 'assign'> & { onDelete?: () => void }) {
   const chosen = rows.filter((row) => selected.has(row.id));
@@ -85,17 +91,22 @@ export function SelectionBar({ selected, rows, setBulkItems, setBulkOpen, copySe
   // Assigning the selection in two clicks: offered when every chosen case is one the reader may assign.
   const assignable = chosen.length > 0 && chosen.length <= BULK_WORK_LIMIT && chosen.every((row) => canAssign(row));
   return (
-    <div ref={bar} tabIndex={-1} className="card mb-3 flex flex-wrap items-center gap-2 p-3" role="region" aria-label="Selected rows">
-      <span className="text-sm font-medium text-ink">{selected.size} selected</span>
-      {assignable && (
-        <AssignMenu ids={chosen.map((row) => row.id)} heading={`Assign ${chosen.length === 1 ? 'this document' : `these ${chosen.length} documents`} to`} onAssign={(person) => assign(chosen, person, true)}>
-          <Button variant="primary"><UserRoundPlus className="h-4 w-4" aria-hidden />Assign to<ChevronDown className="h-3.5 w-3.5 opacity-70" aria-hidden /></Button>
-        </AssignMenu>
-      )}
-      <Button variant={assignable ? 'default' : 'primary'} onClick={() => { setBulkItems(chosen.map(({ id, version, reference, title }) => ({ id, version, reference, title }))); setBulkOpen(true); }} disabled={selected.size > BULK_WORK_LIMIT}>Update selected</Button>
-      <Button onClick={copySelection}><ClipboardCopy className="h-4 w-4" />Copy</Button>
-      {onDelete && <Button variant="danger" onClick={onDelete}><Trash2 className="h-4 w-4" />Delete selected</Button>}
-      <Button variant="ghost" onClick={() => setSelected(new Set())}><X className="h-4 w-4" />Clear</Button>
+    <div ref={bar} data-selection-bar="" tabIndex={-1} role="region" aria-label="Selected rows"
+      className="card mb-3 flex flex-wrap items-center gap-2 p-3 max-lg:sticky max-lg:top-[60px] max-lg:z-20 max-lg:-mx-4 max-lg:rounded-none max-lg:px-4 max-lg:py-1 max-lg:shadow-[0_1px_0_rgb(var(--line)),0_-1px_0_rgb(var(--line))] max-lg:focus-visible:-outline-offset-2 sm:max-lg:-mx-6 sm:max-lg:px-6">
+      <span className="shrink-0 text-sm font-medium text-ink">{selected.size} selected</span>
+      {/* Its padding is the room a focus ring takes, which a box that scrolls cuts off. */}
+      <div className="scroll-x-quiet flex min-w-0 flex-1 items-center gap-2 overflow-x-auto p-1 lg:contents">
+        {assignable && (
+          <AssignMenu ids={chosen.map((row) => row.id)} heading={`Assign ${chosen.length === 1 ? 'this document' : `these ${chosen.length} documents`} to`} onAssign={(person) => assign(chosen, person, true)}>
+            {/* Without its picture on the narrowest phones, so that the start of the next button says there is more. */}
+            <Button variant="primary"><UserRoundPlus className="h-4 w-4 max-[359px]:hidden" aria-hidden />Assign to<ChevronDown className="h-3.5 w-3.5 opacity-70" aria-hidden /></Button>
+          </AssignMenu>
+        )}
+        <Button variant={assignable ? 'default' : 'primary'} onClick={() => { setBulkItems(chosen.map(({ id, version, reference, title }) => ({ id, version, reference, title }))); setBulkOpen(true); }} disabled={selected.size > BULK_WORK_LIMIT}>Update selected</Button>
+        <Button onClick={copySelection}><ClipboardCopy className="h-4 w-4" />Copy</Button>
+        {onDelete && <Button variant="danger" onClick={onDelete}><Trash2 className="h-4 w-4" />Delete selected</Button>}
+      </div>
+      <Button variant="ghost" className="max-lg:px-2.5" onClick={() => setSelected(new Set())}><X className="h-4 w-4" /><span className="max-lg:sr-only">Clear</span></Button>
       {selected.size > BULK_WORK_LIMIT && (<>
         <p className="text-xs text-ink-2">Select up to {BULK_WORK_LIMIT} documents to update together.</p>
         {/* The heading's box ticks a page of up to 200, which Copy takes whole. This brings it to what one change takes, in the

@@ -167,6 +167,49 @@ test('a queue card says what the row says: the procedure, what a document reads 
   expect(await axe(page)).toEqual([]);
 });
 
+test('a card ticked far down the queue has the bar for the selection in reach, in one row, and what has focus is never under it', async ({ page, request }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await ensureSetup(request);
+  await loginAs(page, OPERATOR.username);
+  const tag = unique('FAR').toUpperCase();
+  for (let n = 10; n < 26; n += 1) {
+    const made = await page.request.post('/api/work/items', { headers: { 'x-vantage-client': '1' }, data: { unit_id: 'G8', title: 'Synthetic selection check', reference: `${tag}-${n}` } });
+    expect(made.ok(), await made.text()).toBeTruthy();
+  }
+  await page.goto('/work/queue');
+  await page.getByLabel('Search the queue').fill(tag);
+  const ticks = page.getByRole('list', { name: 'Work queue cards' }).getByRole('checkbox');
+  await expect(ticks).toHaveCount(16);
+  await ticks.nth(14).check();
+  const bar = page.getByRole('region', { name: 'Selected rows' });
+  await expect(bar.getByText('1 selected')).toBeInViewport({ ratio: 1 });
+  await bar.getByRole('button', { name: 'Assign to' }).tap();
+  await expect(page.getByRole('menu')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('menu')).toHaveCount(0);
+
+  // The smallest phone, with large text: still one row, at most a fifth of the screen.
+  await page.setViewportSize({ width: 320, height: 640 });
+  await page.evaluate(() => { document.documentElement.dataset.textSize = 'large'; });
+  expect((await bar.boundingBox())!.height).toBeLessThanOrEqual(128);
+  await noSidewaysScroll(page, 'the queue with a selection');
+  // Backwards through the cards above, each control comes out from under the bar.
+  await ticks.nth(14).focus();
+  for (let n = 0; n < 12; n += 1) {
+    await page.keyboard.press('Shift+Tab');
+    await expect.poll(() => page.evaluate(() => {
+      const el = document.activeElement!;
+      const { left, top } = el.getBoundingClientRect();
+      const hit = document.elementFromPoint(left + 8, top + 2);
+      return Boolean(el.closest('[data-queue-row]')) && Boolean(hit && (el.contains(hit) || hit.contains(el)));
+    }), { message: `Shift+Tab ${n + 1}` }).toBe(true);
+  }
+  // Clear is in sight too, and the bar goes with the selection.
+  await bar.getByRole('button', { name: 'Clear' }).tap();
+  await expect(bar).toHaveCount(0);
+  await expect(ticks.nth(14)).not.toBeChecked();
+});
+
 test('on a phone, Correct is drawn beside a value in a case’s history before the row is touched', async ({ page, request }) => {
   await ensureSetup(request);
   await loginAs(page, OPERATOR.username);
