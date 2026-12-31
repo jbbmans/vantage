@@ -43,6 +43,9 @@ export function useEditor(id: string) {
   // so a record moved outside the period, deleted or closed to the author keeps its kind, its line and its Remove button.
   const [kept, setKept] = useState<Record<string, SourceSnapshot>>({});
 
+  // What was drafted for a section, under it, until it is used or dismissed, or a newer revision takes the section's place.
+  const [sectionAi, setSectionAi] = useState<Record<number, { output: Record<string, unknown>; meta: { model: string; tokens: number } }>>({});
+
   useEffect(() => {
     if (!query.data) return;
     const { draft: read, latest } = query.data;
@@ -53,6 +56,7 @@ export function useEditor(id: string) {
     const nextVersions = Object.fromEntries(snapshots.map((s) => [s.id, s.version]));
     setTitle(read.title);
     setSections(nextSections);
+    setSectionAi({});
     setSelected(new Set(snapshots.map((s) => s.id)));
     setVersions(nextVersions);
     setKept(Object.fromEntries(snapshots.map((s) => [s.id, s])));
@@ -62,7 +66,6 @@ export function useEditor(id: string) {
   const cited = useMemo(() => query.data?.cited || [], [query.data]);
   const sourceById = useMemo(() => new Map([...Object.values(kept), ...cited, ...sources].map((s) => [s.id, s])), [kept, cited, sources]);
   const chosen = [...selected].map((sid) => sourceById.get(sid)).filter((s) => s !== undefined);
-  const [sectionAi, setSectionAi] = useState<Record<number, { output: Record<string, unknown>; meta: { model: string; tokens: number } }>>({});
   const citedFacts = useMemo(() => chosen.map((s) => [
     s.title,
     s.date,

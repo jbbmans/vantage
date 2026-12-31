@@ -46,14 +46,14 @@ export function SectionList({ identity, clock, sections, setSections, chosen, ci
             className="doc-body border-0 bg-transparent px-0 py-0 focus:shadow-none"
             rows={Math.max(4, Math.ceil(section.body.length / 90))}
             value={section.body}
-            aria-describedby={`section-${index}-length`}
+            aria-describedby={sectionTooLong(section) ? `section-${index}-length section-${index}-problem` : `section-${index}-length`}
             aria-invalid={sectionTooLong(section) ? true : undefined}
             onChange={(e) => { clock.current.beat(); setSections((prev) => prev.map((s, i) => (i === index ? { ...s, body: e.target.value } : s))); }}
             placeholder={sectionPrompt(section.heading)}
           />
           {/* Counted rather than cut: a box that stopped at the limit would drop the end of a long paste without a word. */}
           <p id={`section-${index}-length`} className="mt-1 text-2xs text-ink-3">{section.body.length.toLocaleString()} of {REPORT_LIMITS.body.toLocaleString()} characters</p>
-          {sectionTooLong(section) && <p className="mt-1 text-xs leading-snug text-bad" role="alert">{sectionTooLong(section)}</p>}
+          {sectionTooLong(section) && <p id={`section-${index}-problem`} className="mt-1 text-xs leading-snug text-bad" role="alert">{sectionTooLong(section)}</p>}
           {sectionAi[index] && (
             <div className="mt-3 space-y-2">
               <AiResult output={sectionAi[index].output} meta={sectionAi[index].meta} primaryKey="draft" />

@@ -277,6 +277,13 @@ test('text edited here is not saved over a revision saved elsewhere since, and s
 
 test('a report nobody has edited here shows the newest revision when it is read again, and saves from it', async ({ page }) => {
   const report = await savedReport(page, 'Reopened check');
+  await page.route('**/api/me', async (route) => {
+    const res = await route.fetch();
+    const me = await res.json();
+    await route.fulfill({ response: res, json: { ...me, instance: { ...me.instance, aiEnabled: true } } });
+  });
+  await page.route('**/api/ai/status', (route) => route.fulfill({ json: { available: true, models: ['synthetic-model'], default_model: 'synthetic-model' } }));
+  await page.route('**/api/ai/assist', (route) => route.fulfill({ json: { output: { draft: 'Drafted from what was cited.' }, model: 'synthetic-model', usage: { total_tokens: 12 } } }));
   await page.clock.install();
   await page.goto('/reports');
   await page.getByText('Reopened check').click();
@@ -298,6 +305,18 @@ test('a report nobody has edited here shows the newest revision when it is read 
   await expect(page.getByText('Saved through revision 4.')).toBeVisible();
   const kept = await report.latest();
   expect([kept.revision, kept.sections[0].body]).toEqual([4, 'Written there once more.']);
+
+  // A draft of a section stays under it through a save here, and goes with the text it was made beside.
+  const suggestion = page.getByRole('main').getByText('Drafted from what was cited.');
+  await page.getByRole('button', { name: 'Draft from the cited records' }).first().click();
+  await expect(suggestion).toBeVisible();
+  await page.getByRole('button', { name: 'Save revision' }).click();
+  await expect(page.getByText('Saved through revision 5.')).toBeVisible();
+  await expect(suggestion).toBeVisible();
+  await report.saveElsewhere('Written there last.', 5);
+  await returnToTab(page);
+  await expect(text).toHaveValue('Written there last.');
+  await expect(suggestion).toHaveCount(0);
 });
 
 test('moving through the browser history from one open report to another shows the other one, not the first one\'s text', async ({ page }) => {
@@ -328,6 +347,7 @@ test('a section past its limit says so and keeps the whole paste, and the short 
   await text.fill(long);
   await expect(page.getByText('20,001 of 20,000 characters')).toBeVisible();
   await expect(page.getByRole('alert').filter({ hasText: problem })).toHaveCount(1);
+  await expect(text, 'read out with the box too').toHaveAccessibleDescription(`20,001 of 20,000 characters ${problem}`);
   await page.getByRole('button', { name: 'Save revision' }).click();
   await expect(page.getByText(problem)).toHaveCount(2);
   await expect(text).toHaveValue(long);
