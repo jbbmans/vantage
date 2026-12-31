@@ -96,6 +96,22 @@ test('an import is read before it is brought in, each case opens with its diagno
   assert.ok(statements(d).every((s) => s.label !== 'recommendation' || s.basis), 'every recommendation names its source');
 });
 
+test('the diagnosis dates an entry on the calendar of the person reading it', async () => {
+  const made = await post(op.token, '/api/work/items', { title: 'Dated on the reader’s calendar', unit_id: 'G8', visibility: 'unit' });
+  assert.equal(made.status, 201, JSON.stringify(made.body));
+  const applied = await post(op.token, `/api/work/items/${made.body.id}/procedure`, { key: 'udou_research' });
+  assert.ok(applied.status < 300, JSON.stringify(applied.body));
+  const dayIn = (zone: string) => new Intl.DateTimeFormat('en-CA', { timeZone: zone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
+  // The two zones are never on one day, so the day of the stamp itself is wrong for at least one of them.
+  for (const zone of ['Pacific/Kiritimati', 'Pacific/Pago_Pago']) {
+    const res = await app.call('GET', `/api/work/items/${made.body.id}`, { token: op.token, headers: { 'x-vantage-zone': zone } });
+    assert.equal(res.status, 200, JSON.stringify(res.body));
+    const from = statements(res.body.case.diagnosis as CaseDiagnosis).find((s) => s.from?.startsWith('Applied by'))?.from;
+    assert.match(String(from), new RegExp(` on ${dayIn(zone)}$`), `${zone}: ${from}`);
+    assert.ok(has(res.body.case.diagnosis, 'Open 0 days in Vantage.'), `${zone}: made today on that calendar`);
+  }
+});
+
 test('after a reimport that no longer maps a column, the figure that stands from it is not credited to the newest file', async () => {
   const head = 'Document,Condition,Method,Commitment,Obligation,Delivered,Paid,Error';
   const bring = async (filename: string, mapping: Record<string, string>, ...lines: string[]) => {

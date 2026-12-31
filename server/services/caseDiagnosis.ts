@@ -106,6 +106,8 @@ function itemOf(row: WorkItemRow, filename: string | null): DiagnosisInput['item
  */
 export function diagnosisFor(ctx: AppContext, user: SessionUser, scope: Scope, row: WorkItemRow, events?: EventRow[]): CaseDiagnosis {
   const rows = events ?? eventsFor(ctx, row.id);
+  // One calendar for today and for the day each entry was made: the reader's.
+  const zone = zoneOf(ctx, user);
   const input: DiagnosisInput = {
     item: itemOf(row, filenameOf(ctx, row)),
     sheet: sheetOf(ctx, row),
@@ -114,7 +116,8 @@ export function diagnosisFor(ctx: AppContext, user: SessionUser, scope: Scope, r
     guidance: guidanceForCase(ctx, user, scope, row),
     reports: reportFactsFor(ctx, scope, row),
     people: peopleOf(ctx, rows),
-    today: zonedDay(zoneOf(ctx, user)),
+    today: zonedDay(zone),
+    zone,
   };
   return diagnoseCase({ ...input, feedback: feedbackSignals(ctx, user, scope, row, issueReading(input).key) });
 }
@@ -145,7 +148,8 @@ export function summariesFor(ctx: AppContext, user: SessionUser, rows: WorkItemR
   if (!rows.length) return {};
   const byItem = eventsForEach(ctx, rows.map((r) => r.id));
   const { files, mappings } = prefetch(ctx, rows);
-  const today = zonedDay(zoneOf(ctx, user));
+  const zone = zoneOf(ctx, user);
+  const today = zonedDay(zone);
   const out: Record<string, DiagnosisSummary> = {};
   for (const row of rows) {
     const events = byItem.get(row.id) || [];
@@ -155,6 +159,7 @@ export function summariesFor(ctx: AppContext, user: SessionUser, rows: WorkItemR
       events: caseEventsOf(events),
       procedure: procedureOf(row).procedure,
       today,
+      zone,
     }));
   }
   return out;

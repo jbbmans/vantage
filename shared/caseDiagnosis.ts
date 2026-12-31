@@ -17,6 +17,7 @@
  * nothing ever raises a statement's rank above the source it came from.
  */
 import { formatCents, toCents } from './money.ts';
+import { zonedNow } from './wallClock.ts';
 import { readSheetAmount, showsNoFigure } from './sheetValues.ts';
 import { diagnose, type Diagnosis as BalanceReading } from './fmra/diagnose.ts';
 import {
@@ -134,8 +135,10 @@ export interface DiagnosisInput {
   feedback?: FeedbackSignal[];
   /** Person id to name, for saying who recorded a fact. */
   people?: Record<string, string>;
-  /** YYYY-MM-DD in the service's timezone. */
+  /** YYYY-MM-DD: today on the reader's calendar. */
   today: string;
+  /** The reader's zone, so the day an entry was made is the day on the calendar `today` is counted on. Without one, the day of its stamp. */
+  zone?: string | null;
 }
 
 export interface Basis {
@@ -235,7 +238,13 @@ export function orderStatements(statements: Statement[]): Statement[] {
 
 const lower = (t: string) => (/^[A-Z][a-z]/.test(t) ? t.charAt(0).toLowerCase() + t.slice(1) : t);
 const words = (t: string) => ` ${t.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim()} `;
-const day = (iso: string) => iso.slice(0, 10);
+/** The calendar day of a stamp: in the reader's zone when one is given and exists. A plain day stays as it is. */
+function day(iso: string, zone?: string | null): string {
+  const at = zone && iso.length > 10 ? new Date(iso) : null;
+  if (!at || Number.isNaN(at.getTime())) return iso.slice(0, 10);
+  const there = zonedNow(zone!, at);
+  return `${there.getFullYear()}-${String(there.getMonth() + 1).padStart(2, '0')}-${String(there.getDate()).padStart(2, '0')}`;
+}
 const daysBetween = (from: string, to: string) => Math.round((Date.UTC(+to.slice(0, 4), +to.slice(5, 7) - 1, +to.slice(8, 10)) - Date.UTC(+from.slice(0, 4), +from.slice(5, 7) - 1, +from.slice(8, 10))) / 86_400_000);
 const isDay = (s: string | null | undefined): s is string => Boolean(s && /^\d{4}-\d{2}-\d{2}/.test(s));
 const unique = <T,>(xs: T[]) => [...new Set(xs)];
@@ -346,7 +355,7 @@ function fromOf(input: DiagnosisInput, e: CaseEvent): string {
   const who = e.actor_id ? input.people?.[e.actor_id] || 'A former member' : 'Vantage';
   const where = e.body.system ? `, read in ${e.body.system}` : '';
   const ref = e.body.reference ? `, reference ${e.body.reference}` : '';
-  return `Recorded by ${who} on ${day(e.occurred_at)}${where}${ref}`;
+  return `Recorded by ${who} on ${day(e.occurred_at, input.zone)}${where}${ref}`;
 }
 
 const isClosed = (input: DiagnosisInput) => input.item.stage === 'resolved' || input.item.stage === 'not_applicable';
@@ -1010,7 +1019,7 @@ function issueSection(r: Reading, out: Statement[]) {
   const appliedEvent = r.appliedEvent;
   if (r.applied) {
     const who = appliedEvent?.actor_id ? input.people?.[appliedEvent.actor_id] || 'A former member' : null;
-    const when = appliedEvent ? day(appliedEvent.occurred_at) : '';
+    const when = appliedEvent ? day(appliedEvent.occurred_at, input.zone) : '';
     const picked = appliedEvent?.body.picked as string | undefined;
     const from = !appliedEvent ? null
       : appliedEvent.body.confirms ? `Confirmed by ${who || 'Vantage'} on ${when}`
@@ -1173,8 +1182,8 @@ function calculationsSection(r: Reading, out: Statement[], plan: Procedure | nul
   }
   const open = input.item.stage !== 'resolved' && input.item.stage !== 'not_applicable';
   if (isDay(input.item.created_at) && open) {
-    const age = daysBetween(day(input.item.created_at), input.today);
-    if (age >= 0) out.push(derived(`Open ${age} ${age === 1 ? 'day' : 'days'} in Vantage.`, `${input.today} − ${day(input.item.created_at)}`, null, { detail: 'Age alone does not make a balance invalid.' }));
+    const age = daysBetween(day(input.item.created_at, input.zone), input.today);
+    if (age >= 0) out.push(derived(`Open ${age} ${age === 1 ? 'day' : 'days'} in Vantage.`, `${input.today} − ${day(input.item.created_at, input.zone)}`, null, { detail: 'Age alone does not make a balance invalid.' }));
   }
   if (isDay(input.item.due_date) && open) {
     const left = daysBetween(input.today, day(input.item.due_date));

@@ -173,6 +173,26 @@ test('figures that are all zero, cover each other or hold a credit are said as t
   assert.equal(figuresMissing(none), true);
 });
 
+test('the day an entry was made, and how long a case has been open, are counted on the reader’s calendar', () => {
+  // 0130 UTC on 2 December: still the 1st in Los Angeles, already the 2nd in Tokyo.
+  const stamp = '2026-12-02T01:30:00.000Z';
+  const events = [
+    { id: 'z1', kind: 'procedure_applied', actor_id: 'u1', occurred_at: stamp, body: { procedure: 'udou_research', version: PROCEDURES.udou_research.version } },
+    { id: 'z2', kind: 'observation', actor_id: 'u1', occurred_at: stamp, body: { field: 'obligation_amount', source: 'user', system: 'DAI', amount_cents: 10000 } },
+  ];
+  const read = (zone: string | undefined) => diagnoseCase({ item: item({ created_at: stamp, due_date: '2026-12-31' }), events, procedure: PROCEDURES.udou_research, people: { u1: 'Sgt Vance' }, today: '2026-12-30', zone });
+  const says = (d: CaseDiagnosis) => ({
+    applied: all(d).find((s) => s.from?.startsWith('Applied by'))?.from,
+    recorded: all(d).find((s) => s.from?.startsWith('Recorded by'))?.from,
+    open: all(d).find((s) => s.text.startsWith('Open '))?.text,
+    due: all(d).find((s) => s.text.startsWith('Due '))?.text,
+  });
+  assert.deepEqual(says(read('America/Los_Angeles')), { applied: 'Applied by Sgt Vance on 2026-12-01', recorded: 'Recorded by Sgt Vance on 2026-12-01, read in DAI', open: 'Open 29 days in Vantage.', due: 'Due 2026-12-31: 1 day left.' });
+  assert.deepEqual(says(read('Asia/Tokyo')), { applied: 'Applied by Sgt Vance on 2026-12-02', recorded: 'Recorded by Sgt Vance on 2026-12-02, read in DAI', open: 'Open 28 days in Vantage.', due: 'Due 2026-12-31: 1 day left.' });
+  // With no zone given, or one that does not exist, the day of the stamp itself.
+  for (const zone of [undefined, 'Not/AZone']) assert.deepEqual(says(read(zone)), { applied: 'Applied by Sgt Vance on 2026-12-02', recorded: 'Recorded by Sgt Vance on 2026-12-02, read in DAI', open: 'Open 28 days in Vantage.', due: 'Due 2026-12-31: 1 day left.' });
+});
+
 test('a cell that holds something nobody can read is said to be unread, not a figure the sheet does not show', () => {
   const at = item({ title: 'Undelivered order', reference: 'OB-2', filename: 'balances.csv', source_row: 3 });
   const sheet: DiagnosisInput['sheet'] = [
