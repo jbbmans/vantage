@@ -535,3 +535,55 @@ test('maintenance moved or scheduled late leaves alone the dialog opened since, 
   await expect(reason).toHaveValue('Replacing the disk the copies are on');
   await page.unrouteAll({ behavior: 'ignoreErrors' });
 });
+
+test('a setting saved shows at once in either console, and what is typed while it is on its way stays', async ({ page }) => {
+  await loginAs(page, OPERATOR.username);
+  const { organization, welcomeMessage } = await (await page.request.get('/api/orgs/G8/overview', { headers: H })).json();
+  const { runtime } = await (await page.request.get('/api/platform/overview', { headers: H })).json();
+  const save = page.getByRole('button', { name: 'Save', exact: true });
+  /** Saves a setting, with the reading that follows held back: what shows then is what the save answered. */
+  const saveAndLook = async (overview: RegExp, label: string, text: string) => {
+    await page.getByRole('button', { name: `Edit ${label.toLowerCase()}` }).click();
+    await page.getByRole('textbox', { name: label }).fill(text);
+    const read = await holdAnswer(page, overview, { method: 'GET' });
+    await save.click();
+    await expect(page.getByRole('textbox', { name: label })).toHaveCount(0);
+    await expect(page.locator(`[data-setting="${label}"]`), `${label}: what was saved, not what stood before it`).toContainText(text);
+    read();
+  };
+  try {
+    await open(page, '/console/G8/settings', 'Settings');
+    const org = /\/api\/orgs\/G8\/overview$/;
+    await saveAndLook(org, 'Unit Instance name', unique('G-8 shown at once '));
+    await saveAndLook(org, 'Welcome message', unique('Start with Today '));
+
+    // Corrected while it is on its way: the field stays open with the correction.
+    const answered = await holdAnswer(page, /\/api\/orgs\/G8$/, { method: 'PATCH' });
+    await page.getByRole('button', { name: 'Edit short name' }).click();
+    const short = page.getByRole('textbox', { name: 'Short name' });
+    await short.fill('G8 FIRST');
+    await save.click();
+    await short.fill('G8 NEXT');
+    answered();
+    await toast(page, 'Short name saved.');
+    await expect(save).not.toHaveAttribute('aria-busy', 'true');
+    await expect(short).toHaveValue('G8 NEXT');
+
+    // Put back from its history, the switch shows what holds now and not what was last pressed.
+    const ask = page.getByRole('switch', { name: 'Ask a Lead Unit Manager first' });
+    const was = await ask.getAttribute('aria-checked');
+    await ask.click();
+    await expect(ask).not.toHaveAttribute('aria-checked', was ?? '');
+    await page.getByRole('table', { name: 'Unit Instance settings history' }).getByRole('button', { name: /^Put back vantage access to / }).first().click();
+    await page.getByRole('dialog', { name: 'Put back an earlier value' }).getByRole('button', { name: 'Put back', exact: true }).click();
+    await expect(ask).toHaveAttribute('aria-checked', was ?? '');
+
+    await open(page, '/admin/settings', 'Platform settings');
+    await saveAndLook(/\/api\/platform\/overview$/, 'Organization name', unique('Shown at once '));
+  } finally {
+    await page.unrouteAll({ behavior: 'ignoreErrors' });
+    await page.request.patch('/api/orgs/G8', { headers: H, data: { name: organization.name, short_name: organization.short_name, settings: { vantageAccess: organization.settings.vantageAccess } } });
+    await page.request.put('/api/orgs/G8/welcome', { headers: H, data: { message: welcomeMessage } });
+    await page.request.put('/api/platform/runtime', { headers: H, data: { organizationName: runtime.organizationName ?? '' } });
+  }
+});

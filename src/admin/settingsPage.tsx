@@ -14,6 +14,7 @@ import { usePlatformCan } from './people';
 import { platformHistory, usePlatformLatest } from './sections';
 import { DEFAULT_REPORT_MARKING } from '../../shared/reportMarking';
 import { SIGN_IN_MESSAGE_MAX } from '../../shared/messages';
+import type { PlatformOverview } from '../../shared/api/platform';
 
 const IDENTITY_SETTINGS = ['displayName', 'organizationName', 'reportMarking', 'signInMessage'] as const;
 
@@ -33,7 +34,9 @@ export function RuntimeSettings() {
   const last = latest.data?.latest ?? {};
   const note = (setting: string) => <DraftNote source={platformDraftSource} setting={setting} />;
   const save = (setting: (typeof IDENTITY_SETTINGS)[number], label: string) => async (value: string) => {
-    await withSudo(() => api.platformRuntime({ [setting]: value }));
+    const runtime = await withSudo(() => api.platformRuntime({ [setting]: value }));
+    // What was saved shows at once, not the value before it until the page has been read again.
+    qc.setQueryData<PlatformOverview>(['admin', 'overview'], (was) => was && { ...was, runtime });
     void qc.invalidateQueries({ queryKey: keys.me }); void refetch(); refreshHistory();
     toast.success(`${label} saved.`);
   };

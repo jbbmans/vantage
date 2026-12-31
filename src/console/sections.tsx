@@ -24,6 +24,7 @@ import * as api from '@/lib/api';
 import { readFailed } from '@/lib/loadState';
 import { useNextPage } from '@/lib/nextPage';
 import type { OrgPermission } from '../../shared/permissions';
+import type { OrgOverview } from '../../shared/api/orgs';
 import { WELCOME_MESSAGE_MAX } from '../../shared/messages';
 import { localTomorrow } from '@/lib/calendar';
 import { formatStamp, timeAgo, useMediaQuery } from '@/lib/utils';
@@ -358,12 +359,14 @@ export function Settings({ org, extra }: { org: OrgSummary; extra?: React.ReactN
   if (!data) return <Failed error={error} retry={() => refetch()} />;
   const last = latest.data?.latest ?? {};
   const after = () => { void refetch(); refreshHistory(); void qc.invalidateQueries({ queryKey: keys.me }); };
+  // What a save answered shows at once, not the value before it until the page has been read again.
+  const show = (saved: Partial<OrgOverview>) => qc.setQueryData<OrgOverview>(['org', org.id, 'overview'], (was) => was && { ...was, ...saved });
   // Inline fields keep a refusal beside them, so these throw instead of toasting.
-  const saveName = (patch: Record<string, unknown>, label: string) => async () => { await withSudo(() => api.orgUpdate(org.id, patch)); toast.success(`${label} saved.`); after(); };
+  const saveName = (patch: Record<string, unknown>, label: string) => async () => { show({ organization: await withSudo(() => api.orgUpdate(org.id, patch)) }); toast.success(`${label} saved.`); after(); };
   const vantageAccess = access ?? data.organization.settings.vantageAccess;
   const setVantageAccess = async (next: 'approval' | 'notify') => {
     setAccess(next);
-    try { await withSudo(() => api.orgUpdate(org.id, { settings: { vantageAccess: next } })); toast.success('Saved.'); after(); }
+    try { show({ organization: await withSudo(() => api.orgUpdate(org.id, { settings: { vantageAccess: next } })) }); setAccess((now) => (now === next ? null : now)); toast.success('Saved.'); after(); }
     catch (e) { setAccess(null); toast.error(api.errorText(e)); }
   };
   return (
@@ -381,7 +384,7 @@ export function Settings({ org, extra }: { org: OrgSummary; extra?: React.ReactN
       <Panel title="Welcome message" subtitle="Shown to the Unit Instance’s members at the top of Today, until it changes. Each person may hide it; a changed one shows again">
         <InlineSetting label="Welcome message" hint={`Plain text, kept as typed with its line breaks: where to start, and who to ask. Up to ${WELCOME_MESSAGE_MAX} characters; blank shows none. Vantage staff are not shown it.`}
           value={data.welcomeMessage} multiline rows={5} maxLength={WELCOME_MESSAGE_MAX} emptyLabel="None" editable={can('org.settings')}
-          onSave={async (v) => { await withSudo(() => api.orgSetWelcome(org.id, v)); toast.success('Welcome message saved.'); after(); }}
+          onSave={async (v) => { show({ welcomeMessage: (await withSudo(() => api.orgSetWelcome(org.id, v))).message }); toast.success('Welcome message saved.'); after(); }}
           onDraft={(v) => draft('welcomeMessage', v, 'Welcome message')} note={<DraftNote source={drafts} setting="welcomeMessage" />}
           lastChange={last.welcomeMessage} history={orgHistory(org.id, { setting: 'welcomeMessage' }, org.permissions)} />
       </Panel>
