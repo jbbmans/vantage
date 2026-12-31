@@ -88,6 +88,11 @@ test('a group closes on the outcome of the last work that states one, and never 
   assert.equal(themeIn(kept)!.text, 'Researched 12 ULOs in DAI, finding 3 missing receiving reports; corrected 9 in SABRS; and reconciled 50 totaling $48,250 in SABRS, including 30: cleared the aged backlog.');
   assert.deepEqual(kept.themes[0].unsaid, []);
   clean(kept);
+  // So does one whose figure is in words from one hundred up, which the ledger leaves unchecked.
+  const inWords = write(ENTRIES.map((e) => (e.id === 'c' ? { ...e, result: 'saved two hundred hours' } : e)), { themes: ['c~e~a'] });
+  assert.equal(themeIn(inWords)!.text, 'Researched 12 ULOs in DAI, saving two hundred hours; corrected 9 in SABRS; and reconciled 50 totaling $48,250 in SABRS, clearing the aged backlog.');
+  assert.deepEqual(inWords.themes[0].unsaid, []);
+  clean(inWords);
   // An outcome two statements give is said once, with the last of them.
   const twice = [
     { id: 't1', title: 'Researched 12 ULOs in DAI', eval_area: M, quantity: 12, unit_label: 'ULOs', system: 'DAI', result: 'found 3 duplicate obligations', date: '2026-11-03' },

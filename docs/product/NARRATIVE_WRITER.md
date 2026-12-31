@@ -107,9 +107,10 @@ studio calls it a group.
   aged backlog, and briefed the comptroller on the reconciliation." A total says its outcome as it does on its own: of
   the whole total only when every entry states it, otherwise with the entries it is true of ("Researched 12 ULOs in
   DAI; corrected 9 in SABRS; and reconciled 50 totaling $48,250 in SABRS, including 30: cleared the aged backlog.").
-  An earlier outcome is left out and named as left out, unless it carries a figure; then it stays with its part, as a
-  participle or in parentheses ("validated 12 (zero returned for correction)"). An outcome two parts give is said
-  once, with the last of them. No figure a statement gives is lost, and the ledger traces every figure in a group.
+  An earlier outcome is left out and named as left out, unless it carries a figure, in digits or in words ("saved two
+  hundred hours"); then it stays with its part, as a participle or in parentheses ("validated 12 (zero returned for
+  correction)"). An outcome two parts give is said once, with the last of them. No figure a statement gives is lost,
+  and the ledger traces every figure in a group that it reads.
 - **How it is kept.** The choices hold each group as the entries that name its statements, one apiece, joined with
   "~" (`themes`). One entry of a total brings the total whole. The writer reads a group against the record each time:
   an entry no longer there is passed over, a statement is in the first group that names it, and fewer than two

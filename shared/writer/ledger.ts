@@ -115,6 +115,13 @@ export function figuresIn(text: string): Figure[] {
   return out.sort((a, b) => a.at - b.at);
 }
 
+const IN_WORDS_LARGE = new RegExp(`\\b(?:${[ONES, TEENS, TENS].flatMap(Object.keys).join('|')})\\s+${LARGE}\\b`, 'i');
+/**
+ * Whether words state a figure at all, checked or not. A number in words from one hundred up ("saved two hundred
+ * hours") is left out of the ledger, and is still a figure to a writer that must not drop one.
+ */
+export const statesFigure = (text: string): boolean => figuresIn(text).length > 0 || IN_WORDS_LARGE.test(text);
+
 /** A figure the record states, and under what it may be added to others of its kind. */
 interface Stated { kind: FigureKind; value: number; sources: string[]; area: string; verb: string | null; sum?: string; label?: string }
 

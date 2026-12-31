@@ -1,6 +1,6 @@
 import { formatNumber } from '../metrics.ts';
 import { unitIdentity, type Fact } from './facts.ts';
-import { figuresIn } from './ledger.ts';
+import { figuresIn, statesFigure } from './ledger.ts';
 import { finish, groupOutcome, sentenceFor, sentenceForGroup, shortDollars, type Density, type Group, type Track } from './realize.ts';
 
 /**
@@ -79,7 +79,7 @@ function build(named: Array<{ part: ThemePart; id: string }>, reason: string): T
   const parts = inOrder(named.map((n) => n.part));
   const closing = parts.filter((p) => outcomeOf(p)).at(-1) ?? null;
   const kept = said(closing ? outcomeOf(closing) : null);
-  const unsaid = [...new Set(parts.filter((p) => p !== closing).map(outcomeOf).filter((r): r is string => Boolean(r) && said(r) !== kept && !figuresIn(r!).length))];
+  const unsaid = [...new Set(parts.filter((p) => p !== closing).map(outcomeOf).filter((r): r is string => Boolean(r) && said(r) !== kept && !statesFigure(r!)))];
   const spec = named.map((n) => n.id).join(THEME_SEP);
   return { key: themeKey(spec), spec, area: parts[0].members[0].area, reason, parts, named: new Map(named.map((n) => [n.part.key, n.id])), members: parts.flatMap((p) => p.members), closing, unsaid };
 }
@@ -183,7 +183,7 @@ export function sentenceForTheme(t: Theme, density: Density, seed: number, track
     // A total that only some entries state the outcome of keeps the clause it has on its own: "including 14 in DAI: ...".
     if (p === t.closing) return ofEvery(p) ? 'closing' as const : 'own' as const;
     const own = outcomeOf(p);
-    if (!own || said(own) === kept || !figuresIn(own).length) return 'bare' as const;
+    if (!own || said(own) === kept || !statesFigure(own)) return 'bare' as const;
     // An outcome two statements give is said once, with the last of them.
     return t.parts.slice(i + 1).some((q) => said(outcomeOf(q)) === said(own)) ? 'bare' as const : 'own' as const;
   };
