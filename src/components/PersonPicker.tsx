@@ -40,6 +40,16 @@ function useEscapeFirst(input: React.MutableRefObject<HTMLInputElement | null>) 
 }
 
 /**
+ * What was typed leaves the screen with the field (a form filled again shows who was chosen in its place): whoever
+ * listens hears that nothing stands typed, so no form acts on a name that is on no screen.
+ */
+function useNothingTypedOnLeave(onType?: (text: string) => void) {
+  const typedTo = useRef(onType);
+  useEffect(() => { typedTo.current = onType; });
+  useEffect(() => () => typedTo.current?.(''), []);
+}
+
+/**
  * Choosing one person (ADR-0031): an ARIA 1.2 combobox over the people the server offers, by rank and name (never the
  * whole service). On a record or a case they are its own people (`host`); elsewhere a `search` finds them. Typing looks
  * them up after a pause, and a polite status says how many there are; Down opens the list and moves through it, Enter
@@ -78,6 +88,7 @@ export function PersonPicker({ host, kind, search, label, hideLabel = false, hin
   const input = useRef<HTMLInputElement | null>(null);
   const [text, setTyped] = useState('');
   const setText = (to: string) => { setTyped(to); onType?.(to); };
+  useNothingTypedOnLeave(onType);
   const [query, setQuery] = useState('');
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(-1);

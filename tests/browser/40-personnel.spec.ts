@@ -502,6 +502,48 @@ test('a supervisor’s name typed and never chosen from the list is not saved as
   await expect(page.getByRole('list', { name: /Leadership chain/ })).toContainText('Bolger');
 });
 
+test('a name typed for a supervisor is not saved as a draft either, and is not remembered once a newer draft is loaded over it', async ({ page, browser }) => {
+  test.setTimeout(90_000);
+  await loginAs(page, OPERATOR.username);
+  const last = `Rudd${unique('')}`;
+  const marine = await marineInG8(page, browser, last);
+  const me = await (await page.request.get('/api/me')).json();
+  const set = await page.request.put(`/api/org/units/G8/members/${marine.id}`, { headers: H, data: { supervisor_id: me.user.id } });
+  expect(set.ok(), await set.text()).toBeTruthy();
+  const made = await page.request.post('/api/drafts/forms', { headers: H, data: { kind: 'personnel_change', subject_id: marine.id, unit_id: 'G8', payload: { changes: { billet: 'Budget Analyst', reason: 'First version' } } } });
+  expect(made.ok(), await made.text()).toBeTruthy();
+  const draft = await made.json() as { id: string; version: number };
+  const notChosen = 'Choose a name from the list, or clear what you typed. A name that is only typed is not saved.';
+  const supervisorNow = async () => ((await (await page.request.get(`/api/org/team/${marine.id}/personnel`)).json()) as { instances: Array<{ supervisor: { id: string } | null }> }).instances[0].supervisor?.id ?? null;
+  expect(await supervisorNow()).toBe(me.user.id);
+
+  await page.goto(`/team/${marine.id}?draft=${draft.id}`);
+  const dialog = page.getByRole('dialog', { name: /billet and assignment/ });
+  await expect(dialog.getByLabel('Why (optional)')).toHaveValue('First version');
+  await dialog.getByRole('button', { name: 'Clear the supervisor' }).click();
+  await dialog.getByRole('combobox', { name: 'Supervisor' }).fill('Oko');
+  // Save draft with the name typed and nobody chosen: refused at the field, and the draft is not saved again.
+  const saves: string[] = [];
+  page.on('request', (r) => { if (r.method() === 'PUT' && r.url().includes(`/api/drafts/forms/${draft.id}`)) saves.push(r.url()); });
+  await dialog.getByRole('button', { name: 'Save draft' }).click();
+  await expect(dialog.getByRole('alert').filter({ hasText: notChosen })).toBeVisible();
+  expect(saves, 'the draft was not saved with a name nobody chose').toEqual([]);
+
+  // The draft is saved again elsewhere; discarding it here is refused, and the newer version is loaded over the form.
+  const elsewhere = await page.request.put(`/api/drafts/forms/${draft.id}`, { headers: H, data: { payload: { changes: { billet: 'Budget Analyst', reason: 'Written on the other device' } }, version: draft.version } });
+  expect(elsewhere.ok(), await elsewhere.text()).toBeTruthy();
+  await dialog.getByRole('button', { name: 'Discard draft' }).click();
+  await page.getByRole('dialog', { name: 'Discard this draft?' }).getByRole('button', { name: 'Discard', exact: true }).click();
+  await dialog.getByRole('button', { name: 'Load the newer version' }).click();
+  await expect(dialog.getByLabel('Why (optional)')).toHaveValue('Written on the other device');
+  await expect(dialog.getByLabel('Supervisor')).toHaveValue(/Bolger/);
+  // The name typed before is on no screen now. An emptied field clears the supervisor, as the form says.
+  await dialog.getByRole('button', { name: 'Clear the supervisor' }).click();
+  await dialog.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(dialog.getByText(notChosen)).toHaveCount(0);
+  await expect.poll(supervisorNow).toBeNull();
+});
+
 test('a name the enroll search offers again from what it already found, after the roster was left and opened, is the one enrolled', async ({ page, browser }) => {
   test.setTimeout(90_000);
   await loginAs(page, OPERATOR.username);
