@@ -136,6 +136,10 @@ export const isDone = (a: { status?: unknown }) => a.status !== 'planned';
 export const WORK_STATUS = ['planned', 'active', 'waiting', 'completed'] as const;
 export const PRIORITIES = ['low', 'medium', 'high', 'critical'] as const;
 export const GOAL_TYPES = ['annual', 'quarterly', 'monthly', 'professional', 'developmental', 'performance'] as const;
+/** How a goal reads its figures: which way it counts, how entries add up, and whose they are. */
+export const GOAL_DIRECTIONS = ['increase', 'decrease', 'threshold', 'completion'] as const;
+export const GOAL_AGGREGATIONS = ['sum', 'max', 'min', 'average', 'latest', 'distinct'] as const;
+export const GOAL_MEASURED_FOR = ['subject', 'unit'] as const;
 export const GOAL_STATUS = ['active', 'achieved', 'paused', 'missed'] as const;
 export const GOAL_METRICS = ['manual', 'activity_count', 'activity_dollars', 'activity_quantity', 'training_hours'] as const;
 export const TRAINING_TYPES = ['pme', 'course', 'qualification', 'certification', 'education', 'skill', 'training'] as const;

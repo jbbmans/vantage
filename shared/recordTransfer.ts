@@ -1,6 +1,6 @@
 import { ACTIVITY_CSV_COLUMNS, applyMapping, activityToCsvRow, toISODate, toNumber, toTime, unprotectCell, STILL_GOING, YES } from './csv.ts';
 import {
-  ACTIVITY_STATUS, AWARD_STATUS, AWARD_TYPES, COUNSELING_TYPES, DEGREES, GOAL_METRICS, GOAL_STATUS, GOAL_TYPES, MCMAP_BELTS, PME_STATUS,
+  ACTIVITY_STATUS, AWARD_STATUS, AWARD_TYPES, COUNSELING_TYPES, DEGREES, GOAL_AGGREGATIONS, GOAL_DIRECTIONS, GOAL_MEASURED_FOR, GOAL_METRICS, GOAL_STATUS, GOAL_TYPES, MCMAP_BELTS, PME_STATUS,
   PRIORITIES, RIFLE_QUALS, TRAINING_STATUS, TRAINING_TYPES, VISIBILITIES, WORK_STATUS,
 } from './constants.ts';
 import { CAREER_CATEGORIES, CAREER_STATUSES } from './record.ts';
@@ -10,7 +10,6 @@ import { capitalize } from './metrics.ts';
 import { showsNoFigure } from './sheetValues.ts';
 import { SCORING_CONDITIONS } from './dutyScoring.ts';
 import { DUTY_STATUSES } from './duty.ts';
-import { goalSchema } from './schemas.ts';
 import { VERIFIABLE_LABELS, courseSourceLabel, type CourseProvenance } from './courses.ts';
 
 /**
@@ -216,11 +215,11 @@ export const RECORD_COLUMNS: Record<ImportTable, TransferColumn[]> = {
     { key: 'period_end', header: 'Period End', aliases: ['Deadline', 'Due Date'], kind: 'date' },
     // How a typed goal measures its progress: without them it comes back a manual goal that counts up.
     { key: 'metric_id', header: 'Metric ID' },
-    { key: 'direction', header: 'Direction', kind: 'enum', values: goalSchema.shape.direction.unwrap().options },
+    { key: 'direction', header: 'Direction', kind: 'enum', values: GOAL_DIRECTIONS },
     { key: 'baseline_value', header: 'Baseline', aliases: ['Baseline Value'], kind: 'number' },
-    { key: 'aggregation', header: 'Aggregation', kind: 'enum', values: goalSchema.shape.aggregation.unwrap().options },
+    { key: 'aggregation', header: 'Aggregation', kind: 'enum', values: GOAL_AGGREGATIONS },
     { key: 'filters', header: 'Filters', kind: 'json' },
-    { key: 'measure_scope', header: 'Measured For', kind: 'enum', values: goalSchema.shape.measure_scope.unwrap().options },
+    { key: 'measure_scope', header: 'Measured For', kind: 'enum', values: GOAL_MEASURED_FOR },
     { key: 'completed_at', header: 'Completed On', kind: 'date' },
     VISIBILITY, UNIT,
   ],

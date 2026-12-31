@@ -203,13 +203,14 @@ test('an empty cell for a choice its record always has changes nothing, however 
   const book = writeWorkbook([
     { name: 'Activities', rows: [['Vantage ID', 'Title', 'Date', 'Status'], [entry.id, 'Brief the new clerks', '2026-02-07', '']] },
     { name: 'Training', rows: [['Vantage ID', 'Title', 'Status', 'Provider'], [course.id, 'Anti-terrorism level one', '', ''], [second.id, 'Operations security', '', 'MarineNet']] },
-    { name: 'Goals', rows: [['Vantage ID', 'Title', 'Type', 'Metric', 'Status'], [goal.id, 'Close twelve documents', '', '', '']] },
+    { name: 'Goals', rows: [['Vantage ID', 'Title', 'Target Value', 'Type', 'Metric', 'Status', 'Direction', 'Aggregation', 'Measured For'],
+      [goal.id, 'Close twelve documents', 12, '', '', '', '', '', ''], ['', 'Close thirty documents', 30, '', '', '', '', '', '']] },
     { name: 'Career steps', rows: [['Vantage ID', 'Title', 'Category', 'Status'], [step.id, 'Submit the transcript', '', '']] },
   ]);
   const staged = await upload(token, book, 'records.xlsx');
   assert.equal(staged.status, 201, JSON.stringify(staged.body).slice(0, 300));
   assert.deepEqual(staged.body.rows.map((r: { title: string; outcome: string }) => [r.title, r.outcome]).sort(), [
-    ['Anti-terrorism level one', 'unchanged'], ['Brief the new clerks', 'unchanged'], ['Close twelve documents', 'unchanged'], ['Operations security', 'update'], ['Submit the transcript', 'unchanged'],
+    ['Anti-terrorism level one', 'unchanged'], ['Brief the new clerks', 'unchanged'], ['Close thirty documents', 'new'], ['Close twelve documents', 'unchanged'], ['Operations security', 'update'], ['Submit the transcript', 'unchanged'],
   ]);
   assert.equal(staged.body.rows.find((r: { outcome: string }) => r.outcome === 'update').reason, 'Updates your training: provider.');
   assert.equal((await commit(token, staged.body.id, expected(staged.body))).status, 200);
@@ -219,7 +220,10 @@ test('an empty cell for a choice its record always has changes nothing, however 
   assert.deepEqual({ ...kept('career_steps', step.id) }, { status: 'done', version: step.version });
   assert.deepEqual({ ...kept('activities', entry.id) }, { status: 'planned', version: entry.version });
   assert.equal(entries('update').filter((e) => e.entity_id === course.id).length, 0, 'and no edit is on its trail');
-  assert.equal((await upload(token, book, 'records.xlsx')).body.counts.unchanged, 5);
+  const added = app.ctx.db.prepare("SELECT type, metric, status, direction, aggregation, measure_scope FROM goals WHERE title = 'Close thirty documents'").get() as Record<string, string>;
+  assert.deepEqual({ ...added }, { type: 'quarterly', metric: 'manual', status: 'active', direction: 'increase', aggregation: 'sum', measure_scope: 'subject' }, 'a new one starts with the usual choices');
+  const again = (await upload(token, book, 'records.xlsx')).body.counts;
+  assert.deepEqual([again.unchanged, again.duplicate, again.new], [5, 1, 0]);
 });
 
 test('an import never reaches another person’s import, another Unit Instance, or a backup', async () => {

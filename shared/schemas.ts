@@ -1,7 +1,7 @@
 import { COUNSELING_STAGES } from './counseling.ts';
 import { z } from 'zod';
 import {
-  EVAL_AREAS, ACTIVITY_STATUS, WORK_STATUS, PRIORITIES, GOAL_TYPES, GOAL_STATUS, GOAL_METRICS,
+  EVAL_AREAS, ACTIVITY_STATUS, WORK_STATUS, PRIORITIES, GOAL_TYPES, GOAL_STATUS, GOAL_METRICS, GOAL_DIRECTIONS, GOAL_AGGREGATIONS, GOAL_MEASURED_FOR,
   TRAINING_TYPES, TRAINING_STATUS, AWARD_TYPES, AWARD_STATUS, COUNSELING_TYPES, VISIBILITIES, DEGREES, PME_STATUS, MCMAP_BELTS, RIFLE_QUALS, ACCENTS,
 } from './constants.ts';
 import { passwordProblem } from './password.ts';
@@ -153,11 +153,11 @@ export const goalSchema = z.object({
   unit_id: unitIdField,
   version: z.number().int().optional(),
   metric_id: optText(120),
-  direction: z.enum(['increase', 'decrease', 'threshold', 'completion']).optional(),
+  direction: choice(GOAL_DIRECTIONS),
   baseline_value: optNumber(-1_000_000_000, 1_000_000_000_000),
-  aggregation: z.enum(['sum', 'max', 'min', 'average', 'latest', 'distinct']).optional(),
+  aggregation: choice(GOAL_AGGREGATIONS),
   filters: z.record(z.string().max(40), z.string().max(200).nullable()).optional(),
-  measure_scope: z.enum(['subject', 'unit']).optional(),
+  measure_scope: choice(GOAL_MEASURED_FOR),
   completed_at: optDate,
 });
 
