@@ -200,6 +200,19 @@ test('an archive from a deployment that let people sign themselves up does not o
   } finally { await source.close(); await target.close(); }
 });
 
+test('an archive loaded in demonstration mode opens none of the four things a start there turns off', async () => {
+  const source = await startApp(), demo = await startApp({ VANTAGE_ACCESS_MODE: 'demo' });
+  try {
+    const from = await source.setupOperator();
+    const open = { selfServiceUnits: true, selfRegistration: true, aiEnabled: true, maradminsEnabled: true };
+    Object.assign(source.ctx.runtime, open);
+    source.ctx.saveRuntime();
+    importInstance(demo.ctx, exportInstance(source.ctx), from.id);
+    const held = Object.fromEntries(Object.keys(open).map((k) => [k, demo.ctx.runtime[k as keyof typeof open]]));
+    assert.deepEqual(held, { selfServiceUnits: false, selfRegistration: false, aiEnabled: false, maradminsEnabled: false }, 'at once, as at a start');
+  } finally { await source.close(); await demo.close(); }
+});
+
 test('the outbound inventory names each destination without its credentials', async () => {
   const app = await startApp({ VANTAGE_EMAIL_PROVIDER: 'smtp', SMTP_URL: 'smtp://mailer:hunter2-secret@relay.example.mil:587', VANTAGE_AUDIT_SYSLOG: 'tls://siem.example.mil:6514', VANTAGE_CLAMD: 'scanner.example.mil:3310' });
   try {

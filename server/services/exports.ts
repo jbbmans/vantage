@@ -284,7 +284,7 @@ export function importInstance(ctx: AppContext, archive: { format?: string; key_
     ctx.db.pragma('foreign_keys = ON');
   }
   Object.assign(ctx.runtime, loadRuntime(ctx.db, ctx.config));
-  // Settings another deployment saved open are held shut here at once where this one's profile locks them, as at a start.
+  // Settings another deployment saved open are held shut here at once where this one's profile locks them or it is a demonstration, as at a start.
   applyRuntimeLocks(ctx.config, ctx.runtime);
   // The archive brought its own chain key (or, from before there was one, chains signed with the secret itself).
   ctx.chainKey = loadChainKey(ctx.db, ctx.config);

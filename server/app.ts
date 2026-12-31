@@ -104,12 +104,6 @@ export function createContext(config: AppConfig, { settle = true }: { settle?: b
   assertDatabaseMatchesMode(ctx);
   // A dedicated deployment's database holds one Unit Instance; the database connection refuses a second (ADR-0007).
   installTopologyGuard(db, config.deployment);
-  if (config.accessMode === 'demo') {
-    runtime.selfServiceUnits = false;
-    runtime.selfRegistration = false;
-    runtime.aiEnabled = false;
-    runtime.maradminsEnabled = false;
-  }
   applyRuntimeLocks(config, runtime);
   configureLimits({ mutations: config.limits.mutationsPer15Minutes, registrations: config.limits.registrationsPer15Minutes, consoleReads: config.limits.consoleReadsPer15Minutes });
   configureAiLimits({ global: config.ai.requestsPerMinute, perUser: config.ai.perUserRequestsPerMinute });

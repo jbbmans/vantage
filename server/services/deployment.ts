@@ -18,8 +18,12 @@ export function lockedRuntime(config: AppConfig): Partial<Record<keyof RuntimeSe
   };
 }
 
-/** Holds the profile's locks on a loaded runtime, whatever an earlier deployment saved. */
+/** What a demonstration is loaded with turned off: accounts and units of people's own, AI and MARADMINs. */
+const DEMO_OFF = { selfServiceUnits: false, selfRegistration: false, aiEnabled: false, maradminsEnabled: false } as const satisfies Partial<RuntimeSettings>;
+
+/** Holds the profile's locks, and a demonstration's, on a loaded runtime, whatever an earlier deployment saved. */
 export function applyRuntimeLocks(config: AppConfig, runtime: RuntimeSettings) {
+  if (config.accessMode === 'demo') Object.assign(runtime, DEMO_OFF);
   for (const key of Object.keys(lockedRuntime(config))) (runtime as unknown as Record<string, unknown>)[key] = false;
 }
 
