@@ -385,3 +385,20 @@ test('every step offered to a unit leader is on the page it names, with the cont
   test.info().annotations.push({ type: 'skipped steps', description: skipped.join('; ') || 'none' }, { type: 'controls not there yet', description: notYet.join('; ') || 'none' });
   expect(problems).toEqual([]);
 });
+
+test('on a phone, the last control under a page can be brought out from under an open tutorial', async ({ page }) => {
+  await loginAs(page, OPERATOR.username);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/record/activities');
+  await settle(page);
+  await prompt(page).getByRole('button', { name: /^Logging work, \d+ steps/ }).click();
+  const panel = panelOf(page, 'Logging work');
+  await expect(panel).toBeVisible();
+  await page.goto('/record');
+  await settle(page);
+  await unfold(page, 'Logging work');
+  const version = page.getByRole('contentinfo').getByRole('button');
+  await page.keyboard.press('Tab');
+  await version.focus();
+  await expect.poll(async () => { const [button, over] = [(await version.boundingBox())!, (await panel.boundingBox())!]; return button.y + button.height <= over.y; }, 'the button stands above the tutorial').toBe(true);
+});

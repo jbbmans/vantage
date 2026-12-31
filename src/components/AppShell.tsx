@@ -199,10 +199,10 @@ function Shell() {
             {identity && <AnnouncementBanner variant="app" />}
             <SectionStrip {...nav} />
             <ErrorBoundary resetKey={location.pathname + location.search} surface={surfaceOf}><div key={location.pathname} className="page-root"><TopBarGroup.Provider value={place.group}><Outlet /></TopBarGroup.Provider></div></ErrorBoundary>
-            {/* Room to scroll the foot of a page out from under an open tutorial (--tutorial is its height, TutorialPanel). */}
-            <div aria-hidden className="no-print h-[var(--tutorial,0px)]" />
           </main>
           <Footer openWhatsNew={openWhatsNew} />
+          {/* Room to scroll the page and its footer out from under an open tutorial (--tutorial is its height, TutorialPanel). */}
+          <div aria-hidden className="no-print h-[var(--tutorial,0px)] shrink-0" />
         </div>
 
         <TabBar hidden={drawer || quickLog || palette} leads={teams.has('workload')} onLog={() => openQuickLog('')} onMore={openDrawer} />
