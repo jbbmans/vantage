@@ -322,6 +322,22 @@ test('a new record with no drafts of its kind asks before it is let go, and says
   await expect(form).toHaveCount(0);
 });
 
+test('a draft refused from the question before leaving says why at its field, with the question gone', async ({ page }) => {
+  await registerAs(page, unique('refuseddraft'));
+  await page.goto('/goals');
+  await page.getByRole('button', { name: 'New goal' }).first().click();
+  const goal = page.getByRole('dialog', { name: 'New goal' }).getByLabel('Goal');
+  const long = 'a'.repeat(8001);
+  await goal.fill(long);
+  await page.keyboard.press('Escape');
+  const leave = page.getByRole('dialog', { name: 'Keep what you wrote?' });
+  await leave.getByRole('button', { name: 'Save draft' }).click();
+  await expect(leave, 'the reason is behind the question').toHaveCount(0);
+  await expect(page.getByRole('alert').filter({ hasText: 'Too long to keep.' })).toBeVisible();
+  await expect(goal).toBeFocused();
+  await expect(goal).toHaveValue(long);
+});
+
 test('the list reading itself again behind an open activity form leaves what was typed, new or edited', async ({ page }) => {
   test.setTimeout(90_000);
   await page.clock.install();

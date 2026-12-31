@@ -97,7 +97,8 @@ export function useRecordDialog<T extends Record<string, unknown> & { id?: strin
     } catch (err) {
       const l = savedRef.current ? lostFrom(err) : null;
       // From the leave check too: it closes, so the form says what happened and what can be done with what was typed.
-      if (l) { setLost(l); setLeaving(false); }
+      setLeaving(false);
+      if (l) setLost(l);
       else refused(errorText(err), err instanceof api.ApiError ? err.fieldErrors : null);
     } finally { setSaving(null); }
   };
