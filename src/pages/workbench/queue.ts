@@ -21,7 +21,8 @@ export const STATE_LABEL: Record<string, string> = { open: 'Open', in_progress: 
  * included, fits beside the menu on a 1366px laptop screen with the rest left to the title. The document column holds a
  * fifteen-character standard document number whole; anything longer wraps to a second line rather than being cut.
  * A row is never narrower than 65rem (1040px, or 1170px with Text size: Large), which leaves the title 12.25rem at the
- * least. The columns and that width grow with the text together, and the list scrolls sideways where it has less room.
+ * least. The columns and that width grow with the text together, and the list scrolls sideways where it has less room,
+ * under a row's buttons, which stay in sight.
  */
 export const COLUMNS = [
   { key: 'reference', label: 'Document', width: 'w-[9.25rem]' },

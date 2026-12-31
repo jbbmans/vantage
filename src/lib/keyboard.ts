@@ -66,9 +66,13 @@ export function centerInStrip(item: Element | null | undefined, strip: Element |
   strip.scrollLeft += at.left + at.width / 2 - (box.left + box.width / 2);
 }
 
-/** The nearest box around a control that scrolls sideways, where the control is narrower than it. */
+/**
+ * The nearest box around a control that scrolls sideways, where the control is narrower than it. None for a control that
+ * is pinned at the box's right side (data-pinned): it is in sight wherever the box is scrolled to.
+ */
 function sidewaysBox(el: HTMLElement): HTMLElement | null {
   for (let n = el.parentElement; n && n !== document.body; n = n.parentElement) {
+    if (n.hasAttribute('data-pinned')) return null;
     if (n.scrollWidth > n.clientWidth && /auto|scroll/.test(getComputedStyle(n).overflowX)) return el.offsetWidth < n.clientWidth ? n : null;
   }
   return null;
@@ -94,8 +98,9 @@ export function keepFocusClear(): () => void {
     if (box) {
       const at = el.getBoundingClientRect();
       const edge = box.getBoundingClientRect();
+      const right = box.querySelector('[data-pinned]')?.getBoundingClientRect().left ?? edge.right;
       if (at.left - GAP < edge.left) box.scrollLeft += at.left - GAP - edge.left;
-      else if (at.right + GAP > edge.right) box.scrollLeft += at.right + GAP - edge.right;
+      else if (at.right + GAP > right) box.scrollLeft += at.right + GAP - right;
     }
     if (el.closest('header.sticky, nav.tabbar, aside, [role="dialog"], [role="alertdialog"], [data-radix-popper-content-wrapper]')) return;
     for (let n: HTMLElement | null = el; n && n !== document.body; n = n.parentElement) if (getComputedStyle(n).position === 'fixed') return;

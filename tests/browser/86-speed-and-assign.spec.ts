@@ -149,6 +149,38 @@ test('the whole queue row, its buttons included, fits beside the menu on a lapto
   for (const name of ['Claim', `Preview ${reference}`, `Mark ${reference} done`, `Delete ${reference}`]) await expect(row.getByRole('button', { name, exact: true })).toBeInViewport({ ratio: 1 });
 });
 
+test('at a narrower width a row’s buttons stay at the list’s right edge, and what Tab reaches beside them is not under them', async ({ page }) => {
+  const reference = unique('EDGE-');
+  await makeCase(page, reference);
+  await queueFor(page, reference, 1);
+  const rows = page.getByRole('region', { name: 'Work queue rows' });
+  const row = page.getByRole('row').filter({ hasText: reference });
+  // What a press at its middle reaches, and whether all of it, from edge to edge, is what is on top there and inside the list.
+  const inReach = (name: string) => row.getByRole('button', { name, exact: true }).evaluate((el) => {
+    const at = el.getBoundingClientRect();
+    const list = el.closest('[role=region]')!.getBoundingClientRect();
+    const onTop = [at.left + 2, at.left + at.width / 2, at.right - 2].every((x) => el.contains(document.elementFromPoint(x, at.top + at.height / 2)));
+    return onTop && at.left >= list.left && at.right <= list.right;
+  });
+  for (const width of [1024, 1280]) {
+    await page.setViewportSize({ width, height: 800 });
+    expect(await rows.evaluate((el) => { el.scrollLeft = 0; return el.scrollWidth > el.clientWidth; }), `${width}: the row is wider than the list`).toBeTruthy();
+    for (const name of ['Claim', `Preview ${reference}`, `Mark ${reference} done`, `Delete ${reference}`]) await expect.poll(() => inReach(name), { message: `${width}: ${name}` }).toBe(true);
+  }
+  await page.setViewportSize({ width: 1024, height: 800 });
+  await row.getByRole('link', { name: reference }).focus();
+  await page.keyboard.press('Tab');
+  const holder = `Held by Nobody. Assign ${reference}`;
+  await expect(row.getByRole('button', { name: holder })).toBeFocused();
+  await expect.poll(() => inReach(holder), { message: 'Held by, reached with Tab' }).toBe(true);
+  // On to the buttons, which are in reach already: the list stays where it is.
+  const left = await rows.evaluate((el) => el.scrollLeft);
+  await page.keyboard.press('Tab');
+  await expect(row.getByRole('button', { name: 'Claim' })).toBeFocused();
+  await page.waitForTimeout(100);
+  expect(await rows.evaluate((el) => el.scrollLeft), 'the list has not moved').toBe(left);
+});
+
 test('a unit leader gives a role on the role’s own card, and takes it back there', async ({ page, browser }) => {
   const last = `Varga${unique('')}`;
   await enrolledMarine(page, browser, last);
