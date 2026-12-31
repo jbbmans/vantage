@@ -8,7 +8,6 @@ import { QueryFailure } from '@/components/QueryFailure';
 import { useRecordTimeline } from '@/lib/queries';
 import { formatDate } from '../../shared/metrics';
 import type { TimelineItem, TimelineResponse } from '../../shared/recordKinds';
-import { RECORD_KINDS } from '../../shared/recordKindTable';
 import { DUTY_STATUS_LABELS, type DutyStatus } from '../../shared/duty';
 import { cn, humanize } from '@/lib/utils';
 import DateRangePicker from '@/components/DateRangePicker';
@@ -17,31 +16,15 @@ import { usePeriodParam } from '@/lib/usePeriodParam';
 import { usePlace } from '@/lib/place';
 import { placeName } from '@/config/nav';
 import { readFailed } from '@/lib/loadState';
-import { describeTimelineItem as describe } from '@/lib/timelineText';
+import { describeTimelineItem as describe, timelineKind, TIMELINE_KINDS as KINDS } from '@/lib/timelineText';
 import RecordTabs from './records/RecordTabs';
 
-interface Kind { key: string; one: string; many: string; icon: LucideIcon }
-
-/** The kinds the timeline shows, in the order their filters are offered. */
-const KINDS: Kind[] = [
-  { key: 'activity', one: 'Activity', many: 'Activities', icon: NotebookPen },
-  { key: 'training', one: 'Training', many: 'Training', icon: BookOpen },
-  { key: 'pme', one: 'PME', many: 'PME', icon: GraduationCap },
-  { key: 'education', one: 'Education', many: 'Education', icon: GraduationCap },
-  { key: 'certification', one: 'Certification', many: 'Certifications', icon: BadgeCheck },
-  { key: 'qualification', one: 'Qualification', many: 'Qualifications', icon: BadgeCheck },
-  { key: 'award', one: 'Award', many: 'Awards', icon: Award },
-  { key: 'recognition', one: 'Recognition', many: 'Recognition', icon: Award },
-  { key: 'counseling', one: 'Counseling', many: 'Counselings', icon: MessagesSquare },
-  { key: 'duty', one: 'Duty', many: 'Duty', icon: Timer },
-  { key: 'goal', one: 'Goal reached', many: 'Goals reached', icon: Target },
-];
-function kindOf(key: string): Kind {
-  const known = KINDS.find((k) => k.key === key);
-  if (known) return known;
-  const label = RECORD_KINDS.find((k) => k.key === key)?.label ?? humanize(key);
-  return { key, one: label, many: label, icon: CalendarRange };
-}
+/** Each kind's icon. A kind's names are the shared ones (timelineText), which the Profile's recent record reads too. */
+const ICONS: Record<string, LucideIcon> = {
+  activity: NotebookPen, training: BookOpen, pme: GraduationCap, education: GraduationCap, certification: BadgeCheck, qualification: BadgeCheck,
+  award: Award, recognition: Award, counseling: MessagesSquare, duty: Timer, goal: Target,
+};
+const kindOf = (key: string) => ({ ...timelineKind(key), icon: ICONS[key] ?? CalendarRange });
 
 const listed = (words: string[]) => (words.length < 2 ? words.join('') : `${words.slice(0, -1).join(', ')} and ${words[words.length - 1]}`);
 

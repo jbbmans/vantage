@@ -4,11 +4,10 @@ import { PageHeader, Button, Skeleton } from '@/components/ui/primitives';
 import { QueryFailure } from '@/components/QueryFailure';
 import { useCareer, useIdentity, useRecordTimeline, useTrack } from '@/lib/queries';
 import { useModulesOff } from '@/lib/useNav';
-import { fullName, humanize } from '@/lib/utils';
+import { fullName } from '@/lib/utils';
 import { readFailed } from '@/lib/loadState';
-import { describeTimelineItem } from '@/lib/timelineText';
+import { describeTimelineItem, timelineKind } from '@/lib/timelineText';
 import { formatDate, formatNumber } from '../../shared/metrics';
-import { RECORD_KINDS } from '../../shared/recordKindTable';
 import type { CareerOverview } from '../../shared/api/record';
 
 const PME: Record<string, string> = { none: 'Not complete', distance: 'Complete, by distance', resident: 'Complete, resident' };
@@ -97,14 +96,15 @@ function Recent() {
         : (
           <ul className="card divide-y divide-line">
             {items.map((i) => {
-              // Worded as the Timeline words it: a counseling by its kind, an award's type in words, never a stored code.
+              // Worded as the Timeline words it: a counseling by its kind, an award's type in words, never a stored code,
+              // and the kind by the name the Timeline gives it.
               const { title, detail } = describeTimelineItem(i);
               return (
                 <li key={`${i.table}:${i.id}`}>
                   <Link to={i.href} className="flex items-baseline justify-between gap-3 px-4 py-3 hover:bg-surface-2">
                     <span className="min-w-0">
                       <span className="block truncate text-sm font-medium text-ink">{title}</span>
-                      <span className="block text-xs text-ink-3">{RECORD_KINDS.find((k) => k.key === i.kind)?.label ?? humanize(i.kind)}{detail ? ` · ${detail}` : ''}</span>
+                      <span className="block text-xs text-ink-3">{timelineKind(i.kind).one}{detail ? ` · ${detail}` : ''}</span>
                     </span>
                     <span className="shrink-0 text-xs text-ink-3">{formatDate(i.date)}</span>
                   </Link>

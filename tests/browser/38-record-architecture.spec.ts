@@ -1,4 +1,4 @@
-import { test, expect, type Page } from '@playwright/test';
+import { test, expect, type Locator, type Page } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
 import { ensureSetup, quickLog, registerAs, unique } from './fixtures';
 
@@ -449,17 +449,33 @@ test('the Profile’s recent record words each entry as the Timeline does, never
   await make(page, 'counselings', { summary: 'Notes from my semi-annual counseling', date: '2026-12-01', type: 'semi_annual', counselor_name: 'SSgt Reyes' });
   await make(page, 'awards', { name: 'Recognition', date: '2026-11-20', type: 'loa', status: 'presented' });
   await make(page, 'awards', { name: 'Meritorious Mast', date: '2026-11-10', type: 'meritorious_mast', status: 'presented' });
+  await make(page, 'trainings', { title: 'Corporals Course', date: '2026-10-15', type: 'pme', hours: 40, provider: 'Marine Corps University', status: 'completed' });
+  await make(page, 'goals', { title: 'Close fifty files', metric: 'manual', target_value: 50, status: 'achieved', period_end: '2026-10-01' });
+  // The words under an entry's title: its kind, then what its record holds beside the title.
+  const lineUnder = async (root: Locator, title: string) => {
+    const text = await root.getByText(title, { exact: true }).evaluate((el) => el.nextElementSibling?.textContent ?? '');
+    return text.replace(/\s*·\s*/g, ' · ').replace(/\s+/g, ' ').trim();
+  };
+  const titles = ['Semi annual counseling', 'Meritorious Mast', 'Corporals Course', 'Close fifty files'];
+  const linesOf = async (root: Locator) => { const lines: Record<string, string> = {}; for (const title of titles) lines[title] = await lineUnder(root, title); return lines; };
   await page.goto('/profile');
   const recent = page.getByRole('region', { name: 'Recent record' });
-  await expect(recent.getByRole('listitem')).toHaveCount(3);
-  // It read "semi_annual", "Award · loa" and "Award · meritorious_mast".
+  await expect(recent.getByRole('listitem')).toHaveCount(5);
+  // It read "semi_annual", "Recognition · loa" and "Recognition · meritorious_mast".
   await expect(recent).toContainText('Semi annual counseling');
   await expect(recent).toContainText('by SSgt Reyes');
   await expect(recent).toContainText('Letter of appreciation');
   await expect(recent).not.toContainText(/semi_annual|meritorious_mast|\bloa\b/);
-  // The Timeline says the same of each.
+  const onProfile = await linesOf(recent);
+  // The Timeline says the same of each, the kind's name included. The two pages took that name from two tables: a PME
+  // course read "Professional Military Education" here and "PME" there, a reached goal "Goal" here and "Goal reached" there.
   await page.goto('/record/timeline');
   const timeline = page.getByRole('main');
   await expect(timeline).toContainText('Semi annual counseling');
   await expect(timeline).toContainText('Letter of appreciation');
+  expect(onProfile).toEqual(await linesOf(timeline));
+  expect(onProfile['Semi annual counseling']).toBe('Counseling · by SSgt Reyes');
+  expect(onProfile['Meritorious Mast']).toBe('Recognition');
+  expect(onProfile['Corporals Course']).toBe('PME · Marine Corps University');
+  expect(onProfile['Close fifty files']).toMatch(/^Goal reached\b/);
 });
