@@ -187,10 +187,17 @@ function ExampleBlock({ itemId, example, onChanged }: { itemId: string; example:
   );
 }
 
+/** The later word on each recommendation: two answers can arrive in either order, and a read of the document between them. */
+const laterWords = (a: FeedbackState['mine'], b: FeedbackState['mine']) => {
+  const out = { ...a };
+  for (const [key, word] of Object.entries(b)) if (!out[key] || out[key].at <= word.at) out[key] = word;
+  return out;
+};
+
 export default function CaseDiagnosisPanel({ itemId, diagnosis: d, example, feedback, onChanged }: { itemId: string; diagnosis: CaseDiagnosis; example: ExampleState; feedback: FeedbackState; onChanged: () => void }) {
-  const [given, setGiven] = useState<FeedbackState | null>(null);
-  const state = given ?? feedback;
-  const answers = state.may_give ? { itemId, state, onGiven: setGiven } : null;
+  const [given, setGiven] = useState<FeedbackState['mine']>({});
+  const state = { ...feedback, mine: laterWords(feedback.mine, given) };
+  const answers = state.may_give ? { itemId, state, onGiven: (s: FeedbackState) => setGiven((was) => laterWords(was, s.mine)) } : null;
   return (
     <Panel id="diagnosis" data-tutorial="case-diagnosis" title="Diagnosis" subtitle="Worked out by rules from what is on this document and on file. No AI wrote it. Every statement says how it is known, and every recommendation names its source."
       action={<Badge title={`${d.engine.key} ${d.engine.version}, as of ${d.as_of}`}><ListChecks className="h-3.5 w-3.5" aria-hidden />Rules v{d.engine.version}</Badge>}>

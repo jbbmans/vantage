@@ -381,6 +381,21 @@ test('a recommendation is accepted, rejected or corrected, the next case sees th
   await row(ruledOut.text).getByRole('button', { name: 'Correct this recommendation' }).click();
   await expect(correction, 'why it was going to be rejected is no correction').toHaveValue('');
   await dialog.getByRole('button', { name: 'Cancel' }).click();
+  // Two answers that arrive the other way round: the word given last stands.
+  let [stored, arrive] = [() => {}, () => {}];
+  const [onFile, late] = [new Promise<void>((done) => { stored = done; }), new Promise<void>((done) => { arrive = done; })];
+  await page.route(/\/diagnosis-feedback$/, async (route) => { const response = await route.fetch(); stored(); await late; await route.fulfill({ response }); }, { times: 1 });
+  await row(ruledOut.text).getByRole('button', { name: 'Reject this recommendation' }).click();
+  await rejecting.getByRole('button', { name: 'Save' }).click();
+  await onFile;
+  await rejecting.getByRole('button', { name: 'Cancel' }).click();
+  await row(ruledOut.text).getByRole('button', { name: 'Accept this recommendation' }).click();
+  await expect(row(ruledOut.text)).toContainText('You accepted this.');
+  const earlier = page.waitForResponse(/\/diagnosis-feedback$/);
+  arrive();
+  await (await earlier).finished();
+  await page.evaluate(() => new Promise((drawn) => { requestAnimationFrame(() => requestAnimationFrame(drawn)); }));
+  await expect(row(ruledOut.text), 'the word given last').toContainText('You accepted this.');
   const answer = await holdAnswer(page, /\/diagnosis-feedback$/);
   await row(ruledOut.text).getByRole('button', { name: 'Reject this recommendation' }).click();
   await rejecting.getByLabel('Why it does not fit').fill('The order was cancelled');
