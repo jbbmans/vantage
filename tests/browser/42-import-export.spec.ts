@@ -167,6 +167,17 @@ test('a choice on the review whose answer is lost leaves nothing written over an
   await unsent;
   await expect(dialog.getByRole('tab', { name: 'As the file says' })).toHaveAttribute('aria-selected', 'true');
   await expect(send).toBeEnabled();
+  // A choice made while an import is being refused is the one that stands: the page asks for no review of the one before.
+  const reviews: string[] = [];
+  page.on('request', (r) => { if (r.method() === 'PUT' && /\/api\/me\/imports\/[^/]+$/.test(r.url())) reviews.push(r.url()); });
+  const refuse = await holdAnswer(page, /\/api\/me\/imports\/[^/]+\/commit$/, { answered: (route) => route.fulfill({ status: 409, json: { error: 'Your records changed since the review.', code: 'import_changed' } }) });
+  await send.click();
+  await dialog.getByRole('tab', { name: 'Only me' }).click();
+  await expect(send).toBeEnabled();
+  refuse();
+  await expect(page.getByRole('alert').filter({ hasText: 'Your records changed since the review.' })).toBeVisible();
+  await expect(dialog.getByRole('tab', { name: 'Only me' })).toHaveAttribute('aria-selected', 'true');
+  expect(reviews, 'the review of the choice made meanwhile, and no other').toHaveLength(1);
   // Import then goes by what the page shows.
   await send.click();
   await expect(dialog.getByRole('heading', { name: 'Imported.' })).toBeVisible();

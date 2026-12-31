@@ -92,15 +92,20 @@ export function useRecordImportDialog(open: boolean, onOpenChange: (o: boolean) 
   const commit = async () => {
     if (!review) return;
     const here = onScreen();
+    const asked = latest.current;
     setBusy('commit');
     try { const r = await api.commitRecordImport(review.id, { ...plan, expected: { new: review.counts.new, update: review.counts.update, stamp: review.stamp } }); if (here()) setReview(r); refresh(); toast.success('Imported.'); }
     catch (e) {
       if (await settle(e, review.id, review.status, here)) return;
       toast.error(api.errorText(e));
       // The account changed since the review, or a later review never got here: show the review as it is now.
-      if (e instanceof api.ApiError && e.code === 'import_changed' && here()) { try { const r = await api.planRecordImport(review.id, plan); if (here()) show(r, plan); } catch { /* the toast said it */ } }
+      // A choice made while this was on its way has asked for it already, and is the one to show.
+      if (e instanceof api.ApiError && e.code === 'import_changed' && asked === latest.current) {
+        try { const r = await api.planRecordImport(review.id, plan); if (asked === latest.current) show(r, plan); } catch { /* the toast said it */ }
+      }
     }
-    finally { if (here()) setBusy(null); }
+    // A choice whose review is still on its way keeps Import waiting for it.
+    finally { if (asked === latest.current) setBusy(null); }
   };
   const undo = async () => {
     if (!review) return;
