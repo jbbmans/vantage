@@ -8,7 +8,7 @@ import type { Queue } from './useQueue';
 
 export function WhoseWork({ query, setQuery }: Pick<Queue, 'query' | 'setQuery'>) {
   return (
-    <div className="scroll-x-quiet -mx-4 mb-3 flex items-center gap-2 overflow-x-auto px-4 sm:mx-0 sm:flex-wrap sm:overflow-visible sm:px-0" role="group" aria-label="Whose work">
+    <div className="scroll-x-quiet -mx-4 -mt-1 mb-2 flex items-center gap-2 overflow-x-auto px-4 py-1 sm:mx-0 sm:mb-3 sm:mt-0 sm:flex-wrap sm:overflow-visible sm:p-0" role="group" aria-label="Whose work">
       {WHOSE_WORK.map(([key, label, patch]) => {
         const on = pillOn(query, patch);
         return <Button key={key} size="sm" variant={on ? 'primary' : 'default'} className="shrink-0" aria-pressed={on} onClick={() => setQuery((q) => ({ ...q, ...patch, offset: 0 }))}>{label}</Button>;

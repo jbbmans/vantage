@@ -93,15 +93,17 @@ export function SectionStrip({ activeGroup, groups, collapsed, counts, isCurrent
   const strip = activeGroup ? groups.find((g) => g.id === activeGroup.id)?.pages ?? [] : [];
   return strip.length > 1 ? (
     // Tabs along a hairline, above the page's title: the page you are on is underlined in the ink.
-    <nav data-strip aria-label={`${activeGroup!.label} pages`} className={cn('no-print page -mt-2 mb-6 flex gap-5 overflow-x-auto border-b border-line [scrollbar-width:none]', !collapsed && 'lg:hidden')}>
-      {strip.map((p) => (
-        <Link key={p.to} to={p.to} aria-current={isCurrent(p) ? 'page' : undefined}
-          className={cn('relative flex shrink-0 items-center gap-1.5 whitespace-nowrap pb-2.5 pt-1 text-sm font-medium transition-colors', isCurrent(p) ? 'text-ink after:absolute after:inset-x-0 after:-bottom-px after:h-0.5 after:rounded-full after:bg-ink' : 'text-ink-3 hover:text-ink')}>
-          {p.label}
-          {p.away && <ArrowUpRight className="h-3 w-3 shrink-0 opacity-60" aria-hidden />}
-          {p.count && counts[p.count] ? <span className="rounded-sm bg-surface-2 px-1.5 text-xs tabular-nums text-ink-2">{counts[p.count]}</span> : null}
-        </Link>
-      ))}
+    <nav data-strip aria-label={`${activeGroup!.label} pages`} className={cn('no-print page -mt-2 mb-6 border-b border-line', !collapsed && 'lg:hidden')}>
+      <div className="tab-strip">
+        {strip.map((p) => (
+          <Link key={p.to} to={p.to} aria-current={isCurrent(p) ? 'page' : undefined}
+            className={cn('relative flex shrink-0 items-center gap-1.5 whitespace-nowrap pb-2.5 pt-1 text-sm font-medium transition-colors', isCurrent(p) ? 'text-ink after:absolute after:inset-x-0 after:-bottom-px after:h-0.5 after:rounded-full after:bg-ink' : 'text-ink-3 hover:text-ink')}>
+            {p.label}
+            {p.away && <ArrowUpRight className="h-3 w-3 shrink-0 opacity-60" aria-hidden />}
+            {p.count && counts[p.count] ? <span className="rounded-sm bg-surface-2 px-1.5 text-xs tabular-nums text-ink-2">{counts[p.count]}</span> : null}
+          </Link>
+        ))}
+      </div>
     </nav>
   ) : null;
 }

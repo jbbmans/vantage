@@ -34,7 +34,7 @@ export function AccountPicker({ value, onChange, label = 'Account' }: { value: P
               : !found.length ? <li className="px-3 py-2 text-xs text-ink-3">No active account matches.</li>
                 : found.map((a) => (
                   <li key={a.id}>
-                    <button type="button" className="flex w-full items-center justify-between gap-2 px-3 py-2 text-left text-sm hover:bg-surface-2" onClick={() => onChange(a)}>
+                    <button type="button" className="flex w-full items-center justify-between gap-2 px-3 py-2 text-left text-sm hover:bg-surface-2 focus-visible:-outline-offset-2" onClick={() => onChange(a)}>
                       <span><span className="font-medium text-ink">{personName(a)}</span> <span className="text-ink-3">@{a.username}</span></span>
                       <span className="truncate text-2xs text-ink-3">{a.organizations || 'no Unit Instance'}</span>
                     </button>

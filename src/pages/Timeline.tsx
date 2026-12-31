@@ -108,7 +108,7 @@ function Kinds({ data, kind, onKind }: { data?: TimelineResponse; kind: string; 
     </Button>
   );
   return (
-    <div className="scroll-x-quiet -mx-4 mb-3 flex items-center gap-2 overflow-x-auto px-4 sm:mx-0 sm:flex-wrap sm:overflow-visible sm:px-0" role="group" aria-label="Kinds of record">
+    <div className="scroll-x-quiet -mx-4 -mt-1 mb-2 flex items-center gap-2 overflow-x-auto px-4 py-1 sm:mx-0 sm:mb-3 sm:mt-0 sm:flex-wrap sm:overflow-visible sm:p-0" role="group" aria-label="Kinds of record">
       {chip('all', 'Everything', data?.total)}
       {offered.map((key) => chip(key, kindOf(key).many, counts[key] ?? 0))}
     </div>
@@ -171,7 +171,7 @@ function Entry({ item }: { item: TimelineItem }) {
   const { title, detail } = describe(item);
   return (
     <li>
-      <Link to={item.href} className="group flex items-start gap-3 px-4 py-3 transition-colors hover:bg-surface-2">
+      <Link to={item.href} className="group flex items-start gap-3 px-4 py-3 transition-colors hover:bg-surface-2 focus-visible:-outline-offset-2">
         <span className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-surface-2 text-ink-3"><k.icon className="h-3.5 w-3.5" aria-hidden /></span>
         <span className="min-w-0 flex-1">
           <span className="block text-sm font-medium text-ink group-hover:underline">{title}</span>

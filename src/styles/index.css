@@ -245,6 +245,18 @@
   }
   .tab:hover { @apply text-ink-2; }
   .tab[data-state='active'], .tab[aria-selected='true'] { @apply border-accent text-ink; }
+  /* A row of underlined page links that scrolls sideways on a narrow screen, without a bar of its own. As every box that
+     scrolls it cuts off what is drawn outside it, so it keeps room at its ends and under it: for the ring of the link that
+     has the focus, and for the line under the page you are on. */
+  .tab-strip { @apply -mx-2 -mb-px flex gap-5 overflow-x-auto px-2 pb-px; scrollbar-width: none; }
+  .tab-strip::-webkit-scrollbar { height: 0; }
+  /* A tab and such a link have no room beside their words: the ring stands around the word, no taller than the tab (WCAG 2.4.7). */
+  .tab:focus-visible, .tab-strip > :focus-visible { outline-style: none; }
+  .tab:focus-visible::before, .tab-strip > :focus-visible::before {
+    content: ''; position: absolute; inset: 2px -.375rem .375rem; border-radius: 4px; outline: 2px solid rgb(var(--accent)); pointer-events: none;
+  }
+  /* A region that scrolls stands in a card that cuts its ring off, so it draws it inside. */
+  [role='region'][tabindex='0']:focus-visible { outline-offset: -2px; }
 
   .scroll-x {
     overflow-x: auto;

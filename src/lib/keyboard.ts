@@ -57,13 +57,23 @@ export function centerInStrip(item: Element | null | undefined, strip: Element |
   strip.scrollLeft += at.left + at.width / 2 - (box.left + box.width / 2);
 }
 
+/** The nearest box around a control that scrolls sideways, where the control is narrower than it. */
+function sidewaysBox(el: HTMLElement): HTMLElement | null {
+  for (let n = el.parentElement; n && n !== document.body; n = n.parentElement) {
+    if (n.scrollWidth > n.clientWidth && /auto|scroll/.test(getComputedStyle(n).overflowX)) return el.offsetWidth < n.clientWidth ? n : null;
+  }
+  return null;
+}
+
 /**
  * Keeps the control that keyboard focus lands on clear of the sticky header, the phone's tab bar and an open tutorial
  * (WCAG 2.4.11).
  * Chromium scrolls a focused control just into view and does not apply scroll-padding to it, so a control at the edge
  * of the screen landed under the bar. A frame after focus moves, the page scrolls by what is still covered. Focus from
  * a pointer is left alone (nobody can tap through the bar), and so are controls that sit in the chrome themselves, in
- * a dialog, or fixed on top (the skip link). Returns the function that stops it.
+ * a dialog, or fixed on top (the skip link). A control in a box that scrolls sideways (a strip of tabs, a row of filters,
+ * a wide table) is brought wholly into it first, wherever the box is: Chromium leaves one that shows in part as it is,
+ * its word cut off at the edge. Returns the function that stops it.
  */
 export function keepFocusClear(): () => void {
   let frame = 0;
@@ -71,6 +81,13 @@ export function keepFocusClear(): () => void {
   const check = () => {
     const el = document.activeElement;
     if (!(el instanceof HTMLElement) || el === document.body || !el.matches(':focus-visible')) return;
+    const box = sidewaysBox(el);
+    if (box) {
+      const at = el.getBoundingClientRect();
+      const edge = box.getBoundingClientRect();
+      if (at.left - GAP < edge.left) box.scrollLeft += at.left - GAP - edge.left;
+      else if (at.right + GAP > edge.right) box.scrollLeft += at.right + GAP - edge.right;
+    }
     if (el.closest('header.sticky, nav.tabbar, aside, [role="dialog"], [role="alertdialog"], [data-radix-popper-content-wrapper]')) return;
     for (let n: HTMLElement | null = el; n && n !== document.body; n = n.parentElement) if (getComputedStyle(n).position === 'fixed') return;
     const rect = el.getBoundingClientRect();

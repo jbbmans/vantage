@@ -39,8 +39,8 @@ export function Dialog({ open, onOpenChange, title, description, children, foote
               at four times its size, a small window) the buttons stack and can take more than half the dialog, so there they
               scroll with the body, after it. On any other screen this box is not drawn. Most phones held sideways are one of
               those: their buttons fit on a line or two, and a form cut off above them would look as if it had none. */}
-          <div ref={whole} className="contents max-sm:[@media(max-height:480px)]:block max-sm:[@media(max-height:480px)]:min-h-0 max-sm:[@media(max-height:480px)]:flex-1 max-sm:[@media(max-height:480px)]:overflow-y-auto max-sm:[@media(max-height:480px)]:[overscroll-behavior:contain]" tabIndex={wholeOverflows ? 0 : undefined}>
-            <div ref={body} className="min-h-0 flex-1 overflow-y-auto px-5 py-3 [overscroll-behavior:contain] max-sm:[@media(max-height:480px)]:overflow-visible" tabIndex={overflows ? 0 : undefined}>{children}</div>
+          <div ref={whole} className="contents max-sm:[@media(max-height:480px)]:block max-sm:[@media(max-height:480px)]:min-h-0 max-sm:[@media(max-height:480px)]:flex-1 max-sm:[@media(max-height:480px)]:overflow-y-auto max-sm:[@media(max-height:480px)]:[overscroll-behavior:contain] focus-visible:-outline-offset-2" tabIndex={wholeOverflows ? 0 : undefined}>
+            <div ref={body} className="min-h-0 flex-1 overflow-y-auto px-5 py-3 [overscroll-behavior:contain] focus-visible:-outline-offset-2 max-sm:[@media(max-height:480px)]:overflow-visible" tabIndex={overflows ? 0 : undefined}>{children}</div>
             {/* On a narrow phone the buttons fill the row between them, each as wide as its words at least, and go to a second
                 row before a word breaks. Only the buttons: a note beside them keeps its own width, so one that asks for a row
                 to itself has it. Stretched like a button, the note was left a column one word wide. */}

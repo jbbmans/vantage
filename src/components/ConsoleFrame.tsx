@@ -229,7 +229,7 @@ export function ConsoleLayout({ identity, badge, railLabel, headerLabel, eyebrow
           </nav>
         )}
         {current && current.sections.length > 1 && (
-          <nav data-strip className="flex gap-5 overflow-x-auto border-b border-line bg-canvas px-4 pt-2 [scrollbar-width:none] lg:hidden" aria-label="Sections">{current.sections.map((s) => link(s, false))}</nav>
+          <nav data-strip className="border-b border-line bg-canvas px-2 lg:hidden" aria-label="Sections"><div className="tab-strip px-4 pt-2">{current.sections.map((s) => link(s, false))}</div></nav>
         )}
         {banner}
 

@@ -1,4 +1,4 @@
-import { test, expect, type Page } from '@playwright/test';
+import { test, expect, type Locator, type Page } from '@playwright/test';
 import { clearLongAgo, confirmSudoIfAsked, dueLongAgo, ensureSetup, instanceDay, joinUnit, loginAs, logout, registerAs, unique, OPERATOR, PASSWORD } from './fixtures';
 
 /**
@@ -19,8 +19,10 @@ async function focused(page: Page): Promise<Stop> {
     const el = document.activeElement as HTMLElement | null;
     if (!el || el === document.body) return { name: 'BODY', outline: 0, changed: false, chrome: true, covered: null };
     const style = getComputedStyle(el);
+    // A tab, and a link of a strip of pages, draws its ring around its word, before it.
+    const ring = style.outlineStyle === 'none' ? getComputedStyle(el, '::before') : style;
     // An outline can be there and not be drawn: Tailwind's outline-none is 2px, solid and transparent.
-    const clear = style.outlineStyle === 'none' || style.outlineColor === 'transparent' || /^rgba\(.*,\s*0\)$|\/\s*0%?\)$/.test(style.outlineColor);
+    const clear = ring.outlineStyle === 'none' || ring.outlineColor === 'transparent' || /^rgba\(.*,\s*0\)$|\/\s*0%?\)$/.test(ring.outlineColor);
     // A field may show focus by its border and its halo. It has a shadow at rest too, so having one says nothing: it is
     // read against the same field without focus, a copy that is gone before the page is drawn again.
     let changed = false;
@@ -39,7 +41,7 @@ async function focused(page: Page): Promise<Stop> {
     const over = hit && !el.contains(hit) && !hit.contains(el) ? hit.closest('header.sticky, nav.tabbar') : null;
     return {
       name: `${el.tagName.toLowerCase()} ${el.getAttribute('aria-label') || el.textContent?.trim().slice(0, 40) || ''}`,
-      outline: clear ? 0 : parseFloat(style.outlineWidth) || 0,
+      outline: clear ? 0 : parseFloat(ring.outlineWidth) || 0,
       changed,
       chrome: Boolean(el.closest('header.sticky, nav.tabbar, [role=dialog], aside')),
       covered: over ? (over.matches('nav.tabbar') ? 'the tab bar' : 'the header') : null,
@@ -1116,4 +1118,70 @@ test('in a list of people, the arrow keys keep the highlighted person in view, a
     }
     await page.mouse.move(0, 0);
   }
+});
+
+/**
+ * The ring of the control that has focus: how wide it is, and how much of one side is cut off by a box that scrolls or
+ * hides what is outside it, or by the edge of the window.
+ */
+const ringOf = (page: Page) => page.evaluate(async () => {
+  await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+  const el = document.activeElement as HTMLElement;
+  const at = el.getBoundingClientRect();
+  let ring = getComputedStyle(el);
+  let [left, top, width, height] = [at.left, at.top, at.width, at.height];
+  if (ring.outlineStyle === 'none') {
+    ring = getComputedStyle(el, '::before');
+    [left, top, width, height] = [at.left + el.clientLeft + parseFloat(ring.left), at.top + el.clientTop + parseFloat(ring.top), parseFloat(ring.width), parseFloat(ring.height)];
+  }
+  const drawn = ring.outlineStyle === 'none' ? 0 : parseFloat(ring.outlineWidth);
+  const out = drawn + parseFloat(ring.outlineOffset);
+  let cut = Math.max(out - left, left + width + out - innerWidth);
+  for (let box = el.parentElement; box && box !== document.body; box = box.parentElement) {
+    const { overflowX, overflowY } = getComputedStyle(box);
+    const edge = box.getBoundingClientRect();
+    const [x, y] = [edge.left + box.clientLeft, edge.top + box.clientTop];
+    if (overflowX !== 'visible') cut = Math.max(cut, x - (left - out), left + width + out - (x + box.clientWidth));
+    if (overflowY !== 'visible' && overflowY !== 'clip') cut = Math.max(cut, y - (top - out), top + height + out - (y + box.clientHeight));
+  }
+  return { name: el.getAttribute('aria-label') || el.textContent?.trim().slice(0, 40) || el.tagName, drawn, cut: Math.max(0, Math.round(cut * 10) / 10) };
+});
+
+test('on a phone, the ring of the control that has focus is whole and in sight: in a strip of pages, a row of filters, a list in a card', async ({ page, request }) => {
+  await ensureSetup(request);
+  await loginAs(page, OPERATOR.username);
+  const title = unique('Synthetic ring check');
+  const made = await page.request.post('/api/records/activities', { headers: H, data: { title, date: instanceDay() } });
+  expect(made.ok(), await made.text()).toBeTruthy();
+  await page.setViewportSize({ width: 390, height: 844 });
+  const wrong: string[] = [];
+  /** Tabs from one control to another and reads the ring at every stop on the way. */
+  const read = async (from: Locator, to: Locator) => {
+    await from.focus();
+    await page.keyboard.press('Tab');
+    await page.keyboard.press('Shift+Tab');
+    for (let i = 0; ; i += 1) {
+      const { name, drawn, cut } = await ringOf(page);
+      if (drawn < 2 || cut > 0.5) wrong.push(`${new URL(page.url()).pathname} ${name}: ${drawn} px wide, ${cut} px of a side cut off`);
+      if (await to.evaluate((el) => el === document.activeElement)) return;
+      expect(i, 'the way from one to the other is short').toBeLessThan(60);
+      await page.keyboard.press('Tab');
+    }
+  };
+  await page.goto('/record/timeline');
+  await read(page.getByRole('navigation', { name: 'Records pages' }).getByRole('link').first(), page.getByRole('main').getByRole('link', { name: title }).first());
+  await page.goto('/work/queue');
+  const whose = page.getByRole('group', { name: 'Whose work' }).getByRole('button');
+  await read(whose.first(), whose.last());
+  expect(wrong).toEqual([]);
+});
+
+test('a list of links taller than the window, beside its page, shows the link that has focus', async ({ page }) => {
+  await page.setViewportSize({ width: 1366, height: 768 });
+  await page.goto('/changes');
+  const links = page.getByRole('navigation', { name: 'On this page' }).getByRole('link');
+  await links.first().focus();
+  await page.keyboard.press('Tab');
+  await links.last().focus();
+  await expect(links.last()).toBeInViewport({ ratio: 1 });
 });
