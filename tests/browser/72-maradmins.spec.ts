@@ -68,6 +68,19 @@ test('a message is marked for the Marine it names, shows its deadline and its te
     await abroad.getByRole('button', { name: /LATERAL MOVE INTO PMOS 3451/ }).first().click();
     await expect(abroad.getByRole('dialog', { name: 'MARADMIN 901/29' })).toContainText('on marines.mil, 01 Oct 26.');
     await tokyo.close();
+
+    // A message longer than Vantage keeps says that its text stops before the end; one kept whole says nothing of it.
+    await page.goto('/maradmins?open=901%2F29');
+    const whole = page.getByRole('dialog', { name: 'MARADMIN 901/29' });
+    await expect(whole).toContainText('The message on marines.mil is the one that counts.');
+    await expect(whole).not.toContainText('longer than Vantage keeps');
+    await page.route('**/api/maradmins/*', async (route) => {
+      const response = await route.fetch();
+      await route.fulfill({ response, json: { ...await response.json(), text_cut: true } });
+    });
+    await page.reload();
+    await expect(page.getByRole('dialog', { name: 'MARADMIN 901/29' }).getByRole('note'))
+      .toHaveText('This message is longer than Vantage keeps. The text above stops before its end, and nothing after that point was read: a name or a date further on is not shown here. Read the whole message on marines.mil.');
   } finally {
     await feed(request, false);
   }

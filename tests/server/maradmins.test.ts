@@ -19,6 +19,8 @@ const FEED = `<rss><channel>
 const titleOnly = (number: string, title: string, url = `https://www.marines.mil/m/${number.slice(0, 3)}`): MaradminRecord =>
   ({ id: `maradmin-${number.replace('/', '-')}`, number, title, summary: 's', url, tags: ['General'], audience: ['All Marines'], published_at: '2026-12-01T00:00:00.000Z', source_hash: 'h' });
 
+const held = (number: string, title: string, remarks: string): MaradminRecord => ({ ...titleOnly(number, title), body: message(number, title, remarks) });
+
 let app: TestApp;
 let op: { token: string; id: string; unitId: string };
 before(async () => { app = await startApp(); op = await app.setupOperator(); });
@@ -187,4 +189,68 @@ test('the weekly digest sets apart the week’s messages that name the reader, l
   assert.ok(near.includes('Due 2027-02-15: 612/26 FY27 LATERAL MOVE INTO PMOS 3451'));
   assert.ok(!near.includes(NAMED), 'by then it is not the week’s news');
   assert.ok(!composeDigest(app.ctx, reader, new Date('2027-02-20T12:00:00Z')).text.includes(DATES));
+});
+
+test('what was read of a kept message is read again once when the reading rules change, and never changes its text', () => {
+  upsertMaradmins(app.ctx, [
+    held('701/26', 'EXAMPLE BOARD', '1. Purpose. This MARADMIN cancels MARADMINs 701/25, 702/25, and 703/25. 2. Packages are due NLT 15 Feb 27. Late packages are not considered.'),
+    titleOnly('703/25', 'EARLIER EXAMPLE BOARD'), titleOnly('704/25', 'CANCELLATION OF MARADMINS 705/25 AND 706/25'), titleOnly('706/25', 'OLDER GUIDANCE'),
+  ]);
+  const text = stored('701/26')?.body;
+  // As an earlier edition of the rules left them: no deadline read, the last message of each list not cancelled.
+  const stale = JSON.stringify({ grades: [], mos: [], components: [], allMarines: false, dates: [], cancels: ['701/25', '702/25'], changes: [] });
+  const asLeft = () => {
+    app.ctx.db.prepare("UPDATE maradmins SET facts = ? WHERE number IN ('701/26', '704/25')").run(stale);
+    app.ctx.db.prepare("UPDATE maradmins SET cancelled_by = NULL, cancelled_at = NULL WHERE number IN ('703/25', '706/25')").run();
+  };
+  asLeft();
+  app.ctx.db.prepare("DELETE FROM meta WHERE key = 'maradmin_reading'").run();
+
+  // The next read of the feed carries one by its title alone and the other not at all: both are read again from what Vantage holds.
+  upsertMaradmins(app.ctx, [titleOnly('701/26', 'EXAMPLE BOARD'), titleOnly('710/26', 'UNRELATED MESSAGE')]);
+  const facts = (number: string) => JSON.parse(stored(number)?.facts || '{}') as { dates: unknown[]; cancels: string[] };
+  assert.deepEqual(facts('701/26').dates, [{ kind: 'deadline', date: '2027-02-15' }]);
+  assert.deepEqual(facts('701/26').cancels, ['701/25', '702/25', '703/25']);
+  assert.equal(stored('703/25')?.cancelled_by, 'MARADMIN 701/26');
+  assert.deepEqual(facts('704/25').cancels, ['705/25', '706/25'], 'a message held by its title alone is read again too');
+  assert.equal(stored('706/25')?.cancelled_by, 'MARADMIN 704/25');
+  assert.equal(stored('701/26')?.body, text, 'the text is as it was kept');
+
+  // Once: a later read of the feed does not read every held message again.
+  asLeft();
+  upsertMaradmins(app.ctx, [titleOnly('710/26', 'UNRELATED MESSAGE')]);
+  assert.deepEqual(facts('701/26').dates, []);
+  assert.equal(stored('703/25')?.cancelled_by, null);
+});
+
+test('a message kept in part says so when it is opened', async () => {
+  const long = message('720/26', 'EXAMPLE SELECTIONS', `1. Purpose. The following are selected. ${'SGT EXAMPLE JORDAN A 3451. '.repeat(2600)}`);
+  const { records } = readMaradminFeed(`<rss><channel>${item({ title: 'EXAMPLE SELECTIONS', link: 'https://www.marines.mil/m/720', description: long })}${item({ title: 'FY27 LATERAL MOVE INTO PMOS 3451', link: 'https://www.marines.mil/m/612', description: LATERAL })}</channel></rss>`);
+  upsertMaradmins(app.ctx, records);
+  const cut = await app.call('GET', '/api/maradmins/maradmin-720-26', { token: op.token });
+  assert.equal(cut.status, 200);
+  assert.equal(cut.body.text_cut, true);
+  assert.ok(cut.body.body.length <= 60_000 && cut.body.body.endsWith(' …'));
+  assert.equal((await app.call('GET', '/api/maradmins/maradmin-612-26', { token: op.token })).body.text_cut, false);
+  assert.equal((await app.call('GET', '/api/maradmins/maradmin-300-26', { token: op.token })).body.text_cut, false, 'held by its title alone');
+});
+
+test('a cancelled mark the rules no longer support is withdrawn when messages are read again, and whoever saved the message hears that it stands', async () => {
+  upsertMaradmins(app.ctx, [
+    held('730/26', 'EXAMPLE POLICY', '1. Purpose. Per MARADMIN 731/25, MARADMIN 732/25 is hereby cancelled.'),
+    titleOnly('731/25', 'STANDING GUIDANCE'), titleOnly('732/25', 'OLD GUIDANCE'), titleOnly('733/25', 'GUIDANCE A NOTICE CANCELLED'),
+  ], [{ number: '031/26', cancels: ['733/25'], url: 'https://www.marines.mil/m/c31', published_at: '2026-12-04T00:00:00.000Z' }]);
+  assert.equal(stored('731/25')?.cancelled_by, null, 'a message only cited is not marked');
+  // As an earlier edition left it: the cited message marked cancelled with the one the sentence cancels.
+  app.ctx.db.prepare("UPDATE maradmins SET cancelled_by = 'MARADMIN 730/26', cancelled_at = '2026-12-01T00:00:00.000Z' WHERE number = '731/25'").run();
+  assert.equal((await app.call('PUT', '/api/maradmins/maradmin-731-25/state', { token: op.token, body: { saved: true } })).status, 200);
+  app.ctx.db.prepare("DELETE FROM meta WHERE key = 'maradmin_reading'").run();
+
+  upsertMaradmins(app.ctx, [titleOnly('710/26', 'UNRELATED MESSAGE')]);
+  assert.equal(stored('731/25')?.cancelled_by, null);
+  assert.equal(stored('731/25')?.cancelled_at, null);
+  assert.equal(stored('732/25')?.cancelled_by, 'MARADMIN 730/26', 'the one it does cancel stays marked');
+  assert.equal(stored('733/25')?.cancelled_by, 'cancellation notice 031/26', 'a notice’s mark is no reading of a kept message, and stays');
+  const told = app.ctx.db.prepare("SELECT title, message FROM notifications WHERE user_id = ? AND dedupe_key = 'maradmin-standing:731/25'").all(op.id) as Array<{ title: string; message: string }>;
+  assert.deepEqual(told, [{ title: 'MARADMIN 731/25, which you saved, is not cancelled', message: 'Vantage had read MARADMIN 730/26 as cancelling it. It does not: the message stands.' }]);
 });

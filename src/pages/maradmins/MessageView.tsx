@@ -82,6 +82,7 @@ function Read({ detail, reader, known, onOpen }: { detail: MaradminDetail; reade
           <ol className="space-y-2.5 rounded-md border border-line bg-surface-2 px-3 py-3 text-sm leading-relaxed text-ink">
             {reading.paragraphs.map((p) => <li key={p.n} className="flex gap-2"><span className="fig shrink-0 text-ink-3">{p.n}.</span><span className="min-w-0 break-words">{p.text}</span></li>)}
           </ol>
+          {detail.text_cut && <p role="note" className="mt-2 text-sm text-ink">This message is longer than Vantage keeps. The text above stops before its end, and nothing after that point was read: a name or a date further on is not shown here. Read the whole message on marines.mil.</p>}
           <p className="mt-2 text-xs text-ink-3">Read from {detail.body_source === 'page' ? 'the message’s page' : 'the feed'} on marines.mil, {formatDate(detail.fetched_at)}. The message on marines.mil is the one that counts.</p>
         </Section>
       ) : (

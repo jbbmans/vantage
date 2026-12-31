@@ -37,6 +37,49 @@ MARADMIN 431/25), so a notice took the number, and with it the title and link, o
    leaves out one that has been cancelled, and lists the dates within two weeks in the messages the reader saved
    (`maradminDigest`). It was the newest six titles, the same for everyone.
 
+## Reading rules, second edition
+
+The first edition gave every day of a sentence the sentence's one kind, ended a sentence at any full stop, and read a
+span of grades as its two ends. Read against messages written the usual ways, it missed a deadline whose two-digit year
+ended its sentence ("NLT 15 Feb 27. Late requests ..."), called the day a board convenes a deadline because the same
+sentence set one, and marked "E-1 through E-5" for an E-1 and an E-5 only. The second edition:
+
+- **Days.** A day is read as "15 Feb 27", "15 February 2027", "6 Jun. 2027", "Dec. 1, 2026", "15FEB27", within a
+  date-time group ("152359Z FEB 27") and as eight digits ("20270215"). A full stop inside a day, after a shortened
+  month or after letters written with stops ("p.m.", "U.S.") ends no sentence; a number after a day and month is that
+  day's year unless it is the next paragraph's own number. The decimals of a number are no day ("MCO 1610.7 May 2020"),
+  and "may" in lower case is the verb.
+- **What a day is.** Each day takes its kind from the words that govern it: those that name it directly after it
+  ("15 November is the deadline"); failing those, the words between the day before it and itself, the nearest of them
+  deciding (an end outranks an effective date: "is cancelled effective 1 October"); failing those, the day it is
+  joined to by a comma, "and", "or" or "through" (which after an effective date closes the span as its end); failing
+  that, the first such word after it in its clause that the next day does not take. A day no such word governs sets
+  nothing: the day a board convenes, or the dates that say who is eligible. "By", "COB", "not later than" and "on or
+  before" set a deadline as "NLT" does. A window ("submitted between 1 and 15 November") closes on its last day.
+- **Whom it names.** A span names every grade in it ("E-1 through E-5", "Corporals through Staff Sergeants",
+  "Sergeants and below", "E6 and above"), and a grade is read with or without its hyphen. The officer who releases the
+  message, a point of contact and a wage statement (Form W-2) are not whom it names. A four-digit number that begins
+  with 20 after a list of MOSs is a year.
+- **What it cancels.** Every message of a list is cancelled ("MARADMINs 128/25, 129/25, and 130/25", "references (a)
+  and (b)"). A message a sentence only cites is still not: not the one a new clause begins with ("... and MARADMIN
+  200/26 remains in effect"), nor the one cited before the cancelled one is named ("Per MARADMIN 200/26, MARADMIN
+  128/25 is hereby cancelled").
+- **The whole message.** The line that releases a message is read to its end mark, so an initial ("Jordan Q.") no
+  longer ends the message there. The two slashes of a web address end no reference. A message longer than 60,000
+  characters is kept to the last whole word before that and marked "…"; its page says that the text stops before the
+  message's end and that nothing further on was read, since a name in a long list may lie past that point.
+- **Kept readings.** What the list and the digest show is read when a message is kept. `READING_EDITION` in
+  `server/services/maradmins.ts` names the rules it was read with; when it changes, the next read of the feed reads
+  every kept message again from the text held, once, in the same transaction. A cancelled mark that the message named
+  for it no longer supports is withdrawn then, and whoever saved the marked message is told that it stands; a mark a
+  cancellation notice made is no reading of a kept message, and stays. Text kept by the first edition stays as it was
+  cut: a release line cut at an initial is completed only when the feed or the page carries the message again.
+
+Limits that remain: a sentence the rules cannot place sets no day, where the first edition guessed; a release line
+that ends in a single capital letter is read on to the next full stop; "W-2" beside neither "form" nor words of pay
+is read as a grade; a range of MOSs ("0311 through 0372") names its two ends only; a cancellation whose sentence takes
+another form than those above marks nothing.
+
 ## Consequences
 
 - With the feed on and page reading off, a message has its text only if the feed's description carries it; the page

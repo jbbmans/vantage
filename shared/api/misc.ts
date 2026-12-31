@@ -218,8 +218,8 @@ export interface Maradmin {
   for_you: Array<'grade' | 'mos'>;
 }
 
-/** GET /api/maradmins/:id: one message, its text and everything read from it. */
-export type MaradminDetail = Maradmin & { body: string | null; reading: MaradminReading };
+/** GET /api/maradmins/:id: one message, its text and everything read from it. `text_cut` when the message is longer than the text Vantage keeps. */
+export type MaradminDetail = Maradmin & { body: string | null; text_cut: boolean; reading: MaradminReading };
 
 export interface MaradminSyncState { enabled: boolean; source: string; lastSuccess: string | null; lastError: string | null; count: number; withText: number }
 
