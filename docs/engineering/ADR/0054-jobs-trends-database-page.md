@@ -66,7 +66,10 @@ Read on `713fc8a`:
    entries its audit trail shows, its units' older entries included).
 3. **As the tile counts them, only for the day counted:** a Unit Instance's members, files and the room they take
    (`instanceTiles`, ADR-0052), and the service's active accounts, active Unit Instances and the database's size. A day
-   before the counting began has none, and the graph leaves it out.
+   before the counting began has none, and neither has a later day on which the count did not run; the graph leaves
+   both out. A trend names the first day each kind of figure was kept for its scope (`began`: what happened on a day
+   reaches back before the first count, a standing figure begins with it), so the graph's note tells the two apart
+   however far the window has moved.
 4. **The hourly job** (`daily_counts`, first run 20 seconds after a start) counts today and yesterday again, any of the
    last 30 days not counted since it ended (a day counted while it was still going, before the service stopped for a
    day or more, is counted again), and today's standing figures, in one transaction. So the first run after this

@@ -386,6 +386,61 @@ test('a trend reads 30 or 90 days and nothing else', async () => {
   for (const days of ['7', '365', 'x', '30.5']) assert.equal((await get(op.token, `/api/platform/trends?days=${days}`)).status, 400, days);
 });
 
+test('a trend names the first day each kind of figure was kept, so a stopped day is never taken for a day before the counting began', async () => {
+  // Its own service, so the days it invents touch no other test: the count first ran 40 days ago, and the service was
+  // stopped for the whole of two days soon after.
+  const fresh = await startApp();
+  try {
+    const operator = await fresh.setupOperator();
+    const day = today();
+    // The middle of a calendar day, whatever the clock did in between.
+    const noon = (d: string) => Date.parse(zonedDayBounds(fresh.ctx.config.timezone, d, d)[0]) + 12 * 3_600_000;
+    // Nothing is kept yet. Today is counted as a trend is read, so today is the first day of both kinds.
+    assert.deepEqual(serviceTrend(fresh.ctx, 30).began, { happened: day, standing: day });
+    assert.deepEqual(instanceTrend(fresh.ctx, 'G8', 30).began, { happened: day, standing: day });
+
+    // The Unit Instance is 60 days old, older than the count, as one is where the count is switched on later.
+    const founded = shiftDay(day, -60);
+    fresh.ctx.db.prepare("UPDATE organizations SET created_at = ? WHERE id = 'G8'").run(new Date(noon(founded)).toISOString());
+    const first = shiftDay(day, -40);
+    const stopped = [shiftDay(day, -35), shiftDay(day, -34)];
+    for (let ago = 40; ago >= 0; ago -= 1) if (!stopped.includes(shiftDay(day, -ago))) countDays(fresh.ctx, noon(shiftDay(day, -ago)));
+
+    // What happened on a day is read back from the trail, so it reaches 29 days before the first count, though never
+    // before a Unit Instance was founded. A day's standing figures are taken on the day itself, so they begin with the
+    // first count.
+    const service = serviceTrend(fresh.ctx, 90);
+    assert.deepEqual(service.began, { happened: shiftDay(first, -(BACKFILL_DAYS - 1)), standing: first });
+    const instance = instanceTrend(fresh.ctx, 'G8', 90);
+    assert.deepEqual(instance.began, { happened: founded, standing: first });
+    for (const d of service.days) {
+      assert.equal(d.signedIn === null, d.day < service.began.happened, `${d.day}: what happened is kept from the first day the count reached`);
+      assert.equal(d.accounts === null, d.day < first || stopped.includes(d.day), `${d.day}: standing figures are missing before the first count and on a stopped day`);
+    }
+    for (const d of instance.days) {
+      assert.equal(d.signedIn === null, d.day < founded, `${d.day}: the Unit Instance has no days before it was founded`);
+      assert.equal(d.members === null, d.day < first || stopped.includes(d.day), `${d.day} for the Unit Instance`);
+    }
+
+    // Read six days ago, the 30 days open with the two stopped days. They are later than the first count, so the page
+    // can say that the count did not run, where it said the counting had not begun.
+    const later = serviceTrend(fresh.ctx, 30, noon(shiftDay(day, -6)));
+    assert.deepEqual(later.days.slice(0, 3).map((d) => [d.day, d.accounts === null]), [[stopped[0], true], [stopped[1], true], [shiftDay(day, -33), false]]);
+    assert.equal(later.began.standing, first);
+    assert.ok(later.days[0].day > later.began.standing);
+    const laterInstance = instanceTrend(fresh.ctx, 'G8', 30, noon(shiftDay(day, -6)));
+    assert.deepEqual([laterInstance.days[0].members, laterInstance.days[1].members, laterInstance.began.standing], [null, null, first]);
+
+    // Each read of a trend carries it.
+    const whole = await fresh.call('GET', '/api/platform/trends', { token: operator.token });
+    assert.deepEqual([whole.status, whole.body.began], [200, service.began]);
+    for (const path of ['/api/platform/orgs/G8/trends', '/api/orgs/G8/trends?days=90']) {
+      const res = await fresh.call('GET', path, { token: operator.token });
+      assert.deepEqual([res.status, res.body.began], [200, instance.began], path);
+    }
+  } finally { await fresh.close(); }
+});
+
 test('a Unit Instance that goes takes its counts with it', () => {
   const at = new Date().toISOString();
   app.ctx.db.prepare("INSERT INTO organizations (id, slug, name, status, created_at, updated_at) VALUES ('TMP', 'tmp', 'Temporary', 'active', ?, ?)").run(at, at);

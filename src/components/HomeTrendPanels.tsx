@@ -32,12 +32,16 @@ const countOf = (metric: TrendMetric<string>, d: TrendDay) => {
 const shown = (metric: TrendMetric<string>, v: number | null) => (v === null ? 'Not counted' : metric.format === 'bytes' ? storageText(v) : formatNumber(v));
 
 /**
- * Which days of the window have no figure, as the note says it: those before the first day counted, when the counting had
- * not begun, and any since, when the count did not run (the service was stopped that day).
+ * Which days of the window have no figure, as the note says it: those before the first day a figure of this kind was
+ * kept for the scope (`began`, which the trend carries), when the counting had not begun, and any since, when the count
+ * did not run (the service was stopped that day). The window alone cannot tell them apart: stopped days at its start
+ * look like days before the counting began once the days before them have left it.
  */
-function leftOut(firstCounted: number, missing: number): string {
+function leftOut(figures: Array<{ day: string; value: number | null }>, began: string): string {
+  const without = figures.filter((f) => f.value === null);
+  const missing = without.length;
   if (!missing) return '';
-  const before = firstCounted < 0 ? missing : firstCounted;
+  const before = without.filter((f) => f.day < began).length;
   const since = missing - before;
   const days = (n: number) => `${n} ${n === 1 ? 'day' : 'days'}`;
   const parts = [before ? `${days(before)} before the counting began` : '', since ? `${days(since)} with no count${before ? ' since' : ''}` : ''].filter(Boolean);
@@ -77,8 +81,7 @@ export function TrendTile({ scopes, metricsFor, queryKey, read }: {
       id: `trend-${metric.key}`, question: metric.question, kind: 'columns', format: 'number', noun: unit ?? 'count',
       level: metric.level, apart: metric.apart, drill: false, axis: 'Day', buckets: counted.map((f) => ({ key: f.day, label: dayLabel(f.day), values: [drawn(f.value)] })),
     });
-    const missing = figures.length - counted.length;
-    const left = leftOut(figures.findIndex((f) => f.value !== null), missing);
+    const left = leftOut(figures, metric.level ? data.began.standing : data.began.happened);
     body = (
       <FigureFrame className="shadow-none" question={metric.question}
         summary={counted.length ? summaryOf(visual) : 'Nothing counted in this window yet.'}

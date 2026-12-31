@@ -26,7 +26,16 @@ export interface ServiceDay {
   databaseBytes: number | null;
 }
 
-export interface Trend<D> { timezone: string; from: string; to: string; days: D[] }
+/**
+ * The first day a figure of each kind was kept for the scope, and today where none is kept yet, since today is counted
+ * as a trend is read. `happened` is for what happened on a day: it is read back from the audit trail, so it reaches
+ * the days before the first count. `standing` is for a day's standing figures, which are taken only on the day
+ * itself. A day without a figure before that day is one the counting had not reached; a later one is a day the count
+ * did not run.
+ */
+export interface TrendBegan { happened: string; standing: string }
+
+export interface Trend<D> { timezone: string; from: string; to: string; began: TrendBegan; days: D[] }
 
 export type TrendFormat = 'number' | 'bytes';
 export interface TrendMetric<K extends string> {

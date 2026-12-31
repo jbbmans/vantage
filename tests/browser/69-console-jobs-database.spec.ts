@@ -175,8 +175,9 @@ test('a day the count did not run is not called a day before the counting began'
   // Three days before the first count, and two days since on which the service did not run: neither has a figure.
   await page.route(/\/api\/orgs\/[^/]+\/trends\?/, async (route) => {
     const response = await route.fetch();
-    const body = await response.json() as { days: Array<{ members: number | null }> };
+    const body = await response.json() as { began: { standing: string }; days: Array<{ day: string; members: number | null }> };
     body.days.forEach((d, i) => { d.members = i < 3 || i === 10 || i === 11 ? null : d.members ?? 6; });
+    body.began.standing = body.days[3].day;
     await route.fulfill({ response, json: body });
   });
   await loginAs(page, OPERATOR.username);
@@ -188,6 +189,32 @@ test('a day the count did not run is not called a day before the counting began'
   const figure = trends.getByRole('figure', { name: 'How many members did it have each day?' });
   // It read "5 days before the counting began are left out of the chart."
   await expect(figure).toContainText('3 days before the counting began and 2 days with no count since are left out of the chart.');
+});
+
+test('stopped days at the start of a trend are not called days before the counting began', async ({ page }) => {
+  // The same five days without a figure, in a Unit Instance counted since long before these 30 days: the service did
+  // not run on any of them. The first three read "before the counting began" once the days before them had left the
+  // window, and the day before they read "with no count".
+  await page.route(/\/api\/orgs\/[^/]+\/trends\?/, async (route) => {
+    const response = await route.fetch();
+    const body = await response.json() as { began: { standing: string }; days: Array<{ day: string; members: number | null }> };
+    body.days.forEach((d, i) => { d.members = i < 3 || i === 10 || i === 11 ? null : d.members ?? 6; });
+    body.began.standing = '2026-01-05';
+    await route.fulfill({ response, json: body });
+  });
+  await loginAs(page, OPERATOR.username);
+  await page.goto(`/console/${OPERATOR.unit_short_name}`);
+  await confirmSudoIfAsked(page);
+  const trends = page.locator('[data-tile="trends"]');
+  await trends.getByRole('combobox', { name: 'Which figure' }).click();
+  await page.getByRole('option', { name: 'Members', exact: true }).click();
+  const figure = trends.getByRole('figure', { name: 'How many members did it have each day?' });
+  await expect(figure).toContainText('5 days with no count are left out of the chart.');
+  await expect(figure).not.toContainText('before the counting began');
+  // What happened on a day is kept from another first day: the trail is read back to before the first count.
+  await trends.getByRole('combobox', { name: 'Which figure' }).click();
+  await page.getByRole('option', { name: 'Audit trail entries' }).click();
+  await expect(trends.getByRole('figure', { name: 'How many entries did the audit trail gain each day?' })).not.toContainText('with no count');
 });
 
 test('the Jobs and Database pages fit tablet and phone widths without sideways scrolling', async ({ page }) => {

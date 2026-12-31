@@ -5,7 +5,7 @@ import { now } from '../lib/ids.ts';
 import { databaseSize } from '../db/size.ts';
 import { instanceTiles } from './consoleHome.ts';
 import { SIGN_IN_ACTIONS } from './signInHealth.ts';
-import { TREND_DAYS, type InstanceDay, type ServiceDay, type TrendDays } from '../../shared/trends.ts';
+import { TREND_DAYS, type InstanceDay, type ServiceDay, type TrendBegan, type TrendDays } from '../../shared/trends.ts';
 import { shiftDay } from '../../shared/dateRange.ts';
 
 /**
@@ -119,6 +119,9 @@ const windowOf = (ctx: AppContext, days: TrendDays, at: number) => {
   return { today, from: shiftDay(today, -(days - 1)), list: Array.from({ length: days }, (_, i) => shiftDay(today, i - (days - 1))) };
 };
 
+/** The first day each kind of figure was kept (TrendBegan), from the oldest kept day and the oldest with a standing figure. */
+const beganOf = (kept: { happened: string | null; standing: string | null } | undefined, today: string): TrendBegan => ({ happened: kept?.happened ?? today, standing: kept?.standing ?? today });
+
 /**
  * A Unit Instance's trend: every day of the window, oldest first, each with what was counted for it (null where nothing
  * was) and today counted as it is read.
@@ -129,8 +132,10 @@ export function instanceTrend(ctx: AppContext, orgId: string, days: TrendDays = 
     .all(orgId, w.from, w.today) as Array<{ day: string; signed_in: number; audit_entries: number; members: number | null; files: number | null; bytes: number | null }>).map((r) => [r.day, r]));
   const live = trailCounts(ctx, w.today).instances.get(orgId);
   const standing = instanceStanding(ctx, at, orgId).get(orgId);
+  const kept = ctx.db.prepare('SELECT MIN(day) AS happened, MIN(CASE WHEN members IS NOT NULL THEN day END) AS standing FROM instance_daily_counts WHERE org_id = ? AND day <= ?')
+    .get(orgId, w.today) as { happened: string | null; standing: string | null } | undefined;
   return {
-    timezone: ctx.config.timezone, from: w.from, to: w.today,
+    timezone: ctx.config.timezone, from: w.from, to: w.today, began: beganOf(kept, w.today),
     days: w.list.map((day): InstanceDay => {
       if (day === w.today) return { day, signedIn: live?.signedIn ?? 0, auditEntries: live?.auditEntries ?? 0, members: standing?.members ?? 0, files: standing?.files ?? 0, bytes: standing?.bytes ?? 0 };
       const r = stored.get(day);
@@ -146,8 +151,10 @@ export function serviceTrend(ctx: AppContext, days: TrendDays = TREND_DAYS[0], a
     .all(w.from, w.today) as Array<{ day: string; signed_in: number; audit_entries: number; accounts: number | null; instances: number | null; database_bytes: number | null }>).map((r) => [r.day, r]));
   const live = trailCounts(ctx, w.today).service;
   const standing = serviceStanding(ctx);
+  const kept = ctx.db.prepare('SELECT MIN(day) AS happened, MIN(CASE WHEN accounts IS NOT NULL THEN day END) AS standing FROM service_daily_counts WHERE day <= ?')
+    .get(w.today) as { happened: string | null; standing: string | null } | undefined;
   return {
-    timezone: ctx.config.timezone, from: w.from, to: w.today,
+    timezone: ctx.config.timezone, from: w.from, to: w.today, began: beganOf(kept, w.today),
     days: w.list.map((day): ServiceDay => {
       if (day === w.today) return { day, signedIn: live.signedIn, auditEntries: live.auditEntries, ...standing };
       const r = stored.get(day);
