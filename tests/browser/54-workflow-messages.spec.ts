@@ -211,6 +211,40 @@ test('a question asked through the picker reaches its person in the bell and Ask
   for (const c of [lead.context, asker.context, asked.context]) await c.close();
 });
 
+test('while who to ask is being changed, a question is not sent to the person chosen before', async ({ browser }) => {
+  test.setTimeout(120_000);
+  const lead = await leader(browser);
+  const asker = await marine(browser, lead.page, 'wmd');
+  const first = await marine(browser, lead.page, 'wme');
+  const second = await marine(browser, lead.page, 'wmf');
+  const taskId = await sharedTask(lead.page, asker.id, `Reconcile the November GTCC statement ${unique('t')}`);
+  const question = `Which line of accounting does the lodging belong to? ${unique('q')}`;
+
+  const a = asker.page;
+  await a.goto(`/records/tasks/${taskId}`);
+  const discussion = a.getByRole('heading', { level: 2, name: 'Discussion', exact: true }).locator('xpath=ancestor::section[1]');
+  await discussion.locator('label').filter({ hasText: 'Ask a question' }).click();
+  const whom = discussion.getByRole('combobox', { name: 'Ask whom' });
+  await whom.fill(first.username);
+  await discussion.getByRole('option', { name: new RegExp(`@${first.username}`) }).click();
+  await discussion.getByLabel('Your question', { exact: true }).fill(question);
+
+  // "Change" opens the picker: nobody is named on the screen now, and another name is typed and not chosen.
+  await discussion.getByRole('button', { name: `Change who to ask, now LCpl ${first.name}` }).click();
+  await whom.fill(second.username);
+  await expect(discussion.getByRole('option', { name: new RegExp(`@${second.username}`) })).toBeVisible();
+  await discussion.getByRole('button', { name: 'Ask', exact: true }).click();
+  await expect(discussion.getByRole('alert').filter({ hasText: 'Choose who to ask first.' })).toBeVisible();
+  await expect(whom).toBeFocused();
+  await expect(discussion.getByRole('listitem').filter({ hasText: question })).toHaveCount(0);
+
+  // Chosen from the list, the question goes to the person now named.
+  await discussion.getByRole('option', { name: new RegExp(`@${second.username}`) }).click();
+  await discussion.getByRole('button', { name: 'Ask', exact: true }).click();
+  await expect(entryFor(discussion, question)).toContainText(`Question to LCpl ${second.name}`);
+  for (const c of [lead.context, asker.context, first.context, second.context]) await c.close();
+});
+
 test('Discussion can be turned off and on in Settings, the choice holds after a reload, and it decides whether comments are told', async ({ browser }) => {
   test.setTimeout(150_000);
   const lead = await leader(browser);

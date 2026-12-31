@@ -57,7 +57,8 @@ export function Composer({ host, modes, privateNow, between, say, refresh, texta
     if (busy) return;
     if (!body) { setError(asking ? 'Write what you are asking first.' : 'Write the comment first.'); focusText(); return; }
     if (over) { setError(`Keep it under ${max.toLocaleString()} characters.`); focusText(); return; }
-    if (asking && !person) { setError('Choose who to ask first.'); requestAnimationFrame(() => picker.current?.focus()); return; }
+    // While who to ask is being changed the screen names nobody: the question does not go to the person chosen before.
+    if (asking && (!person || picking)) { setError('Choose who to ask first.'); requestAnimationFrame(() => picker.current?.focus()); return; }
     setBusy(true); setError(null);
     try {
       if (!asking) {
