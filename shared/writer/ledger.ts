@@ -49,7 +49,11 @@ const LARGE = '(?:hundred|thousand|million|billion)';
 const LARGE_AFTER = new RegExp(`^\\s+${LARGE}\\b`, 'i');
 // After digits the scale word ends a figure in digits ("$3 million and twelve Marines"): what follows is read.
 const LARGE_BEFORE = new RegExp(`(?<![\\d.]\\s?)\\b${LARGE}(?:\\s+and)?\\s+$`, 'i');
-const WORDS = new RegExp(`\\b(?:(${Object.keys(TENS).join('|')})(?:[- ](${Object.keys(ONES).join('|')}))?|(${Object.keys(ONES).slice(1).join('|')}|${Object.keys(TEENS).join('|')}))(?=\\s+[A-Za-z])`, 'gi');
+// Tens and ones typed with a space are one number, as with a hyphen, and the writer sets them as one (TENS_AND_ONES in
+// facts.ts). Where the pair counts nothing ("closed all twenty five."), its tens word is no count of its own; a ones
+// word joined to the next word by a hyphen belongs to that word ("twenty five-mile hikes" is 20 hikes).
+const ONES_WORDS = Object.keys(ONES).join('|');
+const WORDS = new RegExp(`\\b(?:(${Object.keys(TENS).join('|')})(?:[- ](${ONES_WORDS})|(?! (?:${ONES_WORDS})\\b(?!-)))|(${Object.keys(ONES).slice(1).join('|')}|${Object.keys(TEENS).join('|')}))(?=\\s+[A-Za-z])`, 'gi');
 /**
  * A number after one of these names something (a year, an MOS, a room, an order, a day of the month): it is not a count.
  * The name stands on the number's own line, and a full stop between them is an abbreviation's ("para. 3", "Dec. 11"):

@@ -119,6 +119,24 @@ test('a number written out from one hundred up stays in words: "two hundred acco
   // The figures list traces no "2" the entry never said.
   const w = composeNarrative([{ id: 'a', title: 'Corrected 9 ULOs across two hundred accounts', eval_area: M, date: '2026-11-21' }] as never, { limit: 1000, spellOut: false });
   assert.deepEqual(ledgerOf(w.text, w.facts, [...w.sentences, ...w.left]).lines.map((l) => `${l.text}: ${l.how}`), ['9: entry']);
+  // Tens and ones typed with a space are one number, as with a hyphen. Beside a scale word they stay in words: "two
+  // hundred and twenty five" read "two hundred and twenty 5", and "twenty five hundred" read "20 five hundred".
+  const figures = (title: string) => {
+    const n = composeNarrative([{ id: 'a', title, eval_area: M, date: '2026-11-21' }] as never, { limit: 1000, spellOut: false });
+    return [n.text, ...ledgerOf(n.text, n.facts, [...n.sentences, ...n.left]).lines.map((l) => `${l.text}: ${l.how}`)];
+  };
+  assert.deepEqual(figures('Audited two hundred and twenty five accounts'), ['MISSION: Audited two hundred and twenty five accounts.']);
+  assert.deepEqual(figures('Issued twenty five hundred rounds'), ['MISSION: Issued twenty five hundred rounds.']);
+  assert.deepEqual(figures('Counted twenty five thousand rounds'), ['MISSION: Counted twenty five thousand rounds.']);
+  assert.deepEqual(figures('Trained one thousand twenty five Marines'), ['MISSION: Trained one thousand twenty five Marines.']);
+  // Under one hundred they are one numeral: "twenty five tickets" read "20 5 tickets", and the list traced a 20 and a 5.
+  assert.deepEqual(figures('Closed twenty five tickets'), ['MISSION: Closed 25 tickets.', '25: entry']);
+  assert.deepEqual(figures('Briefed twenty one analysts'), ['MISSION: Briefed 21 analysts.', '21: entry']);
+  assert.deepEqual(figures('Managed $3 million and twenty five Marines'), ['MISSION: Managed $3 million and 25 Marines.', '$3 million: entry', '25: entry']);
+  // A ones word joined to the next word by a hyphen belongs to that word: twenty hikes of five miles.
+  assert.deepEqual(figures('Ran twenty five-mile hikes'), ['MISSION: Ran 20 five-mile hikes.', '20: entry']);
+  // With no word after it a number in words counts nothing, and is not cut in two.
+  assert.deepEqual(figures('Closed all twenty five'), ['MISSION: Closed all twenty five.']);
 });
 
 test('an untagged entry is placed by its verb: work done for Marines is the billet\'s work, and Marines led or trained are led', () => {

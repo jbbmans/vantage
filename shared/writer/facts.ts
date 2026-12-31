@@ -163,9 +163,16 @@ const OPENS_AFTER_JOIN = new RegExp(String.raw`;\s+(?!(?:${NUMBERED.join('|')})\
 const SCALE_WORD = '(?:hundred|thousand|million|billion)';
 const NOT_BEFORE_SCALE = String.raw`(?!\s+${SCALE_WORD}\b)`;
 const NOT_AFTER_SCALE = String.raw`(?<!(?<![\d.]\s?)\b${SCALE_WORD}(?:\s+and)?\s+)`;
-// "twenty-five" is one number, 25; its "five" is not a number of its own.
-const TENS_AND_ONES = new RegExp(String.raw`${NOT_AFTER_SCALE}\b(twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety)-(one|two|three|four|five|six|seven|eight|nine)\b${NOT_BEFORE_SCALE}(?=\s+[A-Za-z])`, 'gi');
-const NUMBER_WORD = new RegExp(String.raw`(?<![-\w])${NOT_AFTER_SCALE}(two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety)\b(?![-])${NOT_BEFORE_SCALE}(?=\s+[A-Za-z])`, 'gi');
+// "twenty-five" and "twenty five" are one number, 25; its "five" is not a number of its own. The figures list reads the
+// pair the same way (WORDS in ledger.ts).
+const TENS_WORD = '(?:twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety)';
+const ONES_WORD = '(?:one|two|three|four|five|six|seven|eight|nine)';
+const TENS_AND_ONES = new RegExp(String.raw`${NOT_AFTER_SCALE}\b(${TENS_WORD.slice(3, -1)})[- ](${ONES_WORD.slice(3, -1)})\b${NOT_BEFORE_SCALE}(?=\s+[A-Za-z])`, 'gi');
+// A pair that stays in words (beside a scale word, or with no word after it) stays whole: neither half is a numeral of
+// its own. A ones word joined to the next word by a hyphen belongs to that word: "twenty five-mile hikes" is 20 hikes.
+const NOT_BEFORE_ONES = String.raw`(?! ${ONES_WORD}\b(?!-))`;
+const NOT_AFTER_TENS = String.raw`(?<!\b${TENS_WORD} )`;
+const NUMBER_WORD = new RegExp(String.raw`(?<![-\w])${NOT_AFTER_SCALE}(?:${NOT_AFTER_TENS}(?:two|three|four|five|six|seven|eight|nine)|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|${TENS_WORD}${NOT_BEFORE_ONES})\b(?![-])${NOT_BEFORE_SCALE}(?=\s+[A-Za-z])`, 'gi');
 /**
  * Text as a Marine typed it, made fit to read: shouting capitals set in sentence case (acronyms kept), a second
  * sentence joined to the first, exclamation marks and symbols gone, small number words as numerals. Nothing it says
