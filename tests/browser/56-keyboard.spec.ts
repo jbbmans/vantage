@@ -768,6 +768,32 @@ test('a key held to open the list of views, or Search, chooses nothing in it', a
   await expect(palette, 'pressed anew, it opens it').toHaveCount(0);
 });
 
+test('a key held to open the bell opens it and marks nothing read', async ({ page, request }) => {
+  await ensureSetup(request);
+  await loginAs(page, OPERATOR.username);
+  const notice = { id: 'held', kind: 'system', group: 'operations', title: 'Synthetic held notice', message: null, label: null, action_url: '/work/queue', count: null, org_name: null, read_at: null as string | null, created_at: '2026-08-03T12:00:00.000Z' };
+  let marked = 0;
+  await page.route(/\/api\/me\/notifications\?/, (route) => route.fulfill({ json: { rows: [notice], unread: notice.read_at ? 0 : 1, next_cursor: null } }));
+  await page.route(/\/api\/me\/notifications\/read-all$/, (route) => { marked += 1; notice.read_at = '2026-08-03T12:01:00.000Z'; return route.fulfill({ json: { ok: true, updated: 1 } }); });
+  await page.goto('/work/queue');
+  await page.getByRole('button', { name: 'Notifications, 1 unread' }).focus();
+  await page.keyboard.down('Enter');
+  const bell = page.getByRole('dialog', { name: 'Notifications' });
+  const all = bell.getByRole('button', { name: 'Mark all read' });
+  await expect(bell.locator(':focus').or(bell.and(page.locator(':focus')))).toHaveCount(1);
+  await page.keyboard.down('Enter');
+  await page.keyboard.up('Enter');
+  await expect(bell).toContainText('Synthetic held notice');
+  expect(marked, 'held, it marks nothing read').toBe(0);
+  await expect(bell, 'the bell itself has focus, so its name is read before what it holds').toBeFocused();
+  await page.keyboard.press('Tab');
+  await expect(all, 'the first Tab goes to Mark all read').toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(all).toHaveCount(0);
+  expect(marked).toBe(1);
+  await expect(bell).toBeFocused();
+});
+
 test('a figure among joined tiles draws its focus ring inside its own edge, where nothing covers it', async ({ page, request }) => {
   await ensureSetup(request);
   await loginAs(page, OPERATOR.username);

@@ -72,9 +72,11 @@ export function NotificationBell() {
   const markAll = async () => {
     try { await api.markAllRead(); } catch (e) { toast.error(api.errorText(e)); }
     await qc.invalidateQueries({ queryKey: keys.notifications });
-    // The button goes once nothing is unread; focus stays in the bell rather than falling to the page.
-    if (!document.activeElement || document.activeElement === document.body) content.current?.focus();
   };
+  // Mark all read goes once nothing is unread; focus stays in the bell rather than falling to the page.
+  React.useLayoutEffect(() => {
+    if (unread === 0 && (!document.activeElement || document.activeElement === document.body)) content.current?.focus();
+  }, [unread]);
 
   let body: React.ReactNode;
   if (!data && error) {
@@ -140,6 +142,8 @@ export function NotificationBell() {
         </Popover.Trigger>
         <Popover.Portal>
           <Popover.Content ref={content} aria-labelledby={headingId} align="end" sideOffset={10} collisionPadding={12}
+            // On the bell itself, not its first control: that is Mark all read, and the Enter that opened it may still be held.
+            onOpenAutoFocus={(e) => { e.preventDefault(); content.current?.focus(); }}
             onCloseAutoFocus={(e) => { if (following.current) e.preventDefault(); }}
             className="z-50 flex w-[min(calc(100vw-1.5rem),400px)] flex-col overflow-hidden rounded-xl bg-surface shadow-pop animate-scale-in focus:outline-none">
             <div className="flex items-center justify-between gap-3 px-4 pb-1.5 pt-3">
