@@ -6,6 +6,7 @@ import { Panel, Skeleton, Stat, EmptyState } from '@/components/ui/primitives';
 import { useIdentity } from '@/lib/queries';
 import { useView } from '@/lib/view';
 import { formatDate, formatDollars, NO_VALUE } from '../../shared/metrics';
+import { shareOf } from '../../shared/share';
 import { cn, formatRange } from '@/lib/utils';
 import { CountUp } from '@/components/ui/motion';
 import * as api from '@/lib/api';
@@ -17,7 +18,7 @@ export function useUnitOverview(unitId: string | null | undefined, { roster = fa
   return useQuery({ queryKey: ['unit-overview', unitId, roster ? 'roster' : 'pulse'], queryFn: () => api.unitOverview(unitId!, { roster }), enabled: Boolean(unitId), staleTime: 60_000 });
 }
 
-const share = (contributors: number | null, members: number) => (contributors == null || !members ? 0 : Math.min(100, Math.round((contributors / members) * 100)));
+const share = (contributors: number | null, members: number) => (contributors == null || !members ? 0 : Math.min(100, shareOf(contributors, members, 0)));
 
 function Withheld({ min }: { min: number }) {
   return <span className="inline-flex items-center gap-1 text-2xs text-ink-3"><EyeOff className="h-3 w-3" aria-hidden />fewer than {min} contributors, so not shown</span>;

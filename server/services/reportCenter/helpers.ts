@@ -1,5 +1,6 @@
 import type { AppContext } from '../../context.ts';
 import { REPORT_ROW_LIMIT, type Cell, type ReportColumn, type ReportTable } from '../../../shared/reportCatalog.ts';
+import { shareOf } from '../../../shared/share.ts';
 
 /**
  * The read cap every report stops at and says so, and the small helpers the builders share: words, names, unit labels
@@ -37,7 +38,7 @@ export const words = (key: string | null | undefined): string | null => {
 export const personName = (p: { rank_abbr?: string | null; first_name?: string | null; last_name?: string | null } | null | undefined) =>
   p ? `${p.rank_abbr || ''} ${p.first_name || ''} ${p.last_name || ''}`.replace(/\s+/g, ' ').trim() : '';
 export const day = (iso: string | null | undefined) => (iso ? String(iso).slice(0, 10) : null);
-export const pct = (num: number, den: number) => (den ? Math.round((num / den) * 1000) / 10 : null);
+export const pct = (num: number, den: number) => (den ? shareOf(num, den) : null);
 
 export function table(id: string, title: string, columns: ReportColumn[], rows: Array<Record<string, Cell>>, empty: string, extra: { note?: string; total?: number } = {}): ReportTable {
   return { id, title, columns, rows: rows.slice(0, REPORT_ROW_LIMIT), total: extra.total ?? rows.length, empty, ...(extra.note ? { note: extra.note } : {}) };

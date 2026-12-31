@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { NO_VALUE, PERIOD_OPTIONS, formatDollars, formatDollarsExact, formatNumber, isCalendarDay, type PeriodKey } from './metrics.ts';
+import { shareOf } from './share.ts';
 import { CUSTOM_PERIOD } from './dateRange.ts';
 
 /**
@@ -351,7 +352,7 @@ export function chartHeadline(chart: Pick<ReportChart, 'title' | 'kind' | 'bars'
     const spread = period && some < bars.length ? `; ${some} of ${bars.length} ${period}s had any` : '';
     return `${named} had the most: ${fig(top.value)} of ${fig(total)}${spread}.`;
   }
-  return `${top.label} leads, with ${fig(top.value)} of ${fig(total)} (${Math.round((top.value / total) * 100)}%).`;
+  return `${top.label} leads, with ${fig(top.value)} of ${fig(total)} (${shareOf(top.value, total, 0)}%).`;
 }
 
 /** Which columns carry a label: every one when few, else every few and the last, never two crowding at the end. */

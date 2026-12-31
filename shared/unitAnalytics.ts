@@ -10,6 +10,7 @@
  */
 
 import { formatDollars, formatDollarsExact, formatNumber } from './metrics.ts';
+import { shareOf } from './share.ts';
 
 export const ANALYTICS_SECTIONS = ['work', 'duty', 'training', 'personnel'] as const;
 export type AnalyticsSection = (typeof ANALYTICS_SECTIONS)[number];
@@ -170,7 +171,7 @@ export function visualOf(v: VisualInput): Visual {
 export function rateOf(v: Pick<Visual, 'buckets'>): { done: number; of: number; percent: number | null } {
   const done = v.buckets[0]?.value ?? 0;
   const of = v.buckets.reduce((n, b) => n + b.value, 0);
-  return { done, of, percent: of ? Math.round((done / of) * 1000) / 10 : null };
+  return { done, of, percent: of ? shareOf(done, of) : null };
 }
 
 // Words

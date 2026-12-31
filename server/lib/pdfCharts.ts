@@ -1,4 +1,5 @@
 import { artifact, block, ensureRoom, figure, pageBottom, textWidth } from './pdfDocument.ts';
+import { shareOf } from '../../shared/share.ts';
 import { BLUE, FONT, HAIR, INK, INK2, LINE, MUTED, RAMP, TYPE, hatch, heightOf, subhead, write } from './pdfDesign.ts';
 
 /**
@@ -133,7 +134,7 @@ export function shareBar(doc: PDFKit.PDFDocument, c: { title: string; note?: str
   const parts = named.length <= most ? named : [...named.slice(0, most - 1), { label: 'Other', value: named.slice(most - 1).reduce((s, p) => s + p.value, 0) }];
   const left = doc.page.margins.left; const width = textWidth(doc);
   const total = parts.reduce((s, p) => s + p.value, 0);
-  const share = (v: number) => Math.round((v / total) * 100);
+  const share = (v: number) => shareOf(v, total, 0);
   const keyRows = Math.ceil(parts.length / 2);
   const over = 11; const barH = 12;
   subhead(doc, c.title, { note: c.note, keep: over + barH + 10 + keyRows * 13 + sourceHeight(doc, c.source) });

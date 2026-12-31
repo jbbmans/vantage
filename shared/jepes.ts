@@ -1,5 +1,6 @@
 import type { Recommendation } from './evaluation.ts';
 import { entered, jepesLevers, type EstimateOptions } from './jepesEstimate.ts';
+import { shareOf } from './share.ts';
 
 export const ARQ_BANDS = [
   { qual: 'Expert', band: '43 to 50 destroys, plus one iteration of all three drills' },
@@ -42,7 +43,7 @@ export function recommend(profile: Record<string, unknown> = {}, activityStats: 
   }
   const { total = 0, withOutcome = 0, thinAreas = [] } = activityStats;
   if (total >= 5 && withOutcome / total < 0.6) {
-    out.push(rec({ id: 'outcomes', title: `Only ${Math.round((withOutcome / total) * 100)}% of your logged entries state an outcome`, detail: 'An entry without a result is a task you did, not an accomplishment. Those are the ones that get cut from a package.', kind: 'data', effort: 'low', category: 'Command', priority: 76 }));
+    out.push(rec({ id: 'outcomes', title: `Only ${shareOf(withOutcome, total, 0)}% of your logged entries state an outcome`, detail: 'An entry without a result is a task you did, not an accomplishment. Those are the ones that get cut from a package.', kind: 'data', effort: 'low', category: 'Command', priority: 76 }));
   }
   for (const area of thinAreas) {
     out.push(rec({ id: `thin-${area}`, title: `Nothing logged under ${area}`, detail: 'Command input is marked across all three areas separately. An empty area is marked as an empty area, however strong the other two are.', kind: 'data', effort: 'low', category: 'Command', priority: 74 }));

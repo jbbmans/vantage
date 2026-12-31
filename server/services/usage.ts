@@ -1,6 +1,7 @@
 import type { AppContext } from '../context.ts';
 import { EVENTS } from './telemetry.ts';
 import { zonedDayBounds, zonedDateOf } from '../lib/clock.ts';
+import { shareOf } from '../../shared/share.ts';
 import type { UsageBucket as Bucket, UsageDistribution as Distribution, UsageReport } from '../../shared/api/platform.ts';
 
 export const MIN_COHORT = 3;
@@ -128,7 +129,7 @@ export function usageReport(ctx: AppContext, period: { from: string; to: string 
   const stepUps = byName(rows, 'security.step_up');
   const denied = byName(rows, 'security.authorization_denied');
 
-  const rate = (numerator: number, denominator: number) => (denominator > 0 ? Math.round((numerator / denominator) * 1000) / 10 : null);
+  const rate = (numerator: number, denominator: number) => (denominator > 0 ? shareOf(numerator, denominator) : null);
 
   return {
     period,

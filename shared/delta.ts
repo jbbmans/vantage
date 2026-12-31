@@ -1,4 +1,5 @@
 import { aggregateMetrics, activitiesInRange, previousRange, delta, formatDTG, formatDollarsExact, dayKey, type MetricSource } from './metrics.ts';
+import { shareOf } from './share.ts';
 import { JEPES_CORE, DEFAULT_METRICS, categoryNames, isDone, type MetricsConfig } from './constants.ts';
 import { areaAmong } from './evaluationTracks.ts';
 import type { DateRange } from './types.ts';
@@ -66,8 +67,8 @@ export function comparePeriods(
   if (revived.length) notes.push(`New this period: ${revived.slice(0, 4).map((u) => u.unit).join(', ')}.`);
   const dropped = byUnit.filter((u) => u.lapsed);
   if (dropped.length) notes.push(`Nothing logged this period for ${dropped.slice(0, 4).map((u) => u.unit).join(', ')}.`);
-  const outcomeRate = now.length ? Math.round((headline.withOutcome.current / now.length) * 100) : 0;
-  const priorRate = before.length ? Math.round((headline.withOutcome.prior / before.length) * 100) : 0;
+  const outcomeRate = shareOf(headline.withOutcome.current, now.length, 0);
+  const priorRate = shareOf(headline.withOutcome.prior, before.length, 0);
   if (now.length >= 3) notes.push(`${outcomeRate}% of entries carry a stated outcome, against ${priorRate}% last period. Entries without one do not survive a follow-up question.`);
 
   // By the day written: read as an instant, a day is midnight UTC, which is the evening before on a US clock.

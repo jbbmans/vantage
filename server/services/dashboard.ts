@@ -6,6 +6,7 @@ import { withTypedProgress } from './goals.ts';
 import { zonedDay } from '../lib/clock.ts';
 import { periodClause } from './timeframes.ts';
 import { BY_LAST_DAY } from './metrics.ts';
+import { shareOf } from '../../shared/share.ts';
 import type { UnitDashboard, UnitOverview } from '../../shared/api/org.ts';
 import { addMoney, sumMoney } from '../../shared/money.ts';
 
@@ -168,7 +169,7 @@ export function unitDashboard(ctx: AppContext, unitId: string, from: string, to:
     return {
       id: m.id, name: `${m.last_name}, ${m.first_name}`, rank_abbr: m.rank_abbr, billet: m.billet, mos: m.mos, team: unitIds.length > 1 ? m.team : null,
       entries: stats.entries, dollars: Math.round(stats.dollars * 100) / 100, quantity: stats.quantity,
-      completeness: stats.entries ? Math.round((stats.complete / stats.entries) * 100) : null,
+      completeness: stats.entries ? shareOf(stats.complete, stats.entries, 0) : null,
       last_entry: stats.lastDate, open_tasks: held?.open || 0, overdue_tasks: held?.overdue || 0,
       last_counseling: last, counseling_due: due(last),
       readiness_complete: r ? [r.pft_score, r.cft_score, r.rifle_qual, r.mcmap_belt, r.pme_complete].filter((v) => v != null && v !== '').length : 0,
@@ -183,7 +184,7 @@ export function unitDashboard(ctx: AppContext, unitId: string, from: string, to:
     totals: {
       members: members.length, entries: activities.length, contributors: contributors.size, dollars: Math.round(dollars * 100) / 100, reviewed: Math.round(reviewed * 100) / 100,
       planned: shared.length - activities.length,
-      completeness: activities.length ? Math.round((complete / activities.length) * 100) : 0,
+      completeness: shareOf(complete, activities.length, 0),
       open_tasks: tasks.length, overdue_tasks: overdueTasks,
       active_goals: goals.filter((g) => g.status === 'active').length,
       goals_achieved: goals.filter((g) => g.status === 'achieved').length,

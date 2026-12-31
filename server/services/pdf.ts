@@ -2,6 +2,7 @@ import { notShown, type PackageGroup } from '../../shared/bullets.ts';
 import type { Narrative } from '../../shared/narrative.ts';
 import type { Metrics } from '../../shared/metrics.ts';
 import { formatDollars, formatNumber } from '../../shared/metrics.ts';
+import { shareOf } from '../../shared/share.ts';
 import { newPdf, pdfBytes, textWidth } from '../lib/pdfDocument.ts';
 import { INK, MARGINS, MUTED, frame, hairline, label, paragraph, points, section, subhead, tiles, titleBlock } from '../lib/pdfDesign.ts';
 import { FITREP_SECTIONS } from '../../shared/evaluationTracks.ts';
@@ -42,7 +43,7 @@ export function renderReportPdf(input: ReportPdfInput): Promise<Buffer> {
     tiles(doc, [
       { label: 'Headline dollar impact', value: formatDollars(m.totalDollars) },
       { label: 'Units processed', value: formatNumber(m.totalQuantity) },
-      { label: 'Entries with outcome', value: `${input.counts.activities ? Math.round((m.withOutcome / input.counts.activities) * 100) : 0}%` },
+      { label: 'Entries with outcome', value: `${shareOf(m.withOutcome, input.counts.activities, 0)}%` },
       { label: 'Activities', value: formatNumber(input.counts.activities) },
       { label: 'Awards in period', value: formatNumber(input.counts.awards) },
       { label: 'Training hours', value: formatNumber(input.counts.trainingHours) },

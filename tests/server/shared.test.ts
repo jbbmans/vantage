@@ -1,6 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import * as M from '../../shared/metrics.ts';
+import { rateOf, summaryOf, visualOf } from '../../shared/unitAnalytics.ts';
+import { shareOf } from '../../shared/share.ts';
 import * as B from '../../shared/bullets.ts';
 import * as N from '../../shared/narrative.ts';
 import * as Q from '../../shared/quickLog.ts';
@@ -465,4 +467,28 @@ test('every colour choice has a palette for light and dark, and every palette is
     const block = css.split(`[data-accent='${a.id}']`)[1]?.split('}')[0] ?? '';
     assert.match(block, /--marker:/, `${a.id} sets no marker`);
   }
+});
+
+test('a share says 100% only of the whole and 0% only of none', () => {
+  // 1,999 of 2,000 documents resolved read "100%" with one still open, and 1 of 2,001 read "0%".
+  assert.deepEqual([[1999, 2000], [1, 2001], [2000, 2000], [0, 5], [1, 3], [0, 0]].map(([part, whole]) => shareOf(part, whole)), [99.9, 0.1, 100, 0, 33.3, 0]);
+  assert.deepEqual([[199, 200], [1, 201], [200, 200], [0, 200], [1, 2]].map(([part, whole]) => shareOf(part, whole, 0)), [99, 1, 100, 0, 50]);
+  // What is no part of a whole is rounded as it is: more than the whole stays more than it.
+  assert.equal(shareOf(3, 2, 0), 150);
+  const rate = (done: number, rest: number) => visualOf({
+    id: 'r', question: 'How many were resolved?', kind: 'rate', format: 'number', noun: 'document',
+    buckets: [{ key: 'done', label: 'Resolved in the window', values: [done], counts: [done] }, { key: 'rest', label: 'Not resolved in it', values: [rest], counts: [rest] }],
+  });
+  assert.equal(summaryOf(rate(1999, 1)), '99.9%: 1,999 of 2,000 documents resolved in the window.');
+  assert.equal(rateOf(rate(1, 2000)).percent, 0.1);
+  assert.equal(summaryOf(rate(2000, 0)), '100%: 2,000 of 2,000 documents resolved in the window.');
+  assert.equal(summaryOf(rate(0, 3)), '0%: 0 of 3 documents resolved in the window.');
+});
+
+test('money keeps its unit and its sign as it is rounded', () => {
+  // The unit is chosen after rounding: $999,999.50 read "$1000.0K".
+  assert.deepEqual([9_999.5, 999_949, 999_950, 999_999.5, 999_994_999, 999_995_000].map((n) => M.formatDollars(n)), ['$10,000', '$999.9K', '$1.00M', '$1.00M', '$999.99M', '$1.00B']);
+  assert.deepEqual([-999_999.5, -18_600].map((n) => M.formatDollars(n)), ['-$1.00M', '-$18.6K']);
+  // A figure that rounds to nothing carries no sign: what adding credits and debits leaves behind read "-$0.00".
+  assert.deepEqual([M.formatDollars(-0.4), M.formatDollarsExact(-0.004), M.formatDollarsExact(-0.1 - 0.2 + 0.3), M.formatDollarsExact(-0.006), M.formatDollars(-0.6)], ['$0', '$0.00', '$0.00', '-$0.01', '-$1']);
 });

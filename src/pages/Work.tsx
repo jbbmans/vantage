@@ -12,6 +12,7 @@ import { QueryFailure } from '@/components/QueryFailure';
 import { EmptyList, PagedFooter, RefreshFailed } from '@/components/PagedList';
 import * as api from '@/lib/api';
 import { WORK_STATUS, PRIORITIES } from '../../shared/constants';
+import { shareOf } from '../../shared/share';
 import { PERMISSIONS } from '../../shared/permissions';
 import { emptied } from '@/lib/useAct';
 import { humanize, cn } from '@/lib/utils';
@@ -83,7 +84,7 @@ export default function Work({ section }: { section: 'tasks' | 'projects' }) {
             {projects.map((p) => {
               // What is filed under it that the reader may read, counted on the server.
               const { task_count: taskCount, tasks_done: done, activity_count: acts } = p;
-              const pct = p.progress != null ? Number(p.progress) : taskCount ? Math.round((done / taskCount) * 100) : 0;
+              const pct = p.progress != null ? Number(p.progress) : shareOf(done, taskCount, 0);
               return (
                 <article key={p.id} className="card card-hover flex flex-col p-4">
                   <div className="flex items-start justify-between gap-2"><h3 className="text-base font-semibold text-ink"><Link id={projectFocus(p.id)} to={`/records/projects/${p.id}`} className="hover:underline">{p.name}</Link></h3><StatusBadge value={p.status} /></div>

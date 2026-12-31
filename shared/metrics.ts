@@ -243,15 +243,21 @@ export function formatDollars(n: number | null | undefined, symbol = currencySym
   if (!n) return `${symbol}0`;
   const abs = Math.abs(n);
   const sign = n < 0 ? '-' : '';
-  if (abs >= 1e9) return `${sign}${symbol}${(abs / 1e9).toFixed(2)}B`;
-  if (abs >= 1e6) return `${sign}${symbol}${(abs / 1e6).toFixed(2)}M`;
+  // The unit is chosen after rounding, so $999,999.50 is "$1.00M", never "$1000.0K".
+  const reaches = (scale: number, places: number) => Number((abs / scale).toFixed(places)) >= 1000;
+  if (abs >= 1e9 || reaches(1e6, 2)) return `${sign}${symbol}${(abs / 1e9).toFixed(2)}B`;
+  if (abs >= 1e6 || reaches(1e3, 1)) return `${sign}${symbol}${(abs / 1e6).toFixed(2)}M`;
   if (abs >= 1e4) return `${sign}${symbol}${(abs / 1e3).toFixed(1)}K`;
-  return `${sign}${symbol}${nf.format(Math.round(abs))}`;
+  // So is the sign: what rounds to nothing is "$0", never "-$0".
+  const whole = Math.round(abs);
+  return `${whole ? sign : ''}${symbol}${nf.format(whole)}`;
 }
 
 export function formatDollarsExact(n: number | null | undefined, symbol = currencySymbol): string {
   if (n == null) return `${symbol}0.00`;
-  return `${n < 0 ? '-' : ''}${symbol}${exact2.format(Math.abs(n))}`;
+  // Credits and debits that cancel can leave a fraction of a cent behind: that is "$0.00", never "-$0.00".
+  const shown = exact2.format(Math.abs(n));
+  return `${n < 0 && shown !== '0.00' ? '-' : ''}${symbol}${shown}`;
 }
 
 interface GoalUnit { metric_id?: string | null; unit_label?: string | null }

@@ -1,4 +1,5 @@
 import { JEPES_CORE } from './constants.ts';
+import { shareOf } from './share.ts';
 import { readEntry, type EntryInput } from './writer/facts.ts';
 import { ATTRIBUTE_PROMPTS, FITREP_NAMES, type Attribute } from './writer/attributes.ts';
 import { missingText, strengthOf, STRENGTH_MAX } from './writer/strength.ts';
@@ -185,7 +186,7 @@ export function recommendFitrep(profile: Record<string, unknown> = {}, activityS
       detail: `${named} ${weak.length === 1 ? 'has' : 'have'} entries, none at ${STRONG_ENTRY} of ${STRENGTH_MAX} strength points. Add the count and what came of it to the strongest, so your RS can cite it.`, effort: 'low', priority: 83 }));
   }
   if (total >= 5 && withOutcome / total < 0.7) {
-    out.push(rec({ id: 'outcomes', kind: 'data', title: `Only ${Math.round((withOutcome / total) * 100)}% of entries state an outcome`,
+    out.push(rec({ id: 'outcomes', kind: 'data', title: `Only ${shareOf(withOutcome, total, 0)}% of entries state an outcome`,
       detail: 'Section C lists results, not duties. "Managed the budget" is a billet description; "Closed the fiscal year with zero unresolved ULOs across $4.6M" is an accomplishment your RS can cite.', effort: 'low', priority: 82 }));
   }
   const pme = profile.pme_complete;

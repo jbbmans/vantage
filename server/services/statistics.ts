@@ -226,7 +226,8 @@ function sectionsOf(a: AnalysisReport, duty: DutyFigures, act: ActivityFigures, 
       ]),
       visualOf({
         id: 'entries_outcome', question: 'How many entries state an outcome?', kind: 'rate', format: 'number', noun: 'entry', axis: 'Entries',
-        buckets: [{ key: 'with', label: 'State an outcome', values: [withOutcome] }, { key: 'without', label: 'State none', values: [entries - withOutcome] }].map((b) => ({ ...b, counts: b.values })),
+        // Named so the sentence reads of one entry as of many: "1 of 1 entry with an outcome".
+        buckets: [{ key: 'with', label: 'With an outcome', values: [withOutcome] }, { key: 'without', label: 'Without one', values: [entries - withOutcome] }].map((b) => ({ ...b, counts: b.values })),
       }),
       visualOf({
         id: 'entries_months', question: 'How many entries each month?', kind: 'columns', format: 'number', noun: 'entry',

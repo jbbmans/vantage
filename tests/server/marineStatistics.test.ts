@@ -8,7 +8,7 @@ import { readWorkbook } from '../../server/lib/workbook.ts';
 import { zonedDay } from '../../server/lib/clock.ts';
 import type { MarineStatistics } from '../../shared/marineStatistics.ts';
 import type { ReportDocument } from '../../shared/reportCatalog.ts';
-import type { Visual } from '../../shared/unitAnalytics.ts';
+import { summaryOf, type Visual } from '../../shared/unitAnalytics.ts';
 
 /**
  * A Marine's statistics (ADR-0051). Dual serves in FISCAL and BUDGET, two teams of G8, and in MANPOWER, a team of G1.
@@ -440,4 +440,15 @@ test('a range longer than the months drawn says where they start, and every tota
   assert.ok(doc.notes.includes(note!), 'and the report carries the same note');
   const short = (await get(token, `/api/statistics?${q({ period: 'last12' })}`)).body as MarineStatistics;
   assert.ok(!short.notes.some((n) => n.includes('121 months')), 'a range the months cover says nothing of it');
+});
+
+test('a Marine with one entry reads a sentence about it that is a sentence', async () => {
+  const one = await app.register('oneentry');
+  await enroll(app, op.token, 'FISCAL', one.id);
+  const made = await post(one.token, '/api/records/activities', { title: 'Reconciled the travel ledger', date: today(), quantity: 1, unit_label: 'ledgers', result: 'Closed every open line', visibility: 'unit', unit_id: 'FISCAL' });
+  assert.equal(made.status, 201, JSON.stringify(made.body));
+  const s = (await get(one.token, `/api/statistics?${q({ period: 'last30' })}`)).body as MarineStatistics;
+  // It read "100%: 1 of 1 entry state an outcome."
+  assert.equal(summaryOf(visual(s, 'entries_outcome')), '100%: 1 of 1 entry with an outcome.');
+  assert.deepEqual(visual(s, 'entries_outcome').buckets.map((b) => b.label), ['With an outcome', 'Without one']);
 });

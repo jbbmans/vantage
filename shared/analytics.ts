@@ -1,4 +1,5 @@
 import { aggregateMetrics, toDate, dayKey, type MetricSource } from './metrics.ts';
+import { shareOf } from './share.ts';
 import { takeawaysOf, type Takeaway } from './analysisStory.ts';
 import { movement, type Movement } from './delta.ts';
 import { strength } from './bullets.ts';
@@ -57,7 +58,7 @@ export interface Analysis {
 
 const DAY = 86_400_000;
 const r2 = (n: number) => Math.round(n * 100) / 100;
-const pct = (num: number, den: number) => (den ? Math.round((num / den) * 1000) / 10 : 0);
+const pct = (num: number, den: number) => shareOf(num, den);
 const inRange = (d: string | null | undefined, from: string, to: string) => Boolean(d) && d! >= from && d! <= to;
 // Activities and training are in a period when any day of them is; an award by its date (ADR-0018). Each is counted once
 // in a period, on its first day there, so a monthly or weekly series puts it in one bucket.
@@ -216,7 +217,7 @@ export function buildAnalysis(input: AnalysisInput): Analysis {
   const goalItems = goals.map((g) => { const target = Number(g.target_value) || 0; const cur = Number(g.current_value) || 0; const pct = g.progress?.percent ?? (target ? Math.min(100, (cur / target) * 100) : 0); return { title: g.title, status: g.status, current: r2(cur), target, pct: Math.round(pct), unit_label: g.unit_label || null, period_end: g.period_end || null }; });
   const by = (s: string) => goals.filter((g) => g.status === s).length;
   const closed = by('achieved') + by('missed');
-  const goalSummary = { total: goals.length, active: by('active'), achieved: by('achieved'), missed: by('missed'), paused: by('paused'), attainment: closed ? Math.round((by('achieved') / closed) * 100) : 0, items: goalItems };
+  const goalSummary = { total: goals.length, active: by('active'), achieved: by('achieved'), missed: by('missed'), paused: by('paused'), attainment: shareOf(by('achieved'), closed, 0), items: goalItems };
 
   const hoursByTypeMap = new Map<string, { hours: number; count: number }>();
   for (const t of trainings) { const k = t.type || 'training'; const b = hoursByTypeMap.get(k) || { hours: 0, count: 0 }; b.hours += Number(t.hours) || 0; b.count += 1; hoursByTypeMap.set(k, b); }

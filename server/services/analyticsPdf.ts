@@ -4,6 +4,7 @@ import type { Kpi } from '../../shared/analytics.ts';
 import type { Movement } from '../../shared/delta.ts';
 import { notShown, type PackageGroup } from '../../shared/bullets.ts';
 import { formatDollars, formatDollarsExact, formatNumber, NO_VALUE } from '../../shared/metrics.ts';
+import { shareOf } from '../../shared/share.ts';
 import { headlinesOf, monthName, takeawaysOf } from '../../shared/analysisStory.ts';
 import { labelledColumn } from '../../shared/reportCatalog.ts';
 import { newPdf, pdfBytes, textWidth } from '../lib/pdfDocument.ts';
@@ -29,7 +30,7 @@ const n = formatNumber;
 const cap = (s: string) => `${s.charAt(0).toUpperCase()}${s.slice(1)}`;
 const count = (v: number, one: string, many = `${one}s`) => `${n(v)} ${v === 1 ? one : many}`;
 const either = (xs: string[]) => (xs.length <= 1 ? xs.join('') : `${xs.slice(0, -1).join(', ')} and ${xs[xs.length - 1]}`);
-const pctOf = (part: number, whole: number) => `${whole ? Math.round((part / whole) * 100) : 0}%`;
+const pctOf = (part: number, whole: number) => `${shareOf(part, whole, 0)}%`;
 const right = (key: string, label: string, width: number): Column => ({ key, label, width, align: 'right', whole: true });
 
 async function draw(doc: PDFKit.PDFDocument, input: AnalysisPdfInput) {
