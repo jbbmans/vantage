@@ -1,6 +1,6 @@
 import { test, expect, type Page } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
-import { ensureSetup, loginAs, OPERATOR, unique } from './fixtures';
+import { ensureSetup, loginAs, registerAs, OPERATOR, unique } from './fixtures';
 
 const H = { 'x-vantage-client': '1' };
 const serious = (violations: Array<{ impact?: string | null; id: string; nodes: unknown[] }>) => violations.filter((v) => v.impact === 'serious' || v.impact === 'critical').map((v) => `${v.id} (${v.nodes.length})`);
@@ -456,6 +456,50 @@ test('on a phone, a card that leaves “Open to claim” hands focus to the next
   await page.keyboard.press('Enter');
   await expect(cards.getByRole('listitem')).toHaveCount(1);
   await expect(cards.getByRole('button', { name: new RegExp(`^${references[1]}`) })).toBeFocused();
+});
+
+test('every row is as tall as the list counts on, whatever is on it, and the row the keys reach is outlined and wholly in sight', async ({ page }) => {
+  await registerAs(page, unique('rowheights'));
+  const long = 'Unliquidated obligation on a purchase order that ran past the end of the year, with the vendor’s last invoice still in dispute';
+  for (let n = 0; n < 40; n += 1) {
+    const made = await page.request.post('/api/work/items', { headers: H, data: { visibility: 'private', reference: `${unique('M67443-26-SU-0012-')}-${n}`, title: `${long} ${n}`, due_date: '2026-01-05' } });
+    expect(made.ok(), await made.text()).toBeTruthy();
+  }
+  // What an import, a procedure and a reading of the case put on a row, each on its own and together.
+  await page.route((url) => url.pathname === '/api/work/items', async (route) => {
+    const res = await route.fetch();
+    const body = await res.json() as { items: Array<Record<string, unknown>> };
+    body.items.forEach((row, i) => {
+      row.amount = -12_345_678.9;
+      if (i % 2) row.source_changed_at = '2026-12-01T12:00:00.000Z';
+      if (i % 3 === 1) row.procedure_key = 'partial_liquidation';
+      if (i % 3 === 2) row.diagnosis = { issue: '2-Way UMT', headline: '2-Way UMT: PO open quantity below DCAS quantity' };
+    });
+    await route.fulfill({ response: res, json: body });
+  });
+  await page.setViewportSize({ width: 1366, height: 768 });
+  const list = page.getByRole('region', { name: 'Work queue rows' });
+  // The row the keys act on, by what is painted: its place in the list, and how far it runs under the list's lower edge.
+  const marked = () => list.evaluate((el) => {
+    const edge = el.getBoundingClientRect().top + el.clientTop + el.clientHeight;
+    return [...el.querySelectorAll('tr[data-index]')].filter((row) => getComputedStyle(row).outlineStyle !== 'none')
+      .map((row) => ({ index: Number(row.getAttribute('data-index')), under: Math.max(0, Math.floor(row.getBoundingClientRect().bottom - edge)) }));
+  });
+  for (const textSize of ['standard', 'large']) {
+    expect((await page.request.put('/api/me/prefs', { headers: H, data: { textSize } })).ok()).toBeTruthy();
+    for (const [compact, tall] of [[false, 52], [true, 36]] as const) {
+      const where = `${textSize}, ${compact ? 'compact' : 'two lines'}`;
+      await page.goto('/work/queue');
+      await page.getByLabel(/^Compact rows/).setChecked(compact);
+      // Half a pixel for the border the first row shares with the heading over it.
+      await expect.poll(() => list.locator('tr[data-index]').evaluateAll((rows, px) => rows.map((row) => row.getBoundingClientRect().height).filter((h) => Math.abs(h - px) > 0.5), tall), { message: where }).toEqual([]);
+      expect(await marked(), `${where}: no row is marked while the keys would do nothing`).toEqual([]);
+      await list.focus();
+      await expect.poll(marked, { message: where }).toEqual([{ index: 0, under: 0 }]);
+      for (let n = 0; n < 30; n += 1) await page.keyboard.press('j');
+      await expect.poll(marked, { message: where }).toEqual([{ index: 30, under: 0 }]);
+    }
+  }
 });
 
 test('a document whose sheet changed under its holder says so on its row, however long its title is, and on a compact row too', async ({ page }) => {

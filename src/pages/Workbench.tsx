@@ -151,7 +151,7 @@ export default function Workbench({ embedded }: { embedded?: boolean } = {}) {
           {wide && (
             <QueueTable scroller={scroller} head={head} list={list} onRowsKey={onRowsKey} setScrollTop={setScrollTop}
               total={total} query={query} sortBy={sortBy} first={first} windowed={windowed} below={below} cursor={cursor} selected={selected}
-              setCursorAt={setCursorAt} openItem={openItem} toggleSelected={toggleSelected} tools={tools} rowHeight={rowHeight} />
+              setCursorAt={setCursorAt} openItem={openItem} toggleSelected={toggleSelected} tools={tools} keysOn={keysOn} rowHeight={rowHeight} />
           )}
           {wide && (
             <label className="mt-2 inline-flex cursor-pointer items-center gap-2 text-xs text-ink-2">

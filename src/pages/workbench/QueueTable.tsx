@@ -31,9 +31,9 @@ function PageCheckbox({ rows, selected, toggleSelected }: { rows: WorkItemListEn
 
 export function QueueTable({
   scroller, head, list, onRowsKey, setScrollTop, total, query, sortBy, first, windowed, below, cursor, selected,
-  setCursorAt, openItem, toggleSelected, tools, rowHeight = ROW_HEIGHT,
+  setCursorAt, openItem, toggleSelected, tools, keysOn, rowHeight = ROW_HEIGHT,
 }: Pick<Queue, 'scroller' | 'head' | 'list' | 'onRowsKey' | 'setScrollTop' | 'total' | 'query' | 'sortBy' | 'cursor'
-  | 'selected' | 'setCursorAt' | 'openItem' | 'toggleSelected'>
+  | 'selected' | 'setCursorAt' | 'openItem' | 'toggleSelected' | 'keysOn'>
   & { first: number; windowed: WorkItemListEntry[]; below: number; tools: RowTools; rowHeight?: number }) {
   // A compact row is one line: the title is cut to one, the days-left line under the due date is left out, and the words
   // under a document's number that say its sheet changed are a mark in front of its title.
@@ -43,7 +43,7 @@ export function QueueTable({
       <div ref={scroller} role="region" aria-label="Work queue rows" tabIndex={0} aria-busy={list.isPlaceholderData || undefined}
         onScroll={(e) => setScrollTop(e.currentTarget.scrollTop)} onKeyDown={onRowsKey}
         // As tall as the window allows once the page is scrolled to it, so a short laptop screen shows every row it has room for.
-        className="max-h-[max(60vh,calc(100dvh-10rem))] overflow-auto [scroll-padding-top:2.5rem]">
+        className="group/rows max-h-[max(60vh,calc(100dvh-10rem))] overflow-auto [scroll-padding-top:2.5rem]">
         <table className={cn('w-full min-w-[65rem] table-fixed border-collapse text-sm transition-opacity', list.isPlaceholderData && 'opacity-60')} aria-rowcount={total + 1}>
           <caption className="sr-only">Work queue</caption>
           <thead ref={head} className="sticky top-0 z-10 bg-surface-2">
@@ -82,7 +82,10 @@ export function QueueTable({
                   // Focus on any of the row's controls puts the cursor on it, so the keys act on the row in focus.
                   onFocus={() => { if (!isCursor) setCursorAt({ id: row.id, index }); }}
                   onClick={(e) => { if ((e.target as HTMLElement).closest('a[href], button, input, label')) return; setCursorAt({ id: row.id, index }); openItem(row.id); }}
-                  className={cn('cursor-pointer border-b border-line transition-colors', isSelected && 'bg-accent/5', isCursor && 'outline outline-2 -outline-offset-2 outline-accent', !isSelected && 'hover:bg-surface-2')}
+                  // The row the keys act on is outlined while they act, which is with the focus in the rows. The style is written out
+                  // because the class merger takes Tailwind's plain "outline" for a width and drops it before "outline-2".
+                  className={cn('cursor-pointer border-b border-line transition-colors', isSelected && 'bg-accent/5', !isSelected && 'hover:bg-surface-2',
+                    keysOn && isCursor && 'outline-2 -outline-offset-2 outline-accent group-focus-within/rows:[outline-style:solid]')}
                 >
                   <td className="p-0" onClick={(e) => e.stopPropagation()}>
                     {/* The whole cell answers the click, not only the 16px box (WCAG 2.5.8). The row's line takes a pixel of a
@@ -95,9 +98,9 @@ export function QueueTable({
                       onClick={(e) => {
                         if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
                         e.preventDefault(); openItem(row.id);
-                      }} className={cn(compact ? 'line-clamp-1' : 'line-clamp-2', 'rounded-sm [overflow-wrap:anywhere] hover:text-ink hover:underline')}>{documentNumber(row) ?? <>No number<span className="sr-only">, {row.title}</span></>}</Link>
-                    {/* Not after the title, where a title of two lines cut it off. */}
-                    {row.source_changed_at && !compact && <span className="block whitespace-nowrap text-2xs font-medium text-warn">Source changed</span>}
+                      }} className={cn(compact ? 'line-clamp-1' : 'line-clamp-2', row.source_changed_at && !compact && 'leading-tight', 'rounded-sm [overflow-wrap:anywhere] hover:text-ink hover:underline')}>{documentNumber(row) ?? <>No number<span className="sr-only">, {row.title}</span></>}</Link>
+                    {/* Not after the title, where a title of two lines cut it off. Set close, so that a number of two lines and this fit the row. */}
+                    {row.source_changed_at && !compact && <span className="block whitespace-nowrap text-2xs font-medium leading-none text-warn">Source changed</span>}
                   </td>
                   <td className="px-3 text-ink" title={row.diagnosis ? `${row.title}\n${row.diagnosis.headline}` : row.title}>
                     {/* Two lines, not one: rows of the same report differ at the end of the title, which a single line cut off. */}
@@ -113,7 +116,8 @@ export function QueueTable({
                   <td className={cn('px-3 text-xs', isOverdue(row) ? 'font-medium text-bad' : 'text-ink-3')}>
                     <DateText value={row.due_date} fallback={NO_VALUE} />{(() => { const near = dueIn(row.due_date, isClosedRow(row)); return near ? <span className={cn(compact ? 'sr-only' : 'block whitespace-nowrap text-2xs', near.days >= 0 && near.days <= 1 && 'font-medium text-warn')}>{near.words}</span> : null; })()}
                   </td>
-                  <td className="fig break-all px-2 text-right text-xs">{row.amount == null ? '' : formatDollarsExact(row.amount)}</td>
+                  {/* An amount of eight figures and a sign takes two lines, which are set close in a compact row so that both fit it. */}
+                  <td className={cn('fig break-all px-2 text-right text-xs', compact && 'leading-[1.15]')}>{row.amount == null ? '' : formatDollarsExact(row.amount)}</td>
                   {/* A click on the name, or in its menu, is not a click on the row: it must not open the case. */}
                   <td className="px-1.5 text-xs" onClick={(e) => e.stopPropagation()}><Holder row={row} tools={tools} /></td>
                   <td className="px-2 text-right" onClick={(e) => e.stopPropagation()}>
