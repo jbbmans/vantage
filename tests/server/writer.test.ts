@@ -401,13 +401,20 @@ test('typing as it comes: capitals, a second sentence, symbols, number words, th
     ['CLOSED THE MOVE. PHASE I DONE EARLY', 'Closed the move; Phase I done early'],
     ['BALANCED THE CLASS I ACCOUNT', 'Balanced the Class I account'],
     ['BRIEFED THE PHASE I LEAD', 'Briefed the Phase I lead'],
+    ['BRIEFED THE PHASE I UPDATE', 'Briefed the Phase I update'],
+    ['COMPLETED THE PHASE I LAUNCH ON TIME', 'Completed the Phase I launch on time'],
+    ['COORDINATED CLASS I SUPPORT FOR 200 MARINES', 'Coordinated Class I support for 200 Marines'],
+    ['BALANCED THE CLASS I SUPPLY ACCOUNT', 'Balanced the Class I supply account'],
+    ['SUBMITTED THE CLASS I WEEKLY REPORT', 'Submitted the Class I weekly report'],
+    ['COMPLETED PHASE I EARLY', 'Completed Phase I early'],
   ]) {
     const draft = heldFor(title);
     assert.deepEqual([draft.held.map((h) => h.reason), draft.text.includes(`-${written}`)], [[], true], `${title}: ${draft.text}`);
     assert.ok(!reviewEdit(`-${written}.`, { sentences: [], facts: [], limit: 1000 }, configFor('jepes')).findings.some((f) => f.id === 'first'), `${written}: not taken for first person when it is edited`);
   }
   for (const title of ['CLEARED THE BACKLOG AND THE CO SAID I MET THE DEADLINE', 'IMPROVED THE CLASS I TAUGHT', 'REWROTE THE COURSE I THEN RAN FOR 12 MARINES', 'UPDATED THE SECTION I PERSONALLY MANAGED',
-    'TRAINED THE SECTION I LEAD ON DTS', 'IMPROVED THE CLASS I TEACH', 'UPDATED THE COURSE I RUN', 'REORGANIZED THE PHASE I MANAGE', 'TRAINED THE SECTION I BELONG TO']) {
+    'TRAINED THE SECTION I LEAD ON DTS', 'IMPROVED THE CLASS I TEACH', 'UPDATED THE COURSE I RUN', 'REORGANIZED THE PHASE I MANAGE', 'TRAINED THE SECTION I BELONG TO',
+    'TRAINED THE SECTION I SUPPORT', 'TRAINED THE SECTION I SUPPLY', 'IMPROVED THE COURSE I LAUNCH', 'REORGANIZED THE ECHELON I COMMAND']) {
     assert.match(heldFor(title).held[0]?.reason ?? '', /^Still says “I” or “me”/, `${title}: the Marine speaking is still held`);
   }
   assert.equal(tidy('Built the tracker. Also trained the section on it.').text, 'Built the tracker; also trained the section on it.');

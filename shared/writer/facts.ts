@@ -115,16 +115,22 @@ const firstPersonLeft = (text: string) => FIRST_PERSON_LEFT.test(text);
 /** Verbs that name a thing as well, so "the Class I account" and "the Level I inspection" go on from their number. */
 const THINGS_TOO = new Set([...Object.keys(NOMINAL_OPENERS), 'account', 'budget', 'design', 'issue', 'load', 'research', 'score']);
 /** And those that do after the number of a step or a grade: "the Phase I lead" is a job, where "the section I lead" is the Marine's. */
-const WORK_TOO = new Set(['close', 'draft', 'drive', 'file', 'lead', 'process', 'repair', 'run', 'schedule', 'support', 'track', 'work']);
+const WORK_TOO = new Set(['attempt', 'build', 'check', 'close', 'document', 'draft', 'drive', 'file', 'fix', 'fund', 'increase', 'launch', 'lead', 'log', 'overhaul',
+  'patrol', 'process', 'record', 'repair', 'run', 'schedule', 'supply', 'support', 'track', 'update', 'work']);
+/** Class I is rations, so these go on from it: "Class I support", "the Class I supply account". */
+const CLASS_TOO = new Set(['supply', 'support']);
 const ONES_OWN = new Set(['Section', 'Class', 'Course', 'Block', 'Book', 'Part']);
+/** Words with an adverb's ending that say when or what, not how someone did it: "the Class I weekly report", "Phase I early". */
+const NOT_HOW = new Set(['daily', 'weekly', 'biweekly', 'monthly', 'quarterly', 'yearly', 'early', 'july', 'assembly', 'family']);
 /**
  * What a Marine says of their own work after "I": "the class I taught", "the section I lead", "the course I then ran".
  * "Phase I of the move" goes on otherwise.
  */
 const saidOfOneself = (numbered: string, word = '') => {
   const w = word.toLowerCase().replace(/[^a-z]/g, '');
+  if (NOT_HOW.has(w) || (numbered === 'Class' && CLASS_TOO.has(w)) || (WORK_TOO.has(w) && !ONES_OWN.has(numbered))) return false;
   const form = VERB_FORMS.get(w)?.form;
-  return form === 'past' || (form === 'base' && !THINGS_TOO.has(w) && (ONES_OWN.has(numbered) || !WORK_TOO.has(w))) || (/^[a-z]{3,}ed$/.test(w) && !NOT_VERBS.has(w))
+  return form === 'past' || (form === 'base' && !THINGS_TOO.has(w)) || (/^[a-z]{3,}ed$/.test(w) && !NOT_VERBS.has(w))
     || /^(?:was|am|had|have|did|do|could|would|will|can|may|must|should|need|want|belong|use|own|also|then|now|still|[a-z]+ly)$/.test(w);
 };
 const NUMERAL = /^[IVX]+(?:-[A-Z])?$/;
