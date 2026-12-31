@@ -551,21 +551,39 @@ test('a list with nothing in it that could not be read again says so beside it',
   await page.clock.install();
   await registerAs(page, unique('nothing'));
   const stale = page.getByRole('alert').filter({ hasText: 'The last refresh failed, so this list may be out of date.' });
-  for (const [path, read, none] of [
-    ['/record/duty', '/api/record/duty/list', 'No duty recorded'],
-    ['/notifications', '/api/me/notifications', 'No notices yet'],
-    ['/work/correspondence', '/api/correspondence/threads', 'No correspondence yet'],
-  ] as const) {
-    await page.goto(path);
-    await expect(page.getByText(none).first(), path).toBeVisible();
+  const failsAgain = async (read: string | RegExp, none: string) => {
+    await expect(page.getByText(none).first(), String(read)).toBeVisible();
     await expect(stale).toHaveCount(0);
     const mend = await failRead(page, read);
     const again = page.waitForResponse((r) => r.status() === 500);
     await page.clock.fastForward('01:00');
     await page.evaluate(() => { window.dispatchEvent(new Event('visibilitychange')); });
     await again;
-    await expect(stale, path).toBeVisible();
+    await expect(stale, String(read)).toBeVisible();
     await expect(page.getByText(none).first(), 'what was read stays').toBeVisible();
     mend();
+  };
+  for (const [path, read, none] of [
+    ['/record/duty', '/api/record/duty/list', 'No duty recorded'],
+    ['/notifications', '/api/me/notifications', 'No notices yet'],
+    ['/work/correspondence', '/api/correspondence/threads', 'No correspondence yet'],
+  ] as const) {
+    await page.goto(path);
+    await failsAgain(read, none);
+  }
+  // Two that other tests may have filled: somebody's review queue, and the history of one setting.
+  const queue = '/api/record/duty/review-queue';
+  await page.route((url) => url.pathname === queue, (route) => route.fulfill({ json: { items: [], total: 0, units: [], reviewer: true } }));
+  await page.goto('/record/duty?who=review');
+  await failsAgain(queue, 'Nothing is waiting for your review');
+  const history = /^\/api\/platform\/settings\/history\?.*setting=/;
+  await loginAs(page, OPERATOR.username);
+  // The history says it with a change in it as well.
+  const change = { id: 1, setting: 'limits.attachmentMaxBytes', label: 'Largest attachment', itemId: null, before: 5_000_000, after: 6_000_000, actor: 'Synthetic Marine', approvedBy: null, at: '2026-08-03T12:00:00.000Z' };
+  for (const [changes, shown] of [[[], 'No changes recorded yet.'], [[change], 'Synthetic Marine']] as const) {
+    await page.route((url) => history.test(url.pathname + url.search), (route) => route.fulfill({ json: { changes, next: null } }));
+    await page.goto('/admin/limits');
+    await page.getByRole('button', { name: 'History of largest attachment' }).click();
+    await failsAgain(history, shown);
   }
 });

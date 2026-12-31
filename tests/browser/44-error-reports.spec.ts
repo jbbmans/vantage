@@ -383,8 +383,12 @@ test('a long series lists its latest reports, and the rows behind a figure come 
 
   // The rows behind a figure come a hundred at a time, and every column of a row is drawn once it is opened.
   const openFigure = page.getByRole('button', { name: /^Open: 230, \$2,839,504\.10\. .+\. Show the rows$/ });
+  // The first read of them fails, and is tried again from the dialog.
+  await page.route('**/api/error-reports/rows?*', (route) => route.fulfill({ status: 500, json: { error: 'Synthetic failure.', code: 'internal' } }), { times: 1 });
   await openFigure.click();
   const rows = page.getByRole('dialog', { name: 'Open' });
+  await expect(rows.getByRole('alert')).toContainText('These rows could not load');
+  await rows.getByRole('button', { name: 'Try again' }).click();
   await expect(rows).toContainText(`230 rows · $2,839,504.10 · from ${latest}`);
   const lines = rows.getByRole('table').locator('tbody > tr');
   await expect(lines).toHaveCount(100);
