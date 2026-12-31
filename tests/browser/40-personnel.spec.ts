@@ -64,6 +64,8 @@ test('a leader sets a billet, supervisor and check-in, changes two Marines at on
   await supervisor.fill('Bolge');
   await expect(supervisor).toHaveAttribute('aria-expanded', 'true');
   await expect(dialog.getByRole('status').filter({ hasText: /^1 person to choose from\.$/ })).toBeAttached();
+  // Each name is offered with its unit, so two Marines of one name and rank can be told apart.
+  await expect(dialog.getByRole('option', { name: /Bolger/ })).toContainText(OPERATOR.unit_short_name);
   await dialog.getByRole('option', { name: /Bolger/ }).click();
   await expect(dialog.getByLabel('Supervisor')).toHaveValue(/Bolger/);
   await dialog.getByLabel('Checked in').fill('2026-10-01');

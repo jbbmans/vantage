@@ -5,7 +5,7 @@ import * as api from '@/lib/api';
 import { discussionKey } from '@/lib/queries';
 import { cn } from '@/lib/utils';
 import { useAfterPress } from '@/lib/press';
-import type { RequestKind, Speaker, SpeakersResponse } from '../../shared/workflowMessages';
+import type { RequestKind, Speaker } from '../../shared/workflowMessages';
 
 /** How long typing must pause before the people on a record are looked up. The lookup is rate limited. */
 const DEBOUNCE_MS = 250;
@@ -14,10 +14,13 @@ const DEBOUNCE_MS = 250;
  * Where a picker that is not a record's discussion finds its people: a server search that offers only those the reader
  * may choose, and says (`more`) when it stopped at its limit before reading everyone who matched.
  */
+/** A person a search offers. `detail` is what tells them from another of the same name (their unit), shown beside it. */
+export type PickedPerson = Speaker & { detail?: string };
+
 export interface PersonSearch {
   /** Names the search in the query cache; what was typed is added to it. */
   key: readonly unknown[];
-  load: (q: string) => Promise<SpeakersResponse>;
+  load: (q: string) => Promise<{ people: PickedPerson[]; more: boolean }>;
   /** The fewest letters it looks anyone up for: the server refuses fewer. */
   minLength?: number;
   /** What to say when nobody matches what was typed. */
@@ -99,7 +102,7 @@ export function PersonPicker({ host, kind, search, label, hideLabel = false, hin
     // a question, so rows looked up for one are never offered for the other.
     placeholderData: (previous, previousQuery) => (JSON.stringify(previousQuery?.queryKey.slice(0, -1)) === JSON.stringify(prefix) ? previous : undefined),
   });
-  const rows: Speaker[] = tooShort ? [] : people.data?.people ?? [];
+  const rows: PickedPerson[] = tooShort ? [] : people.data?.people ?? [];
   const optionId = (p: Speaker) => `${uid}-option-${p.id}`;
   const settled = tooShort || (!people.isFetching && query === text.trim());
 
@@ -206,7 +209,7 @@ export function PersonPicker({ host, kind, search, label, hideLabel = false, hin
             onClick={() => choose(p)}
             className={cn('tap flex cursor-pointer items-baseline justify-between gap-3 rounded-lg px-3 py-2 text-sm', i === active ? 'bg-surface-2 text-ink' : 'text-ink-2')}>
             <span className="min-w-0 truncate font-medium text-ink">{p.name}</span>
-            {p.username && <span className="shrink-0 text-xs text-ink-3">@{p.username}</span>}
+            {p.detail ? <span className="shrink-0 text-xs text-ink-3">{p.detail}</span> : p.username && <span className="shrink-0 text-xs text-ink-3">@{p.username}</span>}
           </li>
         ))}
       </ul>

@@ -1,7 +1,7 @@
 import { useMemo } from 'react';
 import { Button, Field, Input } from '@/components/ui/primitives';
 import * as api from '@/lib/api';
-import { PersonPicker, type PersonSearch } from '@/components/PersonPicker';
+import { PersonPicker, type PersonSearch, type PickedPerson } from '@/components/PersonPicker';
 import { fullName } from '@/lib/utils';
 import type { PersonnelPersonRef } from '../../../shared/types';
 import type { Speaker } from '../../../shared/workflowMessages';
@@ -22,7 +22,7 @@ export function SupervisorPicker({ unitId, exceptId, value, onChange, onType, la
     key: ['supervisor-candidates', unitId, exceptId ?? null],
     load: async (q) => {
       const r = await api.supervisorCandidates(unitId, q, exceptId);
-      return { people: r.results.map((p): Candidate => ({ id: p.id, username: '', name: fullName(p), rank: p.rank_abbr, person: p })), more: r.more };
+      return { people: r.results.map(({ unit, ...p }): Candidate => ({ id: p.id, username: '', name: fullName(p), rank: p.rank_abbr, detail: unit ?? undefined, person: p })), more: r.more };
     },
     minLength: 2,
     none: 'Nobody in this command by that name.',
@@ -43,5 +43,5 @@ export function SupervisorPicker({ unitId, exceptId, value, onChange, onType, la
  * reference travels in the row itself, so a search answered again from the query cache, after the dialog was closed and
  * opened, still says who each name is.
  */
-type Candidate = Speaker & { person: PersonnelPersonRef };
+type Candidate = PickedPerson & { person: PersonnelPersonRef };
 const isCandidate = (p: Speaker): p is Candidate => 'person' in p;

@@ -722,3 +722,20 @@ test('a change made from a form opened before someone else changed the same fiel
   assert.deepEqual([member(delta.id, 'G8')!.billet_id, member(delta.id, 'G8')!.assignment_end], [billetId, null], 'refused whole');
   assert.deepEqual((await put(manager.token, path, { billet_id: billetId, was: typed })).body.changed, []);
 });
+
+test('two Marines of one name and rank are told apart in the supervisor search by their unit', async () => {
+  const [bud, dsb] = ['BUD', 'DSB'].map((s) => db().prepare('SELECT id FROM units WHERE short_name = ?').pluck().get(s) as string);
+  const one = await app.register('twinone', { first_name: 'Alex', last_name: 'Twinning', rank_id: 'Sgt' });
+  const two = await app.register('twintwo', { first_name: 'Alex', last_name: 'Twinning', rank_id: 'Sgt' });
+  await enroll(app, op.token, bud, one.id);
+  await enroll(app, op.token, dsb, two.id);
+  const found = await get(op.token, '/api/org/units/G8/supervisor-candidates?q=twinn');
+  assert.equal(found.status, 200, JSON.stringify(found.body));
+  // Both read "Sgt Alex Twinning" and nothing more, so whichever was chosen was a guess.
+  const rows = found.body.results.map((p: any) => [p.id, p.rank_abbr, p.first_name, p.last_name, p.unit]);
+  assert.deepEqual(rows.sort(), [[one.id, 'Sgt', 'Alex', 'Twinning', 'BUD'], [two.id, 'Sgt', 'Alex', 'Twinning', 'DSB']].sort());
+  // Someone in two of the units the reader manages is named by their own (primary) unit.
+  await enroll(app, op.token, dsb, one.id);
+  const again = await get(op.token, '/api/org/units/G8/supervisor-candidates?q=twinn');
+  assert.equal(again.body.results.find((p: any) => p.id === one.id).unit, 'BUD');
+});

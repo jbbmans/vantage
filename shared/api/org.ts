@@ -105,4 +105,5 @@ export interface UnitDashboard {
 export interface MembershipSaved { ok: true; changed: string[] }
 export interface ResponsibilityAdded { id: string }
 /** Who may be named someone's supervisor in a unit, matching a search; `more` when the search stopped at its limit. */
-export interface SupervisorCandidates { results: PersonnelPersonRef[]; more: boolean }
+/** `unit`: the unit the reader sees the person in (their own first), so two of one name and rank can be told apart. */
+export interface SupervisorCandidates { results: Array<PersonnelPersonRef & { unit: string | null }>; more: boolean }
