@@ -60,7 +60,7 @@ descriptors (its Figure 1-2) were not available as text, so the writer does not 
    - Money sits next to the count it belongs to, in one word per kind of dollars ("totaling", "obligating", ", saving", "covering", "valued at"; a command's own value types by whether they sum), never the opening verb again ("Obligated 12 MIPRs totaling"), and is never repeated if the title or the outcome already states it. "Funds" or "money" after a money verb becomes the amount ("Obligated $45,000 for the range upgrade").
    - An outcome joins by what it is: a grade "with a 3.8 GPA", something the Marine did as a participle (", cutting the weekly review to 1 hour", ", identifying 4 errors and replacing the pages"), a measure ", resulting in 100% mission readiness", anything else after a semicolon, in lower case.
    - FITREP Section C writes its shorthand: short dollars of $10K or more, typed ones included ("$48.3K", "$1M" for $999,960), a measure after a semicolon, "supporting" for "in support of".
-   - Text is plain ASCII, so it pastes into any form. A sign takes the plain form the other PDFs print (`shared/plainForms.ts`: "22→3" is "22->3", a non-breaking hyphen is a hyphen), a tab is a space, and any other character that goes leaves a space between the letters or digits it stood between, so two figures are never read as one.
+   - Text is plain ASCII, so it pastes into any form. A sign takes the plain form the other PDFs print (`shared/plainForms.ts`: "22→3" is "22->3", a non-breaking hyphen is a hyphen), a euro, pound or plus-minus sign before a figure is typed out ("€1,200" is "EUR 1,200", "±5%" is "+/-5%"), a tab is a space, and any other character that goes leaves a space between the letters or digits it stood between, so two figures are never read as one.
    - A seed picks one of two whole sets of wording, so "Another wording" never changes a fact and never mixes words within a text.
 7. **Review** (`review.ts`, on the one scale in `grade.ts`, [ADR-0045](../engineering/ADR/0045-one-grade-for-written-input.md)). A 100-point grade:
    - areas covered: 25;
@@ -201,7 +201,8 @@ the entries the figure comes from (`ledgerOf`). The studio shows the list beside
   is a figure where it counts something: a plural noun follows it ("2000 rounds", "by 1200 documents"), or it is one
   end of a range of counts ("from 1200 to 300", "from 1200 to 1000 documents", "between 1200 and 300"). The hour of a
   time of day is not hours counted ("at 1600 hours", "0800 to 1600 hours"); "by 1200 hours" may be either, and is read
-  as a figure.
+  as a figure. A number names a thing only on the line of the word before it, with no sentence ending between them:
+  after "Closed the lot." the "3" of "3 audits passed" is a figure, and "Bldg. 601" and "Dec. 11" are names.
 - **It is supported** when an entry states it (its quantity, its dollars, its people, or a figure in its own words);
   when the writer wrote it in a sentence of its own, which names the entries it added up; when entries of one kind add
   up to it (the same unit, or the same kind of dollars: all of them, one area's, or one verb's); or when it is one of

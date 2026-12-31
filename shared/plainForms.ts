@@ -20,3 +20,10 @@ export const NO_ROOM = String.raw`\u200b-\u200d\u2060\ufeff`;
  * evaluation text reads these: it is pasted into forms that take plain characters alone.
  */
 export const TYPED_LETTERS: Record<string, string> = { ß: 'ss', æ: 'ae', Æ: 'AE', ø: 'o', Ø: 'O', œ: 'oe', Œ: 'OE', ð: 'd', Ð: 'D', þ: 'th', Þ: 'Th' };
+
+/**
+ * Signs before a figure that the PDF fonts draw as themselves and plain typing does not hold, by what is typed for
+ * them. Only the evaluation text reads these: without its sign an amount in euros reads as a bare count, and a
+ * tolerance as an amount.
+ */
+export const TYPED_SIGNS: Record<string, string> = { '\u20ac': 'EUR ', '\u00a3': 'GBP ', '\u00b1': '+/-' };

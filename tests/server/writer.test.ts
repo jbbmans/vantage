@@ -104,6 +104,17 @@ test('a sentence comes out finished: plain characters, one space, punctuation wh
 
 const corpus = WRITER_CORPUS;
 
+test('a sign before a figure keeps its meaning in the evaluation text: an amount in euros or pounds, a tolerance', () => {
+  // "\u20ac1,200" read "1,200", a bare count, and "\u00b1$500" read "$500", an amount.
+  assert.equal(plain('saved \u20ac1,200 and \u00a340 within \u00b1$500, \u00b15%'), 'saved EUR 1,200 and GBP 40 within +/-$500, +/-5%');
+  assert.equal(plain('\u20ac 1,200'), 'EUR 1,200');
+  assert.equal(plain(plain('\u20ac1,200 \u00b15')), plain('\u20ac1,200 \u00b15'));
+  const w = composeNarrative([{ id: 'a', title: 'Reconciled 14 hotel folios', eval_area: M, quantity: 14, unit_label: 'folios', result: 'recovered \u20ac1,200 for the detachment', date: '2026-11-21' }] as never, { limit: 1000, spellOut: false });
+  assert.equal(w.text, 'MISSION: Reconciled 14 hotel folios, recovering EUR 1,200 for the detachment.');
+  // The PDF fonts draw these signs as themselves, so the other PDFs keep them.
+  assert.equal(pdfText('\u20ac1,200 \u00a340 \u00b15'), '\u20ac1,200 \u00a340 \u00b15');
+});
+
 test('a character that sets words or figures apart is never dropped to nothing: an arrow, a tab, a special hyphen, a multiplication sign', () => {
   // A sign reads as the other PDFs print it. "22→3" was "223", and the figures list vouched for 223.
   assert.equal(plain('cut late vouchers from 22\u21923 a week'), 'cut late vouchers from 22->3 a week');

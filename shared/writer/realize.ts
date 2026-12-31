@@ -4,7 +4,7 @@ import { clauseOf, type Fact } from './facts.ts';
 import { figuresIn } from './ledger.ts';
 import { shortMoney } from './score.ts';
 import { GLOSSARY, NOT_VERBS, NUMBER_WORDS, VERB_FORMS, gerundOf, type VerbEntry } from './lexicon.ts';
-import { NO_ROOM, PLAIN_FORMS, TYPED_LETTERS, WIDE_SPACES } from '../plainForms.ts';
+import { NO_ROOM, PLAIN_FORMS, TYPED_LETTERS, TYPED_SIGNS, WIDE_SPACES } from '../plainForms.ts';
 
 export type Density = 'full' | 'compact';
 /** "bullets" is the form MCO 1616.1 Appendix E shows: a dash, a past-tense verb, the count and context, then the result. */
@@ -277,7 +277,7 @@ export function statesAmount(text: string, amount: number): boolean {
 
 const has = (text: string, part: string) => text.toLowerCase().includes(part.toLowerCase());
 
-const FORMS: Record<string, string> = { ...PLAIN_FORMS, ...TYPED_LETTERS };
+const FORMS: Record<string, string> = { ...PLAIN_FORMS, ...TYPED_LETTERS, ...TYPED_SIGNS };
 const HAS_FORM = new RegExp(`[${Object.keys(FORMS).join('')}]`, 'g');
 const SPACES = new RegExp(`[\\t\\u00a0${WIDE_SPACES}]`, 'g');
 const TAKES_NO_ROOM = new RegExp(`[\\u00ad${NO_ROOM}]`, 'g');
