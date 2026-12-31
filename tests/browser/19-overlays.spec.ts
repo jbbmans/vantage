@@ -80,9 +80,15 @@ test('on a very short screen a form scrolls with its buttons, so its fields have
   const scrolls = form.locator('[tabindex="0"]').filter({ has: page.locator('footer') });
   await expect(scrolls).toHaveCount(1);
   await scrolls.focus();
-  await page.keyboard.press('Home');
+  // The browser lets go of a key that comes while the scroll before it is still running, so each is let run out first.
+  const scrolledBy = async (key: 'Home' | 'End') => {
+    await scrolls.evaluate((el) => { delete el.dataset.rested; el.addEventListener('scrollend', () => { el.dataset.rested = 'yes'; }, { once: true }); });
+    await page.keyboard.press(key);
+    await expect(scrolls).toHaveAttribute('data-rested', 'yes');
+  };
+  await scrolledBy('Home');
   await expect(stops[0]).toBeInViewport({ ratio: 0.99 });
-  await page.keyboard.press('End');
+  await scrolledBy('End');
   await expect(stops[3]).toBeInViewport({ ratio: 0.99 });
 
   await page.keyboard.press('Escape');

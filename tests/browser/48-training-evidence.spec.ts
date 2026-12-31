@@ -419,19 +419,17 @@ test('whoever reads a unit’s shared records opens a Marine’s training eviden
   await existing.getByRole('button', { name: 'Edit details of sergeants-course.pdf' }).click();
   const details = open.getByRole('group', { name: 'Details of sergeants-course.pdf' });
   await details.getByLabel('Description').fill('Completion certificate, verified against the roster');
-  // The page behind is read again after a change. When that read fails, the training stays open as it was.
+  // The page behind is read again after a change. When that read fails, the page and the open training stay as they were.
   const memberRead = `**/api/org/team/${marineId}`;
   await lead.page.route(memberRead, (route) => route.fulfill({ status: 500, contentType: 'application/json', body: JSON.stringify({ error: 'Something went wrong.' }) }));
   const failed = lead.page.waitForResponse((r) => r.url().endsWith(`/api/org/team/${marineId}`) && r.status() === 500);
   await details.getByRole('button', { name: 'Save details' }).click();
   await toast(lead.page, 'Details saved.');
   await failed;
-  // The page behind has nothing to list, and the open training is not taken for one that was un-shared.
-  const behind = lead.page.locator('li').filter({ hasText: `Sergeants Course ${tag}` });
-  await expect(behind).toHaveCount(0);
-  await expect(lead.page.getByText('This Marine’s records could not load')).toBeVisible();
-  await expect(open).toBeVisible();
   await expect(existing).toContainText('Completion certificate, verified against the roster');
+  await expect(open, 'the open training is not taken for one that was un-shared').toBeVisible();
+  await expect(lead.page.locator('li').filter({ hasText: `Sergeants Course ${tag}` }), 'the page behind still lists it').toHaveCount(1);
+  await expect(lead.page.getByText('This Marine’s records could not load')).toHaveCount(0);
   // The Marine takes the training back while the leader has it open. Read again when the leader comes back to the
   // page, the page no longer lists it, and what was open closes with it.
   const share = async (data: Record<string, unknown>) => {
