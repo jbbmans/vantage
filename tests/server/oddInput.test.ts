@@ -128,7 +128,10 @@ test('a unit or a person nobody knows is refused in words wherever something is 
     const op = await app.setupOperator();
     const send = (method: string, path: string, body: unknown) => app.call(method, path, { token: op.token, body });
     const date = today();
+    const entry = await send('POST', '/api/records/activities', { title: 'Reconciled the account', date });
     for (const unit_id of ['no-such-unit', '__proto__', 'G8\u0000']) {
+      const moved = await send('PUT', `/api/records/activities/${entry.body.id}`, { unit_id });
+      assert.deepEqual([moved.status, moved.body.fieldErrors], [400, { unit_id: 'No such unit.' }], `moving one: ${moved.text}`);
       for (const [path, body] of [
         ['/api/correspondence/contacts', { name: 'Example Vendor', visibility: 'private' }],
         ['/api/correspondence/threads', { subject: 'Synthetic thread', visibility: 'private' }],

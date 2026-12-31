@@ -621,7 +621,7 @@ export function updateRecord<T extends RecordTable>(ctx: AppContext, user: Sessi
   if (mayLeaveInstance(ctx, row.unit_id, finalUnit)) assertCarriesNothingAcross(ctx, table, row, finalUnit);
   if (scopeChanged) assertFilesMayFollow(ctx, table, row, finalUnit);
   if (finalVisibility === 'unit' && !finalUnit) throw badRequest('Choose a unit before sharing this record.', { fieldErrors: { unit_id: 'Required to share.' } });
-  if (finalUnit && finalUnit !== row.unit_id && !ctx.db.prepare('SELECT 1 FROM units WHERE id = ? AND active = 1').get(finalUnit)) throw badRequest('No such unit.');
+  if (finalUnit && finalUnit !== row.unit_id && !ctx.db.prepare('SELECT 1 FROM units WHERE id = ? AND active = 1').get(finalUnit)) throw badRequest('No such unit.', { fieldErrors: { unit_id: 'No such unit.' } });
   if (scopeChanged && !placeable(scope, table, finalVisibility, finalUnit)) throw placementRefused(table);
   if (table === 'goals' && (data.measure_scope ?? row.measure_scope) === 'unit' && ['measure_scope', 'unit_id', 'filters', 'metric_id'].some((k) => data[k] !== undefined)) unitMeasureAllowed(scope, finalUnit);
   if (spec.assignee && finalVisibility !== 'unit') { const who = (data.assignee_id as string | null | undefined) ?? (row.assignee_id as string | null); if (who && who !== user.id) data.assignee_id = null; }
