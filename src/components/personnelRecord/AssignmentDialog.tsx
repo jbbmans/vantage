@@ -14,7 +14,7 @@ export function AssignmentDialog({ target, onClose, onSaved }: { target: Assignm
   const {
     toast, listId, billet, setBillet, setPicked, start, setStart, end, setEnd, supervisor, setSupervisor, checkedIn, setCheckedIn, reason, setReason, errors, busy,
     savedRef, lost, setLost, leaving, setLeaving, discarding, setDiscarding, inPlace, setInPlace, fill, options, matches, listed, resumed, blocked, close, askToClose,
-    saveDraft, discardDraft, save, drift, base, moved,
+    saveDraft, discardDraft, save, drift, base, moved, setTyped, supervisorError,
   } = useAssignmentDialog(target, onClose, onSaved);
   // Save is at the foot of the form and this note at its head, which on a phone is off the screen.
   const movedNote = useRef<HTMLDivElement | null>(null);
@@ -56,7 +56,7 @@ export function AssignmentDialog({ target, onClose, onSaved }: { target: Assignm
         )}
         <Field label="Assignment start" error={errors.assignment_start}><Input type="date" value={start} onChange={(e) => setStart(e.target.value)} /></Field>
         <Field label="Assignment end" error={errors.assignment_end} hint="When the assignment is due to end"><Input type="date" value={end} min={start || undefined} onChange={(e) => setEnd(e.target.value)} /></Field>
-        <div className="sm:col-span-2"><SupervisorPicker unitId={target?.assignment.unit_id || ''} exceptId={target?.userId} value={supervisor} onChange={setSupervisor} error={errors.supervisor_id} /></div>
+        <div className="sm:col-span-2"><SupervisorPicker unitId={target?.assignment.unit_id || ''} exceptId={target?.userId} value={supervisor} onChange={setSupervisor} onType={setTyped} error={supervisorError} /></div>
         <Field label="Checked in" error={errors.checked_in_on} hint="The day they reported to this command"><Input type="date" value={checkedIn} onChange={(e) => setCheckedIn(e.target.value)} /></Field>
         <Field label="Why (optional)" error={errors.reason} hint="Kept with the change in their history"><Input maxLength={200} value={reason} onChange={(e) => setReason(e.target.value)} placeholder="PCS orders" /></Field>
       </div>

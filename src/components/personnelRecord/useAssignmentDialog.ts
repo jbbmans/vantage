@@ -11,6 +11,7 @@ import type { AssignmentDraftPayload } from '../../../shared/drafts';
 import type { AssignmentPresent, PersonnelPersonRef } from '../../../shared/types';
 import { movedFields, seenBefore, withPresent, type MovedField } from './movedFields';
 import { savedSentence } from './savedSentence';
+import { NAME_NOT_CHOSEN } from './SupervisorPicker';
 
 const DRIFT_WORDS: Record<string, string> = { billet: 'billet', billet_id: 'billet', assignment_start: 'assignment start', assignment_end: 'assignment end', supervisor_id: 'supervisor', checked_in_on: 'check-in date', primary: 'primary unit' };
 
@@ -22,6 +23,9 @@ export function useAssignmentDialog(target: AssignmentTarget | null, onClose: ()
   const [picked, setPicked] = useState<string | null>(null);
   const [start, setStart] = useState(''); const [end, setEnd] = useState('');
   const [supervisor, setSupervisor] = useState<PersonnelPersonRef | null>(null);
+  // A name typed in the supervisor field and never chosen from its list: saved so, the Marine would answer to nobody.
+  const [typed, setTyped] = useState(''); const [unchosen, setUnchosen] = useState(false);
+  const leftUnchosen = () => { const left = !supervisor && Boolean(typed.trim()); setUnchosen(left); return left; };
   const [checkedIn, setCheckedIn] = useState('');
   const [reason, setReason] = useState('');
   const [errors, setErrors] = useState<Record<string, string>>({});
@@ -58,7 +62,7 @@ export function useAssignmentDialog(target: AssignmentTarget | null, onClose: ()
     fill(target, p?.changes, p?.supervisor_label);
     setBase(target); setMoved([]);
     savedRef.current = saved ? { id: saved.id, version: saved.version } : null;
-    setErrors({}); setLost(null); setLeaving(false); setInPlace(false);
+    setErrors({}); setLost(null); setLeaving(false); setInPlace(false); setTyped(''); setUnchosen(false);
   }, [target]);
   const options = useMemo(() => (target?.billets || []).filter((b) => !b.unit_id || b.unit_id === target?.assignment.unit_id), [target]);
   // A title that is on the unit's list fills that billet; anything else is kept as typed, off the list. The command's list
@@ -89,6 +93,7 @@ export function useAssignmentDialog(target: AssignmentTarget | null, onClose: ()
   const askToClose = () => { if (busy) return; if (dirty) setLeaving(true); else close(); };
   const saveDraft = async () => {
     if (!target) return;
+    if (leftUnchosen()) { setLeaving(false); return; }
     const payload = changes();
     if (!Object.keys(payload).length) { toast.info('Change something before saving it as a draft.'); setLeaving(false); return; }
     if (reason.trim()) payload.reason = reason.trim();
@@ -129,7 +134,7 @@ export function useAssignmentDialog(target: AssignmentTarget | null, onClose: ()
     close();
   };
   const save = async (withDraft = true) => {
-    if (!target || !base) return;
+    if (!target || !base || leftUnchosen()) return;
     const a = target.assignment;
     const payload = changes();
     if (!Object.keys(payload).length) {
@@ -174,6 +179,7 @@ export function useAssignmentDialog(target: AssignmentTarget | null, onClose: ()
   return {
     toast, listId, billet, setBillet, setPicked, start, setStart, end, setEnd, supervisor, setSupervisor, checkedIn, setCheckedIn, reason, setReason, errors, busy,
     savedRef, lost, setLost, leaving, setLeaving, discarding, setDiscarding, inPlace, setInPlace, fill, options, matches, listed, resumed, blocked, close, askToClose,
-    saveDraft, discardDraft, save, drift, base, moved,
+    saveDraft, discardDraft, save, drift, base, moved, setTyped,
+    supervisorError: unchosen && !supervisor && typed.trim() ? NAME_NOT_CHOSEN : errors.supervisor_id,
   };
 }

@@ -16,7 +16,7 @@ import { ResponsibilityDialog } from './personnelRecord/ResponsibilityDialog';
 import { RecordsPanel } from './personnelRecord/RecordsPanel';
 
 export { savedSentence } from './personnelRecord/savedSentence';
-export { SupervisorPicker } from './personnelRecord/SupervisorPicker';
+export { NAME_NOT_CHOSEN, SupervisorPicker } from './personnelRecord/SupervisorPicker';
 export { AssignmentDialog, ResponsibilityDialog };
 
 /** Plain words for why a membership period began or ended (server/services/membership.ts). */

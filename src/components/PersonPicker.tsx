@@ -25,13 +25,25 @@ export interface PersonSearch {
 }
 
 /**
+ * A dialog closes on Escape before the field hears it (Radix listens on the document, capturing). While Escape still
+ * has something to do in the field (the field says so in data-escape), mark it handled first, so the dialog stays open.
+ */
+function useEscapeFirst(input: React.MutableRefObject<HTMLInputElement | null>) {
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape' && e.target === input.current && input.current?.dataset.escape) e.preventDefault(); };
+    window.addEventListener('keydown', onKey, true);
+    return () => window.removeEventListener('keydown', onKey, true);
+  }, [input]);
+}
+
+/**
  * Choosing one person (ADR-0031): an ARIA 1.2 combobox over the people the server offers, by rank and name (never the
  * whole service). On a record or a case they are its own people (`host`); elsewhere a `search` finds them. Typing looks
  * them up after a pause, and a polite status says how many there are; Down opens the list and moves through it, Enter
  * chooses, Escape closes the list, then clears what was typed, then cancels. The list is part of the page, not a
  * floating layer, so it is never cut off inside a dialog.
  */
-export function PersonPicker({ host, kind, search, label, hideLabel = false, hint, error, onChoose, onCancel, autoFocus = false, placeholder = 'Type a name', inputRef, className }: ({
+export function PersonPicker({ host, kind, search, label, hideLabel = false, hint, error, onChoose, onType, onCancel, autoFocus = false, placeholder = 'Type a name', inputRef, className }: ({
   host: api.DiscussionHost;
   /** What they are to be asked, when they are asked something: the server offers only those who may be asked it. */
   kind?: RequestKind;
@@ -43,6 +55,8 @@ export function PersonPicker({ host, kind, search, label, hideLabel = false, hin
   hint?: string;
   error?: string | null;
   onChoose: (person: Speaker) => void;
+  /** What stands typed in the field with nobody chosen, each time it changes: a form that saves "nobody" can tell a name left unchosen from an empty field. */
+  onType?: (text: string) => void;
   /** Escape with nothing typed and the list closed: the caller puts the picker away. */
   onCancel?: () => void;
   autoFocus?: boolean;
@@ -59,7 +73,8 @@ export function PersonPicker({ host, kind, search, label, hideLabel = false, hin
   const statusId = `${uid}-status`;
   const errorId = `${uid}-error`;
   const input = useRef<HTMLInputElement | null>(null);
-  const [text, setText] = useState('');
+  const [text, setTyped] = useState('');
+  const setText = (to: string) => { setTyped(to); onType?.(to); };
   const [query, setQuery] = useState('');
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(-1);
@@ -90,13 +105,7 @@ export function PersonPicker({ host, kind, search, label, hideLabel = false, hin
 
   useEffect(() => { setActive(-1); }, [people.data]);
 
-  // A dialog closes on Escape before the field hears it (Radix listens on the document, capturing). While Escape still
-  // has something to do here (the field says so in data-escape), mark it handled first, so the dialog stays open.
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape' && e.target === input.current && input.current?.dataset.escape) e.preventDefault(); };
-    window.addEventListener('keydown', onKey, true);
-    return () => window.removeEventListener('keydown', onKey, true);
-  }, []);
+  useEscapeFirst(input);
 
   // A press that takes focus from the field, such as a dialog's Cancel, ends before the list folds away: folding it at once
   // would shrink the dialog under the pointer.

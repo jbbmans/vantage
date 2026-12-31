@@ -443,6 +443,63 @@ test('a supervisor offered again from the search already made, once the dialog i
   await expect(page.getByRole('list', { name: /Leadership chain/ })).toContainText(lastSup);
 });
 
+test('a supervisor’s name typed and never chosen from the list is not saved as no supervisor, for one Marine or for several', async ({ page, browser }) => {
+  test.setTimeout(90_000);
+  await loginAs(page, OPERATOR.username);
+  const last = `Quill${unique('')}`;
+  const marine = await marineInG8(page, browser, last);
+  const me = await (await page.request.get('/api/me')).json();
+  const set = await page.request.put(`/api/org/units/G8/members/${marine.id}`, { headers: H, data: { supervisor_id: me.user.id } });
+  expect(set.ok(), await set.text()).toBeTruthy();
+  const sent: string[] = [];
+  page.on('request', (r) => { if (r.method() !== 'GET' && /\/api\/org\/units\/G8\/(members|personnel)/.test(r.url())) sent.push(`${r.method()} ${new URL(r.url()).pathname}`); });
+  const notChosen = 'Choose a name from the list, or clear what you typed. A name that is only typed is not saved.';
+
+  // One Marine: their supervisor is cleared to name another, whose name is typed and never chosen.
+  await page.goto(`/team/${marine.id}`);
+  await page.getByRole('button', { name: `Change ${last}’s assignment in G8` }).click();
+  const dialog = page.getByRole('dialog', { name: /billet and assignment/ });
+  await expect(dialog.getByLabel('Supervisor')).toHaveValue(/Bolger/);
+  await dialog.getByRole('button', { name: 'Clear the supervisor' }).click();
+  const supervisor = dialog.getByRole('combobox', { name: 'Supervisor' });
+  await supervisor.fill('Bolge');
+  await expect(dialog.getByRole('option', { name: /Bolger/ })).toBeVisible();
+  await dialog.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(dialog.getByRole('alert').filter({ hasText: notChosen })).toBeVisible();
+  await expect(supervisor).toHaveAttribute('aria-invalid', 'true');
+  expect(sent, 'nothing was saved').toEqual([]);
+  // Chosen from the list, it is who they answer to already: the message goes, and there is nothing to change.
+  await supervisor.click();
+  await dialog.getByRole('option', { name: /Bolger/ }).click();
+  await expect(dialog.getByText(notChosen)).toHaveCount(0);
+  await dialog.getByRole('button', { name: 'Save', exact: true }).click();
+  await toast(page, 'Nothing changed.');
+  await expect(page.getByRole('list', { name: /Leadership chain/ })).toContainText('Bolger');
+  expect(sent, 'nothing was saved').toEqual([]);
+
+  // Several Marines: the same typed name is not previewed or applied as clearing their supervisor.
+  await page.goto('/team/roster?unit=G8');
+  await page.getByRole('row').filter({ hasText: last }).getByRole('checkbox', { name: `Select LCpl ${last}` }).check();
+  await page.getByRole('region', { name: 'Selected Marines' }).getByRole('button', { name: 'Change one' }).click();
+  const bulk = page.getByRole('dialog', { name: 'Change 1 Marine' });
+  const next = bulk.getByRole('combobox', { name: 'New supervisor' });
+  await next.fill('Bolge');
+  await expect(bulk.getByRole('option', { name: /Bolger/ })).toBeVisible();
+  await bulk.getByRole('button', { name: 'Preview' }).click();
+  await expect(bulk.getByRole('alert').filter({ hasText: notChosen })).toBeVisible();
+  await expect(bulk.getByRole('region', { name: 'Preview' })).toHaveCount(0);
+  expect(sent, 'nothing was asked').toEqual([]);
+  // With the field cleared, the preview says what leaving it empty does.
+  await next.fill('');
+  await expect(bulk.getByText(notChosen)).toHaveCount(0);
+  await bulk.getByRole('button', { name: 'Preview' }).click();
+  await expect(bulk.getByRole('region', { name: 'Preview' })).toContainText('Would clear the supervisor.');
+  await bulk.getByRole('button', { name: 'Cancel' }).click();
+  expect(sent.filter((x) => !x.endsWith('/personnel/bulk')), 'only previews were asked').toEqual([]);
+  await page.goto(`/team/${marine.id}`);
+  await expect(page.getByRole('list', { name: /Leadership chain/ })).toContainText('Bolger');
+});
+
 test('a name the enroll search offers again from what it already found, after the roster was left and opened, is the one enrolled', async ({ page, browser }) => {
   test.setTimeout(90_000);
   await loginAs(page, OPERATOR.username);

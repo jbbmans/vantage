@@ -6,11 +6,18 @@ import { fullName } from '@/lib/utils';
 import type { PersonnelPersonRef } from '../../../shared/types';
 import type { Speaker } from '../../../shared/workflowMessages';
 
+/** Said when a form is sent with a name typed and nobody chosen: saved so, it would leave the Marine answering to nobody. */
+export const NAME_NOT_CHOSEN = 'Choose a name from the list, or clear what you typed. A name that is only typed is not saved.';
+
 /**
  * A Marine named by a search of the Unit Instance, for a supervisor. Only another active member the reader can see. The
  * search is the shared picker, so a screen reader hears how many match and that typing more finds the rest.
  */
-export function SupervisorPicker({ unitId, exceptId, value, onChange, label = 'Supervisor', error }: { unitId: string; exceptId?: string; value: PersonnelPersonRef | null; onChange: (p: PersonnelPersonRef | null) => void; label?: string; error?: string | null }) {
+export function SupervisorPicker({ unitId, exceptId, value, onChange, onType, label = 'Supervisor', error }: {
+  unitId: string; exceptId?: string; value: PersonnelPersonRef | null; onChange: (p: PersonnelPersonRef | null) => void;
+  /** What stands typed with nobody chosen: an empty field clears the supervisor, a name left unchosen does not (NAME_NOT_CHOSEN). */
+  onType?: (text: string) => void; label?: string; error?: string | null;
+}) {
   const search = useMemo<PersonSearch>(() => ({
     key: ['supervisor-candidates', unitId, exceptId ?? null],
     load: async (q) => {
@@ -28,7 +35,7 @@ export function SupervisorPicker({ unitId, exceptId, value, onChange, label = 'S
       </div>
     );
   }
-  return <PersonPicker search={search} label={label} hint="Type two letters of their name." placeholder="Name" error={error} onChoose={(p) => onChange(isCandidate(p) ? p.person : null)} />;
+  return <PersonPicker search={search} label={label} hint="Type two letters of their name." placeholder="Name" error={error} onType={onType} onChoose={(p) => onChange(isCandidate(p) ? p.person : null)} />;
 }
 
 /**

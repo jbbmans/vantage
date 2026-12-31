@@ -4,7 +4,7 @@ import { ScrollRegion } from '@/components/common';
 import { Button, Field, Input, Select, Badge } from '@/components/ui/primitives';
 import { Dialog } from '@/components/ui/Dialog';
 import { useToast } from '@/components/ui/toast';
-import { SupervisorPicker } from '@/components/PersonnelRecord';
+import { NAME_NOT_CHOSEN, SupervisorPicker } from '@/components/PersonnelRecord';
 import { usePending } from '@/lib/useAct';
 import * as api from '@/lib/api';
 import type { PersonnelBulkResponse, PersonnelPersonRef, PersonnelRosterResponse, PersonnelRosterRow } from '../../shared/types';
@@ -36,6 +36,9 @@ export default function PersonnelBulkDialog({ open, onOpenChange, unitId, unitLa
   const [action, setAction] = useState<BulkAction>('supervisor');
   const [value, setValue] = useState('');
   const [supervisor, setSupervisor] = useState<PersonnelPersonRef | null>(null);
+  // A name typed in the supervisor field and never chosen from its list: sent so, it would clear every supervisor.
+  const [typed, setTyped] = useState('');
+  const [unchosen, setUnchosen] = useState(false);
   const [reason, setReason] = useState('');
   const [preview, setPreview] = useState<PersonnelBulkResponse | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -43,9 +46,9 @@ export default function PersonnelBulkDialog({ open, onOpenChange, unitId, unitLa
   const [doing, setDoing] = useState<'preview' | 'apply'>('preview');
   const busy = working ? doing : null;
   const asked = useRef(0);
-  useEffect(() => { if (open) { setAction('supervisor'); setValue(''); setSupervisor(null); setReason(''); setPreview(null); setError(null); } }, [open]);
+  useEffect(() => { if (open) { setAction('supervisor'); setValue(''); setSupervisor(null); setTyped(''); setUnchosen(false); setReason(''); setPreview(null); setError(null); } }, [open]);
   // Any change to what would be done asks for a new preview, and one still on its way is of what was asked before.
-  useEffect(() => { asked.current += 1; setPreview(null); setError(null); }, [action, value, supervisor, reason, rows]);
+  useEffect(() => { asked.current += 1; setPreview(null); setError(null); }, [action, value, supervisor, typed, reason, rows]);
   const names = useMemo(() => new Map(rows.map((r) => [r.id, `${r.rank_abbr || ''} ${r.last_name}, ${r.first_name}`.trim()])), [rows]);
   const targets = moveTargets.filter((t) => rows.some((r) => r.assignment.unit_id !== t.id));
   const sent = (): string | null => {
@@ -70,20 +73,22 @@ export default function PersonnelBulkDialog({ open, onOpenChange, unitId, unitLa
       setError(text);
     }
   });
+  const clears = action === 'supervisor' && !supervisor;
+  const ask = (dryRun: boolean) => { const left = clears && Boolean(typed.trim()); setUnchosen(left); if (!left) void run(dryRun); };
   const ready = Boolean(preview && preview.dry_run && !preview.refused);
   const n = rows.length;
-  const describe = (r: PersonnelBulkResponse['results'][number]) => (!r.ok ? r.error || 'Refused.' : r.changed.length ? `Would change the ${[...new Set(r.changed.map((c) => CHANGED[c] || c))].join(' and ')}.` : 'Already so; nothing to change.');
+  const describe = (r: PersonnelBulkResponse['results'][number]) => (!r.ok ? r.error || 'Refused.' : r.changed.length ? (clears ? 'Would clear the supervisor.' : `Would change the ${[...new Set(r.changed.map((c) => CHANGED[c] || c))].join(' and ')}.`) : 'Already so; nothing to change.');
   return (
     <Dialog open={open} onOpenChange={onOpenChange} size="md" title={`Change ${n} ${n === 1 ? 'Marine' : 'Marines'}`}
       description={`In ${unitLabel} and the teams beneath it. Preview first: nothing is changed unless every one of them can be, and each change is in their history and the audit trail.`}
       footer={<>
         <Button variant="ghost" onClick={() => onOpenChange(false)}>Cancel</Button>
-        <Button onClick={() => run(true)} loading={busy === 'preview'}><Eye className="h-4 w-4" />Preview</Button>
-        <Button variant="primary" onClick={() => run(false)} loading={busy === 'apply'} disabled={!ready}>Apply to {n}</Button>
+        <Button onClick={() => ask(true)} loading={busy === 'preview'}><Eye className="h-4 w-4" />Preview</Button>
+        <Button variant="primary" onClick={() => ask(false)} loading={busy === 'apply'} disabled={!ready}>Apply to {n}</Button>
       </>}>
       <div className="space-y-3">
-        <Field label="Change"><Select value={action} onValueChange={(v) => { setAction(v as BulkAction); setValue(''); setSupervisor(null); }} options={targets.length ? ACTIONS : ACTIONS.filter((x) => x.value !== 'move')} /></Field>
-        {action === 'supervisor' && <SupervisorPicker unitId={unitId} value={supervisor} onChange={setSupervisor} label="New supervisor" />}
+        <Field label="Change"><Select value={action} onValueChange={(v) => { setAction(v as BulkAction); setValue(''); setSupervisor(null); setTyped(''); setUnchosen(false); }} options={targets.length ? ACTIONS : ACTIONS.filter((x) => x.value !== 'move')} /></Field>
+        {action === 'supervisor' && <SupervisorPicker unitId={unitId} value={supervisor} onChange={setSupervisor} onType={setTyped} label="New supervisor" error={unchosen && clears && typed.trim() ? NAME_NOT_CHOSEN : null} />}
         {action === 'supervisor' && !supervisor && <p className="text-2xs text-ink-3">Leave it empty to clear their supervisor.</p>}
         {DATES.has(action) && <Field label="Date" hint="Leave it empty to clear it."><Input type="date" value={value} onChange={(e) => setValue(e.target.value)} /></Field>}
         {action === 'billet' && <Field label="Billet" hint={billets.length ? 'A billet listed for each Marine’s unit, or for every unit.' : 'This command lists no billets yet. The Unit Manager console keeps the list.'}><Select value={value || '__none'} onValueChange={setValue} options={[{ value: '__none', label: 'No billet (clear it)' }, ...billets.map((b) => ({ value: b.id, label: b.code ? `${b.title} (${b.code})` : b.title }))]} /></Field>}
