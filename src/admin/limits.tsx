@@ -5,7 +5,7 @@ import { Badge, Button, EmptyState, Field, Input, Panel, Skeleton, Textarea } fr
 import { ConfirmDialog, Dialog } from '@/components/ui/Dialog';
 import { useToast } from '@/components/ui/toast';
 import { withSudo } from '@/components/SudoDialog';
-import { usePending } from '@/lib/useAct';
+import { emptied, usePending } from '@/lib/useAct';
 import { Table } from '@/components/common';
 import { HistoryDisclosure, HistoryTable, LastChanged, useHistoryRefresh } from '@/components/SettingHistory';
 import { useIdentity } from '@/lib/queries';
@@ -46,12 +46,12 @@ function LimitItem({ row, approvals, editable, me, approvers, approvalHours, cha
   const [draft, setDraft] = useState<string | null>(null);
   const [reason, setReason] = useState('');
   const [error, setError] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
   const [approving, setApproving] = useState<Approval | null>(null);
   const [denying, setDenying] = useState<Approval | null>(null);
   const [note, setNote] = useState('');
   const [denyError, setDenyError] = useState<string | null>(null);
   const [during, refusing] = usePending(Boolean(denying));
+  const [duringMine, busy] = usePending();
   const item = useRef<HTMLLIElement>(null);
   const changeButton = useRef<HTMLButtonElement>(null);
   const wasEditing = useRef(false);
@@ -66,6 +66,7 @@ function LimitItem({ row, approvals, editable, me, approvers, approvalHours, cha
   const next = draft === null ? null : draft.trim() === prefill ? current : fromInput(row.unit, draft);
   const unchanged = next === current;
   const editing = draft !== null;
+  const [duringSave, saving] = usePending(editing);
   // Back to Change once the form closes, or to the limit itself where Change is no longer offered.
   useEffect(() => {
     if (wasEditing.current && !editing) (changeButton.current ?? item.current)?.focus();
@@ -73,17 +74,24 @@ function LimitItem({ row, approvals, editable, me, approvers, approvalHours, cha
   }, [editing]);
   /** Once the page has read the limit again: focus that went with the button pressed goes where it can stay. */
   const refocus = () => { if (!document.activeElement || document.activeElement === document.body) (changeButton.current ?? item.current)?.focus(); };
-  /** Runs one action, and reads the limit again. */
-  const run = async (fn: () => Promise<unknown>, done: string) => {
-    setBusy(true); setError(null);
+  /** Answers, applies or withdraws a request, and reads the limit again. A change being typed on the same limit is left alone. */
+  const answer = async (fn: () => Promise<unknown>, done: string) => {
+    try { await withSudo(fn); toast.success(done); await changed(); requestAnimationFrame(refocus); }
+    catch (e) { toast.error(api.errorText(e)); }
+  };
+  /**
+   * Sends the change typed here. Its answer closes the form it was sent from, unless another value has been typed since; a
+   * security control waits on its approval, so there is no next one to keep.
+   */
+  const run = (fn: () => Promise<unknown>, done: string) => duringSave(async (here) => {
+    setError(null);
     try {
-      await withSudo(fn); toast.success(done); setDraft(null); setReason('');
+      await withSudo(fn); toast.success(done); setReason(emptied(reason));
+      if (here()) setDraft((now) => (row.security || now === draft ? null : now));
       await changed();
       requestAnimationFrame(refocus);
-      return true;
-    } catch (e) { setError(api.errorText(e)); if (draft === null) toast.error(api.errorText(e)); return false; }
-    finally { setBusy(false); }
-  };
+    } catch (e) { if (here()) setError(api.errorText(e)); else toast.error(api.errorText(e)); }
+  });
   const submit = async (follow: boolean) => {
     const value = follow ? null : next;
     if (!follow && value === null) { setError(row.unit === 'bytes' ? 'A size in MB.' : 'A whole number.'); return; }
@@ -101,11 +109,11 @@ function LimitItem({ row, approvals, editable, me, approvers, approvalHours, cha
       catch (e) { if (here()) setDenyError(api.errorText(e)); else toast.error(api.errorText(e)); }
     });
   };
-  const apply = (a: Approval) => run(async () => {
+  const apply = (a: Approval) => duringMine(() => answer(async () => {
     const r = await api.platformSetLimit(row.key, a.value, a.id);
     if (r.sessions) toast.success(`${r.sessions} open session${r.sessions === 1 ? '' : 's'} shortened to match.`);
     return r;
-  }, `${row.label} set to ${shown(row.key, a.value)}.`);
+  }, `${row.label} set to ${shown(row.key, a.value)}.`));
   return (
     <li ref={item} tabIndex={-1} className="py-4 outline-none first:pt-0 last:pb-0" data-limit={row.key}>
       <div className="flex flex-wrap items-start justify-between gap-3">
@@ -134,7 +142,7 @@ function LimitItem({ row, approvals, editable, me, approvers, approvalHours, cha
             {editable && (
               <div className="mt-2 flex flex-wrap gap-2">
                 {mine && a.status === 'approved' && <Button size="sm" variant="primary" loading={busy} onClick={() => void apply(a)}>Apply {shown(row.key, a.value)}</Button>}
-                {mine && <Button size="sm" variant="ghost" disabled={busy} onClick={() => void run(() => api.platformCancelLimit(a.id), 'Request withdrawn.')}>Withdraw the request</Button>}
+                {mine && <Button size="sm" variant="ghost" disabled={busy} onClick={() => void duringMine(() => answer(() => api.platformCancelLimit(a.id), 'Request withdrawn.'))}>Withdraw the request</Button>}
                 {!mine && a.status === 'pending' && <>
                   <Button size="sm" variant="primary" onClick={() => setApproving(a)}><Check className="h-3.5 w-3.5" aria-hidden />Approve</Button>
                   <Button size="sm" variant="ghost" onClick={() => { setNote(''); setDenyError(null); setDenying(a); }}><X className="h-3.5 w-3.5" aria-hidden />Deny</Button>
@@ -162,8 +170,8 @@ function LimitItem({ row, approvals, editable, me, approvers, approvalHours, cha
             </Field>
           )}
           <div className="flex flex-wrap gap-2">
-            <Button type="submit" size="sm" variant="primary" loading={busy} disabled={unchanged || (row.security && reason.trim().length < 10)}>{row.security ? 'Ask for approval' : 'Save'}</Button>
-            {row.set !== null && <Button type="button" size="sm" variant="ghost" disabled={busy || (row.security && reason.trim().length < 10)} onClick={() => void submit(true)}>{row.security ? 'Ask to follow the deployment' : 'Follow the deployment'}</Button>}
+            <Button type="submit" size="sm" variant="primary" loading={saving} disabled={unchanged || (row.security && reason.trim().length < 10)}>{row.security ? 'Ask for approval' : 'Save'}</Button>
+            {row.set !== null && <Button type="button" size="sm" variant="ghost" disabled={saving || (row.security && reason.trim().length < 10)} onClick={() => void submit(true)}>{row.security ? 'Ask to follow the deployment' : 'Follow the deployment'}</Button>}
             <Button type="button" size="sm" variant="ghost" onClick={() => { setDraft(null); setError(null); }}>Cancel</Button>
           </div>
         </form>
@@ -173,7 +181,7 @@ function LimitItem({ row, approvals, editable, me, approvers, approvalHours, cha
       <ConfirmDialog open={Boolean(approving)} onOpenChange={(o) => { if (!o) setApproving(null); }} danger={false} confirmLabel="Approve"
         title={`Approve ${row.label.toLowerCase()} at ${approving ? shown(row.key, approving.value) : ''}?`}
         body={approving ? <><p>{approving.requested_by_name} asked: {approving.reason}</p><p className="mt-2 text-ink-3">They apply it themselves, once, for exactly this value, within {approvalHours} hours of asking. {row.lowering ?? ''}</p></> : null}
-        onConfirm={async () => { if (approving) await run(() => api.platformAnswerLimit(approving.id, true), 'Approved. They can apply it now.'); }} />
+        onConfirm={async () => { if (approving) await answer(() => api.platformAnswerLimit(approving.id, true), 'Approved. They can apply it now.'); }} />
       <Dialog open={Boolean(denying)} onOpenChange={(o) => { if (!o) setDenying(null); }} title="Deny this request?" size="sm"
         footer={<><Button variant="ghost" onClick={() => setDenying(null)}>Cancel</Button><Button variant="danger" loading={refusing} disabled={!note.trim()} onClick={() => void deny()}>Deny</Button></>}>
         <Field label="Why" required hint="the one who asked reads this" error={denyError}><Textarea rows={2} value={note} onChange={(e) => setNote(e.target.value)} maxLength={300} placeholder="Keep it at the command’s policy" /></Field>

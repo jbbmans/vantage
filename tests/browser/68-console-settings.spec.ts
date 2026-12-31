@@ -456,5 +456,34 @@ test('a request about a limit answered late leaves alone the one opened since', 
     await expect(dialog, `${press}: nor does its answer close it`).toBeVisible();
     if (press === 'Deny') await expect(dialog.getByLabel('Why')).toHaveValue('It was raised last week');
   }
+
+  // Nor does an approval close the change begun on the same limit since, or take its reason.
+  waiting = [asked('one', 'Kit Earlier', 20)];
+  await page.reload();
+  const approved = await holdAnswer(page, /\/api\/platform\/limit-approvals\/one\/approve$/, { answered: async (route) => { waiting = []; await route.fulfill({ json: { approval: { ...asked('one', 'Kit Earlier', 20), status: 'approved' } } }); } });
+  const ask = page.getByRole('dialog', { name: 'Approve idle sign-out at' });
+  await request('Kit Earlier').getByRole('button', { name: 'Approve' }).click();
+  await ask.getByRole('button', { name: 'Approve' }).click();
+  await ask.getByRole('button', { name: 'Cancel' }).click();
+  const idle = page.locator('[data-limit="idleMinutes"]');
+  await idle.getByRole('button', { name: 'Change idle sign-out' }).click();
+  await idle.getByLabel('New value, in minutes').fill('17');
+  await idle.getByLabel('Why').fill('Matching the policy given this week');
+  await expect(idle.getByRole('button', { name: 'Ask for approval' })).not.toHaveAttribute('aria-busy', 'true');
+  approved();
+  await expect(request('Kit Earlier')).toHaveCount(0);
+  await expect(idle.getByLabel('New value, in minutes')).toHaveValue('17');
+  await expect(idle.getByLabel('Why')).toHaveValue('Matching the policy given this week');
+
+  // A limit saved leaves alone the value typed since.
+  const largest = page.locator('[data-limit="attachmentMaxBytes"]');
+  const saved = await holdAnswer(page, /\/api\/platform\/limits\/attachmentMaxBytes$/, { method: 'PUT', answered: (route) => route.fulfill({ json: {} }) });
+  await largest.getByRole('button', { name: 'Change largest attachment' }).click();
+  await largest.getByLabel('New value, in MB').fill('1');
+  await largest.getByRole('button', { name: 'Save' }).click();
+  await largest.getByLabel('New value, in MB').fill('2');
+  saved();
+  await toast(page, 'Largest attachment set to 1 MB.');
+  await expect(largest.getByLabel('New value, in MB')).toHaveValue('2');
   await page.unrouteAll({ behavior: 'ignoreErrors' });
 });
