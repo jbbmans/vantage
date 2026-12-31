@@ -64,7 +64,7 @@ export function CitedEntry({ source, citedVersion, onClose }: { source: SourceSn
             ['Citation', r.citation],
             ['Notes', r.notes ? <span className="whitespace-pre-wrap">{r.notes}</span> : null],
           ]} />
-          <p className="mt-3 text-2xs text-ink-3">Updated <DateText value={r.updated_at} /> · version {r.version}{importedWords(r.imported)}</p>
+          <p className="mt-3 break-words text-2xs text-ink-3">Updated <DateText value={r.updated_at} /> · version {r.version}{importedWords(r.imported)}</p>
         </>
       )}
     </Dialog>

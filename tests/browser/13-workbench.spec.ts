@@ -95,7 +95,7 @@ test('the preview names what changed in the words the columns were given', async
   await expect(dialog.getByText(/1 new, 0 updated/)).toBeVisible();
 
   await choose(book('2026-07-31', 'deobligated', 'Second look', 'Supply'));
-  await dialog.getByText('What changed on the 1 updated rows').click();
+  await dialog.getByText('What changed on the 1 updated row', { exact: true }).click();
   const row = dialog.getByRole('listitem').filter({ hasText: reference });
   // A column that was only kept goes by its heading, even one spelled like a field.
   await expect(row).toContainText('Due date, Kind of value, title, Office');

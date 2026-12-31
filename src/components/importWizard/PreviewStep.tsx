@@ -66,7 +66,7 @@ export function PreviewStep({ preview, mapping }: { preview: PreviewResult; mapp
 
       {preview.will_update.length > 0 && (
         <details className="rounded-md border border-line">
-          <summary className="cursor-pointer px-3 py-2 text-sm font-medium text-ink">What changed on the {preview.will_update.length} updated rows</summary>
+          <summary className="cursor-pointer px-3 py-2 text-sm font-medium text-ink">What changed on the {preview.will_update.length} updated {preview.will_update.length === 1 ? 'row' : 'rows'}</summary>
           <ul className="space-y-1 px-3 pb-3 text-xs">
             {preview.will_update.slice(0, 50).map((r) => (
               <li key={r.existing_id} className="border-b border-line py-1">
