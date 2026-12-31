@@ -524,6 +524,28 @@ test('the Report library says when the Marines or the error reports to choose fr
   await expect(page.getByRole('combobox', { name: 'Error report' })).toBeVisible();
 });
 
+test('the Report library does not call saved reports that could not be read none saved', async ({ page }) => {
+  await registerAs(page, unique('saved'));
+  for (const name of ['My entries this year', 'My training this year']) {
+    const made = await page.request.post('/api/report-center/definitions', { headers: H, data: { name, type: name.includes('training') ? 'training' : 'activity', params: { period: 'year' } } });
+    expect(made.ok(), await made.text()).toBeTruthy();
+  }
+  const none = 'Save a report’s choices to run it again in one step.';
+  const saved = (name: string) => page.getByRole('navigation', { name: 'Reports' }).getByRole('button', { name: new RegExp(`^${name}`) });
+  await secondRead(page, {
+    read: '/api/report-center/definitions', failed: 'Saved reports could not load.', never: [none],
+    open: () => page.goto('/reports/library'), right: () => saved('My entries this year'),
+  });
+  // Read once, the list stays when a later read of it fails: it is not emptied, and not called empty.
+  const mend = await failRead(page, '/api/report-center/definitions');
+  const again = page.waitForResponse((r) => r.status() === 500 && r.url().includes('/api/report-center/definitions'));
+  await page.getByRole('button', { name: 'Delete My training this year' }).click();
+  await again;
+  await expect(saved('My entries this year')).toBeVisible();
+  await expect(page.getByText(none)).toHaveCount(0);
+  mend();
+});
+
 test('an entry that can take no more files does not ask for one', async ({ page, browser }) => {
   const lead = await browser.newContext();
   const leader = await lead.newPage();

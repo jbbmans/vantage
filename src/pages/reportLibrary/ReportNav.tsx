@@ -1,6 +1,8 @@
 import type { UseQueryResult } from '@tanstack/react-query';
 import { Trash2 } from 'lucide-react';
 import { Badge, Button, Skeleton } from '@/components/ui/primitives';
+import { PartFailed } from '@/components/Failed';
+import { readFailed } from '@/lib/loadState';
 import { cn } from '@/lib/utils';
 import type * as api from '@/lib/api';
 import { REPORT_GROUPS, REPORT_SPECS, REPORT_TYPES, isReportType, type ReportType } from '../../../shared/reportCatalog';
@@ -27,16 +29,18 @@ export function ReportNav({ type, choose, definitions, open, remove }: {
           </ul>
         </div>
       ))}
-      <SavedReports rows={definitions.data} loading={definitions.isPending} onOpen={open} onDelete={remove} />
+      <SavedReports list={definitions} onOpen={open} onDelete={remove} />
     </nav>
   );
 }
 
-function SavedReports({ rows, loading, onOpen, onDelete }: { rows?: api.ReportDefinitionRow[]; loading: boolean; onOpen: (d: api.ReportDefinitionRow) => void; onDelete: (d: api.ReportDefinitionRow) => void }) {
+/** The saved reports. A read that failed is said and offered again, never shown as none saved; a list read before stays. */
+function SavedReports({ list, onOpen, onDelete }: { list: UseQueryResult<api.ReportDefinitionRow[]>; onOpen: (d: api.ReportDefinitionRow) => void; onDelete: (d: api.ReportDefinitionRow) => void }) {
+  const rows = list.data;
   return (
     <div>
       <h2 className="eyebrow mb-1.5">Saved reports</h2>
-      {loading ? <Skeleton className="h-16" /> : !rows?.length ? <p className="text-xs text-ink-3">Save a report’s choices to run it again in one step. Its records are read fresh each time.</p> : (
+      {list.isPending ? <Skeleton className="h-16" /> : readFailed(list) ? <PartFailed error={list.error} what="Saved reports" retry={() => void list.refetch()} /> : !rows?.length ? <p className="text-xs text-ink-3">Save a report’s choices to run it again in one step. Its records are read fresh each time.</p> : (
         <ul className="space-y-1">
           {rows.map((d) => (
             <li key={d.id} className="flex items-start gap-1 rounded-md border border-line px-2 py-1.5">
