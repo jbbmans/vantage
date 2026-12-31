@@ -216,6 +216,15 @@ test('a Unit Manager starts the duty list, adds training and changes the claim w
   await page.reload();
   await confirmSudoIfAsked(page);
   await expect(page.getByLabel('A claim lapses after')).toHaveValue('48');
+  // A correction typed while a save is on its way is still there to be saved once the answer is in.
+  const corrected = await holdAnswer(page, /\/api\/orgs\/G8\/configuration\/settings$/, { method: 'PATCH' });
+  await hours.fill('60');
+  await save.click();
+  await hours.fill('96');
+  corrected();
+  await expect(save).not.toHaveAttribute('aria-busy', 'true');
+  await expect(hours).toHaveValue('96');
+  await expect(save).toBeEnabled();
   // Back to the default, for the specs that follow.
   const reset = await page.request.patch('/api/orgs/G8/configuration/settings', { headers: H, data: { work: { claimExpiryHours: 72 } } });
   expect(reset.ok(), await reset.text()).toBeTruthy();

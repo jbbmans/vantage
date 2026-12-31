@@ -17,6 +17,9 @@ import { useConfiguration } from './common';
 
 const WORK_SETTINGS = ['claimExpiryHours', 'resolveBySecondPerson', 'reportPeriod'] as const;
 
+/** Lets go of what was typed or chosen once it was taken, and keeps what has been typed or chosen since it was sent. */
+const letGo = <T,>(sent: T) => (now: T) => (now === sent ? null : now);
+
 /** A panel's two ways to keep its change. While one is on its way it says so, and neither takes another press. */
 function SaveOrDraft({ disabled, save, draft }: { disabled: boolean; save: () => Promise<unknown>; draft: () => Promise<unknown> }) {
   const [duringSave, saving] = usePending();
@@ -67,8 +70,8 @@ export function WorkAndReports({ org }: { org: OrgSummary }) {
         <p className="mt-2 text-xs text-ink-3">When nobody touches a claimed document for this long, the claim is released and the document goes back to the queue, so the work does not wait on someone who has moved on. The document history and the audit trail record it.</p>
         {can('org.config') && (
           <SaveOrDraft disabled={!valid || n === data.settings.work.claimExpiryHours}
-            save={() => save({ work: { claimExpiryHours: n } }, 'Saved. The next sweep uses it.', () => setHours(null))}
-            draft={() => draft('claimExpiryHours', n, () => setHours(null))} />
+            save={() => save({ work: { claimExpiryHours: n } }, 'Saved. The next sweep uses it.', () => setHours(letGo(hours)))}
+            draft={() => draft('claimExpiryHours', n, () => setHours(letGo(hours)))} />
         )}
         <DraftNote source={drafts} setting="claimExpiryHours" />
         <LastChanged change={latest.data?.latest.claimExpiryHours} className="mt-3 text-xs text-ink-3" />
@@ -80,8 +83,8 @@ export function WorkAndReports({ org }: { org: OrgSummary }) {
         <p className="mt-2 text-xs text-ink-3">It is on unless you turn it off. Either way, a document resolved by the person who verified it says so on the document, in its history and in the audit trail, and turning this back on does not unsay it. It applies to work a unit shares, not to anyone’s own list.</p>
         {can('org.config') && (
           <SaveOrDraft disabled={shownSecond === data.settings.work.resolveBySecondPerson}
-            save={() => save({ work: { resolveBySecondPerson: shownSecond } }, shownSecond ? 'Saved. A second person resolves from now on.' : 'Saved. The person who verified a document may resolve it, and the document will say so.', () => setSecond(null))}
-            draft={() => draft('resolveBySecondPerson', shownSecond, () => setSecond(null))} />
+            save={() => save({ work: { resolveBySecondPerson: shownSecond } }, shownSecond ? 'Saved. A second person resolves from now on.' : 'Saved. The person who verified a document may resolve it, and the document will say so.', () => setSecond(letGo(second)))}
+            draft={() => draft('resolveBySecondPerson', shownSecond, () => setSecond(letGo(second)))} />
         )}
         <DraftNote source={drafts} setting="resolveBySecondPerson" />
         <LastChanged change={latest.data?.latest.resolveBySecondPerson} className="mt-3 text-xs text-ink-3" />
@@ -92,8 +95,8 @@ export function WorkAndReports({ org }: { org: OrgSummary }) {
         <p className="mt-2 text-xs text-ink-3">For the members whose primary unit is in this Unit Instance, until they choose a period themselves. It decides where a page opens, never what anyone can see.</p>
         {can('org.config') && (
           <SaveOrDraft disabled={shownPeriod === data.settings.reports.defaultPeriod}
-            save={() => save({ reports: { defaultPeriod: shownPeriod } }, 'Saved.', () => setPeriod(null))}
-            draft={() => draft('reportPeriod', shownPeriod, () => setPeriod(null))} />
+            save={() => save({ reports: { defaultPeriod: shownPeriod } }, 'Saved.', () => setPeriod(letGo(period)))}
+            draft={() => draft('reportPeriod', shownPeriod, () => setPeriod(letGo(period)))} />
         )}
         <DraftNote source={drafts} setting="reportPeriod" />
         <LastChanged change={latest.data?.latest.reportPeriod} className="mt-3 text-xs text-ink-3" />
