@@ -94,6 +94,7 @@ test('with browser downloads off, the service archive says why it cannot be expo
     input.dispatchEvent(new Event('change', { bubbles: true }));
   }, (SERVICE_ARCHIVE_MAX_MB + 1) * 1024 * 1024);
   await expect(archive.getByRole('alert')).toContainText(`large.json is larger than ${SERVICE_ARCHIVE_MAX_MB} MB`);
+  await expect(choose, 'said with the control too').toHaveAccessibleDescription(new RegExp(`^large\\.json is larger than ${SERVICE_ARCHIVE_MAX_MB} MB`));
   await expect(archive.getByRole('button', { name: 'Import and replace' })).toBeHidden();
 });
 

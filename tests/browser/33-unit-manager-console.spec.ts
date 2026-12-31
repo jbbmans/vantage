@@ -197,8 +197,17 @@ test('a Unit Manager starts the duty list, adds training and changes the claim w
   await expect(page.getByRole('alert').filter({ hasText: 'Between 4 and 336 hours.' })).toBeVisible();
   await expect(save).toBeDisabled();
   await hours.fill('48');
+  let sent = 0;
+  let release = () => {};
+  const held = new Promise<void>((resolve) => { release = resolve; });
+  await page.route('**/api/orgs/G8/configuration/settings', async (route) => { sent += 1; await held; await route.continue(); });
   await save.click();
+  await expect(save, 'it says it is on its way').toHaveAttribute('aria-busy', 'true');
+  await expect(page.getByRole('button', { name: 'Save as draft' }).first()).toBeDisabled();
+  await save.click({ force: true });
+  release();
   await toast(page, 'Saved. The next sweep uses it.');
+  expect(sent, 'the second press sends nothing').toBe(1);
   await page.reload();
   await confirmSudoIfAsked(page);
   await expect(page.getByLabel('A claim lapses after')).toHaveValue('48');

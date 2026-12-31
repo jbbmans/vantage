@@ -1,6 +1,6 @@
 import { Fragment, useId, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { IdCard, Upload, ShieldAlert, FileSearch, Download, AlertTriangle, Play } from 'lucide-react';
+import { IdCard, Upload, ShieldAlert, FileSearch, Download, AlertTriangle, Play, ChevronDown } from 'lucide-react';
 import { Button, Field, Input, Textarea, Panel, Badge, Skeleton, Stat, EmptyState } from '@/components/ui/primitives';
 import { ConfirmDialog } from '@/components/ui/Dialog';
 import { Failed } from '@/components/Failed';
@@ -11,7 +11,7 @@ import { LegalHolds } from '@/components/retention/Holds';
 import { ScheduleForm, type ScheduleDraft } from '@/components/retention/ScheduleForm';
 import * as api from '@/lib/api';
 import { readFailed } from '@/lib/loadState';
-import { humanize, timeAgo } from '@/lib/utils';
+import { cn, humanize, timeAgo } from '@/lib/utils';
 import { NO_VALUE } from '../../shared/metrics';
 import type { DispositionRunResult, SyncPlanSummary } from '../../shared/api/orgs';
 import type { Inventory, InventoryTable } from '../../shared/privacyInventory';
@@ -377,7 +377,7 @@ export function PrivacyConsole({ demo = false, orgId }: { demo?: boolean; orgId?
               <Fragment key={t.table}>
                 {/* The name's button has no handler of its own: its press, by key or by mouse, reaches the row's, once. */}
                 <tr className="cursor-pointer" onClick={() => setOpen(open === t.table ? null : t.table)}>
-                  <td><button type="button" className="text-left font-medium text-ink" aria-expanded={open === t.table} aria-controls={open === t.table ? detailId : undefined}>{t.table}</button></td>
+                  <td><button type="button" className="flex items-center gap-1.5 text-left font-medium text-ink" aria-expanded={open === t.table} aria-controls={open === t.table ? detailId : undefined}><ChevronDown className={cn('h-3.5 w-3.5 shrink-0 text-ink-3 transition-transform duration-200', open !== t.table && '-rotate-90')} aria-hidden />{t.table}</button></td>
                   <td className="fig text-right text-xs">{t.rows == null ? NO_VALUE : t.rows < 0 ? 'Service-wide' : t.rows.toLocaleString()}</td>
                   <td className="text-xs text-ink-2">{t.purpose || <span className="text-warn">not declared</span>}</td>
                   <td className="text-xs">{t.retention ? `${t.retention.retain_days}d ${t.retention.disposition}${t.retention.enabled ? '' : ' (off)'}` : <span className="text-ink-3">none</span>}</td>

@@ -7,7 +7,7 @@ import { readFailed } from '@/lib/loadState';
 import type { OrgSummary } from '@/lib/tenancy';
 import type { OrgPermission } from '../../../shared/permissions';
 import type { PeriodKey } from '../../../shared/metrics';
-import { useAct } from '@/lib/useAct';
+import { useAct, usePending } from '@/lib/useAct';
 import { Failed, orgHistory, useOrgLatest } from '../sections';
 import { HistoryDisclosure, LastChanged, useHistoryRefresh } from '@/components/SettingHistory';
 import { DraftNote } from '@/components/DraftBar';
@@ -15,6 +15,18 @@ import { orgDraftSource, useDraftsRefresh } from '@/components/SettingDraftBanne
 import { useConfiguration } from './common';
 
 const WORK_SETTINGS = ['claimExpiryHours', 'resolveBySecondPerson', 'reportPeriod'] as const;
+
+/** A panel's two ways to keep its change. While one is on its way it says so, and neither takes another press. */
+function SaveOrDraft({ disabled, save, draft }: { disabled: boolean; save: () => Promise<unknown>; draft: () => Promise<unknown> }) {
+  const [duringSave, saving] = usePending();
+  const [duringDraft, drafting] = usePending();
+  return (
+    <div className="mt-3 flex flex-wrap gap-2">
+      <Button variant="primary" loading={saving} disabled={disabled || drafting} onClick={() => void duringSave(save)}><Save className="h-4 w-4" />Save</Button>
+      <Button loading={drafting} disabled={disabled || saving} onClick={() => void duringDraft(draft)}>Save as draft</Button>
+    </div>
+  );
+}
 
 export function WorkAndReports({ org }: { org: OrgSummary }) {
   const can = (p: OrgPermission) => org.permissions.includes(p);
@@ -48,10 +60,9 @@ export function WorkAndReports({ org }: { org: OrgSummary }) {
         </Field>
         <p className="mt-2 text-xs text-ink-3">When nobody touches a claimed document for this long, the claim is released and the document goes back to the queue, so the work does not wait on someone who has moved on. The document history and the audit trail record it.</p>
         {can('org.config') && (
-          <div className="mt-3 flex flex-wrap gap-2">
-            <Button variant="primary" disabled={!valid || n === data.settings.work.claimExpiryHours} onClick={() => save({ work: { claimExpiryHours: n } }, 'Saved. The next sweep uses it.', () => setHours(null))}><Save className="h-4 w-4" />Save</Button>
-            <Button disabled={!valid || n === data.settings.work.claimExpiryHours} onClick={() => draft('claimExpiryHours', n, () => setHours(null))}>Save as draft</Button>
-          </div>
+          <SaveOrDraft disabled={!valid || n === data.settings.work.claimExpiryHours}
+            save={() => save({ work: { claimExpiryHours: n } }, 'Saved. The next sweep uses it.', () => setHours(null))}
+            draft={() => draft('claimExpiryHours', n, () => setHours(null))} />
         )}
         <DraftNote source={drafts} setting="claimExpiryHours" />
         <LastChanged change={latest.data?.latest.claimExpiryHours} className="mt-3 text-xs text-ink-3" />
@@ -62,10 +73,9 @@ export function WorkAndReports({ org }: { org: OrgSummary }) {
           description="On, whoever verified a document’s outcome cannot also resolve it: another analyst who may resolve work checks it and closes it. Off, the same person may." />
         <p className="mt-2 text-xs text-ink-3">It is on unless you turn it off. Either way, a document resolved by the person who verified it says so on the document, in its history and in the audit trail, and turning this back on does not unsay it. It applies to work a unit shares, not to anyone’s own list.</p>
         {can('org.config') && (
-          <div className="mt-3 flex flex-wrap gap-2">
-            <Button variant="primary" disabled={shownSecond === data.settings.work.resolveBySecondPerson} onClick={() => save({ work: { resolveBySecondPerson: shownSecond } }, shownSecond ? 'Saved. A second person resolves from now on.' : 'Saved. The person who verified a document may resolve it, and the document will say so.', () => setSecond(null))}><Save className="h-4 w-4" />Save</Button>
-            <Button disabled={shownSecond === data.settings.work.resolveBySecondPerson} onClick={() => draft('resolveBySecondPerson', shownSecond, () => setSecond(null))}>Save as draft</Button>
-          </div>
+          <SaveOrDraft disabled={shownSecond === data.settings.work.resolveBySecondPerson}
+            save={() => save({ work: { resolveBySecondPerson: shownSecond } }, shownSecond ? 'Saved. A second person resolves from now on.' : 'Saved. The person who verified a document may resolve it, and the document will say so.', () => setSecond(null))}
+            draft={() => draft('resolveBySecondPerson', shownSecond, () => setSecond(null))} />
         )}
         <DraftNote source={drafts} setting="resolveBySecondPerson" />
         <LastChanged change={latest.data?.latest.resolveBySecondPerson} className="mt-3 text-xs text-ink-3" />
@@ -75,10 +85,9 @@ export function WorkAndReports({ org }: { org: OrgSummary }) {
         <Field label="Default period"><Select value={shownPeriod} disabled={!can('org.config')} onValueChange={(v) => setPeriod(v as PeriodKey)} options={data.catalog.periods.map((p) => ({ value: p.value, label: p.label }))} /></Field>
         <p className="mt-2 text-xs text-ink-3">For the members whose primary unit is in this Unit Instance, until they choose a period themselves. It decides where a page opens, never what anyone can see.</p>
         {can('org.config') && (
-          <div className="mt-3 flex flex-wrap gap-2">
-            <Button variant="primary" disabled={shownPeriod === data.settings.reports.defaultPeriod} onClick={() => save({ reports: { defaultPeriod: shownPeriod } }, 'Saved.', () => setPeriod(null))}><Save className="h-4 w-4" />Save</Button>
-            <Button disabled={shownPeriod === data.settings.reports.defaultPeriod} onClick={() => draft('reportPeriod', shownPeriod, () => setPeriod(null))}>Save as draft</Button>
-          </div>
+          <SaveOrDraft disabled={shownPeriod === data.settings.reports.defaultPeriod}
+            save={() => save({ reports: { defaultPeriod: shownPeriod } }, 'Saved.', () => setPeriod(null))}
+            draft={() => draft('reportPeriod', shownPeriod, () => setPeriod(null))} />
         )}
         <DraftNote source={drafts} setting="reportPeriod" />
         <LastChanged change={latest.data?.latest.reportPeriod} className="mt-3 text-xs text-ink-3" />
