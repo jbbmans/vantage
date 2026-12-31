@@ -143,6 +143,10 @@ type Written = Pick<Sentence, 'text' | 'sources' | 'covers' | 'kind'>;
 /**
  * The ledger of a text against the record it was written from. `written` is the writer's own sentences, those it used
  * and those it left out, so a total the writer added up is credited to the entries it added.
+ *
+ * A figure inside a sentence that stands in the text as the writer wrote it comes from that sentence's entries and no
+ * others, whatever else in the record holds the same number. Only words typed by hand are looked up over the whole
+ * record.
  */
 export function ledgerOf(text: string, facts: readonly Fact[], written: readonly Written[] = [], casework?: CaseWork | null): Ledger {
   const stated = facts.flatMap(statedBy);
@@ -150,7 +154,27 @@ export function ledgerOf(text: string, facts: readonly Fact[], written: readonly
   const wrote = written.flatMap((s) => figuresIn(s.text).map((f) => ({ ...f, sentence: s })));
   const near = (f: Figure, value: number) => Math.abs(f.value - value) <= f.slack + 1e-9;
   const cases = casework ? [casework.researched, casework.verified, casework.resolved].filter((n) => n > 0) : [];
+  // Where each written sentence stands unchanged, those the text uses before those it left out.
+  const standing = written.filter((s) => s.text).flatMap((s) => {
+    const spans: Array<{ at: number; end: number; sentence: Written }> = [];
+    for (let at = text.indexOf(s.text); at !== -1; at = text.indexOf(s.text, at + s.text.length)) spans.push({ at, end: at + s.text.length, sentence: s });
+    return spans;
+  });
+  /** A figure of a standing sentence: an entry of the sentence states it, or its entries add up to it. */
+  const inSentence = (f: Figure, s: Written): LedgerLine => {
+    if (s.kind === 'casework') return { ...f, how: 'casework', sources: [] };
+    const mine = (ids: readonly string[]) => [...new Set(ids)].filter((id) => s.sources.includes(id));
+    const ofSentence = stated.filter((x) => x.sources.some((id) => s.sources.includes(id)));
+    const own = ofSentence.filter((x) => x.kind === f.kind && near(f, x.value));
+    if (own.length) return { ...f, how: 'entry', sources: mine(own.flatMap((x) => x.sources)) };
+    const total = totalsOf(ofSentence).find((t) => t.kind === f.kind && near(f, t.value));
+    if (total) return { ...f, how: 'total', sources: mine(total.sources), of: total.of };
+    // A total of part of a group ("113 of them valued at $2.3M"), or a figure in the writer's words for one entry.
+    return s.sources.length > 1 ? { ...f, how: 'total', sources: s.sources, of: `${s.sources.length} entries` } : { ...f, how: 'entry', sources: s.sources };
+  };
   const lines = figuresIn(text).map((f): LedgerLine => {
+    const here = standing.find((p) => f.at >= p.at && f.at + f.text.length <= p.end);
+    if (here) return inSentence(f, here.sentence);
     const own = stated.filter((s) => s.kind === f.kind && near(f, s.value));
     if (own.length) return { ...f, how: 'entry', sources: [...new Set(own.flatMap((s) => s.sources))] };
     // The writer's own figure, as rounded as the writer wrote it or more: "$48,300" does not pass for its "$48.3K".

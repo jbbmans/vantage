@@ -203,6 +203,10 @@ the entries the figure comes from (`ledgerOf`). The studio shows the list beside
   when the writer wrote it in a sentence of its own, which names the entries it added up; when entries of one kind add
   up to it (the same unit, or the same kind of dollars: all of them, one area's, or one verb's); or when it is one of
   the case-history counts.
+- **Whose figure it is.** A figure inside a sentence that stands in the text as the writer wrote it is credited to
+  that sentence's entries and no others, whatever else in the record holds the same number: the entry of the sentence
+  that states it, or, when none does and its entries add up to it, a total that names them. Only words typed by hand
+  are looked up over the whole record.
 - **Rounding.** A figure is held to its own rounding and no looser: $41,806.12 may be written "$41,806" or "$41.8K",
   and "$41.9K" is another figure. A figure the writer rounded may not be written out as if it were exact.
 - **The PDF.** A hand edit that states a figure nothing supports is refused by both PDFs (409, `unsupported_figures`,

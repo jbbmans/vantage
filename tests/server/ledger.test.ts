@@ -127,3 +127,44 @@ test('a count that could be a year or a time of day is checked when it counts so
   assert.deepEqual(said('In 2026 and through 2027, formed at 0730, secured by 1600 and stood duty from 1200 to 1600, then from 1200 until relieved.'), []);
   assert.deepEqual(said('Since 2024 the section has closed every audit; the 2026 plan was approved by 1500.'), []);
 });
+
+test('a figure in one of the writer’s own sentences names that sentence’s entries, and a sum says that it adds them up', () => {
+  const writtenFrom = (n: number, seed: number, track: 'jepes' | 'fitrep', format: 'paragraph' | 'bullets' = 'paragraph') => {
+    const w = composeNarrative(seededRecord(n, seed) as never, { limit: track === 'fitrep' ? 1232 : 1000, track, seed, format });
+    const spans = w.sentences.map((s) => ({ s, at: w.text.indexOf(s.text) }));
+    const lines = ledgerOf(w.text, w.facts, [...w.sentences, ...w.left]).lines.map((line) => ({ line, sentence: spans.find((p) => p.at >= 0 && line.at >= p.at && line.at < p.at + p.s.text.length)?.s }));
+    return { w, lines };
+  };
+  let figures = 0;
+  for (let seed = 1; seed <= 20; seed += 1) {
+    for (const n of [6, 18, 30, 40]) {
+      for (const track of ['jepes', 'fitrep'] as const) {
+        for (const { line, sentence } of writtenFrom(n, seed, track, seed % 2 ? 'paragraph' : 'bullets').lines) {
+          assert.ok(sentence, `${line.text} stands in a sentence the writer wrote`);
+          if (sentence.kind === 'casework') continue;
+          figures += 1;
+          assert.deepEqual(line.sources.filter((id) => !sentence.sources.includes(id)), [], `“${sentence.text}”: ${line.text} names an entry the sentence does not come from`);
+        }
+      }
+    }
+  }
+  assert.ok(figures > 2500, `${figures} figures checked`);
+
+  const find = (n: number, seed: number, track: 'jepes' | 'fitrep', sentence: string, figure: string) => {
+    const hit = writtenFrom(n, seed, track).lines.find((x) => x.sentence?.text === sentence && x.line.text === figure);
+    assert.ok(hit, `${sentence}: ${figure}`);
+    return [hit.line.how, [...hit.line.sources].sort()];
+  };
+  // Another entry of the record holds the same number: the sentence's own entry is the one named.
+  assert.deepEqual(find(30, 1, 'jepes', 'Helped with 3 inventories, resulting in 14 may PCS.', '3'), ['entry', ['s29']]);
+  // 26 and 123 vehicles: no entry says 149, though "Cleared 149 OCMTs" is in the record.
+  assert.deepEqual(find(30, 5, 'jepes', 'Inspected 149 vehicles, including 26 saving $2M: zero findings.', '149'), ['total', ['s19', 's20']]);
+  assert.deepEqual(find(30, 5, 'jepes', 'Inspected 149 vehicles, including 26 saving $2M: zero findings.', '26')[0], 'entry');
+  // A summary of 195 and 102 MIPRs adds them up; neither entry gives 297.
+  assert.deepEqual(find(30, 15, 'fitrep', 'Processed 297 MIPRs valued at $1.6M.', '297'), ['total', ['s21', 's6']]);
+
+  // Words typed by hand are still looked up over the whole record.
+  const { w } = writtenFrom(30, 5, 'jepes');
+  const typed = ledgerOf(`${w.text} Closed out 149 lines by hand.`, w.facts, [...w.sentences, ...w.left]).lines.at(-1)!;
+  assert.deepEqual([typed.text, typed.how, typed.sources], ['149', 'entry', ['s1']]);
+});
