@@ -54,7 +54,7 @@ import { pruneSessions, sessionCount } from './auth/sessions.ts';
 import { staffWithoutFactor } from './auth/staffFactor.ts';
 import { configureLimits, configureAiLimits, pruneLimiters } from './auth/limiter.ts';
 import { syncMaradmins } from './services/maradmins.ts';
-import { runDigestTick } from './services/digest.ts';
+import { DigestsFailed, runDigestTick } from './services/digest.ts';
 import { now } from './lib/ids.ts';
 import { sweepSpools } from './lib/spool.ts';
 import { purgeDeleted } from './services/records.ts';
@@ -699,7 +699,12 @@ export function scheduledJobs(ctx: AppContext): ScheduledJob[] {
   if (!ctx.config.test) {
     // Each Marine's slot is one local hour. An hourly timer started at boot can step over an hour (after a deploy,
     // or by drift), and that week's digest never goes; the six-day guard keeps the more frequent ticks to one send.
-    jobs.push(job('digest', 'Digest tick', 15 * 60_000, async () => { const r = await runDigestTick(ctx); if (r.sent) console.log(`${now()} digest: sent ${r.sent}`); return `${plural(r.sent, 'digest')} sent${r.skipped ? `: ${r.skipped}` : ''}.`; }));
+    jobs.push(job('digest', 'Digest tick', 15 * 60_000, async () => {
+      const wrote = (sent: number) => { if (sent) console.log(`${now()} digest: sent ${sent}`); };
+      const r = await runDigestTick(ctx).catch((e: unknown) => { if (e instanceof DigestsFailed) wrote(e.sent); throw e; });
+      wrote(r.sent);
+      return `${plural(r.sent, 'digest')} sent${r.skipped ? `: ${r.skipped}` : ''}.`;
+    }));
   }
   // Each Unit Instance's counts and the service's, day by day, for the trend graphs (ADR-0054). The first run after a start
   // fills the last 30 days from the trail.

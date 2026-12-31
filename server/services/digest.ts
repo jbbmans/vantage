@@ -106,19 +106,32 @@ export function composeDigest(ctx: AppContext, user: DigestUser, at = new Date()
 export async function sendDigest(ctx: AppContext, user: DigestUser, actorId: string | null = null) {
   if (!user.email) return { ok: false, error: 'No email on file.' };
   const digest = composeDigest(ctx, user);
+  // The weekly run alone sets the stamp it reads: one a person asked for is not that week's digest. It is set before the
+  // mail goes: a database that takes no writes then sends nothing, and a mail whose log row or entry cannot be written
+  // afterwards is not sent again at the next tick. Where the send itself throws, the mail may have gone, so it stays.
+  const stamp = (at: string | null) => { if (!actorId) ctx.db.prepare('UPDATE users SET digest_last_sent_at = ? WHERE id = ?').run(at, user.id); };
+  stamp(now());
   const result = await ctx.mailer.send({ to: user.email, subject: digest.subject, text: digest.text, html: digest.html, kind: 'digest', userId: user.id, actorId });
-  if (result.ok) {
-    // The weekly run alone sets the stamp it reads: one a person asked for is not that week's digest. The mail has gone,
-    // so the stamp stands by itself: an entry that cannot be written must not send the digest again at the next tick.
-    if (!actorId) ctx.db.prepare('UPDATE users SET digest_last_sent_at = ? WHERE id = ?').run(now(), user.id);
-    audit(ctx, { actor_id: null, action: 'digest_sent', entity: 'user', entity_id: user.id, subject_id: user.id });
-  }
+  if (result.ok) audit(ctx, { actor_id: null, action: 'digest_sent', entity: 'user', entity_id: user.id, subject_id: user.id });
+  else stamp(user.digest_last_sent_at);
   return result;
+}
+
+/** A run in which a digest could not be made, sent or recorded. `sent` is how many went all the same. */
+export class DigestsFailed extends Error {
+  sent: number;
+  constructor(failures: unknown[], due: number, sent: number) {
+    const [first] = failures;
+    const said = first instanceof Error ? first.message : String(first);
+    super(failures.length > 1 ? `${failures.length} of ${due} digests could not be sent. The first: ${said}` : said, { cause: first });
+    this.sent = sent;
+  }
 }
 
 export async function runDigestTick(ctx: AppContext, at = new Date()) {
   if (!ctx.mailer.enabled) return { sent: 0, skipped: 'email disabled' };
   const users = ctx.db.prepare(`SELECT id, email, first_name, last_name, prefs, digest_last_sent_at, timezone FROM users WHERE active = 1 AND email IS NOT NULL`).all() as DigestUser[];
+  let due = 0;
   let sent = 0;
   const failures: unknown[] = [];
   for (const user of users) {
@@ -130,12 +143,13 @@ export async function runDigestTick(ctx: AppContext, at = new Date()) {
     if (!d?.enabled || d.weekday !== clock.weekday || d.hour !== clock.hour) continue;
     if (user.digest_last_sent_at && at.getTime() - new Date(user.digest_last_sent_at).getTime() < 6 * 86_400_000) continue;
     // An address the mailer refuses stays refused, and the tick runs four times in the hour: one refusal a week is
-    // logged and audited, not four. Nothing is stamped as sent.
+    // logged and audited, not four. Its stamp is put back, so nothing says that it was sent.
     if (user.email && ctx.mailer.refusal(user.email) && ctx.db.prepare("SELECT 1 FROM email_log WHERE user_id = ? AND kind = 'digest' AND status = 'refused' AND created_at > ?")
       .get(user.id, new Date(at.getTime() - 6 * 86_400_000).toISOString())) continue;
     // One that cannot be made or recorded holds up nobody after it. The job says that it failed once everyone was read.
+    due += 1;
     try { if ((await sendDigest(ctx, user)).ok) sent += 1; } catch (error) { failures.push(error); }
   }
-  if (failures.length) throw failures[0];
+  if (failures.length) throw new DigestsFailed(failures, due, sent);
   return { sent };
 }

@@ -114,6 +114,34 @@ test('one person’s weekly digest that fails holds up nobody after them, and th
   } finally { await app.close(); }
 });
 
+test('a database that takes no writes in somebody’s hour gets nobody the same weekly digest twice', async () => {
+  const app = await startApp();
+  try {
+    await app.setupOperator();
+    const at = new Date(Math.floor(Date.now() / 3_600_000) * 3_600_000 + 60_000);
+    const clock = localClock(zoneOf(app.ctx, null), at);
+    for (const name of ['firstinline', 'secondinline']) {
+      const { id } = await app.register(name, { email: `${name}@example.mil` });
+      app.ctx.db.prepare('UPDATE users SET prefs = ? WHERE id = ?').run(JSON.stringify({ digest: { enabled: true, weekday: clock.weekday, hour: clock.hour } }), id);
+    }
+    const sentTo = () => app.ctx.mailer.outbox.filter((m) => m.kind === 'digest').map((m) => m.to).sort();
+
+    // What says that a digest went cannot be written, so none goes.
+    app.ctx.db.exec("CREATE TEMP TRIGGER refuse_stamp BEFORE UPDATE OF digest_last_sent_at ON users BEGIN SELECT RAISE(ABORT, 'synthetic write failure'); END");
+    const failed = await runDigestTick(app.ctx, at).then(() => null, (e: Error) => e);
+    assert.deepEqual(sentTo(), []);
+    assert.equal(failed?.message, '2 of 2 digests could not be sent. The first: synthetic write failure');
+    assert.equal((failed?.cause as Error).message, 'synthetic write failure', 'the first failure is kept as the cause');
+    app.ctx.db.exec('DROP TRIGGER refuse_stamp');
+
+    // The mail log cannot be written once the mail has gone, for anybody.
+    app.ctx.db.exec("CREATE TEMP TRIGGER refuse_mail BEFORE INSERT ON email_log WHEN NEW.kind = 'digest' BEGIN SELECT RAISE(ABORT, 'synthetic write failure'); END");
+    await assert.rejects(runDigestTick(app.ctx, at), /synthetic write failure/);
+    await runDigestTick(app.ctx, new Date(at.getTime() + 15 * 60_000));
+    assert.deepEqual(sentTo(), ['firstinline@example.mil', 'secondinline@example.mil'], 'one each');
+  } finally { await app.close(); }
+});
+
 /**
  * Settings are held in memory as well as stored, and only the stored ones go back with a transaction. Where the entry
  * cannot be written, or the commit itself fails, the ones in memory have to go back too: maintenance that was never kept
