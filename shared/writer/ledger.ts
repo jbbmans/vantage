@@ -24,6 +24,8 @@ export interface LedgerLine extends Figure {
   sources: string[];
   /** For a total, what adds up to it: "ULOs across 3 entries". */
   of?: string;
+  /** Its entry is in the record but not in the text: the Marine left it out, or a rule holds it. */
+  apart?: 'excluded' | 'held';
 }
 
 export interface Ledger { lines: LedgerLine[]; unsupported: LedgerLine[] }
@@ -147,9 +149,13 @@ type Written = Pick<Sentence, 'text' | 'sources' | 'covers' | 'kind'>;
  * A figure inside a sentence that stands in the text as the writer wrote it comes from that sentence's entries and no
  * others, whatever else in the record holds the same number. Only words typed by hand are looked up over the whole
  * record.
+ *
+ * `setAside` is the entries read that the text may not use (left out by the Marine, or held by a rule). A typed figure
+ * that only one of them states is in the record, and is marked with why its entry is not in the text.
  */
-export function ledgerOf(text: string, facts: readonly Fact[], written: readonly Written[] = [], casework?: CaseWork | null): Ledger {
+export function ledgerOf(text: string, facts: readonly Fact[], written: readonly Written[] = [], casework?: CaseWork | null, setAside: ReadonlyArray<{ fact: Fact; why: 'excluded' | 'held' }> = []): Ledger {
   const stated = facts.flatMap(statedBy);
+  const apart = setAside.flatMap((x) => statedBy(x.fact).map((s) => ({ ...s, why: x.why })));
   const totals = totalsOf(stated);
   const wrote = written.flatMap((s) => figuresIn(s.text).map((f) => ({ ...f, sentence: s })));
   const near = (f: Figure, value: number) => Math.abs(f.value - value) <= f.slack + 1e-9;
@@ -186,6 +192,8 @@ export function ledgerOf(text: string, facts: readonly Fact[], written: readonly
     const total = totals.find((t) => t.kind === f.kind && near(f, t.value));
     if (total) return { ...f, how: 'total', sources: total.sources, of: total.of };
     if (f.kind === 'count' && cases.some((n) => near(f, n))) return { ...f, how: 'casework', sources: [] };
+    const aside = apart.filter((s) => s.kind === f.kind && near(f, s.value));
+    if (aside.length) return { ...f, how: 'entry', sources: [...new Set(aside.flatMap((s) => s.sources))], apart: aside.some((s) => s.why === 'excluded') ? 'excluded' : 'held' };
     return { ...f, how: 'none', sources: [] };
   });
   return { lines, unsupported: lines.filter((l) => l.how === 'none') };

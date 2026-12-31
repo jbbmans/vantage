@@ -111,6 +111,31 @@ test('a volunteer entry kept in Section C is in the report’s text and not in i
   assert.deepEqual(kept.worksheet.other, []);
 });
 
+test('a figure typed back in from an entry left out, or held for another block, is in the record, and the PDF does not ask about it', async () => {
+  const M = 'MOS / Mission Accomplishment';
+  const ids: Record<string, string> = {};
+  for (const [key, a] of Object.entries({
+    ulo: { title: 'Reconciled 30 ULOs in SABRS', quantity: 30, unit_label: 'ULOs', result: 'cleared the aged backlog', eval_area: M, date: daysAgo(300) },
+    pantry: { title: 'Volunteered at the base food pantry', quantity: 12, unit_label: 'hours', category: 'Volunteer Service', date: daysAgo(301) },
+    mipr: { title: 'Processed 17 MIPRs', quantity: 17, unit_label: 'MIPRs', eval_area: M, date: daysAgo(302) },
+  })) {
+    const made = await post(avery.token, '/api/records/activities', a);
+    assert.equal(made.status, 201, JSON.stringify(made.body));
+    ids[key] = made.body.id;
+  }
+  const range = `from=${daysAgo(310)}&to=${daysAgo(290)}&track=fitrep&exclude=${encodeURIComponent(ids.mipr)}`;
+  const n = (await app.call('GET', `/api/reports?${range}`, { token: avery.token })).body.narrative;
+  assert.doesNotMatch(n.text, /pantry|MIPRs/, 'the volunteer hours are held for the Other block, and the MIPRs are left out');
+  const pdf = (typed: string, token = avery.token) => app.call('GET', `/api/reports/pdf?${range}&narrative=${encodeURIComponent(`${n.text} ${typed}`)}`, { token, binary: true });
+  const both = await pdf('Volunteered 12 hours at the base food pantry. Processed 17 MIPRs.');
+  assert.equal(both.status, 200, both.buffer?.toString().slice(0, 300));
+  assert.equal(both.buffer!.subarray(0, 5).toString(), '%PDF-');
+  // A figure no entry of the period gives is still asked about.
+  const wrong = await app.call('GET', `/api/reports/pdf?${range}&narrative=${encodeURIComponent(`${n.text} Processed 18 MIPRs.`)}`, { token: avery.token });
+  assert.equal(wrong.status, 409);
+  assert.deepEqual(wrong.body.figures, ['18']);
+});
+
 test('a leader’s view of a Marine credits only the case work shared with the unit', async () => {
   const r = await app.call('GET', `/api/reports?from=${daysAgo(60)}&to=${today()}&user_id=${avery.id}`, { token: op.token });
   assert.equal(r.status, 200);

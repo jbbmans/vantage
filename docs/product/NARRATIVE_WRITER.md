@@ -203,6 +203,10 @@ the entries the figure comes from (`ledgerOf`). The studio shows the list beside
   when the writer wrote it in a sentence of its own, which names the entries it added up; when entries of one kind add
   up to it (the same unit, or the same kind of dollars: all of them, one area's, or one verb's); or when it is one of
   the case-history counts.
+- **An entry not in the text.** The ledger reads every entry the writer read, those the Marine left out of the text
+  and those a rule holds among them (`setAside`). A figure typed back in that only such an entry states is in the
+  record: the list names the entry and says it was left out or is held, and the PDF does not ask about it. Entries
+  outside the period, or another Marine's, are not read.
 - **Whose figure it is.** A figure inside a sentence that stands in the text as the writer wrote it is credited to
   that sentence's entries and no others, whatever else in the record holds the same number: the entry of the sentence
   that states it, or, when none does and its entries add up to it, a total that names them. Only words typed by hand

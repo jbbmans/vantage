@@ -168,3 +168,24 @@ test('a figure in one of the writer’s own sentences names that sentence’s en
   const typed = ledgerOf(`${w.text} Closed out 149 lines by hand.`, w.facts, [...w.sentences, ...w.left]).lines.at(-1)!;
   assert.deepEqual([typed.text, typed.how, typed.sources], ['149', 'entry', ['s1']]);
 });
+
+test('a figure from an entry left out of the text, or held by a rule, is found and marked as such', () => {
+  const M = 'MOS / Mission Accomplishment';
+  const entries = [
+    { id: 'a', title: 'Reconciled 30 ULOs', eval_area: M, quantity: 30, unit_label: 'ULOs', dollar_amount: 41806, dollar_type: 'reconciled', system: 'SABRS', result: 'cleared the aged backlog', date: '2026-11-20' },
+    { id: 'v', title: 'Volunteered at the base food pantry', category: 'Volunteer Service', eval_area: 'Individual Character', quantity: 12, unit_label: 'hours', date: '2026-11-21' },
+    { id: 'c', title: 'Processed 17 MIPRs', eval_area: M, quantity: 17, unit_label: 'MIPRs', date: '2026-11-22' },
+  ];
+  // A FITREP holds volunteer work for the worksheet's Other block; the Marine left the MIPRs out.
+  const w = composeNarrative(entries as never, { track: 'fitrep', limit: 1232, spellOut: false, exclude: ['c'] });
+  assert.deepEqual(w.setAside.map((x) => [x.fact.sources[0], x.why]), [['v', 'held'], ['c', 'excluded']]);
+  assert.doesNotMatch(w.text, /pantry|MIPRs/);
+  const read = (text: string) => ledgerOf(text, w.facts, [...w.sentences, ...w.left], null, w.setAside);
+  const typed = read(`${w.text} Volunteered 12 hours at the base food pantry. Processed 17 MIPRs.`);
+  assert.deepEqual(typed.unsupported, []);
+  assert.deepEqual(typed.lines.filter((l) => l.apart).map((l) => [l.text, l.how, l.sources, l.apart]), [['12', 'entry', ['v'], 'held'], ['17', 'entry', ['c'], 'excluded']]);
+  // A figure the text's own entries give is theirs, with no mark, and one nothing gives is still named.
+  assert.deepEqual(read('Reconciled 30 ULOs and 18 MIPRs.').lines.map((l) => [l.text, l.how, l.apart]), [['30', 'entry', undefined], ['18', 'none', undefined]]);
+  // Without the entries set aside, as before: nothing the text may use gives them.
+  assert.deepEqual(ledgerOf('Volunteered 12 hours. Processed 17 MIPRs.', w.facts, [...w.sentences, ...w.left]).unsupported.map((l) => l.text), ['12', '17']);
+});

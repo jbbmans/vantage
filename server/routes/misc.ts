@@ -94,10 +94,11 @@ const withEdits = <T extends { text: string; length: number; limit: number; fits
  * (docs/product/REDESIGN_PLAN.md, part 3). The refusal names each figure, so the studio can ask. The writer's own text
  * needs no check: every figure in it is traced to its entries (tests/server/ledger.test.ts).
  */
-function figuresHold(n: Pick<WrittenNarrative, 'facts' | 'sentences' | 'left'>, edited: string | undefined, casework: CaseWork | null | undefined, own: boolean) {
+function figuresHold(n: Pick<WrittenNarrative, 'facts' | 'sentences' | 'left' | 'setAside'>, edited: string | undefined, casework: CaseWork | null | undefined, own: boolean) {
   const text = edited ? printable(edited) : '';
   if (!text || own) return;
-  const figures = ledgerOf(text, n.facts, [...n.sentences, ...n.left], casework).unsupported.map((l) => l.text);
+  // An entry the Marine left out of the text, or one a rule holds, is still in the record: its figure is not asked about.
+  const figures = ledgerOf(text, n.facts, [...n.sentences, ...n.left], casework, n.setAside).unsupported.map((l) => l.text);
   if (!figures.length) return;
   throw conflict(`${figures.length === 1 ? 'One figure in the edited text is' : `${figures.length} figures in the edited text are`} not in the record: ${figures.join(', ')}.`, 'unsupported_figures', { figures });
 }

@@ -143,6 +143,32 @@ test('the studio lists every figure with the entry it comes from, names a typed 
   expect((await downloading).suggestedFilename()).toMatch(/\.pdf$/);
 });
 
+test('a figure typed back in from an entry the Marine left out is in the record, and the list says its entry was left out', async ({ page, request }) => {
+  await ensureSetup(request);
+  await registerAs(page, unique('aside'));
+  const today = new Date().toISOString().slice(0, 10);
+  for (const data of [
+    { title: 'Reconciled 31 ULOs in DAI', quantity: 31, unit_label: 'ULOs', result: 'all cleared on the next report', eval_area: 'MOS / Mission Accomplishment' },
+    { title: 'Processed 17 MIPRs', quantity: 17, unit_label: 'MIPRs', eval_area: 'MOS / Mission Accomplishment' },
+  ]) {
+    const res = await page.request.post('/api/records/activities', { headers: H, data: { ...data, date: today, visibility: 'private' } });
+    expect(res.ok(), await res.text()).toBeTruthy();
+  }
+  await page.goto('/reports/analysis');
+  await expect(page.getByTestId('narrative')).toBeVisible();
+  const row = page.getByRole('list', { name: 'Sources' }).getByRole('listitem').filter({ hasText: 'Processed 17 MIPRs' });
+  await row.getByRole('button', { name: /^Leave out: / }).click();
+  await expect(row).toContainText('Left out by you');
+  await expect(page.getByTestId('narrative')).not.toContainText('17');
+
+  await page.getByRole('button', { name: 'Edit text' }).click();
+  await page.getByRole('textbox', { name: 'Narrative text' }).fill('-Reconciled 31 ULOs in DAI and processed 17 MIPRs.');
+  const figure = (text: string) => page.getByRole('list', { name: 'Figures in the text' }).getByRole('listitem').filter({ has: page.getByText(text, { exact: true }) });
+  await expect(figure('17')).toContainText('From an entry left out by you: Processed 17 MIPRs.');
+  await expect(page.getByText('Every figure in your text is in your record.')).toBeVisible();
+  await expect(page.getByRole('status').filter({ hasText: 'not in your record' })).toHaveCount(0);
+});
+
 test('the studio offers different work on the same thing as one statement; the Marine groups it, adds to it, takes a statement out, and puts it back apart', async ({ page, request }) => {
   await ensureSetup(request);
   await registerAs(page, unique('groups'));

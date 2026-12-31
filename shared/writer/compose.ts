@@ -162,6 +162,11 @@ export interface WrittenNarrative {
   /** Every entry of the period, in the order given, and where it went. */
   entries: SourceEntry[];
   facts: Fact[];
+  /**
+   * The entries read that the text may not use: those the Marine left out, alone or with a total or a group, and those
+   * a rule holds. The ledger reads them, so a figure typed back in from one is known to be in the record.
+   */
+  setAside: Array<{ fact: Fact; why: 'excluded' | 'held' }>;
   review: Review;
   held: Held[];
   seed: number;
@@ -718,10 +723,12 @@ export function writeNarrative(entries: EntryInput[], opts: WriterOptions): Writ
     for (const k of keys) summed.set(k, x.c.key);
   }
   const entriesWent = entriesOf(prepared.every, { written: sentences, left, held, summed, excluded: exclude, leftWith });
+  const went = new Map(entriesWent.map((e) => [e.key, e.status]));
+  const setAside = prepared.every.flatMap((fact) => { const why = went.get(fact.key); return why === 'excluded' || why === 'held' ? [{ fact, why }] : []; });
 
   const written = {
     text, length: text.length, limit: opts.limit, fits: text.length <= opts.limit, periodLabel: opts.periodLabel, used: sentences.length, omitted,
-    areas: areaRows, sentences, left, themes, groupable, entries: entriesWent, facts, held, seed, density: opts.density ?? 'auto', format, spellOut: Boolean(opts.spellOut),
+    areas: areaRows, sentences, left, themes, groupable, entries: entriesWent, facts, setAside, held, seed, density: opts.density ?? 'auto', format, spellOut: Boolean(opts.spellOut),
   };
   return { ...written, review: reviewWriting(written, { areas: opts.areas, labels: opts.labels, names: opts.names, track: opts.track ?? 'jepes', facts: read }) };
 }
