@@ -23,6 +23,8 @@ test('using the app produces the events, and the console reports them in aggrega
   await expect(page.getByText('Active editing, estimated')).toBeVisible();
   await expect(page.getByText('Work duration, confirmed')).toBeVisible();
   await expect(page.getByText('An estimate, never time worked.')).toBeVisible();
+  // Nothing measures typing, so no event carries that time: the card says so, and does not read as a figure still to come.
+  await expect(page.getByText('Not measured today: Vantage keeps no record of when anyone types')).toBeVisible();
 
   await expect(page.getByText('capture.completed', { exact: false }).first()).toBeVisible();
   await expect(page.getByText(/There is no free-text property/)).toBeVisible();

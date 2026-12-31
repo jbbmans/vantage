@@ -88,7 +88,7 @@ export default function UsageConsole() {
           />
           <TimeCard
             title="Active editing, estimated"
-            body="The browser's estimate of stretches of actual typing. An estimate, never time worked."
+            body="Not measured today: Vantage keeps no record of when anyone types, so this card stays empty. Were it measured, it would be an estimate, never time worked."
             d={r.capture.times.activeEditorEstimate}
             format={ms}
           />
