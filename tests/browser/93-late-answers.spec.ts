@@ -146,6 +146,15 @@ test('a draft discarded late leaves alone the form opened since, and the form it
   await expect(goal).toHaveValue('Close the open orders by June');
   await form.getByRole('button', { name: 'Save draft' }).click();
   await expect(page.getByRole('status').filter({ hasText: 'Saved to Drafts.' }).first()).toBeAttached();
+
+  // Nothing was typed since, and what is on screen is kept nowhere else: leaving it asks first.
+  await page.goto(`/goals?draft=${await saved('Close the late orders')}`);
+  await expect(goal).toHaveValue('Close the late orders');
+  answer = await discardAndCancel();
+  answer();
+  await expect(form.getByRole('button', { name: 'Discard draft' })).toHaveCount(0);
+  await form.getByRole('button', { name: 'Cancel' }).click();
+  await expect(page.getByRole('dialog', { name: 'Keep what you wrote?' })).toBeVisible();
 });
 
 const csvFile = (name: string, text: string) => ({ name, mimeType: 'text/csv', buffer: Buffer.from(text) });

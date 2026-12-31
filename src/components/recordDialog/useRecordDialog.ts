@@ -118,8 +118,9 @@ export function useRecordDialog<T extends Record<string, unknown> & { id?: strin
     // Another form was opened since: it is no part of this draft.
     if (savedRef.current !== ref) return;
     formDraft?.onChange?.();
-    // The question was cancelled meanwhile and the form is being typed in: what is there is a new form, in no draft.
-    if (!here()) { startOver(); return; }
+    // The question was cancelled meanwhile and the form is being typed in: what is there is a new form, in no draft, and
+    // kept nowhere else, so closing it asks first even when nothing was typed since.
+    if (!here()) { startOver(); setBaseline(''); return; }
     capture.current?.abandoned('typed_then_left');
     capture.current = null;
     savedRef.current = null;
