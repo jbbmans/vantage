@@ -332,10 +332,11 @@ test('a page that cannot be read again stays as it was', async ({ page, browser,
     ['/notifications?tab=asked', 'Asked of you', '/api/me/requests'],
     [`/team/${marine}?tab=activities`, entry, `/api/org/team/${marine}`],
     ['/admin/accounts', 'Accounts', '/api/platform/accounts'],
+    ['/console/G8/operations', 'Health', '/api/orgs/G8/operations'],
   ];
   for (const [address, name, read] of pages) {
     await page.goto(address);
-    if (address.startsWith('/admin')) await confirmSudoIfAsked(page);
+    if (/^\/(?:admin|console)\//.test(address)) await confirmSudoIfAsked(page);
     const heading = address.startsWith('/team/') ? page.getByRole('main').getByText(name) : page.getByRole('heading', { name });
     await expect(heading).toBeVisible();
     await page.waitForLoadState('networkidle');

@@ -45,7 +45,7 @@ export { Failed };
 export function Operations({ orgId }: { orgId: string }) {
   const { data, isPending, error, refetch } = useOrg(orgId, 'operations', () => api.orgOperations(orgId));
   if (isPending) return <Skeleton className="h-64" />;
-  if (error || !data) return <Failed error={error} retry={() => refetch()} />;
+  if (readFailed({ data, error }) || !data) return <Failed error={error} retry={() => refetch()} />;
   return <InstanceOperationsDetail instance={data} audience="manager" />;
 }
 
