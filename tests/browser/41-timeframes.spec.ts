@@ -140,6 +140,9 @@ test('times that come with the newest copy are shown, Add times puts the cursor 
   await page.goto('/records?period=all');
   await page.getByLabel('Search records').fill(title);
   await page.getByRole('link', { name: title }).first().click();
+  // The record's own page, not the list behind it: the list holds an Edit button for every row until the search has
+  // narrowed it, and stays on screen until the page has loaded.
+  await expect(page).toHaveURL(new RegExp(`/records/${activity.id}$`));
   await page.getByRole('button', { name: 'Edit' }).click();
   const edit = page.getByRole('dialog', { name: 'Edit activity' });
   await expect(edit.getByRole('button', { name: 'Add times' })).toBeVisible();
