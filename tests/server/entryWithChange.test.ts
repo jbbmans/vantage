@@ -91,6 +91,29 @@ test('a weekly digest that has gone is not sent again within the hour because it
   } finally { await app.close(); }
 });
 
+test('one person’s weekly digest that fails holds up nobody after them, and the job still says that it failed', async () => {
+  const app = await startApp();
+  try {
+    await app.setupOperator();
+    const at = new Date(Math.floor(Date.now() / 3_600_000) * 3_600_000 + 60_000);
+    const clock = localClock(zoneOf(app.ctx, null), at);
+    const ids: string[] = [];
+    for (const name of ['firstinline', 'secondinline', 'thirdinline']) {
+      const { id } = await app.register(name, { email: `${name}@example.mil` });
+      app.ctx.db.prepare('UPDATE users SET prefs = ? WHERE id = ?').run(JSON.stringify({ digest: { enabled: true, weekday: clock.weekday, hour: clock.hour } }), id);
+      ids.push(id);
+    }
+    const sentTo = () => app.ctx.mailer.outbox.filter((m) => m.kind === 'digest').map((m) => m.to).sort();
+    app.ctx.db.exec(`CREATE TEMP TRIGGER refuse_mail BEFORE INSERT ON email_log WHEN NEW.kind = 'digest' AND NEW.user_id = '${ids[1]}' BEGIN SELECT RAISE(ABORT, 'synthetic write failure'); END`);
+    await assert.rejects(runDigestTick(app.ctx, at), /synthetic write failure/, 'the job says so');
+    assert.ok(sentTo().includes('firstinline@example.mil') && sentTo().includes('thirdinline@example.mil'), `${sentTo()}`);
+    app.ctx.db.exec('DROP TRIGGER refuse_mail');
+    const before = sentTo().length;
+    await runDigestTick(app.ctx, new Date(at.getTime() + 15 * 60_000));
+    assert.ok(sentTo().length <= before + 1, 'the next tick is for the one it failed for alone');
+  } finally { await app.close(); }
+});
+
 /**
  * Settings are held in memory as well as stored, and only the stored ones go back with a transaction. Where the entry
  * cannot be written, or the commit itself fails, the ones in memory have to go back too: maintenance that was never kept

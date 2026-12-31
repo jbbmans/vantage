@@ -120,6 +120,7 @@ export async function runDigestTick(ctx: AppContext, at = new Date()) {
   if (!ctx.mailer.enabled) return { sent: 0, skipped: 'email disabled' };
   const users = ctx.db.prepare(`SELECT id, email, first_name, last_name, prefs, digest_last_sent_at, timezone FROM users WHERE active = 1 AND email IS NOT NULL`).all() as DigestUser[];
   let sent = 0;
+  const failures: unknown[] = [];
   for (const user of users) {
     let prefs: { digest?: { enabled: boolean; weekday: number; hour: number } } = {};
     try { prefs = JSON.parse(user.prefs || '{}'); } catch {}
@@ -132,8 +133,9 @@ export async function runDigestTick(ctx: AppContext, at = new Date()) {
     // logged and audited, not four. Nothing is stamped as sent.
     if (user.email && ctx.mailer.refusal(user.email) && ctx.db.prepare("SELECT 1 FROM email_log WHERE user_id = ? AND kind = 'digest' AND status = 'refused' AND created_at > ?")
       .get(user.id, new Date(at.getTime() - 6 * 86_400_000).toISOString())) continue;
-    const result = await sendDigest(ctx, user);
-    if (result.ok) sent += 1;
+    // One that cannot be made or recorded holds up nobody after it. The job says that it failed once everyone was read.
+    try { if ((await sendDigest(ctx, user)).ok) sent += 1; } catch (error) { failures.push(error); }
   }
+  if (failures.length) throw failures[0];
   return { sent };
 }
