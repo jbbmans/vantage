@@ -347,6 +347,25 @@ test('a contact, a thread or a message answered late leaves alone what is being 
   recorded();
   await expect(thread.getByRole('listitem').filter({ hasText: 'Sent on Monday.' })).toBeVisible();
   await expect(wrote, 'typed while the first was on its way').toHaveValue('Sent on Tuesday.');
+
+  // A contact changed meanwhile is refused and read again, and the one being edited since stays as it is.
+  const other = await sent(page, '/api/correspondence/contacts', { name: `Second ${last}`, visibility: 'private' });
+  const mine = (await (await page.request.get('/api/correspondence/contacts')).json() as Array<{ id: string; name: string; visibility: string; unit_id: string | null }>).find((c) => c.name === `First ${last}`)!;
+  await page.goto('/work/correspondence?mail=contacts');
+  const edit = page.getByRole('dialog', { name: 'Edit contact' });
+  const editOf = (name: string) => page.getByRole('button', { name: `Edit ${name}`, exact: true }).click();
+  const late = await holdAnswer(page, new RegExp(`/correspondence/contacts/${mine.id}$`), { method: 'PUT' });
+  await editOf(`First ${last}`);
+  await edit.getByRole('button', { name: 'Save contact' }).click();
+  await edit.getByRole('button', { name: 'Cancel' }).click();
+  await editOf(other.name);
+  await edit.getByLabel('Name', { exact: true }).fill('Words of the second');
+  expect((await page.request.put(`/api/correspondence/contacts/${mine.id}`, { headers: H, data: { name: `Renamed ${last}`, visibility: mine.visibility, unit_id: mine.unit_id } })).ok()).toBeTruthy();
+  late();
+  await expect(page.locator('[data-toasts] [role="alert"]')).toBeAttached();
+  await expect(page.locator('main').getByText(`Renamed ${last}`), 'the list holds it as it now stands').toBeAttached();
+  await expect(edit.getByLabel('Name', { exact: true })).toHaveValue('Words of the second');
+  await edit.getByRole('button', { name: 'Cancel' }).click();
 });
 
 test('an error report withdrawn late leaves alone the reason being typed for another', async ({ page }) => {
