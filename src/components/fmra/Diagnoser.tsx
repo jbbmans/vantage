@@ -84,10 +84,11 @@ export default function Diagnoser() {
   const anyEntered = PHASES.some((p) => s.values[p.key].trim() || !s.shown[p.key]) || Boolean(s.error);
   const truth = useMemo<Read[]>(() => {
     if (!result.ok) return [];
-    // As the reading shows it: each open condition, and the figures out of order when they are. Nothing open only when neither.
+    // As the reading shows it: each open condition, and the figures out of order when they are. Nothing open only where
+    // the reading says so. An error label alone, or figures all zero, compare nothing: there is then no read to ask for.
     const open: Read[] = [...new Set(result.findings.map((f) => f.condition))];
     if (result.anomalies.length) open.push('abnormal');
-    return open.length ? open : ['none'];
+    return open.length ? open : result.complete ? ['none'] : [];
   }, [result]);
   const matched = revealed && guess.length === truth.length && guess.every((g) => truth.includes(g));
   const reveal = () => {
@@ -95,7 +96,7 @@ export default function Diagnoser() {
     const next = { read: tally.read + 1, matched: tally.matched + (ok ? 1 : 0) };
     setTally(next); writeStore(TALLY_KEY, next); setRevealed(true);
   };
-  const hidden = practice && !revealed;
+  const hidden = practice && !revealed && truth.length > 0;
 
   const load = (id: string) => {
     const ex = examples.find((e) => e.id === id);
@@ -176,7 +177,7 @@ export default function Diagnoser() {
             <LifecycleBars figures={{ commitment: input.commitment ?? null, obligation: input.obligation ?? null, delivered: input.delivered ?? null, paid: input.paid ?? null }} travel={s.method === 'tdy'} quiz={hidden} />
             {hidden ? <YourRead guess={guess} setGuess={setGuess} onReveal={reveal} /> : (
               <>
-                {practice && <div ref={verdictRef} tabIndex={-1} className="scroll-mt-24 rounded-xl"><Verdict matched={matched} guess={guess} truth={truth} /></div>}
+                {practice && truth.length > 0 && <div ref={verdictRef} tabIndex={-1} className="scroll-mt-24 rounded-xl"><Verdict matched={matched} guess={guess} truth={truth} /></div>}
                 <div className="mt-6"><DiagnosisView d={result} /></div>
                 {result.procedure && <OpenCase procedure={result.procedure} input={input} method={s.method} target={target} setTarget={setTarget} />}
               </>

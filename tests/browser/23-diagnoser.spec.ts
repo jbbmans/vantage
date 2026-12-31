@@ -86,6 +86,38 @@ test('figures out of order are not counted as nothing open when you read them yo
   await expect(reading).toContainText('Delivered exceeds obligation');
 });
 
+test('where no figures are compared there is no practice round: an error label alone, or figures all zero, are read and count nothing', async ({ page, request }) => {
+  await ensureSetup(request);
+  await loginAs(page, OPERATOR.username);
+  await page.goto('/reference?tab=diagnose');
+  const figures = page.locator('section[aria-label="The figures"]');
+  await figures.getByRole('switch', { name: /Read it yourself first/ }).click();
+  const reading = page.locator('section[aria-label="The reading"]');
+
+  // An exact report error and no figure: the reading rests on the label, and there is nothing to read first.
+  await figures.getByLabel('Exact report error').click();
+  await page.getByRole('option').nth(1).click();
+  await expect(reading).toContainText('the reading rests on the report’s error label alone');
+  await expect(reading).toContainText('Report error:');
+  await expect(reading.getByText('Your read first')).toHaveCount(0);
+  await expect(reading.getByRole('status')).toHaveCount(0);
+
+  // Every figure read as zero: nothing is posted, which is not the same as nothing open.
+  await figures.getByRole('button', { name: 'Clear' }).click();
+  await figures.getByLabel('Commitment', { exact: true }).fill('0.00');
+  await expect(reading).toContainText('Nothing is posted in any phase shown');
+  await expect(reading.getByText('Your read first')).toHaveCount(0);
+  await expect(reading.getByRole('status')).toHaveCount(0);
+  await expect(figures).not.toContainText('You have read');
+
+  // Figures that close are still read first, and "Nothing open" matches them.
+  for (const phase of ['Commitment', 'Obligation', 'Delivered', 'Paid']) await figures.getByLabel(phase, { exact: true }).fill('100.00');
+  await reading.getByRole('button', { name: 'Nothing open' }).click();
+  await reading.getByRole('button', { name: /Show the reference/ }).click();
+  await expect(reading.getByRole('status')).toContainText('Your read matches the reference: nothing open.');
+  await expect(figures).toContainText('You have read 1 balance on this device and matched the reference on 1.');
+});
+
 test('a figure that cannot be read is refused at its own field, and gives no reading and no document until it is corrected', async ({ page, request }) => {
   await ensureSetup(request);
   await loginAs(page, OPERATOR.username);
