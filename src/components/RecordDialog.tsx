@@ -49,8 +49,12 @@ export default function RecordDialog<T extends Record<string, any>>({ store, ope
   actions?: Array<SaveAction<T>>;
   /** A line beside the buttons: what saving does. */
   note?: React.ReactNode;
-  /** The newest copy of the record, after a conflict, as this form edits it (null columns as empty fields). It is given the server's row. */
-  fromCurrent?: (current: never) => Partial<T>;
+  /**
+   * The newest copy of the record, after a conflict, as this form edits it: the mapping its Edit button uses. It is given
+   * the server's row, where a column that holds nothing is null. A field handed null keeps showing what was typed in it
+   * while the form holds nothing for it, so every form says how its row becomes a draft.
+   */
+  fromCurrent: (current: never) => Partial<T>;
   formDraft?: DraftOptions<T>;
   /**
    * What is added cannot be taken away again, so every try of one opening is one request: changed after its answer was
@@ -80,7 +84,7 @@ export default function RecordDialog<T extends Record<string, any>>({ store, ope
   };
   // What is loaded is what the record holds, so closing the form then loses nothing.
   const loadNewest = () => {
-    const next = { ...draft, ...(fromCurrent ? fromCurrent(conflict as never) : conflict) };
+    const next = { ...draft, ...fromCurrent(conflict as never) };
     setDraft(next);
     setBaseline(JSON.stringify(next));
     setConflict(null);

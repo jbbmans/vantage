@@ -3,9 +3,9 @@ import { Button, Badge, Progress } from '@/components/ui/primitives';
 import { DateText, StatusBadge } from '@/components/common';
 import { goalFigure, goalNumber } from '../../../shared/metrics';
 import { daysUntil } from '../../../shared/evaluationTracks';
-import { canonicalMetricId, goalPace, type Pace } from '../../../shared/metricEngine';
+import { goalPace, type Pace } from '../../../shared/metricEngine';
 import { humanize, cn } from '@/lib/utils';
-import { DIRECTION_OPTIONS, goalFocus, type GoalDraft } from './common';
+import { DIRECTION_OPTIONS, goalFocus, toGoalDraft } from './common';
 import type { useGoalsPage } from './useGoalsPage';
 
 const PACE: Record<Pace, { label: string; tone: string }> = {
@@ -73,28 +73,10 @@ export function GoalCard({ g, canEditRow, setCounted, setDraft, setConfirm }: Pr
         </span>
         <span className="flex gap-1">
           {p.auto && !p.measuresEntries && <Button size="xs" variant="ghost" onClick={() => setCounted(g)}>What counted?</Button>}
-          {canEditRow(g) && <Button size="xs" variant="ghost" onClick={() => setDraft(toDraft(g))}>Edit</Button>}
+          {canEditRow(g) && <Button size="xs" variant="ghost" onClick={() => setDraft(toGoalDraft(g))}>Edit</Button>}
           {canEditRow(g) && <Button size="xs" variant="ghost" onClick={() => setConfirm(g)}>Delete</Button>}
         </span>
       </div>
     </article>
   );
-}
-
-function toDraft(g: any): GoalDraft {
-  return {
-    ...g,
-    description: g.description || '',
-    unit_label: g.unit_label || '',
-    period_start: g.period_start || '',
-    period_end: g.period_end || '',
-    target_value: g.target_value ?? '',
-    baseline_value: g.baseline_value ?? 0,
-    current_value: g.current_value ?? 0,
-    // An id saved under an older unit key ("quantity:discrepancie") selects the metric it now goes by.
-    metric_id: g.metric_id ? canonicalMetricId(g.metric_id) : null,
-    direction: g.direction || 'increase',
-    aggregation: g.aggregation || 'sum',
-    measure_scope: g.measure_scope || 'subject',
-  };
 }

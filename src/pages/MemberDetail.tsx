@@ -8,6 +8,7 @@ import { DraftStrip } from '@/components/FormDrafts';
 import { AiAction } from '@/components/AiPanel';
 import { DateText, StatusBadge, CategoryDot, DescriptionList, Table } from '@/components/common';
 import { AwardFields, emptyAward, evidenceCount } from '@/pages/Career';
+import { toAwardDraft } from '@/pages/career/drafts';
 import { AmendDialog, CounselingActions, CounselingDialog, CounselingHistory, CounselingStatus, counselingDraft, emptyCounseling, openCounselingPrint } from '@/components/Counseling';
 import { counselorWritten } from '../../shared/counseling';
 import { Attachments } from '@/components/Attachments';
@@ -191,7 +192,7 @@ export default function MemberDetail() {
 
       <CounselingDialog open={Boolean(counseling)} onOpenChange={(o) => { if (!o) setCounseling(null); }} initial={counseling?.draft ?? null} row={counseling?.row} leader={!counseling?.row || counselorWritten(counseling.row)} title={counseling?.draft.id ? (counseling.row && !counselorWritten(counseling.row) ? `Edit ${person.last_name}’s own counseling notes` : `Edit counseling for ${person.last_name}`) : `New counseling for ${person.last_name}`} onSaved={() => setTab('counseling')} />
       <AmendDialog row={amending} open={Boolean(amending)} onOpenChange={(o) => { if (!o) setAmending(null); }} />
-      <RecordDialog store="awards" open={Boolean(award)} onOpenChange={(o) => { if (!o) { setAward(null); resumeAward.done(); } }} initial={award} title={`Recommend ${person.last_name} for an award`} noun="Award" size="lg"
+      <RecordDialog store="awards" fromCurrent={toAwardDraft} open={Boolean(award)} onOpenChange={(o) => { if (!o) { setAward(null); resumeAward.done(); } }} initial={award} title={`Recommend ${person.last_name} for an award`} noun="Award" size="lg"
         formDraft={{ kind: 'award', subjectId: id, unitId, saved: resumeAward.saved, restore: restoreAward, told: () => fullName(person), onChange: resumeAward.done }} validate={(d: any) => (!d.name.trim() ? 'The award name is required.' : timeframeCheck('awards', d))} fields={(d: any, set, errors) => <AwardFields d={d} set={set} errors={errors} ai={<AiAction workflow="award_citation" input={{ award: d.name, facts: `${d.citation}\n${d.notes}`.trim(), user_id: id, unit_id: unitId, to: d.date || undefined }} label="Draft citation" onResult={(out) => { if (out.citation) set('citation', String(out.citation)); }} />} />} />
       <DutyDialog mode={duty} open={Boolean(duty)} onOpenChange={(o) => { if (!o) setDuty(null); }} onSaved={() => setTab('duty')} />
       <Dialog open={Boolean(dutyViewed)} onOpenChange={(o) => { if (!o) setDutyView(null); }} title={dutyViewed ? dutyViewed.title || dutyViewed.duty_type_name || 'Duty' : ''} description={dutyViewed ? dutyTimes(dutyViewed) : undefined} size="lg">

@@ -306,6 +306,35 @@ test('closing an edit with changes nobody saved asks first, by Escape or by a ta
   await expect(dialogs, 'a saved form has nothing to ask about').toHaveCount(0);
 });
 
+test('the newest copy loaded after a record changed elsewhere fills every field with what the record holds, and that is what is saved', async ({ page }) => {
+  await registerAs(page, unique('newest'));
+  const H = { 'x-vantage-client': '1' };
+  const title = unique('Synthetic task changed elsewhere ');
+  const made = await page.request.post('/api/records/tasks', { headers: H, data: { title } });
+  expect(made.ok(), await made.text()).toBeTruthy();
+  const task = await made.json();
+  await page.goto('/work/tasks');
+  await page.getByRole('button', { name: `Edit ${title}` }).click();
+  const form = page.getByRole('dialog', { name: 'Edit task' });
+  // The record holds no notes and no due date. Both are typed, and the task is renamed in another window meanwhile.
+  await form.getByLabel(/^Notes/).fill('Typed before the newest copy was loaded.');
+  await form.getByLabel(/^Due/).fill('2026-12-31');
+  const newer = await page.request.put(`/api/records/tasks/${task.id}`, { headers: H, data: { title: `${title}, renamed`, version: task.version } });
+  expect(newer.ok(), await newer.text()).toBeTruthy();
+  await form.getByRole('button', { name: 'Save changes' }).click();
+  await page.getByRole('dialog', { name: 'This record changed while you were editing' }).getByRole('button', { name: 'Load the newest copy' }).click();
+  await expect(form.getByLabel('Title')).toHaveValue(`${title}, renamed`);
+  await expect(form.getByLabel(/^Notes/), 'a field the record holds nothing for is empty, not left as it was typed').toHaveValue('');
+  await expect(form.getByLabel(/^Due/)).toHaveValue('');
+
+  // Typed again and saved, the record holds what the form showed.
+  await form.getByLabel(/^Notes/).fill('Typed after.');
+  await form.getByRole('button', { name: 'Save changes' }).click();
+  await expect(form).toBeHidden();
+  const stored = await (await page.request.get(`/api/records/tasks/${task.id}`)).json();
+  expect({ title: stored.title, notes: stored.notes, due_date: stored.due_date }).toEqual({ title: `${title}, renamed`, notes: 'Typed after.', due_date: null });
+});
+
 test('a new record with no drafts of its kind asks before it is let go, and says it will be lost', async ({ page }) => {
   await registerAs(page, unique('nodr'));
   await page.goto('/record/activities?period=all');

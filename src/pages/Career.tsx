@@ -34,7 +34,7 @@ import { counselorWritten } from '../../shared/counseling';
 import { formatStamp, humanize } from '@/lib/utils';
 import { Skeleton } from '@/components/ui/primitives';
 import type { ModuleId } from '../../shared/modules';
-import { emptyAward, emptyTraining, type AwardDraft, type TrainingDraft } from './career/drafts';
+import { emptyAward, emptyTraining, toAwardDraft, type AwardDraft, type TrainingDraft } from './career/drafts';
 import { recordedByOther, rowFocus } from './career/common';
 import { useCareerPage } from './career/useCareerPage';
 
@@ -189,7 +189,7 @@ export default function Career({ section }: { section: CareerSection }) {
               <div className="flex items-start justify-between gap-2"><div><h3 id={rowFocus(a.id)} tabIndex={-1} className="text-base font-semibold text-ink outline-none focus-visible:underline">{a.name}</h3><p className="text-xs text-ink-3">{a.type === 'loa' ? 'Letter of Appreciation' : humanize(a.type)} · <TimeframeText table="awards" row={a} /></p></div><StatusBadge value={a.status} /></div>
               <ol className="mt-3 flex flex-wrap items-center gap-x-1 gap-y-1 text-xs text-ink-3">{['recommended', 'submitted', 'approved', 'presented'].map((s, i) => { const idx = (AWARD_STATUS as readonly string[]).indexOf(a.status); const reached = idx >= AWARD_STATUS.indexOf(s as never); return <li key={s} className="flex items-center gap-1"><span className={reached ? 'text-good' : ''}>{reached ? <CheckCircle2 className="inline h-3 w-3" /> : '○'} {humanize(s)}</span>{i < 3 && <span className="mx-1">›</span>}</li>; })}</ol>
               {a.citation && <p className="mt-3 line-clamp-3 text-sm text-ink-2">{a.citation}</p>}
-              <div className="mt-3 flex items-center justify-between gap-2 border-t border-line pt-2 text-xs text-ink-3"><span className="min-w-0">{[a.recommending_official ? `Rec: ${a.recommending_official}` : '', recordedByOther(a) && a.recorder_name ? `Recorded by ${a.recorder_name}` : '', a.user_id !== me ? 'shared record' : ''].filter(Boolean).join(' · ')}</span><span className="flex shrink-0 gap-1"><Button size="xs" variant="ghost" onClick={() => setView({ kind: 'award', row: a })}>View</Button>{canMove(a) && <Button size="xs" variant="ghost" onClick={() => startMove('awards', a)}>Move to…</Button>}{canEditRow(a) && <><Button size="xs" variant="ghost" onClick={() => { setCitationOut(null); setAward({ ...a, period_start: a.period_start || '', date: a.date || '', recommending_official: a.recommending_official || '', approving_authority: a.approving_authority || '', citation: a.citation || '', notes: a.notes || '', submitted_at: a.submitted_at || '', approved_at: a.approved_at || '', presented_at: a.presented_at || '' }); }}>Edit</Button><Button size="xs" variant="ghost" onClick={() => setConfirm({ store: 'awards', row: a })}>Delete</Button></>}</span></div>
+              <div className="mt-3 flex items-center justify-between gap-2 border-t border-line pt-2 text-xs text-ink-3"><span className="min-w-0">{[a.recommending_official ? `Rec: ${a.recommending_official}` : '', recordedByOther(a) && a.recorder_name ? `Recorded by ${a.recorder_name}` : '', a.user_id !== me ? 'shared record' : ''].filter(Boolean).join(' · ')}</span><span className="flex shrink-0 gap-1"><Button size="xs" variant="ghost" onClick={() => setView({ kind: 'award', row: a })}>View</Button>{canMove(a) && <Button size="xs" variant="ghost" onClick={() => startMove('awards', a)}>Move to…</Button>}{canEditRow(a) && <><Button size="xs" variant="ghost" onClick={() => { setCitationOut(null); setAward(toAwardDraft(a)); }}>Edit</Button><Button size="xs" variant="ghost" onClick={() => setConfirm({ store: 'awards', row: a })}>Delete</Button></>}</span></div>
             </article>
           ))}
         </div>
@@ -209,7 +209,7 @@ export default function Career({ section }: { section: CareerSection }) {
 
       <RecordDialog<TrainingDraft> store="trainings" fromCurrent={trainingDraft} open={Boolean(training)} onOpenChange={(o) => { if (!o) { setTraining(null); resumeTraining.done(); } }} initial={training} title={training?.id ? 'Edit training' : 'New training'} noun="Training"
         formDraft={{ kind: 'training', saved: resumeTraining.saved, restore: restoreTraining, onChange: resumeTraining.done }} validate={(d) => (!d.title.trim() ? missing('title', 'A title is required.') : timeframeCheck('trainings', d))} fields={(d, set, errors) => <TrainingFields d={d} set={set} errors={errors} />} />
-      <RecordDialog<AwardDraft> store="awards" open={Boolean(award)} onOpenChange={(o) => { if (!o) { setAward(null); setCitationOut(null); resumeAward.done(); } }} initial={award} title={award?.id ? 'Edit award' : 'New award'} noun="Award" size="lg"
+      <RecordDialog<AwardDraft> store="awards" fromCurrent={toAwardDraft} open={Boolean(award)} onOpenChange={(o) => { if (!o) { setAward(null); setCitationOut(null); resumeAward.done(); } }} initial={award} title={award?.id ? 'Edit award' : 'New award'} noun="Award" size="lg"
         formDraft={{ kind: 'award', saved: resumeAward.saved, restore: restoreAward, onChange: resumeAward.done }} validate={(d) => (!d.name.trim() ? missing('name', 'The award name is required.') : timeframeCheck('awards', d))}
         fields={(d, set, errors) => (
           <>

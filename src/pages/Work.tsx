@@ -16,7 +16,7 @@ import { PERMISSIONS } from '../../shared/permissions';
 import { emptied } from '@/lib/useAct';
 import { humanize, cn } from '@/lib/utils';
 import { ASSIGNMENT_NOTE_MAX } from '../../shared/workflowMessages';
-import { projectFocus, taskFocus, type ProjectDraft, type TaskDraft } from './work/common';
+import { projectFocus, taskFocus, toProjectDraft, toTaskDraft, type ProjectDraft, type TaskDraft } from './work/common';
 import { useWorkPage } from './work/useWorkPage';
 
 /** Tasks or projects: two pages of Work, at /work/tasks and /work/projects. */
@@ -65,7 +65,7 @@ export default function Work({ section }: { section: 'tasks' | 'projects' }) {
                         </p>
                       </div>
                       {t.priority !== 'medium' && <StatusBadge value={t.priority} />}
-                      {canEditRow(t) && <Button size="xs" variant="ghost" aria-label={`Edit ${t.title}`} onClick={() => setTaskDraft({ ...t, notes: t.notes || '', due_date: t.due_date || '' })}>Edit</Button>}
+                      {canEditRow(t) && <Button size="xs" variant="ghost" aria-label={`Edit ${t.title}`} onClick={() => setTaskDraft(toTaskDraft(t))}>Edit</Button>}
                       {t.status === 'completed' && <Button size="xs" variant="soft" onClick={() => window.dispatchEvent(new CustomEvent('vantage:open-quick-log', { detail: t.title }))}>Log it</Button>}
                     </li>
                   ))}</ul>
@@ -90,7 +90,7 @@ export default function Work({ section }: { section: 'tasks' | 'projects' }) {
                   {p.description && <p className="mt-1 line-clamp-3 text-sm text-ink-2">{p.description}</p>}
                   <div className="mt-3"><div className="flex justify-between text-xs text-ink-3"><span>{taskCount ? `${done} of ${taskCount} task${taskCount === 1 ? '' : 's'} done` : 'No tasks yet'} · {acts} activit{acts === 1 ? 'y' : 'ies'}</span><span className="fig">{pct}%</span></div><Progress value={pct} className="mt-1" tone={pct >= 100 ? 'good' : 'accent'} /></div>
                   <div className="mt-3 flex flex-wrap items-center gap-2 text-xs text-ink-3">{p.target_date && <Badge tone={p.status !== 'completed' && p.target_date < today ? 'bad' : 'neutral'}><DueText value={p.target_date} done={p.status === 'completed'} /></Badge>}{p.priority !== 'medium' && <StatusBadge value={p.priority} />}{p.visibility === 'unit' && <Badge tone="info">Shared</Badge>}</div>
-                  <div className="mt-auto flex justify-between gap-2 border-t border-line pt-3"><Button size="xs" variant="ghost" onClick={() => { navigate(`/work/tasks?project=${encodeURIComponent(p.id)}`); }}>View tasks</Button><span className="flex gap-1"><Button size="xs" variant="ghost" onClick={() => newTask({ project_id: p.id })}>+ Task</Button>{canEditRow(p) && <><Button size="xs" variant="ghost" onClick={() => setProjectDraft({ ...p, description: p.description || '', start_date: p.start_date || '', target_date: p.target_date || '', organization: p.organization || '', progress: p.progress ?? 0 })}>Edit</Button><Button size="xs" variant="ghost" onClick={() => setConfirm({ store: 'projects', row: p })}>Delete</Button></>}</span></div>
+                  <div className="mt-auto flex justify-between gap-2 border-t border-line pt-3"><Button size="xs" variant="ghost" onClick={() => { navigate(`/work/tasks?project=${encodeURIComponent(p.id)}`); }}>View tasks</Button><span className="flex gap-1"><Button size="xs" variant="ghost" onClick={() => newTask({ project_id: p.id })}>+ Task</Button>{canEditRow(p) && <><Button size="xs" variant="ghost" onClick={() => setProjectDraft(toProjectDraft(p))}>Edit</Button><Button size="xs" variant="ghost" onClick={() => setConfirm({ store: 'projects', row: p })}>Delete</Button></>}</span></div>
                 </article>
               );
             })}
@@ -99,7 +99,7 @@ export default function Work({ section }: { section: 'tasks' | 'projects' }) {
         )
       )}
 
-      <RecordDialog<TaskDraft> store="tasks" open={Boolean(taskDraft)} onOpenChange={(o) => { if (!o) { setTaskDraft(null); resume.done(); } }} initial={taskDraft} title={taskDraft?.id ? 'Edit task' : 'New task'} noun="Task"
+      <RecordDialog<TaskDraft> store="tasks" fromCurrent={toTaskDraft} open={Boolean(taskDraft)} onOpenChange={(o) => { if (!o) { setTaskDraft(null); resume.done(); } }} initial={taskDraft} title={taskDraft?.id ? 'Edit task' : 'New task'} noun="Task"
         formDraft={{ kind: 'task', saved: resume.saved, restore: taskFromDraft, told: (d) => (d.assignee_id && d.assignee_id !== me ? nameOf(d.assignee_id) : null), onChange: resume.done }} validate={(d) => (!d.title.trim() ? 'A title is required.' : null)}
         fields={(d, set, errors) => (
           <>
@@ -125,7 +125,7 @@ export default function Work({ section }: { section: 'tasks' | 'projects' }) {
             {d.id && <div className="flex justify-end"><Button size="xs" variant="danger" onClick={() => { setConfirm({ store: 'tasks', row: d }); setTaskDraft(null); }}>Delete task</Button></div>}
           </>
         )} />
-      <RecordDialog<ProjectDraft> store="projects" open={Boolean(projectDraft)} onOpenChange={(o) => { if (!o) setProjectDraft(null); }} initial={projectDraft} title={projectDraft?.id ? 'Edit project' : 'New project'} noun="Project" validate={(d) => (!d.name.trim() ? 'A name is required.' : null)}
+      <RecordDialog<ProjectDraft> store="projects" fromCurrent={toProjectDraft} open={Boolean(projectDraft)} onOpenChange={(o) => { if (!o) setProjectDraft(null); }} initial={projectDraft} title={projectDraft?.id ? 'Edit project' : 'New project'} noun="Project" validate={(d) => (!d.name.trim() ? 'A name is required.' : null)}
         fields={(d, set, errors) => (
           <>
             <Field label="Name" required error={errors.name}><Input autoFocus value={d.name} onChange={onText(set, 'name')} /></Field>

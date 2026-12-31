@@ -21,7 +21,7 @@ import { formatNumber, formatDollars } from '../../shared/metrics';
 import { PERMISSIONS } from '../../shared/permissions';
 import { humanize } from '@/lib/utils';
 import { ASSIGNMENT_NOTE_MAX } from '../../shared/workflowMessages';
-import { DIRECTION_OPTIONS, type GoalDraft } from './goals/common';
+import { DIRECTION_OPTIONS, toGoalDraft, type GoalDraft } from './goals/common';
 import { useGoalsPage } from './goals/useGoalsPage';
 import { GoalCard } from './goals/GoalCard';
 
@@ -69,7 +69,7 @@ export default function Goals() {
       </>}
 
       <RecordDialog<GoalDraft>
-        store="goals" open={Boolean(draft)} onOpenChange={(o) => { if (!o) { setDraft(null); resume.done(); } }} initial={draft}
+        store="goals" fromCurrent={toGoalDraft} open={Boolean(draft)} onOpenChange={(o) => { if (!o) { setDraft(null); resume.done(); } }} initial={draft}
         title={draft?.id ? 'Edit goal' : 'New goal'} noun="Goal"
         formDraft={{ kind: 'goal', saved: resume.saved, restore: restoreGoal, told: (d) => (d.assignee_id && d.assignee_id !== me ? nameOf(d.assignee_id) : null), onChange: resume.done }}
         validate={(d) => {

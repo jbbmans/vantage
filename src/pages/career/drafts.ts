@@ -7,3 +7,11 @@ export interface AwardDraft { id?: string; version?: number; name: string; perio
 
 export const emptyTraining = (v: 'private' | 'unit', unit: string | null): TrainingDraft => ({ title: '', ...timeframeDraft({ date: todayIso() }), type: 'course', hours: '', provider: '', status: 'completed', notes: '', course_code: '', ceus: '', visibility: v, unit_id: unit });
 export const emptyAward = (v: 'private' | 'unit', unit: string | null): AwardDraft => ({ name: '', period_start: '', date: todayIso(), type: 'personal_award', status: 'planned', recommending_official: '', approving_authority: '', citation: '', notes: '', submitted_at: '', approved_at: '', presented_at: '', visibility: v, unit_id: unit });
+/** A stored award as its form edits it: a column that holds nothing is an empty field. */
+export const toAwardDraft = (row: object): AwardDraft => {
+  const a = row as { [K in keyof AwardDraft]: AwardDraft[K] | null };
+  return {
+    ...a, period_start: a.period_start || '', date: a.date || '', recommending_official: a.recommending_official || '', approving_authority: a.approving_authority || '',
+    citation: a.citation || '', notes: a.notes || '', submitted_at: a.submitted_at || '', approved_at: a.approved_at || '', presented_at: a.presented_at || '',
+  } as AwardDraft;
+};

@@ -96,7 +96,7 @@ export function CounselingDialog({ open, onOpenChange, initial, row, leader, tit
       ];
   const note = !leader ? undefined : stage === 'review' ? 'The Marine is reading this draft.' : 'Only you see a draft. Once final it changes only by amendment.';
   return (
-    <RecordDialog<CounselingDraft> store="counselings" savedOnce open={open} onOpenChange={onOpenChange} initial={initial} title={title} noun="Counseling" size="lg" validate={needsSummary}
+    <RecordDialog<CounselingDraft> store="counselings" fromCurrent={counselingDraft} savedOnce open={open} onOpenChange={onOpenChange} initial={initial} title={title} noun="Counseling" size="lg" validate={needsSummary}
       actions={actions} note={note} onSaved={onSaved} fields={(d, set, errors) => <CounselingFields d={d} set={set} errors={errors} leader={leader} />} />
   );
 }
