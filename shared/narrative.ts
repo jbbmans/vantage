@@ -59,6 +59,16 @@ export interface NarrativeOptions {
 export type Narrative = WrittenNarrative;
 
 /**
+ * A list of keys as one query value, joined with commas (the PDF's `exclude`, `pin`, `themes` and `wording`). A key
+ * may hold a comma itself: a total's key carries the unit as the Marine typed it ("cards, GTCC"). So a comma or a
+ * percent sign inside a key is percent-encoded and read back the same, and a list sent plain reads as it always did.
+ */
+export const keysToParam = (keys: readonly string[]): string => keys.map((k) => k.replace(/[%,]/g, (c) => encodeURIComponent(c))).join(',');
+export function keysFromParam(value: string): string[] {
+  return value.split(',').map((k) => k.trim()).filter(Boolean).map((k) => { try { return decodeURIComponent(k); } catch { return k; } });
+}
+
+/**
  * The narrative for an evaluation: the writer (shared/writer) reads the entries, weighs them, and fills the
  * character limit area by area. Kept here under its old name so every caller, server and client, writes the same way.
  */

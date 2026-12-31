@@ -499,3 +499,36 @@ test('both PDFs are asked for the number of bullets the page shows', async ({ pa
   expect(await limitOf(/^Export JEPES input PDF$/, '/api/reports/pdf')).toBe('4');
   expect(await limitOf(/^Export analysis PDF$/, '/api/reports/analysis.pdf')).toBe('4');
 });
+
+test('a total left out in the studio is left out of the PDF when its unit was typed with a comma', async ({ page, request }) => {
+  await ensureSetup(request);
+  await registerAs(page, unique('comma'));
+  const today = new Date().toISOString().slice(0, 10);
+  for (const data of [
+    { title: 'Issued 14 cards, GTCC', quantity: 14, unit_label: 'cards, GTCC', eval_area: 'MOS / Mission Accomplishment' },
+    { title: 'Issued 9 cards, GTCC', quantity: 9, unit_label: 'cards, GTCC', eval_area: 'MOS / Mission Accomplishment' },
+    { title: 'Trained 6 Marines on DTS', quantity: 6, unit_label: 'Marines', result: 'cut late vouchers from 22 to 3', eval_area: 'Leadership' },
+  ]) {
+    const res = await page.request.post('/api/records/activities', { headers: H, data: { ...data, date: today, visibility: 'private' } });
+    expect(res.ok(), await res.text()).toBeTruthy();
+  }
+  await page.goto('/reports/analysis');
+  const narrative = page.getByTestId('narrative');
+  await narrative.getByRole('button', { name: /Issued 23 cards, GTCC/ }).click();
+  await page.getByTestId('sentence-card').getByRole('button', { name: 'Leave out' }).click();
+  await expect(narrative).not.toContainText('cards');
+
+  // The PDF is asked for what is on screen: the total's key, comma and all, as one key.
+  const asked = page.waitForRequest((r) => new URL(r.url()).pathname === '/api/reports/analysis.pdf');
+  const downloading = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Export analysis PDF' }).click();
+  await downloading;
+  const sent = new URL((await asked).url()).searchParams;
+  expect(sent.get('exclude')).toMatch(/^group:[^,]*cards%2C gtcc$/);
+  // What the server writes from that request is the text on screen.
+  const written = await page.request.get(`/api/reports?${new URLSearchParams({ from: sent.get('from') ?? '', to: sent.get('to') ?? '', exclude: sent.get('exclude')!, format: 'bullets', spell: sent.get('spell') ?? '1' })}`, { headers: H });
+  expect(written.ok(), await written.text()).toBeTruthy();
+  const text = (await written.json() as { narrative: { text: string } }).narrative.text;
+  expect(text).toContain('Trained 6 Marines');
+  expect(text).not.toContain('cards');
+});

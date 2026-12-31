@@ -1,8 +1,8 @@
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { startApp, enroll, type TestApp } from './helpers.ts';
+import { startApp, enroll, pdfLayout, type TestApp } from './helpers.ts';
 import { UMT_2WAY } from '../../shared/procedures.ts';
-import { composeNarrative } from '../../shared/narrative.ts';
+import { composeNarrative, keysFromParam, keysToParam } from '../../shared/narrative.ts';
 import { reviewEdit } from '../../shared/writer/review.ts';
 import { narrativeConfig } from '../../shared/evaluation.ts';
 import { areaAmong } from '../../shared/evaluationTracks.ts';
@@ -134,6 +134,40 @@ test('a figure typed back in from an entry left out, or held for another block, 
   const wrong = await app.call('GET', `/api/reports/pdf?${range}&narrative=${encodeURIComponent(`${n.text} Processed 18 MIPRs.`)}`, { token: avery.token });
   assert.equal(wrong.status, 409);
   assert.deepEqual(wrong.body.figures, ['18']);
+});
+
+test('a total left out or kept in the studio is left out or kept in the PDF when its unit was typed with a comma', async () => {
+  const M = 'MOS / Mission Accomplishment';
+  for (const a of [
+    { title: 'Issued 14 cards, GTCC', quantity: 14, unit_label: 'cards, GTCC', eval_area: M, date: daysAgo(400) },
+    { title: 'Issued 9 cards, GTCC', quantity: 9, unit_label: 'cards, GTCC', eval_area: M, date: daysAgo(401) },
+    { title: 'Trained 6 Marines on DTS', quantity: 6, unit_label: 'Marines', result: 'cut late vouchers from 22 to 3', eval_area: 'Leadership', date: daysAgo(402) },
+  ]) assert.equal((await post(avery.token, '/api/records/activities', a)).status, 201);
+  const range = `from=${daysAgo(410)}&to=${daysAgo(390)}`;
+  const written = async (more = '') => (await app.call('GET', `/api/reports?${range}${more}`, { token: avery.token })).body.narrative;
+  const total = (await written()).sentences.find((s: { kind: string }) => s.kind === 'group');
+  assert.match(total.text, /Issued 23 cards, GTCC/);
+  assert.ok(total.key.includes(','), `the total's key carries the unit as typed: ${total.key}`);
+
+  // The list as the studio sends it: any key comes back as it went, and a list sent plain reads as it always did.
+  const awkward = [total.key, 'a,b', '100%', 'x%2Cy', `${total.key}~compact`, 'plain-id'];
+  assert.deepEqual(keysFromParam(keysToParam(awkward)), awkward);
+  assert.deepEqual(keysFromParam('a1, b1,,theme:c1~d1'), ['a1', 'b1', 'theme:c1~d1']);
+  assert.deepEqual(keysFromParam('50% done,b1'), ['50% done', 'b1']);
+
+  const sent = (name: string) => `&${name}=${encodeURIComponent(keysToParam([total.key]))}`;
+  const without = await written(sent('exclude'));
+  assert.doesNotMatch(without.text, /cards/, 'left out on screen, left out of what the server writes');
+  assert.match(without.text, /Trained 6 Marines/);
+  const pdf = await app.call('GET', `/api/reports/pdf?${range}${sent('exclude')}`, { token: avery.token, binary: true });
+  assert.equal(pdf.status, 200);
+  // The narrative as the PDF prints it, from its heading to its count of characters; the list by input line beneath
+  // it is the package, which shows every accomplishment whatever the narrative leaves out.
+  const printed = /Billet accomplishments.*? of 1000 characters/.exec(pdfLayout(pdf.buffer!).flatMap((p) => p.runs.map((r) => r.text)).join(' '))?.[0] ?? '';
+  assert.match(printed, /Trained 6 Marines/);
+  assert.doesNotMatch(printed, /cards/, 'and out of the PDF’s narrative');
+  const kept = await written(sent('pin'));
+  assert.equal(kept.sentences.find((s: { key: string }) => s.key === total.key).pinned, true, 'kept on screen, kept by the server');
 });
 
 test('a leader’s view of a Marine credits only the case work shared with the unit', async () => {

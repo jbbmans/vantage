@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { AlertCircle, AlertTriangle, ArrowUpRight, CheckCircle2, Copy, EyeOff, Lightbulb, PenLine, Pin, PinOff, Plus, RotateCcw, Shuffle, Undo2 } from 'lucide-react';
 import { Badge, Button, EmptyState, Panel, Segmented, Select } from '@/components/ui/primitives';
-import { composeNarrative, type Narrative } from '../../shared/narrative';
+import { composeNarrative, keysToParam, type Narrative } from '../../shared/narrative';
 import { reviewEdit, type Finding, type Review } from '../../shared/writer/review';
 import { GRADE_BANDS, GRADE_NOTE } from '../../shared/writer/grade';
 import type { Sentence } from '../../shared/writer/compose';
@@ -151,8 +151,9 @@ export function editStateOf(c: NarrativeChoices, activities: ReadonlyArray<Recor
 export function choicesToParams(c: NarrativeChoices): Record<string, string | number | undefined> {
   return {
     seed: c.seed || undefined, density: c.density === 'auto' ? undefined : c.density, chars: c.chars ?? undefined,
-    exclude: c.exclude.length ? c.exclude.join(',') : undefined, pin: c.pin.length ? c.pin.join(',') : undefined,
-    themes: c.themes.length ? c.themes.join(',') : undefined, wording: c.wording.length ? c.wording.join(',') : undefined,
+    // A total's key holds the unit as typed, which may hold a comma: each list is sent so that any key comes back whole.
+    exclude: c.exclude.length ? keysToParam(c.exclude) : undefined, pin: c.pin.length ? keysToParam(c.pin) : undefined,
+    themes: c.themes.length ? keysToParam(c.themes) : undefined, wording: c.wording.length ? keysToParam(c.wording) : undefined,
     // An emptied box is no edit: the PDF prints the written version, as the studio says under the box.
     narrative: c.edited != null && printable(c.edited) ? c.edited : undefined, format: c.format, spell: c.spell ? '1' : '0',
   };

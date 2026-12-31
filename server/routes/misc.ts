@@ -28,6 +28,7 @@ import { checkRange, periodField, rangeDay, rangeFields } from '../lib/dateRange
 import { areasFor } from '../../shared/evaluationTracks.ts';
 import { printable } from '../../shared/writer/realize.ts';
 import { ledgerOf } from '../../shared/writer/ledger.ts';
+import { keysFromParam } from '../../shared/narrative.ts';
 import type { CaseWork, WrittenNarrative } from '../../shared/writer/compose.ts';
 import { rowsToCsv, ACTIVITY_CSV_COLUMNS, activityToCsvRow } from '../../shared/csv.ts';
 import { hydrate } from '../services/records.ts';
@@ -78,7 +79,8 @@ const reportQuery = z.object({
   own_figures: z.enum(['0', '1']).optional(),
 });
 
-const keys = (v?: string) => (v ? v.split(',').map((k) => k.trim()).filter(Boolean).slice(0, 200) : undefined);
+// A key that holds a comma (a total whose unit was typed with one) arrives percent-encoded, and is read back whole.
+const keys = (v?: string) => (v ? keysFromParam(v).slice(0, 200) : undefined);
 const narrativeChoices = (q: z.infer<typeof reportQuery>) => ({ seed: q.seed, density: q.density, exclude: keys(q.exclude), pin: keys(q.pin), themes: keys(q.themes), wording: keys(q.wording), chars: q.chars, format: q.format, spell: q.spell === undefined ? undefined : q.spell === '1' });
 /** The narrative as the Marine left it: edited text replaces the written text, plain characters only. */
 const withEdits = <T extends { text: string; length: number; limit: number; fits: boolean }>(n: T, edited?: string): T => {
