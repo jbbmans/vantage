@@ -36,7 +36,8 @@ export function onePress(event: Pick<KeyboardEvent, 'key' | 'repeat' | 'target' 
 
 /**
  * For the items of a menu or a list of choices, which act as Enter or Space goes down. A key held to open the list comes
- * again on the item it opens at, and would choose that one before the list has been read.
+ * again on the item it opens at, and would choose that one before the list has been read. On what opens the list, it keeps
+ * a key held to choose from opening it again.
  */
 export function notHeld(event: Pick<KeyboardEvent, 'key' | 'repeat' | 'preventDefault'>): void {
   if (event.repeat && (event.key === 'Enter' || event.key === ' ')) event.preventDefault();

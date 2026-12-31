@@ -133,7 +133,7 @@ export function Select({ value, onValueChange, options, placeholder = 'Select…
     // Keyed on the option count: Radix shows nothing for a value whose option arrives after it, as ranks do.
     // Always controlled: passing undefined for '' would hand Radix its own state and leave a stale choice showing after a reset.
     <SelectPrimitive.Root key={options.length} value={value ?? ''} onValueChange={onValueChange} disabled={disabled}>
-      <SelectPrimitive.Trigger {...rest} aria-label={rest['aria-label'] ?? (rest['aria-labelledby'] ? undefined : shown)} className={cn('field flex h-9 items-center justify-between gap-2 py-0 text-left', !empty && 'data-[placeholder]:text-ink-3', className)}>
+      <SelectPrimitive.Trigger {...rest} onKeyDown={notHeld} aria-label={rest['aria-label'] ?? (rest['aria-labelledby'] ? undefined : shown)} className={cn('field flex h-9 items-center justify-between gap-2 py-0 text-left', !empty && 'data-[placeholder]:text-ink-3', className)}>
         <span className="truncate"><SelectPrimitive.Value placeholder={shown} /></span>
         <SelectPrimitive.Icon><ChevronDown className="h-4 w-4 shrink-0 text-ink-3" /></SelectPrimitive.Icon>
       </SelectPrimitive.Trigger>

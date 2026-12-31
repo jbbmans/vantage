@@ -107,7 +107,8 @@ export default function CommandPalette({ open, onOpenChange, onQuickLog, nav, ex
   const onKey = (e: React.KeyboardEvent) => {
     if (e.key === 'ArrowDown') { e.preventDefault(); move(Math.min(items.length - 1, active + 1)); }
     else if (e.key === 'ArrowUp') { e.preventDefault(); move(Math.max(0, active - 1)); }
-    else if (e.key === 'Enter' && items[active]) { e.preventDefault(); if (!outdated(items[active])) choose(items[active]); }
+    // Enter held on the button that opened Search comes again here, and would open the first result before it is read.
+    else if (e.key === 'Enter' && items[active]) { e.preventDefault(); if (!e.repeat && !outdated(items[active])) choose(items[active]); }
   };
 
   return (

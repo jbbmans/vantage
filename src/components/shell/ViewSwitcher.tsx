@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { track } from '@/lib/telemetry';
 import { Building2, Check, ChevronsUpDown, Users } from 'lucide-react';
 import { cn } from '@/lib/utils';
-import { shortcutsOn } from '@/lib/keyboard';
+import { notHeld, shortcutsOn } from '@/lib/keyboard';
 import * as Popover from '@radix-ui/react-popover';
 import { useIdentity } from '@/lib/queries';
 import { useView, viewLabel } from '@/lib/view';
@@ -16,6 +16,7 @@ export function ViewSwitcher({ mobile }: { mobile: boolean }) {
   const trigger = React.useRef<HTMLButtonElement>(null);
   const list = React.useRef<HTMLUListElement>(null);
   const step = (e: React.KeyboardEvent) => {
+    notHeld(e);
     if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
     e.preventDefault();
     const items = [...(list.current?.querySelectorAll<HTMLButtonElement>('[role="option"]') || [])];
@@ -49,7 +50,7 @@ export function ViewSwitcher({ mobile }: { mobile: boolean }) {
       <Popover.Root open={open} onOpenChange={setOpen}>
         <Popover.Trigger asChild>
           {/* Named by the words it shows (WCAG 2.5.3, label in name): "Viewing G8, Example Command. Switch view". */}
-          <button ref={trigger} type="button" aria-keyshortcuts={keysOn ? 'v' : undefined} data-testid="view-switcher"
+          <button ref={trigger} type="button" onKeyDown={notHeld} aria-keyshortcuts={keysOn ? 'v' : undefined} data-testid="view-switcher"
             className="group flex w-full items-center gap-2.5 rounded-md px-2 py-1.5 text-left transition-colors hover:bg-rail-active data-[state=open]:bg-rail-active">
             <span key={view?.id} className="view-badge flex h-7 w-7 shrink-0 items-center justify-center overflow-hidden rounded-md bg-surface text-[0.625rem] font-bold tracking-[0.04em] text-ink ring-1 ring-inset ring-line-strong" aria-hidden>
               {mark ? <img src={mark} alt="" className="h-full w-full object-contain p-0.5" /> : badge}

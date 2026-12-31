@@ -1,5 +1,5 @@
 import { test, expect, type Locator, type Page } from '@playwright/test';
-import { clearLongAgo, confirmSudoIfAsked, dueLongAgo, ensureSetup, instanceDay, joinUnit, loginAs, logout, registerAs, unique, OPERATOR, PASSWORD } from './fixtures';
+import { clearLongAgo, confirmSudoIfAsked, dueLongAgo, ensureSetup, holdAnswer, instanceDay, joinUnit, loginAs, logout, registerAs, unique, OPERATOR, PASSWORD } from './fixtures';
 
 /**
  * The keyboard walk (ADR-0032; WCAG 2.2 AA): where focus is can always be seen (2.4.7) and is never hidden under
@@ -704,6 +704,20 @@ test('a key held to open a menu or a list of choices opens it and chooses nothin
     await page.keyboard.press('Escape');
   }
   expect((await (await page.request.get(`/api/work/items/${id}`)).json()).item.claimed_by, 'nobody was given the document').toBeNull();
+  // Held while the names are still being read, Space is no letter of a name either: pressed anew at once, it chooses.
+  const names = await holdAnswer(page, /\/api\/work\/bulk\/candidates$/);
+  await page.reload();
+  await holder.focus();
+  await page.keyboard.down('Space');
+  await expect(page.getByText('Loading who can take it…')).toBeVisible();
+  names();
+  await page.keyboard.down('Space');
+  await page.keyboard.up('Space');
+  await expect(first).toBeVisible();
+  await page.keyboard.press('ArrowDown');
+  await expect(first).toBeFocused();
+  await page.keyboard.press('Space');
+  await expect(page.getByRole('menu')).toHaveCount(0);
 
   await page.goto('/record/timeline');
   const choices = page.getByRole('listbox');
@@ -713,8 +727,45 @@ test('a key held to open a menu or a list of choices opens it and chooses nothin
   await page.keyboard.down('Enter');
   await page.keyboard.up('Enter');
   await expect(choices, 'held, it leaves the list open').toBeVisible();
-  await page.keyboard.press('Enter');
+  await page.keyboard.down('Enter');
   await expect(choices, 'pressed anew, it chooses').toHaveCount(0);
+  await expect(page.getByRole('combobox', { name: 'Period' })).toBeFocused();
+  await page.keyboard.down('Enter');
+  await page.keyboard.up('Enter');
+  await expect(choices, 'and held on, it does not open the list again').toHaveCount(0);
+});
+
+test('a key held to open the list of views, or Search, chooses nothing in it', async ({ page, request }) => {
+  await ensureSetup(request);
+  await loginAs(page, OPERATOR.username);
+  const short = unique('VH').toUpperCase();
+  const created = await page.request.post('/api/org/units', { headers: H, data: { name: `Views Team ${short}`, short_name: short, parent_id: 'G8' } });
+  expect(created.ok(), await created.text()).toBeTruthy();
+  await page.goto('/work/queue');
+  const switcher = page.getByTestId('view-switcher');
+  await expect(switcher).toContainText('G8');
+  const views = page.getByRole('listbox', { name: 'Views' });
+  await switcher.focus();
+  await page.keyboard.down('Enter');
+  await expect(views.getByRole('option', { selected: true })).toBeFocused();
+  await page.keyboard.down('Enter');
+  await page.keyboard.up('Enter');
+  await expect(views.getByRole('option', { selected: true }), 'held, it leaves the list open').toBeFocused();
+  await page.keyboard.down('Enter');
+  await expect(switcher, 'pressed anew, it chooses').toBeFocused();
+  await page.keyboard.down('Enter');
+  await page.keyboard.up('Enter');
+  await expect(views, 'and held on, it does not open the list again').toHaveCount(0);
+
+  const palette = page.getByRole('dialog', { name: 'Search and jump' });
+  await page.locator('[data-tutorial="search"]').focus();
+  await page.keyboard.down('Enter');
+  await expect(palette.getByRole('combobox')).toBeFocused();
+  await page.keyboard.down('Enter');
+  await page.keyboard.up('Enter');
+  await expect(palette, 'the first result is not opened').toBeVisible();
+  await page.keyboard.press('Enter');
+  await expect(palette, 'pressed anew, it opens it').toHaveCount(0);
 });
 
 test('a figure among joined tiles draws its focus ring inside its own edge, where nothing covers it', async ({ page, request }) => {

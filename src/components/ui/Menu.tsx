@@ -4,11 +4,12 @@ import { notHeld } from '@/lib/keyboard';
 import { cn } from '@/lib/utils';
 
 export const Menu = DropdownMenu.Root;
-export const MenuTrigger = DropdownMenu.Trigger;
+export const MenuTrigger = (props: React.ComponentProps<typeof DropdownMenu.Trigger>) => <DropdownMenu.Trigger onKeyDown={notHeld} {...props} />;
 export function MenuContent({ children, align = 'end', className }: { children: React.ReactNode; align?: 'start' | 'end' | 'center'; className?: string }) {
   return (
     <DropdownMenu.Portal>
-      <DropdownMenu.Content align={align} sideOffset={6} className={cn('z-50 min-w-[220px] rounded-xl bg-surface p-1.5 shadow-pop animate-scale-in', className)}>{children}</DropdownMenu.Content>
+      {/* The menu itself has focus while its items are still being read: a Space held then is no letter of a name to find. */}
+      <DropdownMenu.Content onKeyDown={notHeld} align={align} sideOffset={6} className={cn('z-50 min-w-[220px] rounded-xl bg-surface p-1.5 shadow-pop animate-scale-in', className)}>{children}</DropdownMenu.Content>
     </DropdownMenu.Portal>
   );
 }
