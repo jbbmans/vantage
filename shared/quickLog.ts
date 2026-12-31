@@ -1,7 +1,6 @@
 import { suggestCategory, suggestEvalArea, UNIT_SUGGESTIONS } from './constants.ts';
 import { subDays } from 'date-fns/subDays';
 import { startOfDay } from 'date-fns/startOfDay';
-import { escapeRe } from './metrics.ts';
 
 const STOPWORDS = new Set([
   'and', 'or', 'the', 'a', 'an', 'of', 'to', 'for', 'with', 'in', 'on', 'at', 'by', 'from', 'totaling', 'totalling', 'worth',
@@ -56,15 +55,15 @@ const BATTALION = /^[1-4]\/(?:[1-9]|1\d|2[0-5])$/;
 
 /**
  * The battalions a sentence names, "for 3/5" or "with 1/6 and 2/7", each of which would otherwise read as a month and
- * day. Only the word before one tells the two apart, so a pair counts after for, with, at or to, or next in a list that
- * began with one. The start of a period ("for 3/5 to 3/9") is a date.
+ * day. Only the word before one tells the two apart, so a pair counts after for, with, at, to, supporting or in support
+ * of, or next in a list that began with one. The start of a period ("for 3/5 to 3/9") is a date.
  */
 function battalions(text: string): RegExpExecArray[] {
   const found: RegExpExecArray[] = [];
   let end: number | null = null;
   for (const pair of text.matchAll(SLASH_PAIR)) {
     const after = pair.index + pair[0].length;
-    const led: boolean = /\b(?:for|with|at|to)\s+$/i.test(text.slice(Math.max(0, pair.index - 12), pair.index))
+    const led: boolean = /\b(?:for|with|at|to|supporting|support\s+of)\s+$/i.test(text.slice(Math.max(0, pair.index - 16), pair.index))
       || (end != null && /^\s*(?:,|&|,?\s*(?:and|or)\b)\s*$/i.test(text.slice(end, pair.index)));
     const period = /^\s*(?:to|through|thru|until|[-–\u2014])\s*\d{1,2}\/\d/i.test(text.slice(after, after + 20));
     end = led && !period && BATTALION.test(pair[0]) ? after : null;
@@ -73,23 +72,24 @@ function battalions(text: string): RegExpExecArray[] {
   return found;
 }
 
-function parseWhen(text: string, now: Date, units: RegExpExecArray[]): { date: Date; matched: string | null } {
-  const lower = text.toLowerCase();
-  if (/\byesterday\b/.test(lower)) return { date: startOfDay(subDays(now, 1)), matched: 'yesterday' };
-  if (/\btoday\b/.test(lower)) return { date: startOfDay(now), matched: 'today' };
-  if (/\blast week\b/.test(lower)) return { date: startOfDay(subDays(now, 7)), matched: 'last week' };
-  const daysAgo = lower.match(/\b(\d{1,2})\s+days?\s+ago\b/);
-  if (daysAgo) return { date: startOfDay(subDays(now, parseInt(daysAgo[1], 10))), matched: daysAgo[0] };
+/** `at`: where the words of the date stand, since a battalion before them can be written in the same digits. */
+function parseWhen(text: string, now: Date, units: RegExpExecArray[]): { date: Date; matched: string | null; at: number } {
+  for (const [word, back] of [[/\byesterday\b/i, 1], [/\btoday\b/i, 0], [/\blast week\b/i, 7]] as const) {
+    const said = word.exec(text);
+    if (said) return { date: startOfDay(subDays(now, back)), matched: said[0].toLowerCase(), at: said.index };
+  }
+  const daysAgo = /\b(\d{1,2})\s+days?\s+ago\b/i.exec(text);
+  if (daysAgo) return { date: startOfDay(subDays(now, parseInt(daysAgo[1], 10))), matched: daysAgo[0].toLowerCase(), at: daysAgo.index };
   const dmy = text.match(DAY_FIRST);
   const bare = dmy && !dmy[3] && !dmy[4] ? bareYear(text.slice((dmy.index ?? 0) + dmy[0].length), now) : null;
   const dmyDate = dmy && dayMonth(dmy[1], dmy[2], dmy[3], dmy[4] ?? bare?.year, now);
-  if (dmy && dmyDate) return { date: dmyDate, matched: dmy[0] + (bare?.text ?? '') };
+  if (dmy && dmyDate) return { date: dmyDate, matched: dmy[0] + (bare?.text ?? ''), at: dmy.index! };
   // "Sep 30", "September 30", "Sept. 30, 2026": how most US users write a date.
   const mdy = text.match(MONTH_FIRST);
   // Lowercase "march" and "may" are words before they are months: "led a road march 2 hours" is two hours, not March 2.
   const word = mdy && /^(?:march|may)$/.test(mdy[1]);
   const mdyDate = mdy && !word && dayMonth(mdy[2], mdy[1], mdy[3], mdy[4], now);
-  if (mdy && mdyDate) return { date: mdyDate, matched: mdy[0] };
+  if (mdy && mdyDate) return { date: mdyDate, matched: mdy[0], at: mdy.index! };
   const named = new Set(units.map((u) => u.index));
   const slash = [...text.matchAll(SLASH_PAIR)].find((pair) => !named.has(pair.index));
   if (slash) {
@@ -97,15 +97,15 @@ function parseWhen(text: string, now: Date, units: RegExpExecArray[]): { date: D
     const [month, day] = [+slash[1], +slash[2]];
     const d = new Date(y, month - 1, day);
     // 13/45 is not a date; JavaScript would roll it over into one.
-    if (d.getMonth() === month - 1 && d.getDate() === day) return { date: startOfDay(latest(d, now, Boolean(slash[3]))), matched: slash[0] };
+    if (d.getMonth() === month - 1 && d.getDate() === day) return { date: startOfDay(latest(d, now, Boolean(slash[3]))), matched: slash[0], at: slash.index };
   }
   // "Friday", "on Friday", "last Friday": the most recent one before today, since the work is already done.
   const weekday = text.match(WEEKDAY);
   if (weekday) {
     const back = (now.getDay() - WEEKDAYS.indexOf(weekday[1].toLowerCase()) + 7) % 7 || 7;
-    return { date: startOfDay(subDays(now, back)), matched: weekday[0] };
+    return { date: startOfDay(subDays(now, back)), matched: weekday[0], at: weekday.index! };
   }
-  return { date: startOfDay(now), matched: null };
+  return { date: startOfDay(now), matched: null, at: 0 };
 }
 
 export interface ParsedQuickLog {
@@ -156,7 +156,8 @@ export function parseQuickLog(text = '', now = new Date()): ParsedQuickLog {
   let at = 0;
   for (const dm of [...dollarMatches, ...units].sort((a, b) => a.index - b.index)) { scan += raw.slice(at, dm.index) + ' '.repeat(dm[0].length); at = dm.index + dm[0].length; }
   scan += raw.slice(at);
-  if (when.matched) scan = scan.replace(new RegExp(escapeRe(when.matched), 'i'), (s) => ' '.repeat(s.length));
+  const past = when.at + (when.matched?.length ?? 0);
+  scan = scan.slice(0, when.at) + ' '.repeat(past - when.at) + scan.slice(past);
   // "3 of 5 NULOs", "2 out of the 9 claims": the first figure is what was done, the second out of how many.
   scan = scan.replace(/\b(\d+(?:,\d{3})*(?:\.\d+)?)(\s+(?:out\s+)?of\s+(?:the\s+)?\d+(?:,\d{3})*(?:\.\d+)?)(?=\s+[A-Za-z])/gi, (_whole, done: string, outOf: string) => done + ' '.repeat(outOf.length));
 
@@ -193,7 +194,7 @@ export function parseQuickLog(text = '', now = new Date()): ParsedQuickLog {
 
   let title = raw;
   // The date leaves the title with the word that introduced it: "…in DAI on Sep 30" is "…in DAI", not "…in DAI on".
-  if (when.matched) title = title.replace(new RegExp(`\\s*(?:\\b(?:on|dated|as of)\\s+)?\\b${escapeRe(when.matched)}\\b\\s*`, 'i'), ' ').trim();
+  if (when.matched) title = `${raw.slice(0, when.at).replace(/\b(?:on|dated|as of)\s+$/i, '')} ${raw.slice(past)}`.trim();
   // The date's place is closed up, so "…the colonel on 3 Dec." is "…the colonel." and not "…the colonel ."
   title = title.replace(/\s+/g, ' ').replace(/\s+([.,;:!?])/g, '$1').replace(/[,;]\s*$/, '');
   let result: string | null = null;
