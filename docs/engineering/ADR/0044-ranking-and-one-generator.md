@@ -45,9 +45,14 @@ Read on `59ccedd` and run over the writer corpus, the demo seed and the 81 fixed
    percentage, a zero ("zero", "none", "no errors"), "every", "all", "half", "first", "on time", "ahead of" or "under
    budget" is a measure. "S-4" and "FY26" are no longer the number an entry is missing. The number in a name goes the
    same way: a thing named by its number, by the list the ledger of figures reads ("the NAVMC 10835 package", "MOS
-   3451", "Bldg 601", unless a plural noun follows, "the order 12 days early"), an ordinal joined to a rank or a unit
-   ("the 1stSgt", "3rd MAW", "26th MEU", "2d Bn") and a unit or pay grade in capitals with its number ("CLB-6", "E-7").
-   "1st place", "the 1st attempt", "number 1" and "the 1st platoon to qualify" stay measures. A month is a whole word ("Mar",
+   3451", "Bldg 601"), an ordinal joined to a rank or a unit ("the 1stSgt", "3rd MAW", "26th MEU", "2d Bn") and a unit,
+   pay grade or form in capitals with its number ("CLB-6", "E-7", "DD-1149"). After a designator of that list (MOS,
+   NAVMC, MCO, MARADMIN, Bldg, Rm, Para, Encl and the like) the number is a name whatever follows ("MOS 3451 Marines",
+   "NAVMC 10835 packages"). After an everyday word of it (order, form, line, class, room and the like) the number
+   still measures where it counts something, though the ledger takes it for a name all the same: a plural noun after
+   it with no joining word between ("the order 12 days early"; "room 12 for classes" is a name), one unit of time
+   ("the form 1 day early") or a percentage. "1st place", "the 1st attempt", "number 1", "the 1st platoon to qualify"
+   and "1st battalion-wide" stay measures. A month is a whole word ("Mar",
    "March"), so "12 Marines" and "10 junior Marines" stay counts; "May" and "Sep" are months only beside a year or after
    "on", "by", "since", "until" or "through" ("on 4 May"), as "the 4th of May", or with a day and a year ("May 4,
    2026"), so "12 sep packages" and "the 12 SEP packages" stay counts. A day is 1 to 31 with no plural noun after it, so

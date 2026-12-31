@@ -239,9 +239,27 @@ const ON_DAY = String.raw`(?:on|by|since|until|through)`;
 
 /**
  * Words a number names a thing after: "MOS 3451", "Bldg 601", "NAVMC 10835", "Form 1149". The ledger of figures reads
- * the same list (ledger.ts), so what is no figure there is no measure here.
+ * the same list (ledger.ts) and takes every number after one of them for a name. An outcome is read a little wider:
+ * after a designator a number is a name whatever follows, after an everyday word it can still count something
+ * (ALWAYS_A_NAME and COUNTS_SOMETHING below).
  */
 export const NAMED_BY_NUMBER = 'fy|cy|mos|pmos|bmos|nmos|fmos|bldg|building|room|rm|section|para|paragraph|phase|class|series|group|order|mco|navmc|secnavinst|form|appendix|chapter|enclosure|encl|annex|tab|line|lot|number|page|step|item|version|maradmin|almar';
+/**
+ * The designators of that list. Nobody counts after one, so its number is a name whatever follows: "MOS 3451 Marines",
+ * "NAVMC 10835 packages", "Bldg 601 for inspections". The rest are everyday words too ("the order 12 days early").
+ */
+const ALWAYS_A_NAME = new Set('fy|cy|mos|pmos|bmos|nmos|fmos|bldg|rm|para|encl|mco|navmc|secnavinst|maradmin|almar'.split('|'));
+const namedWords = (designator: boolean) => NAMED_BY_NUMBER.split('|').filter((w) => w !== 'number' && ALWAYS_A_NAME.has(w) === designator).join('|');
+/** The number of a name, whole: "10835", "1616.1", "123/26", "24-1", "601A". Never the front of one, so no digit is left behind. */
+const ITS_NUMBER = String.raw`[a-z]?\d[\d./-]*[a-z]?\b(?![./-]?\d)`;
+/** Words that join a name to what it is for, where a count would have its noun: "room 12 for classes", "form 1149 with changes". */
+const JOINS = String.raw`(?:for|of|in|on|at|to|by|with|from|and|or|as|per|the|a|an|under|during|before|after)`;
+/**
+ * After an everyday word the number counts something when a plural noun follows it, with one word between at most that
+ * is no joining word ("the order 12 days early", "the order 12 working days early"), or one unit of time ("the form 1
+ * day early"), or a percentage ("time per order 40 percent").
+ */
+const COUNTS_SOMETHING = String.raw`(?:\s+(?:(?!${JOINS}\b)[a-z]+\s+)?(?!${NOT_PLURAL}\b)[a-z]*[a-rt-z]s\b|\s+(?:day|week|month|year|hour|hr|minute|min|second|sec)\b|\s*(?:%|percent\b))`;
 /** A rank or a unit an ordinal is part of the name of: "1stSgt", "2ndLt", "3rd MAW", "26th MEU", "2d Bn", "1st Marine Division". */
 const RANK = String.raw`(?:sgt|sergeant|lt|lieutenant)`;
 const UNIT = String.raw`(?:marine\s+)?(?:maw|meu|meb|mef|mlg|mardiv|marines|bn|battalion|regt|regiment|div|division|wing|group|brigade|squadron|company|co|platoon|plt|squad|battery|btry|fleet|force|district|aircraft|logistics|expeditionary|raider|recon|reconnaissance|lar|ceb|aabn|anglico|radio|intel|intelligence|supply|maint|maintenance|medical|dental|tank|tanks|tracks|light|combat|assault|engineer|landing|law|civil|transportation)`;
@@ -253,10 +271,10 @@ const UNIT = String.raw`(?:marine\s+)?(?:maw|meu|meb|mef|mlg|mardiv|marines|bn|b
  * a month, in a range, or after "in", "during", "since", "through", "until" or "throughout" with no plural noun after
  * it: "fired 2000 rounds", "reduced by 2000" and "mishap-free through 2000 miles" keep their number.
  *
- * The number in a name goes the same way: a thing named by its number ("the NAVMC 10835 package", "Bldg 601"; not
- * "number 1", which is a place taken, and not when a plural noun follows, "the order 12 days early"), and an ordinal
- * joined to a rank or a unit ("the 1stSgt", "3rd MAW"; not "the 1st platoon to qualify"). "1st place" and "the 1st
- * attempt" name neither and stay measures.
+ * The number in a name goes the same way: a thing named by its number ("the NAVMC 10835 package", "Bldg 601", "MOS
+ * 3451 Marines"; not "number 1", which is a place taken, and not a count after an everyday word, "the order 12 days
+ * early"), and an ordinal joined to a rank or a unit ("the 1stSgt", "3rd MAW"; not "the 1st platoon to qualify" or
+ * "1st battalion-wide"). "1st place" and "the 1st attempt" name neither and stay measures.
  */
 export const NOT_A_MEASURE = new RegExp([
   String.raw`\b${DAY}[-\s]?(?:of\s+)?${MONTH}${AND_YEAR}?(?!\d)`,
@@ -274,8 +292,9 @@ export const NOT_A_MEASURE = new RegExp([
   String.raw`\bQ[1-4]\b`,
   String.raw`\b[1-4](?:st|nd|rd|th|d)\s+(?:qtr|quarter)\b`,
   String.raw`\b[SGJN]-\d\b`,
-  String.raw`\b(?:${NAMED_BY_NUMBER.split('|').filter((w) => w !== 'number').join('|')})\.?\s*[a-z]?\d[\d./-]*[a-z]?\b${NOT_A_COUNT}`,
-  String.raw`\b\d{1,3}(?:st|nd|rd|th|d)(?:\s?${RANK}|\s+${UNIT})\b(?!\s+to\b)`,
+  String.raw`\b(?:${namedWords(true)})\.?\s*${ITS_NUMBER}`,
+  String.raw`\b(?:${namedWords(false)})\.?\s*${ITS_NUMBER}(?!${COUNTS_SOMETHING})`,
+  String.raw`\b\d{1,3}(?:st|nd|rd|th|d)(?:\s?${RANK}\b|\s+${UNIT}\b(?!-[a-z]))(?!\s+to\b)`,
   String.raw`\b(?:in|during|since|through|until|throughout)\s+(?:(?:early|mid|late)[- ])?${YEAR}(?:\s*[-/]\s*(?:${YEAR}|\d{2}))?\b${NOT_A_COUNT}`,
   String.raw`\b(?:the|its|this|last|next)\s+${YEAR}\b(?=\s+[a-z])${NOT_A_COUNT}`,
 ].join('|'), 'gi');
@@ -287,10 +306,11 @@ export const NOT_A_MEASURE = new RegExp([
 export const MEASURED_RESULT = /(\d|%|\b(?:zero|none|half|halved|doubled|tripled|every|all|each|first|only|record|fastest|ahead of|under budget|on time|before the deadline)\b|\bno (?:errors|discrepancies|findings|defects|returns|rejects|repeats?)\b)/i;
 
 /**
- * A unit or a pay grade written as capitals, a hyphen and its number: "CLB-6", "VMFA-232", "E-7". Capitals only, so it
- * is read apart from NOT_A_MEASURE, which reads any case.
+ * A unit, a pay grade or a form written as capitals, a hyphen and its number: "CLB-6", "VMFA-232", "E-7", "DD-1149",
+ * "DD-1351-2". Capitals only, so it is read apart from NOT_A_MEASURE, which reads any case. The ledger of figures
+ * reads no figure after a hyphen either.
  */
-const DESIGNATOR = /\b(?:[A-Z]{2,6}|[EOW])-\d{1,3}\b/g;
+const DESIGNATOR = /\b(?:[A-Z]{2,6}|[EOW])-\d+(?:-\d+)*\b/g;
 
 /** A text without the numbers that name when, where or what: what is left of its digits measures something. */
 export const withoutNames = (text: string) => text.replace(DESIGNATOR, ' ').replace(NOT_A_MEASURE, ' ');

@@ -91,6 +91,9 @@ test('measured: a number in the name of a rank, a unit, a form, an MOS or a buil
   const named = [
     'accepted by the 1stSgt', 'adopted for the NAVMC 10835 package', 'used by the MOS 3451 shop', 'relocated to Bldg 601', 'accepted by 3rd MAW',
     'adopted by the 26th MEU', 'signed by the 2ndLt', 'taken up by 2d Bn', 'adopted by CLB-6', 'approved by the E-7 board',
+    // A designator names whatever follows it, a plural noun too; so does a room, a building or a form that is for something.
+    'adopted by MOS 3451 Marines', 'added to NAVMC 10835 packages', 'aligned with MCO 1616.1 requirements', 'relocated to Bldg 601 for inspections',
+    'cited in MARADMIN 123/26 changes', 'moved to room 12 for classes', 'filed on the DD-1149', 'paid by SF-1164', 'filed with the DD-1351-2',
   ];
   for (const result of named) {
     assert.equal(read({ title: 'Rebuilt the checklist', result }).strongResult, false, result);
@@ -100,6 +103,10 @@ test('measured: a number in the name of a rank, a unit, a form, an MOS or a buil
   assert.deepEqual(coachEntry({ title: 'Rebuilt the checklist', result: 'accepted by the G-8', eval_area: M }).strength.missing, ['number', 'measured']);
   // A place taken, a try, a count and a time stay measures, beside a name too.
   for (const result of ['took 1st place', 'passed on the 1st attempt', 'passed 3 inspections', '3 for 3', 'the 1st platoon to qualify', 'received the order 12 days early', '2 of 3 packages accepted by the 1stSgt', 'rated number 1 in the section']) {
+    assert.equal(read({ title: 'Rebuilt the checklist', result }).strongResult, true, result);
+  }
+  // After an everyday word a number still counts: days, one day, a percentage. A place taken across a unit is a place.
+  for (const result of ['received the order 12 working days early', 'submitted the form 1 day early', 'reduced time per order 40 percent', 'cut errors per form 40%', 'finished 1st battalion-wide']) {
     assert.equal(read({ title: 'Rebuilt the checklist', result }).strongResult, true, result);
   }
   // In a title the name is not the number the entry is missing.
