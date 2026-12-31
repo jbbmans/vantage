@@ -1043,6 +1043,8 @@ test('a mail relay that accepts the connection and says nothing is given up on i
     return { connectionTimeout: options.connectionTimeout, greetingTimeout: options.greetingTimeout, socketTimeout: options.socketTimeout };
   };
   assert.deepEqual(outside(''), limits);
+  assert.deepEqual(outside('?socketTimeout=5000'), { ...limits, socketTimeout: 5000 }, 'one limit in the address leaves the others as they are');
+  assert.equal(relayTransport('smtp:relay.example.com').options.host, 'relay.example.com', 'an address the settings take without its slashes names the same relay');
   // The connection limit runs on through the greeting, so an address that names only a longer greeting gets room for it.
   assert.deepEqual(outside('?greetingTimeout=60000'), { ...limits, connectionTimeout: 75_000, greetingTimeout: 60_000 });
   assert.deepEqual(outside('?greetingTimeout=60000&connectionTimeout=20000'), { ...limits, connectionTimeout: 20_000, greetingTimeout: 60_000 }, 'a connection limit in the address wins');

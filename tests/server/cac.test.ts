@@ -200,6 +200,29 @@ test('a card whose account name somebody else holds is refused in words, on the 
   } finally { await app.close(); }
 });
 
+test('an account a card would open is not kept when its entry on the trail cannot be written', async (t) => {
+  t.mock.method(console, 'error', () => {});
+  const app = await startApp({ ...proxyEnv, CAC_AUTO_PROVISION: 'true' });
+  try {
+    await app.setupOperator();
+    const { db } = app.ctx;
+    const at = new Date().toISOString();
+    db.prepare(`INSERT INTO personnel_roster (org_id, edipi, last_name, first_name, rank_id, status, source, row_hash, synced_at, created_at, updated_at)
+                VALUES ('G8','1234567890','Bolger','Evan','Cpl','active','MCTFS','h',?,?,?)`).run(at, at, at);
+    const kept = () => ({
+      accounts: (db.prepare('SELECT COUNT(*) AS n FROM users').get() as { n: number }).n,
+      seats: (db.prepare('SELECT COUNT(*) AS n FROM unit_members').get() as { n: number }).n,
+    });
+    const before = kept();
+    db.exec("CREATE TEMP TRIGGER refuse_entry BEFORE INSERT ON audit_log WHEN NEW.action = 'cac_provisioned' BEGIN SELECT RAISE(ABORT, 'synthetic write failure'); END");
+    assert.equal((await app.call('POST', '/api/auth/cac', { headers: asProxy(USER) })).status, 500);
+    assert.deepEqual(kept(), before, 'neither the account nor its seat');
+    db.exec('DROP TRIGGER refuse_entry');
+    assert.equal((await app.call('POST', '/api/auth/cac', { headers: asProxy(USER) })).status, 200, 'and the card opens it once the entry can be written');
+    assert.deepEqual(kept(), { accounts: before.accounts + 1, seats: before.seats + 1 });
+  } finally { await app.close(); }
+});
+
 test('an instance that requires cards refuses passwords and self-registration', async () => {
   const app = await startApp({ ...proxyEnv, CAC_EXCLUSIVE: 'true' });
   try {
