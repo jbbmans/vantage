@@ -54,19 +54,26 @@ test('the narrative studio writes JEPES input in the order’s form, explains ea
   const written = await ring.getAttribute('aria-label');
   const parts = page.getByRole('list', { name: 'How the grade is made' });
   await expect(parts.getByText('From: Result', { exact: true })).toBeVisible();
+  // The heading counts what is shown: the written version's sentences, and of an edit its characters alone.
+  const counts = page.getByText(/^[\d,]+ of [\d,]+ characters · /);
+  await expect(counts).toHaveText(/ · \d+ sentences?/);
+  const writtenCounts = await counts.textContent();
   await page.getByRole('button', { name: 'Edit text' }).click();
   await expect(page.getByText('Reading your edited text')).toBeVisible();
   await expect(ring).toHaveAttribute('aria-label', written!);
   await expect(parts.getByText('From: Result', { exact: true })).toBeVisible();
 
   const box = page.getByRole('textbox', { name: 'Narrative text' });
-  await box.fill('MISSION: I helped with several ULOs. Outstanding Marine.');
+  const typed = 'MISSION: I helped with several ULOs. Outstanding Marine.';
+  await box.fill(typed);
   await expect(page.getByText(/leaves out the first person/)).toBeVisible();
   await expect(page.getByText(/rates the work instead of stating it/)).toBeVisible();
   await expect(parts.getByText('From: Your edited text').first()).toBeVisible();
   await expect(ring).not.toHaveAttribute('aria-label', written!);
+  await expect(counts, 'the written version\'s sentences are not counted over other words').toHaveText(new RegExp(`^${typed.length} of [\\d,]+ characters · your edited text$`));
   await page.getByRole('button', { name: 'Back to the written version' }).click();
   await expect(narrative).toBeVisible();
+  await expect(counts).toHaveText(writtenCounts!);
 
   // Edited, then the record changes under it: the text stays as written, and the studio says what changed.
   await page.getByRole('button', { name: 'Edit text' }).click();

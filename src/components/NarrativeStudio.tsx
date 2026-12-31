@@ -333,7 +333,7 @@ export default function NarrativeStudio({ report, title, choices, setChoices, on
       <div className="space-y-4 lg:col-span-2">
         <Panel
           title={title}
-          subtitle={`${text.length.toLocaleString()} of ${limit.toLocaleString()} characters · ${narrative.used} ${narrative.used === 1 ? 'sentence' : 'sentences'}${narrative.omitted ? ` · ${narrative.omitted} ${narrative.omitted === 1 ? 'entry' : 'entries'} left out` : ''}`}
+          subtitle={`${text.length.toLocaleString()} of ${limit.toLocaleString()} characters · ${hasEdit ? 'your edited text' : `${narrative.used} ${narrative.used === 1 ? 'sentence' : 'sentences'}${narrative.omitted ? ` · ${narrative.omitted} ${narrative.omitted === 1 ? 'entry' : 'entries'} left out` : ''}`}`}
           action={<Button size="sm" variant="ghost" onClick={() => onCopy(plain(output))}><Copy className="h-3.5 w-3.5" />Copy</Button>}
         >
           <div className="mb-3 flex flex-wrap items-center gap-2">
