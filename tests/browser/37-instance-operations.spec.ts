@@ -1,7 +1,7 @@
 import { test, expect, type Page } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
 import { SERVICE_ARCHIVE_MAX_MB } from '../../shared/dataTransfer';
-import { ensureSetup, confirmSudoIfAsked, loginAs, OPERATOR } from './fixtures';
+import { ensureSetup, confirmSudoIfAsked, holdAnswer, loginAs, OPERATOR } from './fixtures';
 
 /**
  * MCEN operations in both consoles (ADR-0014): each Unit Instance's version, upgrades, health, backup and
@@ -128,4 +128,48 @@ test('a feature withheld from one Unit Instance shows in both consoles and is gi
   await panel(page, 'Withheld from one Unit Instance').getByRole('row', { name: /Imports paused/ }).getByRole('button', { name: 'Give it back' }).click();
   await page.getByRole('dialog', { name: `Give ${OPERATOR.unit_name} spreadsheet intake back?` }).getByRole('button', { name: 'Give it back' }).click();
   await expect(panel(page, 'Withheld from one Unit Instance').getByText('Nothing is withheld.')).toBeVisible();
+});
+
+test('a feature given back or withheld late leaves alone the question asked since, and the reason being typed', async ({ page }) => {
+  await loginAs(page, OPERATOR.username);
+  // Two are laid over the page's own answer, and no change here reaches the server.
+  const off = (flag: string, label: string) => ({ org_id: 'EARLIER', org_name: 'Earlier Command', flag, label, reason: 'Paused for the quarterly data call', set_at: new Date().toISOString(), set_by: null, set_by_name: null });
+  let withheld = [off('attachments', 'Attachments'), off('intake', 'Spreadsheet intake')];
+  await page.route('**/api/platform/flags', async (route) => {
+    const response = await route.fetch();
+    const body = await response.json();
+    await route.fulfill({ response, json: { ...body, instances: { ...body.instances, withheld } } });
+  });
+  const change = /\/api\/platform\/orgs\/[^/]+\/features\/[^/]+$/;
+  await openAdmin(page, 'flags', 'Feature flags');
+  const area = panel(page, 'Withheld from one Unit Instance');
+  const giveBack = (feature: string) => area.getByRole('row').filter({ hasText: feature }).getByRole('button', { name: 'Give it back' });
+  let answered = await holdAnswer(page, change, { method: 'PUT', answered: async (route) => { withheld = withheld.slice(1); await route.fulfill({ json: { withheld } }); } });
+  await giveBack('Attachments').click();
+  await page.getByRole('dialog', { name: 'Give Earlier Command attachments back?' }).getByRole('button', { name: 'Give it back' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Cancel' }).click();
+  await giveBack('Spreadsheet intake').click();
+  const next = page.getByRole('dialog', { name: 'Give Earlier Command spreadsheet intake back?' });
+  await expect(next.getByRole('button', { name: 'Give it back' }), 'the other one’s wait is not this one’s').not.toHaveAttribute('aria-busy', 'true');
+  answered();
+  await expect(page.locator('tr').filter({ hasText: 'Attachments' }).filter({ hasText: 'Earlier Command' })).toHaveCount(0);
+  await expect(next, 'nor does its answer close it').toBeVisible();
+  await next.getByRole('button', { name: 'Cancel' }).click();
+
+  // Withholding one is the same, and the reason typed for the next stays.
+  await area.getByRole('combobox', { name: 'Unit Instance' }).click();
+  await page.getByRole('option', { name: OPERATOR.unit_name }).click();
+  await area.getByRole('combobox', { name: 'Feature' }).click();
+  await page.getByRole('option', { name: 'Attachments' }).click();
+  const why = area.getByRole('textbox', { name: 'Why' });
+  await why.fill('Attachments paused for the records review');
+  answered = await holdAnswer(page, change, { method: 'PUT', answered: (route) => route.fulfill({ json: { withheld } }) });
+  await area.getByRole('button', { name: 'Turn off for this Unit Instance' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Turn off' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Cancel' }).click();
+  await why.fill('Attachments paused until the command asks');
+  answered();
+  await expect(page.locator('[data-toasts] [role="status"]').filter({ hasText: `Attachments off for ${OPERATOR.unit_name}.` })).toBeAttached();
+  await expect(why).toHaveValue('Attachments paused until the command asks');
+  await page.unrouteAll({ behavior: 'ignoreErrors' });
 });

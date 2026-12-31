@@ -21,20 +21,19 @@ export function InstanceFlags({ report, editable, refresh }: { report: InstanceF
   const toast = useToast(); const qc = useQueryClient();
   const [draft, setDraft] = useState({ orgId: '', flag: '', reason: '' });
   const [confirm, setConfirm] = useState<null | { orgId: string; orgName: string; flag: string; label: string; withheld: boolean; reason: string }>(null);
-  const [busy, setBusy] = useState(false);
   const label = (key: string) => report.flags.find((f) => f.key === key)?.label ?? key;
   const choices = (orgs.data?.organizations ?? []).filter((o) => o.status !== 'archived');
   const taken = new Set(report.withheld.map((w) => `${w.org_id}:${w.flag}`));
   const ready = draft.orgId && draft.flag && draft.reason.trim().length >= 10 && !taken.has(`${draft.orgId}:${draft.flag}`);
   const apply = async () => {
     if (!confirm) return;
-    setBusy(true);
     try {
       await withSudo(() => api.platformInstanceFeature(confirm.orgId, confirm.flag, { withheld: confirm.withheld, reason: confirm.reason || null }));
       toast.success(confirm.withheld ? `${confirm.label} off for ${confirm.orgName}. Its Lead Unit Managers are told.` : `${confirm.label} follows the service again for ${confirm.orgName}.`);
-      if (confirm.withheld) setDraft({ orgId: '', flag: '', reason: '' });
-      setConfirm(null); refresh(); qc.invalidateQueries({ queryKey: ['admin'] });
-    } catch (e) { toast.error(api.errorText(e)); } finally { setBusy(false); }
+      // What has been chosen or typed since for the next one stays.
+      if (confirm.withheld) setDraft((now) => (now === draft ? { orgId: '', flag: '', reason: '' } : now));
+      refresh(); qc.invalidateQueries({ queryKey: ['admin'] });
+    } catch (e) { toast.error(api.errorText(e)); }
   };
   return (
     <Panel title="Withheld from one Unit Instance" subtitle={editable ? 'Turns a feature off for one Unit Instance only; its Lead Unit Managers are told why' : 'Changing these takes Platform settings'}>
@@ -63,7 +62,7 @@ export function InstanceFlags({ report, editable, refresh }: { report: InstanceF
           <div className="sm:col-span-2"><Button type="submit" disabled={!ready}>Turn off for this Unit Instance</Button>{draft.orgId && draft.flag && taken.has(`${draft.orgId}:${draft.flag}`) && <span className="ml-3 text-xs text-ink-3">Already off there.</span>}</div>
         </form>
       )}
-      <ConfirmDialog open={Boolean(confirm)} onOpenChange={(o) => { if (!o) setConfirm(null); }} danger={Boolean(confirm?.withheld)} loading={busy}
+      <ConfirmDialog open={Boolean(confirm)} onOpenChange={(o) => { if (!o) setConfirm(null); }} danger={Boolean(confirm?.withheld)}
         title={confirm ? (confirm.withheld ? `Turn ${confirm.label.toLowerCase()} off for ${confirm.orgName}?` : `Give ${confirm.orgName} ${confirm.label.toLowerCase()} back?`) : ''}
         body={confirm ? (confirm.withheld
           ? <><p>Nobody in {confirm.orgName} can use it until it is given back. What is already there stays readable. Its Lead Unit Managers are told, with your reason.</p><p className="mt-2 text-ink-3">Reason: {confirm.reason}</p></>
