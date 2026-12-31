@@ -12,7 +12,7 @@ import { LINKS } from '@/lib/links';
 import { copyToClipboard, formatStamp, timeAgo } from '@/lib/utils';
 import { DEMO_ACCESS, DEMO_DEFAULT_DAYS, DEMO_MAX_DAYS, DEMO_MAX_PEOPLE, type DemoAccess, type DemoInstance, type DemoPeopleAdded } from '../../shared/demoInstances';
 import { useAdmin } from './useAdmin';
-import { useAct } from '@/lib/useAct';
+import { emptied, useAct } from '@/lib/useAct';
 
 /**
  * Demonstration instances (ADR-0076): a Unit Instance of invented people, work and records, and the people a Vantage
@@ -132,13 +132,28 @@ function Instance({ instance, issued, onAdded, onDone }: { instance: DemoInstanc
   );
 }
 
-interface Row { first: string; last: string; email: string; rank: string }
-const EMPTY: Row = { first: '', last: '', email: '', rank: '' };
+/** Known by its id, so what is being typed in one keeps the keyboard when a row before it goes. */
+interface Row { id: number; first: string; last: string; email: string; rank: string }
+let lastRow = 0;
+const emptyRow = (id = ++lastRow): Row => ({ id, first: '', last: '', email: '', rank: '' });
+/**
+ * What is left to add once the people in `sent` have been. A row that names somebody else by now stays as it is; one
+ * still under the email that was sent keeps only what was typed since, so the person added is not sent again.
+ */
+function leftToAdd(now: Row[], sent: Row[]): Row[] {
+  const left = now.flatMap((r) => {
+    const was = sent.find((s) => s.id === r.id);
+    if (!was || r.email.trim().toLowerCase() !== was.email.trim().toLowerCase()) return [r];
+    const kept = { id: r.id, first: emptied(was.first)(r.first), last: emptied(was.last)(r.last), email: '', rank: emptied(was.rank)(r.rank) };
+    return kept.first || kept.last || kept.rank ? [kept] : [];
+  });
+  return left.length ? left : [emptyRow(now[0]?.id)];
+}
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 function AddPeople({ orgId, onAdded }: { orgId: string; onAdded: (r: DemoPeopleAdded) => void }) {
   const act = useAct();
-  const [rows, setRows] = useState<Row[]>([{ ...EMPTY }]);
+  const [rows, setRows] = useState<Row[]>(() => [emptyRow()]);
   const [access, setAccess] = useState<DemoAccess>('manager_and_leader');
   const [days, setDays] = useState(String(DEMO_DEFAULT_DAYS));
   const [busy, setBusy] = useState(false);
@@ -151,7 +166,7 @@ function AddPeople({ orgId, onAdded }: { orgId: string; onAdded: (r: DemoPeopleA
     const people = rows.map((r) => ({ first_name: r.first.trim(), last_name: r.last.trim(), email: r.email.trim(), rank: r.rank.trim() || null }));
     const result = await act(`Added ${people.length === 1 ? 'one person' : `${people.length} people`}.`, () => api.platformAddDemoPeople(orgId, { people, access, days: n }));
     setBusy(false);
-    if (result) { onAdded(result); setRows([{ ...EMPTY }]); }
+    if (result) { onAdded(result); setRows((now) => leftToAdd(now, rows)); }
   };
   return (
     <form onSubmit={(e) => { e.preventDefault(); if (ready) void submit(); }} aria-label="Add people to the demonstration">
@@ -159,7 +174,7 @@ function AddPeople({ orgId, onAdded }: { orgId: string; onAdded: (r: DemoPeopleA
       <p className="mt-0.5 text-xs text-ink-3">Each gets an account with a temporary password, shown once below, unless the email already has one. They set their own password at first sign-in.</p>
       <div className="mt-3 space-y-3">
         {rows.map((r, i) => (
-          <fieldset key={i} className="grid grid-cols-1 gap-2 rounded-md border border-line p-3 sm:grid-cols-[6rem_1fr_1fr] lg:grid-cols-[6rem_1fr_1fr_1.4fr_auto]">
+          <fieldset key={r.id} className="grid grid-cols-1 gap-2 rounded-md border border-line p-3 sm:grid-cols-[6rem_1fr_1fr] lg:grid-cols-[6rem_1fr_1fr_1.4fr_auto]">
             <legend className="sr-only">Person {i + 1}</legend>
             <Field label="Rank" hint="optional"><Input value={r.rank} onChange={(e) => set(i, { rank: e.target.value })} maxLength={20} placeholder="Capt" /></Field>
             <Field label="First name"><Input value={r.first} onChange={(e) => set(i, { first: e.target.value })} maxLength={60} autoComplete="off" /></Field>
@@ -169,7 +184,7 @@ function AddPeople({ orgId, onAdded }: { orgId: string; onAdded: (r: DemoPeopleA
           </fieldset>
         ))}
       </div>
-      {rows.length < DEMO_MAX_PEOPLE && <Button type="button" variant="ghost" size="sm" className="mt-2" onClick={() => setRows((rs) => [...rs, { ...EMPTY }])}><UserPlus className="h-4 w-4" aria-hidden />Add another person</Button>}
+      {rows.length < DEMO_MAX_PEOPLE && <Button type="button" variant="ghost" size="sm" className="mt-2" onClick={() => setRows((rs) => [...rs, emptyRow()])}><UserPlus className="h-4 w-4" aria-hidden />Add another person</Button>}
       <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-[1fr_10rem]">
         <Field label="Access" hint={DEMO_ACCESS.find((a) => a.value === access)?.hint}>
           <Select value={access} onValueChange={(v) => setAccess(v as DemoAccess)} options={DEMO_ACCESS.map((a) => ({ value: a.value, label: a.label }))} />

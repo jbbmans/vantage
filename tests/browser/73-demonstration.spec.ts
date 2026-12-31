@@ -1,6 +1,6 @@
 import { test, expect, type Page } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
-import { ensureSetup, confirmSudoIfAsked, loginAs, unique, OPERATOR, PASSWORD } from './fixtures';
+import { ensureSetup, confirmSudoIfAsked, holdAnswer, loginAs, unique, OPERATOR, PASSWORD } from './fixtures';
 
 /**
  * Demonstration instances (ADR-0076): a Vantage Administrator makes one, adds a person in one step and hands over the
@@ -56,19 +56,34 @@ test('a demonstration instance is made, a person is added in one step, sees only
 
   // A second person, before the first one's details are handed over: both are kept until Done, and a password already
   // shown stays when its person is added again, which makes no new one.
-  const add = async (first: string, last: string, address: string) => {
-    await form.getByLabel('First name').fill(first);
-    await form.getByLabel('Last name').fill(last);
-    await form.getByLabel('Email').fill(address);
-    await form.getByRole('button', { name: 'Add this person' }).click();
-    await confirmSudoIfAsked(page);
-    await expect(form.getByLabel('Email'), 'the form is ready for the next person').toHaveValue('');
+  const people = /\/api\/platform\/demo-instances\/[^/]+\/people$/;
+  const fill = async (row: ReturnType<typeof form.getByRole>, first: string, last: string, address: string) => {
+    await row.getByLabel('First name').fill(first);
+    await row.getByLabel('Last name').fill(last);
+    await row.getByLabel('Email').fill(address);
   };
-  await add('Riley', 'Example', `${unique('riley.example.')}@example.mil`);
+  const row = form.getByRole('group');
+  // A slow line: the next person is typed while the answer about this one is on its way, and only this one's row goes.
+  let answered = await holdAnswer(page, people);
+  await fill(row, 'Riley', 'Example', `${unique('riley.example.')}@example.mil`);
+  await form.getByRole('button', { name: 'Add this person' }).click();
+  await form.getByRole('button', { name: 'Add another person' }).click();
+  await fill(form.getByRole('group', { name: 'Person 2' }), 'Alex', 'Morgan', email);
+  answered();
   await expect(details).toContainText('Riley Example');
   await expect(details, 'the first person’s details are still there').toContainText(password);
   await expect(details.getByText(/^Temporary password [a-z]+-/)).toHaveCount(2);
-  await add('Alex', 'Morgan', email);
+  await expect(row, 'the row of the one added is gone').toHaveCount(1);
+  await expect(row.getByLabel('Email')).toHaveValue(email);
+  await expect(row.getByLabel('Email'), 'still being typed in').toBeFocused();
+  // Typed over the row that was sent, before its email is reached: what was typed stays, what was sent does not.
+  answered = await holdAnswer(page, people);
+  await form.getByRole('button', { name: 'Add this person' }).click();
+  await row.getByLabel('First name').fill('Sam');
+  answered();
+  await expect(row.getByLabel('Email'), 'the form is ready for the next person').toHaveValue('');
+  await expect(row.getByLabel('Last name')).toHaveValue('');
+  await expect(row.getByLabel('First name')).toHaveValue('Sam');
   await expect(details.getByRole('listitem')).toHaveCount(2);
   await expect(details.getByRole('listitem').filter({ hasText: 'Alex Morgan' })).toContainText(password);
   // A browser that refuses the clipboard says so, as it does for a join code.
@@ -104,17 +119,17 @@ test('a demonstration instance is made, a person is added in one step, sees only
   }
 
   await page.getByRole('button', { name: 'Done' }).click();
-  const people = page.getByRole('table', { name: 'People in the demonstration' });
-  await expect(people.getByRole('row').filter({ hasText: email })).toContainText('Lead Unit Manager and unit leader');
+  const table = page.getByRole('table', { name: 'People in the demonstration' });
+  await expect(table.getByRole('row').filter({ hasText: email })).toContainText('Lead Unit Manager and unit leader');
   await page.setViewportSize({ width: 390, height: 844 });
   await page.waitForLoadState('networkidle');
   expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth), 'nothing scrolls sideways on a phone').toBeLessThanOrEqual(1);
   await page.setViewportSize({ width: 1280, height: 900 });
-  await people.getByRole('button', { name: 'End access for Alex Morgan' }).click();
+  await table.getByRole('button', { name: 'End access for Alex Morgan' }).click();
   await page.getByRole('dialog', { name: 'End Alex Morgan’s access?' }).getByRole('button', { name: 'End access' }).click();
   await confirmSudoIfAsked(page);
   await toast(page, 'Access ended.');
-  await expect(people.getByRole('row').filter({ hasText: email })).toHaveCount(0);
+  await expect(table.getByRole('row').filter({ hasText: email })).toHaveCount(0);
 });
 
 test('sign-in details still to hand over follow their people to a fresh copy this page was never told of', async ({ page }) => {
