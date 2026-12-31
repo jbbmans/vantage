@@ -580,15 +580,15 @@ test('a role granted late, and one removed late, leave alone what was opened sin
 test('somebody whose account was made from their card is shown among the role holders by name alone', async ({ page, browser }) => {
   await loginAs(page, OPERATOR.username);
   const last = unique('Cardholder');
-  // As a card's first sign-in names an account: `edipi-` and the card's number, here an invented one.
-  const [id] = await joinOnAnothersCode(page, browser, [{ username: `edipi-${String(Date.now()).slice(-10)}`, first_name: 'Sam', last_name: last }]);
+  const [id] = await joinOnAnothersCode(page, browser, [{ username: last.toLowerCase(), first_name: 'Sam', last_name: last }]);
   const granted = await page.request.post('/api/orgs/G8/roles', { headers: H, data: { user_id: id, role: 'auditor' } });
   expect(granted.ok(), await granted.text()).toBeTruthy();
   let member = true;
+  // Nobody chooses the username a card's first sign-in gives, so theirs is left out here, as the server leaves it out.
   await page.route(/\/api\/orgs\/G8\/roles$/, async (route) => {
     const answer = await route.fetch();
     const body = await answer.json() as { holders: Array<{ user_id: string; member: boolean }> };
-    await route.fulfill({ response: answer, json: { ...body, holders: body.holders.map((h) => (h.user_id === id ? { ...h, member } : h)) } });
+    await route.fulfill({ response: answer, json: { ...body, holders: body.holders.map((h) => (h.user_id === id ? { ...h, username: null, member } : h)) } });
   });
   const person = page.getByRole('table', { name: 'Unit Instance roles' }).getByRole('row').filter({ hasText: last }).getByRole('cell').first();
   await openConsole(page, 'people', 'People');

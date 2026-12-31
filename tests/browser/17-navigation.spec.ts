@@ -229,19 +229,21 @@ test('F12: every page names itself in the browser tab, and a page with nothing t
 const updating = { status: 502, contentType: 'text/html', body: '<html><body>Bad gateway</body></html>' };
 const comeBack = (page: Page) => page.evaluate(() => window.dispatchEvent(new Event('visibilitychange')));
 
+/** The person comes back until `read` is answered so: a page that reads it again by itself does not ask twice at once. */
+const backUntil = (page: Page, read: string, status: number) => expect(async () => {
+  const answer = page.waitForResponse((r) => new URL(r.url()).pathname === read && r.status() === status, { timeout: 2_000 });
+  await comeBack(page);
+  await answer;
+}).toPass({ timeout: 20_000 });
+
 /** The person comes back to the page after a while and every read of it again fails, `read` among them; then they all answer. */
 async function awayThroughARestart(page: Page, read: string) {
-  const answered = (status: number) => page.waitForResponse((r) => new URL(r.url()).pathname === read && r.status() === status);
   const reads = (url: URL) => url.pathname.startsWith('/api/');
   await page.route(reads, (route) => (route.request().method() === 'GET' ? route.fulfill(updating) : route.continue()));
   await page.clock.fastForward(61_000);
-  const failed = answered(502);
-  await comeBack(page);
-  await failed;
+  await backUntil(page, read, 502);
   await page.unroute(reads);
-  const back = answered(200);
-  await comeBack(page);
-  await back;
+  await backUntil(page, read, 200);
 }
 
 test('a form open on a page keeps what was typed when the page cannot be read again', async ({ page, request }) => {
