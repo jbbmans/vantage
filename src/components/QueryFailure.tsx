@@ -22,7 +22,7 @@ const COPY: Record<FailureKind, { icon: typeof Lock; title: string; description:
   server: { icon: ServerCrash, title: 'This could not load', description: 'The server did not answer properly. Try again; if it keeps happening, tell your administrator.' },
 };
 
-export function QueryFailure({ error, onRetry, what, denied, className, page }: {
+export function QueryFailure({ error, onRetry, what, denied, className, page, back }: {
   error: unknown;
   onRetry?: () => void;
   /** What failed to load, for the title: "Your career plan could not load". */
@@ -32,6 +32,8 @@ export function QueryFailure({ error, onRetry, what, denied, className, page }: 
   className?: string;
   /** All that the page holds, so its title is the page's heading. */
   page?: boolean;
+  /** The way back to where it was opened from, beside the second try. */
+  back?: React.ReactNode;
 }) {
   const kind = failureOf(error);
   const copy = kind === 'denied' && denied ? { ...COPY.denied, ...denied } : COPY[kind];
@@ -45,7 +47,7 @@ export function QueryFailure({ error, onRetry, what, denied, className, page }: 
         icon={copy.icon}
         title={title}
         description={`${copy.description}${detail}`}
-        action={retry && onRetry ? <Button size="sm" onClick={onRetry}>Try again</Button> : kind === 'signed_out' ? <Button size="sm" onClick={() => window.location.assign('/login')}>Sign in</Button> : undefined}
+        action={retry && onRetry ? <><Button size={back ? 'md' : 'sm'} onClick={onRetry}>Try again</Button>{back}</> : kind === 'signed_out' ? <Button size="sm" onClick={() => window.location.assign('/login')}>Sign in</Button> : undefined}
       />
     </div>
   );
@@ -69,7 +71,7 @@ export function PageFailure({ error, onRetry, what, missing, why, back, classNam
 }) {
   return (
     <div className={className}>
-      {error && !isWithdrawn(error) ? <QueryFailure page error={error} what={what} onRetry={onRetry} />
+      {error && !isWithdrawn(error) ? <QueryFailure page error={error} what={what} onRetry={onRetry} back={back} />
         : <div className="card"><EmptyState page title={missing} description={error ? errorText(error) : why} action={back} /></div>}
     </div>
   );

@@ -79,6 +79,8 @@ async function secondRead(page: Page, panel: {
   open: () => Promise<unknown>;
   never: Array<string | RegExp>;
   failed: string | RegExp;
+  /** The way back beside the button, where the failure is all that the page holds. */
+  back?: string;
   /** "Try again" in the app, "Retry" in the consoles. */
   button?: 'Try again' | 'Retry';
   right: () => Locator;
@@ -104,6 +106,7 @@ async function secondRead(page: Page, panel: {
     const button = page.getByRole('button', { name: panel.button ?? 'Try again', exact: true });
     const failure = page.locator('div').filter({ has: page.getByText(panel.failed) }).filter({ has: button }).last();
     await expect(failure).toBeVisible();
+    if (panel.back) await expect(failure.getByText(panel.back, { exact: true }), 'and the way back is there too').toBeVisible();
     for (const words of panel.never) await expect(page.getByText(words), 'a failed read is not an answer').toHaveCount(0);
     down = false;
     await failure.getByRole('button', { name: panel.button ?? 'Try again', exact: true }).click();
@@ -285,13 +288,13 @@ test('a page about one thing says it could not load and offers it again, and cal
   const title = unique('Trained two Marines ');
   const entry = await make('/api/records/activities', { title, date: '2026-01-05', visibility: 'private' });
   await secondRead(page, {
-    read: `/api/records/activities/${entry.id}`, failed: 'This entry could not load', never: ['That entry is not available'],
+    read: `/api/records/activities/${entry.id}`, failed: 'This entry could not load', back: 'Back to records', never: ['That entry is not available'],
     open: () => page.goto(`/records/${entry.id}`), right: heading(title),
   });
   const task = unique('File the travel voucher ');
   const { id: taskId } = await make('/api/records/tasks', { title: task, visibility: 'private' });
   await secondRead(page, {
-    read: `/api/records/tasks/${taskId}`, failed: 'That task could not load', never: ['That task is not available'],
+    read: `/api/records/tasks/${taskId}`, failed: 'That task could not load', back: 'Back', never: ['That task is not available'],
     open: () => page.goto(`/records/tasks/${taskId}`), right: heading(task),
   });
   const subject = unique('The export stopped ');
@@ -299,12 +302,12 @@ test('a page about one thing says it could not load and offers it again, and cal
   const { tickets } = (await (await page.request.get('/api/support/tickets')).json()) as { tickets: Array<{ id: string; subject: string }> };
   const ticket = tickets.find((t) => t.subject === subject)!;
   await secondRead(page, {
-    read: `/api/support/tickets/${ticket.id}`, failed: 'This request could not load', never: ['This request is not available'],
+    read: `/api/support/tickets/${ticket.id}`, failed: 'This request could not load', back: 'All requests', never: ['This request is not available'],
     open: () => page.goto(`/support/${ticket.id}`), right: heading(subject),
   });
   const report = await make('/api/studio/reports', { title: unique('First quarter '), period_start: '2026-01-01', period_end: '2026-03-31' });
   await secondRead(page, {
-    read: `/api/studio/reports/${report.id}`, failed: 'This report could not load', never: ['Cannot open this report'],
+    read: `/api/studio/reports/${report.id}`, failed: 'This report could not load', back: 'Back', never: ['Cannot open this report'],
     open: () => page.goto(`/reports?open=${report.id}`), right: () => page.getByRole('button', { name: 'Choose', exact: true }),
   });
 
@@ -315,7 +318,7 @@ test('a page about one thing says it could not load and offers it again, and cal
     await joinUnit(page.request, member.request);
     const { user: { id } } = await (await member.request.get('/api/me')).json();
     await secondRead(page, {
-      read: `/api/org/team/${id}/personnel`, failed: 'This Marine’s page could not load', never: ['Cannot open this Marine'],
+      read: `/api/org/team/${id}/personnel`, failed: 'This Marine’s page could not load', back: 'Back to Personnel', never: ['Cannot open this Marine'],
       open: () => page.goto(`/team/${id}`), right: heading(/Marine/),
     });
     await secondRead(page, {
