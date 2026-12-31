@@ -342,6 +342,14 @@ export const AREA_FOR_KIND: Record<VerbKind, 'mission' | 'leadership' | 'charact
  */
 export const LEADS_PEOPLE: ReadonlySet<VerbKind> = new Set<VerbKind>(['lead', 'develop', 'care']);
 
+/**
+ * Whether the verb says the people an entry counts were served, not led: Marines paid, issued gear or helped with a
+ * claim. Only a verb of this lexicon that the Marine wrote says so. One the lexicon does not list ("Tutored 6
+ * Marines") says nothing the writer can read, and one the writer supplied for a noun ("Brief to 14 Marines") is not
+ * the Marine's: there a count of people is all the words point to.
+ */
+export const servesPeople = (kind: VerbKind | null | undefined, ownVerb: boolean): boolean => Boolean(ownVerb && kind && AREA_FOR_KIND[kind] === 'mission');
+
 /** Lowercase words kept as written at the start of a clause: acronyms and proper nouns are handled by case already. */
 export const KEEP_CASE = /^(?:[A-Z0-9&/-]{2,}s?\b|Marines?\b|I\b|[A-Z][a-z]+\s+[A-Z])/;
 

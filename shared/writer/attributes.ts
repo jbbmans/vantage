@@ -1,4 +1,4 @@
-import type { VerbKind } from './lexicon.ts';
+import { servesPeople, type VerbKind } from './lexicon.ts';
 
 /**
  * Which of the fourteen FITREP attributes (MCO 1610.7B, Sections D to H) an entry gives evidence for, read from its
@@ -61,9 +61,10 @@ export interface AttributeReading { primary: Attribute; all: Attribute[] }
 
 /**
  * The attributes one entry evidences, the strongest first. `text` is what the entry says (title and outcome);
- * `kind` and `lemma` come from its verb as the writer read it.
+ * `kind` and `lemma` come from its verb as the writer read it, and `ownVerb` says the Marine wrote a verb the lexicon
+ * lists.
  */
-export function attributesOf(input: { text: string; kind: VerbKind | null; lemma?: string | null; category?: string | null; people?: number | null }): AttributeReading {
+export function attributesOf(input: { text: string; kind: VerbKind | null; lemma?: string | null; category?: string | null; people?: number | null; ownVerb?: boolean }): AttributeReading {
   const { text, kind, lemma, category, people } = input;
   let base: Attribute = kind ? BY_KIND[kind] : 'Performance';
   if (kind === 'analyze' || lemma === 'prioritize') base = lemma && DECIDING.has(lemma) ? 'Decision Making Ability' : lemma && ADVISING.has(lemma) ? 'Judgment' : base;
@@ -89,7 +90,8 @@ export function attributesOf(input: { text: string; kind: VerbKind | null; lemma
   if (EXAMPLE.test(text)) all.add('Setting the Example');
   if (SPEAKING.test(text)) all.add('Communication Skills');
   if (TECHNICAL.test(text)) all.add('Proficiency');
-  if (people && people > 0 && !teaching && primary === 'Performance') all.add('Leading Subordinates');
+  // People the work was done for were served, not led (the area is read the same way, inferArea in facts.ts).
+  if (people && people > 0 && !teaching && primary === 'Performance' && !servesPeople(kind, input.ownVerb === true)) all.add('Leading Subordinates');
   return { primary, all: [...all] };
 }
 

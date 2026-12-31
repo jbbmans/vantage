@@ -1,7 +1,7 @@
 import {
   requiredAnnualTraining, AREA_FOR_KIND, CLICHE, FILLER, FIRST_I, FIRST_MINE, FIRST_PERSON, IN_PROGRESS, KEEP_CASE, MEASURE_UNIT, NOMINAL_OPENERS, NOUN_FOLLOWERS, PASSIVE,
   NOT_AFTER_NUMBERED, NUMBERED, PEOPLE_UNIT, PERSONAL_NOUNS, PRAISE_ADVERBS, PRIOR_AWARD, ACRONYMS, NOT_VERBS, NUMBER_WORDS, RESULT_LEADS, RS_JUDGMENT, SUPERLATIVE, VAGUE, VERB_FORMS,
-  WEAK_OPENERS, BILLET_OPENERS, DUTY_LEMMAS, withoutNames, isMeasured, isPrediction, type VerbEntry,
+  WEAK_OPENERS, BILLET_OPENERS, DUTY_LEMMAS, withoutNames, isMeasured, isPrediction, servesPeople, type VerbEntry,
 } from './lexicon.ts';
 import { ATTRIBUTE_AREA, attributesOf, type Attribute } from './attributes.ts';
 import { isTimeUnit, unitKeyOf } from '../metricEngine.ts';
@@ -309,7 +309,10 @@ function openingOf(text: string, category: string | null): Opening {
   return { verb: null, opener: '', rest: capitalize(text), edit: 'no verb' };
 }
 
-function inferArea(fact: Pick<Fact, 'verb' | 'people' | 'category' | 'quantity'>, attribute: Attribute, track: 'jepes' | 'fitrep'): AreaKind {
+/** The verbs of the lexicon, as it holds them: a verb read from an "-ed" or "-ing" word it does not list is none of these. */
+const LISTED_VERBS = new Set([...VERB_FORMS.values()].map((form) => form.entry));
+
+function inferArea(fact: Pick<Fact, 'verb' | 'people' | 'category' | 'quantity'>, attribute: Attribute, track: 'jepes' | 'fitrep', ownVerb: boolean): AreaKind {
   const kind = fact.verb?.kind;
   if (track === 'fitrep') {
     // The section that marks the attribute, with two exceptions: improving your own billet's work is still the
@@ -324,9 +327,12 @@ function inferArea(fact: Pick<Fact, 'verb' | 'people' | 'category' | 'quantity'>
   if (fact.category === 'Leadership') return 'leadership';
   if (fact.category === 'Volunteer Service') return 'character';
   if (fact.category === 'Training & PME') return 'intellect';
-  // A verb the writer knows places the work: Marines paid, issued gear or helped with a claim were not led, so that work
-  // is the billet's. Where no verb is read, a count of people is all the words point to.
-  if (kind) return AREA_FOR_KIND[kind];
+  // A verb that leads, trains, cares for or addresses people points to its own area. Any other verb places work that
+  // counts people under the billet's work only where it says they were served: Marines paid, issued gear or helped with
+  // a claim were not led. A verb the lexicon does not list, or one the writer supplied for a noun, does not say so:
+  // there, as where no verb is read, a count of people is all the words point to.
+  const area = kind ? AREA_FOR_KIND[kind] : 'mission';
+  if (area !== 'mission' || servesPeople(kind, ownVerb)) return area;
   if (fact.people && fact.people > 0) return 'leadership';
   return 'mission';
 }
@@ -430,11 +436,14 @@ export function readEntry(entry: EntryInput, opts: { names: AreaNames; areas: re
     edits.push('verb from value type');
   }
   const base = { verb: opening.verb, people, category, quantity };
-  const reading = attributesOf({ text: `${title} ${result}`, kind: opening.verb?.kind ?? null, lemma: opening.verb?.lemma ?? null, category, people });
+  // A verb of the lexicon that the Marine wrote, in any tense, or chose as the kind of a figure: not one the lexicon
+  // does not list, nor one the writer supplied for a title that opens with a noun.
+  const ownVerb = Boolean(opening.verb && LISTED_VERBS.has(opening.verb) && opening.edit !== 'opener');
+  const reading = attributesOf({ text: `${title} ${result}`, kind: opening.verb?.kind ?? null, lemma: opening.verb?.lemma ?? null, category, people, ownVerb });
   const attribute = reading.primary;
   const given = opts.areas.includes(String(entry.eval_area)) ? String(entry.eval_area) : null;
   const givenKind = areaKindOf(given, opts.names);
-  const areaKind = givenKind ?? inferArea(base, attribute, opts.track ?? 'jepes');
+  const areaKind = givenKind ?? inferArea(base, attribute, opts.track ?? 'jepes', ownVerb);
   const area = given ?? nameOf(opts.names, areaKind);
   const strongResult = Boolean(result && isMeasured(result));
 

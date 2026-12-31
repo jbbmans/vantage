@@ -154,6 +154,19 @@ test('an untagged entry is placed by its verb: work done for Marines is the bill
   }
   // With no verb the writer knows, a count of people is all the words point to.
   assert.equal(placed('Range day for 40 Marines'), 'LEADERSHIP');
+  // The same holds for a verb the lexicon does not list, which says nothing the writer can read, and for one the writer
+  // supplies for a noun ("Brief to" is written "Delivered a brief to"), which is not the Marine's. Any verb placed
+  // these under the billet's work.
+  for (const title of ['Tutored 6 Marines for the ASVAB', 'Tutoring 6 Marines for the ASVAB', 'Brief to 14 Marines on DTS', 'Inventory for 40 Marines']) {
+    assert.equal(placed(title), 'LEADERSHIP', title);
+  }
+  // Without a count of people such work is the billet's, and a verb the Marine wrote in another tense is still theirs.
+  for (const title of ['Tutored for the ASVAB', 'Brief to the CO on DTS', 'Reconciling claims for 40 Marines']) assert.equal(placed(title), 'MISSION', title);
+  // The attributes follow the same reading: Marines paid or issued gear are no evidence of leading subordinates, and
+  // Marines counted after a verb the writer cannot read still are.
+  const attributes = (title: string) => composeNarrative([{ id: 'a', title, date: '2026-11-21' }] as never, { limit: 1000, spellOut: false, track: 'fitrep' }).facts[0].attributes;
+  for (const title of ['Paid 212 Marines on time', 'Processed travel claims for 40 Marines', 'Issued gear to 120 Marines']) assert.deepEqual(attributes(title), ['Performance'], title);
+  for (const title of ['Tutored 6 Marines for the ASVAB', 'Brief to 14 Marines on DTS', 'Range day for 40 Marines']) assert.deepEqual(attributes(title), ['Performance', 'Leading Subordinates'], title);
   // A tag the Marine chose is never overruled.
   const tagged = composeNarrative([{ id: 'a', title: 'Processed travel claims for 40 Marines', eval_area: 'Leadership', date: '2026-11-21' }] as never, { limit: 1000, spellOut: false });
   assert.equal(tagged.text, 'LEADERSHIP: Processed travel claims for 40 Marines.');
