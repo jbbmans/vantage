@@ -452,6 +452,35 @@ export function deleteComment(ctx: AppContext, user: SessionUser, scope: Scope, 
 
 const requestNoticeKey = (requestId: string) => `request:${requestId}`;
 
+/** Takes back what a request told its addressee and they have not read: that they were asked, and what was corrected since. */
+function retractRequest(ctx: AppContext, table: string, id: string, requestId: string, addresseeId: string) {
+  retractNotice(ctx, addresseeId, requestNoticeKey(requestId));
+  if (!openReviewers(ctx, table, id).includes(addresseeId)) retractCorrected(ctx, addresseeId, table, id);
+}
+
+const openReviewers = (ctx: AppContext, table: string, id: string) =>
+  (ctx.db.prepare(`SELECT DISTINCT addressee_id FROM comments WHERE record_table = ? AND record_id = ? AND kind = 'review_request' AND state = 'open' AND deleted_at IS NULL`)
+    .all(table, id) as Array<{ addressee_id: string }>).map((r) => r.addressee_id);
+
+const retractCorrected = (ctx: AppContext, userId: string, table: string, id: string) =>
+  ctx.db.prepare(`DELETE FROM notifications WHERE user_id = ? AND entity = ? AND entity_id = ? AND dedupe_key LIKE 'entry-corrected:%' AND read_at IS NULL`).run(userId, table, id);
+
+/**
+ * An entry on a document was corrected while a review of it is open: whoever is to review it may have read what stood
+ * before, so each is told (ADR-0031). A correction takes the place of the notice of the one before it while that is
+ * unread, so several in a row are one notice. A question asks nothing of the evidence, so nobody asked one is told.
+ */
+export function tellReviewersCorrected(ctx: AppContext, user: SessionUser, itemId: string, eventId: string) {
+  for (const reviewer of openReviewers(ctx, 'work_items', itemId)) {
+    if (reviewer === user.id) continue;
+    retractCorrected(ctx, reviewer, 'work_items', itemId);
+    notify(ctx, reviewer, {
+      kind: 'review_request', title: `${whoActs(user)} corrected an entry on work you were asked to review`, actionUrl: recordLink('work_items', itemId),
+      entity: 'work_items', entityId: itemId, actorId: user.id, dedupeKey: `entry-corrected:${eventId}`,
+    });
+  }
+}
+
 function requestLimit(userId: string) {
   const limited = limiters.workflowRequests.limited(userId);
   if (limited) throw tooMany(`You can send ${REQUESTS_PER_HOUR} questions and review requests an hour. Try again later.`, limited.retryAfter);
@@ -530,7 +559,7 @@ export function answerRequest(ctx: AppContext, user: SessionUser, scope: Scope, 
                       VALUES (?, ?, ?, ?, ?, ?, '[]', ?, 'answer', ?, ?)`)
         .run(answerId, host.table, host.id, user.id, host.unitId, body, at, requestId, request.private);
     }
-    retractNotice(ctx, user.id, requestNoticeKey(requestId));
+    retractRequest(ctx, host.table, host.id, requestId, user.id);
     const said = state === 'answered' ? 'answered your question' : state === 'looks_right' ? 'reviewed it: looks right' : 'reviewed it: needs changes';
     const tell = (id: string, dedupeKey: string) => notify(ctx, id, {
       kind: 'request_answered', title: `${whoActs(user)} ${said}`, actionUrl: recordLink(host.table, host.id),
@@ -552,7 +581,7 @@ export function withdrawRequest(ctx: AppContext, user: SessionUser, scope: Scope
   ctx.db.transaction(() => {
     const changed = ctx.db.prepare(`UPDATE comments SET state = 'withdrawn', closed_by = ?, closed_at = ? WHERE id = ? AND state = 'open'`).run(user.id, now(), requestId).changes;
     if (!changed) throw conflict('This request is no longer open.', 'request_closed');
-    retractNotice(ctx, request.addressee_id!, requestNoticeKey(requestId));
+    retractRequest(ctx, host.table, host.id, requestId, request.addressee_id!);
     audit(ctx, { actor_id: user.id, action: 'request_closed', entity: host.table, entity_id: host.id, subject_id: host.ownerId, unit_id: host.unitId, detail: `comment ${requestId}: withdrawn`, ip });
   })();
   return getComment(ctx, requestId)!;
@@ -569,7 +598,7 @@ export function closeRequests(ctx: AppContext, table: NoticeEntity, id: string, 
   const at = now();
   for (const r of open) {
     ctx.db.prepare(`UPDATE comments SET state = 'closed', closed_by = ?, closed_at = ? WHERE id = ? AND state = 'open'`).run(actorId, at, r.id);
-    retractNotice(ctx, r.addressee_id, requestNoticeKey(r.id));
+    retractRequest(ctx, table, id, r.id, r.addressee_id);
   }
   audit(ctx, { actor_id: actorId, action: 'request_closed', entity: table, entity_id: id, unit_id: open[0].unit_id, detail: `${open.length} closed by its workflow: ${open.map((r) => `comment ${r.id}`).join(', ')}`.slice(0, 1000) });
   return open.length;

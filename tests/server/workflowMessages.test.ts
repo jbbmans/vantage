@@ -849,6 +849,37 @@ test('whoever holds a document hears that a review found something wrong with it
   assert.equal(noticesAbout(mills.id, 'request_answered', c.id).length, 2);
 });
 
+test('somebody asked to review a document is told once that an entry on it was corrected since', async () => {
+  const c = await unitCase();
+  const base = `/api/work/items/${c.id}`;
+  assert.equal((await post(nunez.token, `${base}/claim`)).status, 200);
+  const record = async (text: string, supersedes?: string) => {
+    const res = await post(nunez.token, `${base}/entries`, { kind: 'note', text, ...(supersedes ? { supersedes } : {}) });
+    assert.equal(res.status, 201, JSON.stringify(res.body));
+    return (res.body.event ?? res.body).id as string;
+  };
+  const corrected = (who: Who) => noticesAbout(who.id, 'review_request', c.id).filter((n) => /corrected an entry/.test(n.title));
+  const review = await asked(nunez.token, base, 'review_request', sato.id, 'Check the award total.');
+  await asked(nunez.token, base, 'clarification_request', mills.id, 'Which mod is it from?');
+  const first = await record('The award total is from mod 3.');
+  assert.equal(corrected(sato).length, 0, 'an entry added corrects nothing');
+  const second = await record('The award total is from mod 4.', first);
+  const third = await record('The award total is from mod 5.', second);
+  const [told, ...more] = corrected(sato);
+  assert.match(told?.title ?? '', /Nunez corrected an entry on work you were asked to review$/);
+  assert.equal(more.length, 0, 'two corrections before it is read are one notice');
+  assert.equal(told.action_url, `/work/items/${c.id}`);
+  assert.ok(!JSON.stringify(told).includes('mod'), 'without the entry’s words');
+  assert.equal(corrected(mills).length, 0, 'a question is not about the evidence');
+  assert.equal(corrected(nunez).length, 0, 'nor is whoever corrected it told');
+
+  assert.equal((await put(sato.token, `/api/me/notifications/${told.id}/read`)).status, 200);
+  await record('The award total is from mod 6.', third);
+  assert.equal(corrected(sato).length, 2, 'one made after it was read is told again');
+  assert.equal((await answer(sato.token, base, review.id, { outcome: 'looks_right' })).status, 200);
+  assert.deepEqual(corrected(sato).map((n) => n.id), [told.id], 'and an answer takes back the one not yet read');
+});
+
 // Assignment notes
 
 test('an assignment carries a note, kept on the record for its assignee, and a note goes only with an assignment', async () => {

@@ -6,7 +6,7 @@ import { badRequest, conflict, forbidden, notFound } from '../lib/errors.ts';
 import { newId, now } from '../lib/ids.ts';
 import { audit } from './audit.ts';
 import { notify, retractNotice } from './notifications.ts';
-import { closeRequests, openReviewRequesters, reopenRequests, whoActs } from './comments.ts';
+import { closeRequests, openReviewRequesters, reopenRequests, tellReviewersCorrected, whoActs } from './comments.ts';
 import { sealEvent, caseIntegrity } from './caseSeal.ts';
 import { STAGE_TO_STATE, STATE_TO_STAGE, CLOSED_STAGES, NOT_CONTRIBUTION_KINDS, RESEARCH_KINDS, type ProcedurePick, type Stage, type WaitingCategory } from '../../shared/caseModel.ts';
 import { entrySchema, stageChangeSchema, handoffSchema, type EntryInput } from '../../shared/caseSchemas.ts';
@@ -382,6 +382,8 @@ export function recordEntry(ctx: AppContext, user: SessionUser, scope: Scope, id
     } else {
       ctx.db.prepare('UPDATE work_items SET version = version + 1, updated_at = ? WHERE id = ?').run(now(), id);
     }
+    // After the stage, because a return closes the reviews open on it: nobody is left to tell.
+    if (input.supersedes) tellReviewersCorrected(ctx, user, id, event.id);
     return { event, replayed: false };
   })();
 }

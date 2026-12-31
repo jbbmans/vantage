@@ -68,7 +68,8 @@ hour per person.
   reason) and a recorded action. Resolving or closing a case closes its open requests and tells its holder when someone
   else closed it, once: a repeated request that changes nothing tells nobody again.
   (Amended 2026-12-31: a review answered "Needs changes" tells the document's present holder as well as whoever asked,
-  because the document may have been handed on since.)
+  because the document may have been handed on since. An entry corrected while a review is open tells whoever is to
+  review it that it was corrected and by whom, never what it says: several before the notice is read are one notice.)
 - **Task and goal:** an assignment to someone else may carry a note (`assignment_note`, up to 1000 characters), kept in
   task and goal drafts (ADR-0030) until the form is sent. The note is written after the record's own change, in the same
   transaction, so a task moved to another Unit Instance and given to someone there carries its note with it, and a stale
