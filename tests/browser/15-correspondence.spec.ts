@@ -136,6 +136,31 @@ test('an imported email is stripped of what could run and of images loaded from 
   await expect(drawer.getByText('Pulled the file.')).toHaveCount(1);
 });
 
+test('an imported email whose words cannot be read says why, and one with no words says that', async ({ page }) => {
+  const subject = unique('Sealed mail ');
+  await page.goto('/work/correspondence');
+  await page.getByRole('button', { name: 'New thread' }).first().click();
+  const dialog = page.getByRole('dialog', { name: 'New thread' });
+  await dialog.getByLabel('Subject').fill(subject);
+  await dialog.getByRole('button', { name: 'Start thread' }).click();
+  const drawer = page.getByRole('dialog', { name: subject });
+  await drawer.getByRole('button', { name: 'Import .eml' }).click();
+  const mail = (id: string, lines: string[]) => ({
+    name: `${id}.eml`, mimeType: 'message/rfc822',
+    buffer: Buffer.from([`Message-ID: <${unique(id)}@example.mil>`, 'From: Pat Reyes <pat.reyes@example.mil>', `Subject: ${id}`, 'MIME-Version: 1.0', ...lines].join('\r\n')),
+  });
+  await drawer.locator('input[type=file]').setInputFiles(mail('sealed', [
+    'Content-Type: application/pkcs7-mime; smime-type=enveloped-data; name="smime.p7m"', 'Content-Disposition: attachment; filename="smime.p7m"', 'Content-Transfer-Encoding: base64', '', 'AAAA',
+  ]));
+  const sealed = drawer.getByRole('listitem').filter({ hasText: 'smime.p7m' });
+  await expect(sealed).toContainText('This message is encrypted, or signed as one piece, so its words cannot be shown here. Read it in your mail program.');
+
+  await drawer.locator('input[type=file]').setInputFiles(mail('file only', ['Content-Type: application/pdf; name="report.pdf"', 'Content-Transfer-Encoding: base64', '', 'AAAA']));
+  const fileOnly = drawer.getByRole('listitem').filter({ hasText: 'report.pdf' });
+  await expect(fileOnly).toContainText('This message has no text.');
+  await expect(fileOnly).not.toContainText('encrypted');
+});
+
 test('a mailbox is named with its cloud, and nothing is read until it is authorized', async ({ page }) => {
   await page.goto('/work/correspondence?mail=mailboxes');
   await page.getByLabel('Mailbox address').fill(unique('G-8 inbox '));

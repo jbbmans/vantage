@@ -192,7 +192,11 @@ function Message({ message }: { message: api.ThreadMessage }) {
       {message.subject ? <p className="mt-1 text-sm font-medium text-ink-2">{String(message.subject)}</p> : null}
       {message.body_html
         ? <div className="prose-email mt-2 text-sm leading-relaxed text-ink-2" dangerouslySetInnerHTML={{ __html: String(message.body_html) }} />
-        : <p className="mt-2 whitespace-pre-wrap text-sm leading-relaxed text-ink-2">{String(message.body_text || '')}</p>}
+        : message.body_text
+          ? <p className="mt-2 whitespace-pre-wrap text-sm leading-relaxed text-ink-2">{message.body_text}</p>
+          : <p className="mt-2 text-sm text-ink-3">{attachments.some((a) => /pkcs7-mime/i.test(a.contentType))
+            ? 'This message is encrypted, or signed as one piece, so its words cannot be shown here. Read it in your mail program.'
+            : 'This message has no text.'}</p>}
       <div className="mt-2 flex flex-wrap items-center gap-2 text-2xs text-ink-3">
         {message.blocked_remote_images ? <span className="flex items-center gap-1"><ImageOff className="h-3 w-3" />Images from elsewhere were not loaded.</span> : null}
         {message.blocked_active_content ? <span className="flex items-center gap-1 text-warn"><ShieldAlert className="h-3 w-3" />Something that could run was removed.</span> : null}
