@@ -328,13 +328,33 @@ export const METHODS: Record<MethodKey, PurchaseMethod> = {
 
 export const METHOD_LIST: PurchaseMethod[] = METHOD_KEYS.map((k) => METHODS[k]);
 
-/** The purchase method a sheet's cell names ("GCSS-MC", "tdy", "Defense Travel"), or null when it names none. */
+/** The words a sheet uses for each method, beside its key and the reference's own names for it. */
+const METHOD_WORDS: Array<[MethodKey, RegExp]> = [
+  ['servmart', /\bserv[-\s]?mart\b/],
+  ['gcss', /\bgcss(?:[-\s]?mc)?\b/],
+  ['gpc', /\bgpc\b|\bpurchase\s+card\b/],
+  ['contract', /\bcontract(?:s|ing|ual)?\b/],
+  ['fuel', /\bfuel\b/],
+  ['tdy', /\b(?:tdy|tad|dts)\b|\btravel\b|\btemporary\s+(?:additional\s+)?duty\b/],
+  ['mipr', /\bmipr\b|\bmilitary\s+interdepartmental\b/],
+];
+// "Non-travel" names what a document is not, and a reimbursable work order is not a method in the reference: neither names one.
+const NOT_A_METHOD = /\bnon[-\s]?\w+|\b(?:not|no)\s+\w+|\brwo\b|\breimbursable\b/;
+
+/**
+ * The purchase method a sheet's cell names ("GCSS-MC", "tdy", "Defense Travel", "TAD", "Government Purchase Card"), or
+ * null when it names none, names what the document is not ("Non-travel"), or names more than one ("GPC or contract"):
+ * a method changes which figures a document is read by, so a cell that does not say is left for a person to say.
+ */
 export function methodFromText(text: string | null | undefined): MethodKey | null {
-  const t = String(text || '').trim().toLowerCase();
+  const t = String(text || '').trim().toLowerCase().slice(0, 200);
   if (!t) return null;
   if ((METHOD_KEYS as readonly string[]).includes(t)) return t as MethodKey;
-  const hit = METHOD_KEYS.find((k) => METHODS[k].short.toLowerCase() === t || METHODS[k].name.toLowerCase() === t || (k === 'tdy' && /dts|travel|tdy/.test(t)) || (k === 'gcss' && /gcss/.test(t)) || (k === 'servmart' && /servmart/.test(t)));
-  return hit || null;
+  const exact = METHOD_KEYS.find((k) => METHODS[k].short.toLowerCase() === t || METHODS[k].name.toLowerCase() === t);
+  if (exact) return exact;
+  if (NOT_A_METHOD.test(t)) return null;
+  const named = METHOD_WORDS.filter(([, words]) => words.test(t));
+  return named.length === 1 ? named[0][0] : null;
 }
 
 export const PAYMENT_TIMING = {

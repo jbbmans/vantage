@@ -5,6 +5,8 @@ import { startApp, enroll, type TestApp } from './helpers.ts';
 import { PROCEDURES, PROCEDURE_VERSIONS, UMT_2WAY, UMT_2WAY_V010, progress, suggestProcedure, procedureFor, FORMULAS, resolutionChecks, closeoutExcess, type CaseEvent } from '../../shared/procedures.ts';
 import { OBLIGATION_PROCEDURES } from '../../shared/obligationProcedures.ts';
 import { caseIntegrity } from '../../server/services/caseSeal.ts';
+import { methodFromText } from '../../shared/fmra/methods.ts';
+import { diagnose } from '../../shared/fmra/diagnose.ts';
 
 let app: TestApp;
 let op: { token: string; id: string; unitId: string };
@@ -390,6 +392,22 @@ test('the figure columns of a sheet are read as its Amount column is, and a figu
   const preview = await post(op.token, '/api/work/imports/preview', plan(await upload(sheet('FIG-2,Line seven,1118.3800000000001,1118.3800000000001,-,-')), 'auto'));
   assert.deepEqual(preview.body.procedures, { udou_research: 1 });
   assert.deepEqual(preview.body.readings.map((r: any) => [r.issue, r.how]), [['udou', 'figures']]);
+});
+
+test('a sheet’s method cell is read only where it names one method, and "non-travel" is not travel', () => {
+  const read = (cell: string) => methodFromText(cell);
+  for (const cell of ['tdy', 'TDY', 'TDY / DTS', 'DTS', 'Defense Travel', 'Travel', 'TAD', 'TAD/TDY', 'Temporary additional duty']) assert.equal(read(cell), 'tdy', cell);
+  for (const cell of ['Non-travel', 'Non travel', 'NON-TRAVEL', 'Not travel', 'No travel', 'Nontravel']) assert.equal(read(cell), null, cell);
+  for (const cell of ['GPC', 'Government Purchase Card', 'Government Purchase Card (GPC)', 'Purchase card']) assert.equal(read(cell), 'gpc', cell);
+  for (const cell of ['Contract', 'Contracts', 'Contracting', 'RCO contract']) assert.equal(read(cell), 'contract', cell);
+  for (const [cell, key] of [['MIPR', 'mipr'], ['Fuel', 'fuel'], ['Fuel farm', 'fuel'], ['ServMart', 'servmart'], ['Serv Mart', 'servmart'], ['Serv-Mart order', 'servmart'], ['GCSS-MC', 'gcss'], ['GCSSMC', 'gcss'], ['GCSS MC requisition', 'gcss']] as const) assert.equal(read(cell), key, cell);
+  for (const cell of ['GPC or contract', 'ServMart / GCSS-MC', 'MIPR / RWO', 'Other', 'N/A', '', 'Products', 'Adjustments']) assert.equal(read(cell), null, cell);
+  // What the wrong reading cost: a commitment with no obligation on a non-travel document read as travel, where nothing is open.
+  const figures = { commitment: 50_000, obligation: 0, delivered: 0, paid: 0 };
+  const asTravel = diagnose({ method: 'tdy', ...figures });
+  const asRead = diagnose({ method: read('Non-travel'), ...figures });
+  assert.equal(asRead.ok && asRead.procedure, 'ocmt_research');
+  assert.notEqual(asTravel.ok && asTravel.procedure, 'ocmt_research');
 });
 
 test('a procedure is suggested from the work’s own words', async () => {
