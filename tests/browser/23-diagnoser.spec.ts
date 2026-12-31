@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test';
+import { test, expect, type Locator } from '@playwright/test';
 import { ensureSetup, loginAs, OPERATOR } from './fixtures';
 
 test('a balance read in the diagnoser opens as a case in the reader’s hands, figures recorded as read', async ({ page, request }) => {
@@ -73,6 +73,9 @@ test('a figure that cannot be read is refused at its own field, and gives no rea
   await obligation.fill('50,000.005');
   await expect(obligation).toHaveAttribute('aria-invalid', 'true');
   await expect(obligation).toHaveAccessibleDescription(/Use at most two decimal places\./);
+  // Its Not shown box stays level with it, above what is said of the figure.
+  const middle = async (what: Locator) => { const at = (await what.boundingBox())!; return at.y + at.height / 2; };
+  expect(Math.abs(await middle(figures.getByRole('checkbox', { name: 'Not shown (Obligation)' })) - await middle(obligation)), 'the box and its Not shown stand level').toBeLessThanOrEqual(3);
   await expect(figures.getByRole('alert'), 'said once, at the field').toHaveText(['Use at most two decimal places.']);
   await expect(reading).toContainText('Correct Obligation to see the reading.');
   await expect(reading).not.toContainText('OCMT');

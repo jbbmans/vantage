@@ -267,7 +267,7 @@
   .hairline-grid { @apply gap-px overflow-hidden rounded-xl bg-surface; box-shadow: 0 0 0 1px rgb(var(--line)); }
   .hairline-grid > * { @apply bg-surface; box-shadow: 0 0 0 1px rgb(var(--line)); }
   /* The grid cuts off a ring drawn outside it, and the next tile covers one drawn between the two: a focused tile draws its ring inside. */
-  .hairline-grid > :focus-visible { outline-offset: -2px; }
+  .hairline-grid > :focus-visible, .hairline-grid > span > :focus-visible { outline-offset: -2px; }
 
   /* DOCUMENT surfaces: set for long reading, with the page's own face. */
   .doc-body { @apply font-sans text-[0.9375rem] leading-[1.75] text-ink; }

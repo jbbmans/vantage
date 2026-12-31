@@ -650,18 +650,20 @@ test('a key held down presses once on the queue as cards and on Today, where wha
 test('a figure among joined tiles draws its focus ring inside its own edge, where nothing covers it', async ({ page, request }) => {
   await ensureSetup(request);
   await loginAs(page, OPERATOR.username);
-  const made = await page.request.post('/api/records/activities', { headers: H, data: { title: unique('Synthetic tile '), date: instanceDay(), quantity: 3, status: 'completed' } });
+  const made = await page.request.post('/api/records/activities', { headers: H, data: { title: unique('Synthetic tile '), date: instanceDay(), quantity: 3, status: 'completed', dollar_amount: 1200, dollar_type: 'reviewed' } });
   expect(made.status(), await made.text()).toBe(201);
   await page.goto('/reports/analysis');
-  const tile = page.locator('.hairline-grid > button').first();
-  await tile.focus();
-  await page.keyboard.press('Shift+Tab');
-  await page.keyboard.press('Tab');
-  await expect(tile).toBeFocused();
-  // The grid cuts off what is drawn outside it, and the next tile is drawn over what stands between the two.
-  const ring = await tile.evaluate((el) => { const s = getComputedStyle(el); return { width: parseFloat(s.outlineWidth), offset: parseFloat(s.outlineOffset) }; });
-  expect(ring.width).toBeGreaterThanOrEqual(2);
-  expect(ring.offset).toBeLessThanOrEqual(-ring.width);
+  // One of the headline figures, and one tracked on its own, which stands in a wrapper for its explanation.
+  for (const tile of [page.locator('.hairline-grid > button').first(), page.locator('.hairline-grid > span > button').first()]) {
+    await tile.focus();
+    await page.keyboard.press('Shift+Tab');
+    await page.keyboard.press('Tab');
+    await expect(tile).toBeFocused();
+    // The grid cuts off what is drawn outside it, and the next tile is drawn over what stands between the two.
+    const ring = await tile.evaluate((el) => { const s = getComputedStyle(el); return { width: parseFloat(s.outlineWidth), offset: parseFloat(s.outlineOffset) }; });
+    expect(ring.width).toBeGreaterThanOrEqual(2);
+    expect(ring.offset).toBeLessThanOrEqual(-ring.width);
+  }
 });
 
 test('a row that leaves Today takes no focus from someone who has moved on', async ({ page, request }) => {

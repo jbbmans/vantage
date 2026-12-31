@@ -124,16 +124,17 @@ export default function Diagnoser() {
           </Field>
           <div className="well space-y-3 p-3.5">
             {PHASES.map((p) => (
-              <div key={p.key} className="grid grid-cols-[1fr_auto] items-end gap-2">
-                <Field label={p.label} hint={p.hint} error={input.refused[p.key]}>
-                  <NumberInput value={s.shown[p.key] ? s.values[p.key] : ''} disabled={!s.shown[p.key]} placeholder={s.shown[p.key] ? '0.00' : 'Not shown'}
+              <Field key={p.key} label={p.label} hint={p.hint} error={input.refused[p.key]}>
+                {/* Beside the box and not beside the whole field, so a refusal under the box leaves the two level. */}
+                <div className="flex items-center gap-2">
+                  <NumberInput className="min-w-0 flex-1" value={s.shown[p.key] ? s.values[p.key] : ''} disabled={!s.shown[p.key]} placeholder={s.shown[p.key] ? '0.00' : 'Not shown'}
                     onChange={(e) => { const v = e.target.value; setS((prev) => ({ ...prev, values: { ...prev.values, [p.key]: v } })); setExample(null); }} />
-                </Field>
-                <label className="mb-2 flex cursor-pointer items-center gap-1.5 text-xs text-ink-3" title="The report shows a dash: no amount, which is not the same as zero.">
-                  <input type="checkbox" checked={!s.shown[p.key]} onChange={(e) => { const hide = e.target.checked; setS((prev) => ({ ...prev, shown: { ...prev.shown, [p.key]: !hide } })); setExample(null); }} />
-                  <span>Not shown<span className="sr-only"> ({p.label})</span></span>
-                </label>
-              </div>
+                  <label className="flex shrink-0 cursor-pointer items-center gap-1.5 text-xs text-ink-3" title="The report shows a dash: no amount, which is not the same as zero.">
+                    <input type="checkbox" checked={!s.shown[p.key]} onChange={(e) => { const hide = e.target.checked; setS((prev) => ({ ...prev, shown: { ...prev.shown, [p.key]: !hide } })); setExample(null); }} />
+                    <span>Not shown<span className="sr-only"> ({p.label})</span></span>
+                  </label>
+                </div>
+              </Field>
             ))}
           </div>
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-[1fr_7rem]">
