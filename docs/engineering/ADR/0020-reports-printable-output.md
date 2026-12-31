@@ -140,9 +140,14 @@ draws a file:
     wide table no longer prints "2026-11-" over "02" or a header one letter to a line. The analysis PDF's tables use
     the same rule and wrap their cells too; they cut an entry's title and text to one line before.
   - **Letters the standard fonts cannot draw print by their plain form** (`server/lib/winAnsi.ts`): an accented letter
-    by its base letter (Kovač as Kovac, Nguyễn as Nguyen), and a few signs by what is typed for them. A letter of
-    another script still prints as "?". Every string a builder draws or measures goes through this, in the document
-    itself (`newPdf`), so no builder can forget it; the analysis and input PDFs did.
+    by its base letter (Kovač as Kovac, Nguyễn as Nguyen), and a few signs by what is typed for them. Text pasted from
+    another program prints as it reads: a letter that joins two ("fi" copied out of a PDF) by both, a wide digit, a
+    fraction or a raised letter by its plain characters, the mark another program drew before a list's lines as a
+    bullet, and a mark that takes no room (one that sets a pasted number's direction, a hyphen that shows only where a
+    line ends) as nothing. A fraction after a whole number is set off and a raised figure after one is marked, so
+    two figures are never read as one. A letter of another script, and a symbol with no plain form, still print as
+    "?". Every string a builder draws or measures goes through this, in the document itself (`newPdf`), so no builder
+    can forget it; the analysis and input PDFs did.
   - **One line means one line.** Text drawn with a width and `lineBreak: false` is cut to that one line with an
     ellipsis. PDFKit wraps such text unless it is also given a height, which `newPdf` now gives.
 - **CSV:** the report's main table, raw values (amounts as numbers, a flag as Yes or No), formula-like cells written as

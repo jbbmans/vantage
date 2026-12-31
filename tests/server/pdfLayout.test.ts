@@ -154,6 +154,22 @@ test('the analysis PDF prints an entry’s title and text whole, wrapped in its 
   assert.ok(page.runs.some((r) => r !== first && Math.abs(r.top - first.top) < 0.05 && r.x !== first.x), 'the row’s other cells start on its first line');
 });
 
+test('text pasted from a slide, a web page or a list prints as it reads, with no question mark where nothing is missing', () => {
+  // A mark that sets the direction of a pasted number takes no room, and neither does a hyphen that shows only where a
+  // line ends: the fonts drew that one as a hyphen in the middle of the word.
+  assert.equal(pdfText('Ref \u200e3451-26\u200e and \u202a12,500\u202c, recon\u00adciled'), 'Ref 3451-26 and 12,500, reconciled');
+  // A line break as a slide writes it is a space.
+  assert.equal(pdfText('Line one\u2028Line two\u2029Line three'), 'Line one Line two Line three');
+  // A list's bullet is a bullet, whichever one the other program drew.
+  assert.equal(pdfText('\uf0b7 Prepared 12 UMTs\n\u25cf Trained 3\n\u25aa Briefed 2\n\u2023 Filed 1'), '\u2022 Prepared 12 UMTs\n\u2022 Trained 3\n\u2022 Briefed 2\n\u2022 Filed 1');
+  // A character written another way reads as its plain one: wide digits, a fraction, a numero sign, a raised letter.
+  assert.equal(pdfText('\uff13\uff14\uff15\uff11, \u2153 of lines, \u2116 7, 5\u20447, 1\u02e2\u1d57 Sgt, H\u2082O'), '3451, 1/3 of lines, No 7, 5/7, 1st Sgt, H2O');
+  // A figure never joins the one beside it: a fraction after a whole number is set off, and a raised figure is marked.
+  assert.equal(pdfText('1\u2153 hours, 10\u2074 rounds, x\u00b2'), '1 1/3 hours, 10^4 rounds, x\u00b2');
+  // What has no plain form still prints as '?', one for each character.
+  assert.equal(pdfText('\u2713 done, \u0394 $500'), '? done, ? $500');
+});
+
 test('a name with letters outside WinAnsi prints with their base letters, never as question marks', async () => {
   // register: non-latin1-names-question-marks. The standard PDF fonts hold Latin-1 and a little more. A letter outside
   // it printed as '?', so "Kovač" read "Kova?".

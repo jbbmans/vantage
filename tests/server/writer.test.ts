@@ -153,6 +153,22 @@ test('a sign before a figure keeps its meaning in the evaluation text: an amount
   assert.equal(pdfText('\u20ac1,200 \u00a340 \u00b15'), '\u20ac1,200 \u00a340 \u00b15');
 });
 
+test('words pasted from a PDF keep their letters: a letter that joins two reads as both, in the evaluation and in every PDF', () => {
+  // "fi", "ffi", "fl" and "ff" arrive as one letter each when copied out of a PDF. The opening verb lost it ("Veried 40
+  // travel vouchers"), and the other PDFs printed a '?' in its place.
+  const pasted = [
+    { id: 'a', title: 'Veri\ufb01ed 40 travel vouchers and corrected 12', eval_area: M, result: 'no \ufb01ndings at the quarterly review', date: '2026-12-02' },
+    { id: 'b', title: 'Certi\ufb01ed 22 invoices for the sta\ufb00 section', eval_area: M, quantity: 22, unit_label: 'certi\ufb01ed invoices', date: '2026-12-04' },
+  ];
+  const w = composeNarrative(pasted as never, { limit: 1000, spellOut: false });
+  assert.match(w.text, /Verified 40 travel vouchers and corrected 12/);
+  assert.match(w.text, /no findings at the quarterly review/);
+  assert.match(w.text, /Certified 22 invoices for the staff section/);
+  assert.equal(readEntry(pasted[0], { names: { mission: M, leadership: 'Leadership', character: 'Character', intellect: 'Intellect' }, areas: [M] }).verb?.past, 'verified');
+  assert.equal(plain('Veri\ufb01ed the o\ufb03ce\u2019s \ufb01scal work\ufb02ow'), "Verified the office's fiscal workflow");
+  assert.equal(pdfText('Veri\ufb01ed the o\ufb03ce\u2019s \ufb01scal work\ufb02ow; sta\ufb00 ba\ufb04ed'), 'Verified the office\u2019s fiscal workflow; staff baffled');
+});
+
 test('a character that sets words or figures apart is never dropped to nothing: an arrow, a tab, a special hyphen, a multiplication sign', () => {
   // A sign reads as the other PDFs print it. "22→3" was "223", and the figures list vouched for 223.
   assert.equal(plain('cut late vouchers from 22\u21923 a week'), 'cut late vouchers from 22->3 a week');

@@ -390,7 +390,8 @@ const codeOf = (ch: string) => `U+${ch.codePointAt(0)!.toString(16).toUpperCase(
  * names what it found, so the statement reads the same on the screen and in every file.
  */
 export function privacyActStatement(raw: string | undefined): string | null {
-  const value = String(raw ?? '').replace(/\\n/g, '\n').replace(/\r\n?/g, '\n').split('\n').map((line) => line.replace(/[ \t]+/g, ' ').trim()).join('\n').replace(/\n{3,}/g, '\n\n').trim();
+  // A hyphen that shows only where a line ends is no part of the words: a page hides it and the PDF prints nothing for it.
+  const value = String(raw ?? '').replace(/\u00ad/g, '').replace(/\\n/g, '\n').replace(/\r\n?/g, '\n').split('\n').map((line) => line.replace(/[ \t]+/g, ' ').trim()).join('\n').replace(/\n{3,}/g, '\n\n').trim();
   if (!value) return null;
   if (value.length > PRIVACY_ACT_STATEMENT_MAX) throw new Error(`VANTAGE_PRIVACY_ACT_STATEMENT runs to ${value.length} characters; the most is ${PRIVACY_ACT_STATEMENT_MAX}.`);
   const control = value.match(CONTROL);

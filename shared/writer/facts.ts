@@ -9,6 +9,7 @@ import { DEFAULT_METRICS, isSummable, type MetricsConfig } from '../constants.ts
 import { capitalize, formatNumber } from '../metrics.ts';
 import { unitFor } from './units.ts';
 import { hasOutcome, speaks } from '../outcome.ts';
+import { lettersApart } from '../plainForms.ts';
 
 /** One logged entry, as the writer receives it. */
 export interface EntryInput {
@@ -76,7 +77,8 @@ export interface Fact {
   held: { reason: string; basis: 'order' | 'guidance' | 'style' | 'data'; cite?: string; route?: 'pme' | 'other' } | null;
 }
 
-const clean = (s: string) => s.replace(/\s+/g, ' ').trim();
+// Words copied out of a PDF hold "fi" and "fl" as one letter each: they are read as the letters they join.
+const clean = (s: string) => lettersApart(s).replace(/\s+/g, ' ').trim();
 export { hasOutcome };
 /** A typed outcome as the writer reads it, tidied, or '' when it holds the field's place ("N/A!"). */
 const outcomeText = (result: unknown): string => (hasOutcome(result) ? stripEnd(tidy(clean(String(result))).text) : '');
@@ -362,7 +364,7 @@ export function readEntry(entry: EntryInput, opts: { names: AreaNames; areas: re
     // No title (an import can leave one out): the money's kind or the category gives the verb, the count the object.
     const verb = UNTITLED_VERB[String(entry.dollar_type)] || (entry.category === 'Leadership' ? 'Led' : 'Completed');
     const n = Number(entry.quantity);
-    const unitTyped = String(entry.unit_label || 'items').trim() || 'items';
+    const unitTyped = clean(String(entry.unit_label || 'items')) || 'items';
     title = Number.isFinite(n) && n > 0 ? `${verb} ${formatNumber(n)}${/^%/.test(unitTyped) ? '' : ' '}${unitFor(unitTyped, n)}` : `${verb} logged work`;
     issues.push({ code: 'no_verb', message: 'No title', advice: 'Say what you did in a few words, starting with the verb.' });
   }
@@ -380,7 +382,7 @@ export function readEntry(entry: EntryInput, opts: { names: AreaNames; areas: re
   if (opening.edit === 'tense' || opening.edit === 'word order') edits.push(opening.edit);
 
   const qty = entry.quantity == null || entry.quantity === '' ? NaN : Number(entry.quantity);
-  const unit = tidy(String(entry.unit_label || '').trim()).text.replace(/^([A-Z]{2,})S$/, (_m, a: string) => (ACRONYMS.has(a) ? `${a}s` : `${a}S`));
+  const unit = tidy(clean(String(entry.unit_label || ''))).text.replace(/^([A-Z]{2,})S$/, (_m, a: string) => (ACRONYMS.has(a) ? `${a}s` : `${a}S`));
   let quantity: Fact['quantity'] = Number.isFinite(qty) && qty > 0 ? { n: qty, unit: unit || 'items', kind: quantityKind(unit || 'items') } : null;
   let people = quantity?.kind === 'people' ? quantity.n : null;
   if (!people) {
