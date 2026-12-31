@@ -30,7 +30,8 @@ const EMPTY: State = { method: '', values: { commitment: '', obligation: '', del
 interface Target { reference: string; unit: string }
 const NEW_TARGET: Target = { reference: '', unit: 'private' };
 
-type Read = NormalKey | 'none';
+/** What a reading names: an open condition, figures out of order (a later phase ahead of an earlier one), or nothing open. */
+type Read = NormalKey | 'none' | 'abnormal';
 const hash = (text: string) => [...text].reduce((h, c) => (h * 31 + c.charCodeAt(0)) % 9973, 7);
 const PRACTICE_KEY = 'vantage.diagnose.practice';
 const TALLY_KEY = 'vantage.diagnose.tally';
@@ -83,7 +84,9 @@ export default function Diagnoser() {
   const anyEntered = PHASES.some((p) => s.values[p.key].trim() || !s.shown[p.key]) || Boolean(s.error);
   const truth = useMemo<Read[]>(() => {
     if (!result.ok) return [];
-    const open = [...new Set(result.findings.map((f) => f.condition))];
+    // As the reading shows it: each open condition, and the figures out of order when they are. Nothing open only when neither.
+    const open: Read[] = [...new Set(result.findings.map((f) => f.condition))];
+    if (result.anomalies.length) open.push('abnormal');
     return open.length ? open : ['none'];
   }, [result]);
   const matched = revealed && guess.length === truth.length && guess.every((g) => truth.includes(g));
@@ -186,7 +189,7 @@ export default function Diagnoser() {
 }
 
 const listOf = (labels: string[]) => (labels.length < 2 ? labels.join('') : `${labels.slice(0, -1).join(', ')} and ${labels.at(-1)}`);
-const readLabel = (r: Read) => (r === 'none' ? 'nothing open' : NORMAL_LIST.find((c) => c.key === r)?.abbr || r);
+const readLabel = (r: Read) => (r === 'none' ? 'nothing open' : r === 'abnormal' ? 'an abnormal pattern' : NORMAL_LIST.find((c) => c.key === r)?.abbr || r);
 
 function YourRead({ guess, setGuess, onReveal }: { guess: Read[]; setGuess: (g: Read[]) => void; onReveal: () => void }) {
   const toggle = (r: Read) => setGuess(r === 'none' ? (guess.includes('none') ? [] : ['none']) : guess.includes(r) ? guess.filter((g) => g !== r) : [...guess.filter((g) => g !== 'none'), r]);
@@ -195,7 +198,7 @@ function YourRead({ guess, setGuess, onReveal }: { guess: Read[]; setGuess: (g: 
       <p className="flex items-center gap-2 text-md font-semibold text-ink"><CircleHelp className="h-4 w-4 text-accent" aria-hidden />Your read first</p>
       <p className="mt-1 text-sm leading-relaxed text-ink-2">Which conditions are open on this document? Pick every one that applies, then compare with the reference.</p>
       <div className="mt-4 flex flex-wrap gap-2" role="group" aria-label="Your read">
-        {[...NORMAL_LIST.map((c) => ({ key: c.key as Read, label: c.abbr, title: c.name })), { key: 'none' as Read, label: 'Nothing open', title: 'The figures close' }].map((o) => (
+        {[...NORMAL_LIST.map((c) => ({ key: c.key as Read, label: c.abbr, title: c.name })), { key: 'abnormal' as Read, label: 'Abnormal pattern', title: 'A later phase is ahead of an earlier one' }, { key: 'none' as Read, label: 'Nothing open', title: 'The figures close' }].map((o) => (
           <button key={o.key} type="button" title={o.title} aria-pressed={guess.includes(o.key)} onClick={() => toggle(o.key)}
             className={cn('rounded-lg px-3 py-1.5 text-sm font-medium ring-1 ring-inset transition-colors', guess.includes(o.key) ? 'bg-accent text-accent-ink ring-accent' : 'bg-surface text-ink-2 ring-line hover:bg-surface-3 hover:text-ink')}>{o.label}</button>
         ))}

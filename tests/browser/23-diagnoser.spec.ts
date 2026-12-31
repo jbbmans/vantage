@@ -55,6 +55,37 @@ test('reading it yourself first hides the reading until you commit to one, then 
   await expect(figures).toContainText('You have read 2 balances on this device and matched the reference on 1.');
 });
 
+test('figures out of order are not counted as nothing open when you read them yourself first', async ({ page, request }) => {
+  await ensureSetup(request);
+  await loginAs(page, OPERATOR.username);
+  await page.goto('/reference?tab=diagnose');
+  const figures = page.locator('section[aria-label="The figures"]');
+  await figures.getByRole('switch', { name: /Read it yourself first/ }).click();
+  const reading = page.locator('section[aria-label="The reading"]');
+  // A payment with no obligation shown: no normal condition is open, and the figures do not close either.
+  await figures.getByLabel('Paid', { exact: true }).fill('150.00');
+  await reading.getByRole('button', { name: 'Nothing open' }).click();
+  await reading.getByRole('button', { name: /Show the reference/ }).click();
+  // It read "Your read matches the reference: nothing open." above "Payment with no obligation shown".
+  await expect(reading.getByRole('status')).toContainText('You read nothing open; the reference reads an abnormal pattern.');
+  await expect(reading).toContainText('Payment with no obligation shown');
+  await expect(figures).toContainText('You have read 1 balance on this device and matched the reference on 0.');
+
+  await figures.getByLabel('Paid', { exact: true }).fill('150.01');
+  await reading.getByRole('button', { name: 'Abnormal pattern' }).click();
+  await reading.getByRole('button', { name: /Show the reference/ }).click();
+  await expect(reading.getByRole('status')).toContainText('Your read matches the reference: an abnormal pattern.');
+
+  // An open condition beside figures out of order: the reference reads both, as the reading below shows both.
+  await figures.getByLabel('Obligation', { exact: true }).fill('500.00');
+  await figures.getByLabel('Delivered', { exact: true }).fill('700.00');
+  await figures.getByLabel('Paid', { exact: true }).fill('500.00');
+  await reading.getByRole('button', { name: 'DOU', exact: true }).click();
+  await reading.getByRole('button', { name: /Show the reference/ }).click();
+  await expect(reading.getByRole('status')).toContainText('You read DOU; the reference reads DOU and an abnormal pattern.');
+  await expect(reading).toContainText('Delivered exceeds obligation');
+});
+
 test('a figure that cannot be read is refused at its own field, and gives no reading and no document until it is corrected', async ({ page, request }) => {
   await ensureSetup(request);
   await loginAs(page, OPERATOR.username);
