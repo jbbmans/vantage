@@ -52,15 +52,15 @@ export function Attachments(props: {
 function AttachmentsPanel({ table, id, canEdit, onChanged }: { table: api.Store; id: string; canEdit: boolean; onChanged?: () => void }) {
   const {
     on, evidence, me, root, addButton, quickInput, busy, draft, setDraft, errors, setErrors, editing, setEditing, editErrors, removing, files, error, refetch, isPending,
-    rows, allowed, maxMb, withheld, full, adding, noun, working, quickAdd, openForm, closeForm, submit, startEdit, closeEdit, saveEdit, askRemove, keep, remove,
+    rows, allowed, limit, withheld, full, adding, noun, working, quickAdd, openForm, closeForm, submit, startEdit, closeEdit, saveEdit, askRemove, keep, remove,
   } = useAttachmentsPanel(table, id, canEdit, onChanged);
 
   const subtitle = withheld ? 'turned off for this Unit Instance' : !on ? 'turned off on Vantage'
     : evidence ? 'Certificates, transcripts, completion and qualification documents, and rosters' : 'Kept in Vantage, never sent anywhere else';
   const empty = !on ? (evidence ? 'No evidence on file. Attachments are turned off on Vantage.' : 'Use evidence links instead.')
     : withheld ? `No ${noun}. Vantage has turned attachments off for this Unit Instance${evidence ? '.' : '; use evidence links instead.'}`
-      : evidence ? (canEdit ? `No evidence yet. Add the certificate, the transcript, the completion or qualification document, or the roster. ${typeList(allowed)}, up to ${maxMb} MB each.` : 'No evidence on file.')
-        : `No files yet.${canEdit ? ` Attach the sheet, the signed copy, or the screenshot. Up to ${maxMb} MB each.` : ''}`;
+      : evidence ? (canEdit ? `No evidence yet. Add the certificate, the transcript, the completion or qualification document, or the roster. ${typeList(allowed)}, up to ${limit} each.` : 'No evidence on file.')
+        : `No files yet.${canEdit ? ` Attach the sheet, the signed copy, or the screenshot. Up to ${limit} each.` : ''}`;
 
   return (
     <Panel
@@ -82,7 +82,7 @@ function AttachmentsPanel({ table, id, canEdit, onChanged }: { table: api.Store;
               <Field label="What it is" required error={errors.kind}>
                 <Select value={draft.kind} onValueChange={(v) => { setDraft({ ...draft, kind: v as EvidenceKind }); setErrors({ ...errors, kind: undefined }); }} options={KIND_OPTIONS} placeholder="Choose a type" />
               </Field>
-              <Field label="File" required hint={`${typeList(allowed)}, up to ${maxMb} MB`} error={errors.file}>
+              <Field label="File" required hint={`${typeList(allowed)}, up to ${limit}`} error={errors.file}>
                 <input type="file" className={FILE_INPUT} accept={acceptFor(allowed) || undefined}
                   onChange={(e) => { setDraft({ ...draft, file: e.target.files?.[0] ?? null }); setErrors({ ...errors, file: undefined }); }} />
               </Field>

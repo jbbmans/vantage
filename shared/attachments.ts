@@ -110,6 +110,17 @@ export interface AttachmentsResponse {
 /** The file itself never changes, only these details. */
 export interface AttachmentDetails { kind?: EvidenceKind | null; description?: string | null }
 
+/**
+ * The most a file may hold, in words: whole megabytes as they are ("10 MB"), a part of one to the tenth below
+ * ("1.5 MB"), kilobytes under one megabyte ("256 KB"). Never more than the limit, and never "0 MB".
+ */
+export function fileLimit(bytes: number): string {
+  if (!Number.isFinite(bytes) || bytes <= 0) return '';
+  if (bytes < 1_048_576) return `${Math.max(1, Math.floor(bytes / 1024))} KB`;
+  const tenths = Math.floor((bytes / 1_048_576) * 10) / 10;
+  return `${Number.isInteger(tenths) ? tenths : tenths.toFixed(1)} MB`;
+}
+
 export function formatFileSize(bytes: number): string {
   if (!Number.isFinite(bytes) || bytes < 0) return '';
   if (bytes < 1024) return `${bytes} B`;

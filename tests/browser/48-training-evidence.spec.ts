@@ -528,3 +528,26 @@ test('a retention preview counts the files an anonymize run would remove, and a 
     await schedule(false);
   }
 });
+
+test('a size limit under one megabyte is said as it is, on the page and when a file is over it', async ({ page }) => {
+  await loginAs(page, OPERATOR.username);
+  const set = await page.request.put('/api/platform/limits/attachmentMaxBytes', { headers: H, data: { value: 256 * 1024 } });
+  expect(set.ok(), await set.text()).toBeTruthy();
+  try {
+    const title = `Corporals Course ${unique('k')}`;
+    await train(page, title);
+    await page.goto('/career/training');
+    await page.getByRole('row').filter({ hasText: title }).getByRole('button', { name: title }).click();
+    const dialog = page.getByRole('dialog', { name: title });
+    // It read "up to 8 MB each" here, and "Files are limited to 0 MB." when the file was refused.
+    await expect(dialog).toContainText('PDF, JPEG, PNG, TXT or CSV, up to 256 KB each');
+    await dialog.getByRole('button', { name: 'Add evidence' }).click();
+    const form = dialog.getByRole('group', { name: 'Add evidence' });
+    await choose(page, form, 'Roster');
+    await form.getByLabel('File', { exact: true }).setInputFiles({ name: 'roster.txt', mimeType: 'text/plain', buffer: Buffer.alloc(300 * 1024, 'a') });
+    await form.getByRole('button', { name: 'Attach' }).click();
+    await expect(form.getByRole('alert')).toContainText('Files are limited to 256 KB.');
+  } finally {
+    await page.request.put('/api/platform/limits/attachmentMaxBytes', { headers: H, data: { value: null } });
+  }
+});

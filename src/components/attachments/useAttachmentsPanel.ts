@@ -3,7 +3,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useToast } from '@/components/ui/toast';
 import { invalidateRecords, useIdentity } from '@/lib/queries';
 import * as api from '@/lib/api';
-import { takesEvidenceKind, type AttachmentDetails, type AttachmentRow, type AttachmentsResponse, type EvidenceKind } from '../../../shared/attachments';
+import { fileLimit, takesEvidenceKind, type AttachmentDetails, type AttachmentRow, type AttachmentsResponse, type EvidenceKind } from '../../../shared/attachments';
 
 interface AddDraft { kind: EvidenceKind | ''; description: string; file: File | null }
 interface EditDraft { id: string; kind: EvidenceKind | ''; description: string }
@@ -37,7 +37,8 @@ export function useAttachmentsPanel(table: api.Store, id: string, canEdit: boole
 
   const rows = files?.attachments ?? [];
   const allowed = files?.allowedTypes ?? [];
-  const maxMb = Math.round((files?.maxBytes || 0) / 1_048_576) || 8;
+  // The limit as the server words it when it refuses a file: a limit under a megabyte read "8 MB" here.
+  const limit = fileLimit(files?.maxBytes ?? 0);
   // Vantage can withhold attachments from one Unit Instance (ADR-0014): what is attached stays readable, nothing new is added.
   const withheld = on && files?.enabled === false;
   const full = Boolean(files) && rows.length >= (files?.maxPerRecord ?? Infinity);
@@ -91,7 +92,7 @@ export function useAttachmentsPanel(table: api.Store, id: string, canEdit: boole
     if (table === 'duties') invalidateRecords(qc, 'duties');
     onChanged?.();
   };
-  const tooLarge = (file: File) => (files && file.size > files.maxBytes ? `Files are limited to ${maxMb} MB.` : null);
+  const tooLarge = (file: File) => (files && file.size > files.maxBytes ? `Files are limited to ${limit}.` : null);
   const fromServer = (e: unknown, fallback: keyof FieldErrors): FieldErrors => (e instanceof api.ApiError && e.fieldErrors && Object.keys(e.fieldErrors).length ? e.fieldErrors as FieldErrors : { [fallback]: api.errorText(e) });
 
   // Any other record type: choose a file and it is attached.
@@ -163,6 +164,6 @@ export function useAttachmentsPanel(table: api.Store, id: string, canEdit: boole
 
   return {
     on, evidence, me, root, addButton, quickInput, busy, draft, setDraft, errors, setErrors, editing, setEditing, editErrors, removing, files, error, refetch, isPending,
-    rows, allowed, maxMb, withheld, full, adding, noun, working, quickAdd, openForm, closeForm, submit, startEdit, closeEdit, saveEdit, askRemove, keep, remove,
+    rows, allowed, limit, withheld, full, adding, noun, working, quickAdd, openForm, closeForm, submit, startEdit, closeEdit, saveEdit, askRemove, keep, remove,
   };
 }

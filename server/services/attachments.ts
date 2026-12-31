@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { basename } from 'node:path';
-import { ATTACHMENT_EXTENSIONS as EXTENSIONS, ATTACHMENT_LIMITS, stripHidden } from '../../shared/attachments.ts';
+import { ATTACHMENT_EXTENSIONS as EXTENSIONS, ATTACHMENT_LIMITS, fileLimit, stripHidden } from '../../shared/attachments.ts';
 
 /**
  * What a file must be to be kept as evidence (ADR-0025): one of the allowed types, named for what it is, within the
@@ -77,7 +77,7 @@ const CONTROL = /[\u0001-\u0008\u000B\u000E-\u001F\u007F-\u009F]/;
 export function inspectAttachment({ body, filename, contentType, allowedTypes, maxBytes }: { body: unknown; filename: unknown; contentType: unknown; allowedTypes: string[]; maxBytes: number }):
   { ok: true; filename: string; mime: string; size: number; sha256: string } | { ok: false; error: string } {
   if (!Buffer.isBuffer(body) || body.length === 0) return { ok: false, error: 'Choose a non-empty file.' };
-  if (body.length > maxBytes) return { ok: false, error: `Files are limited to ${Math.floor(maxBytes / 1048576)} MB.` };
+  if (body.length > maxBytes) return { ok: false, error: `Files are limited to ${fileLimit(maxBytes)}.` };
   const name = cleanFilename(filename);
   if (!name) return { ok: false, error: 'The file needs a readable name.' };
   const ext = name.includes('.') ? name.slice(name.lastIndexOf('.') + 1).toLowerCase() : '';

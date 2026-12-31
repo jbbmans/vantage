@@ -429,6 +429,9 @@ test('a file’s content, type, size and name are checked on the server, and a d
   assert.doesNotThrow(() => attachmentDisposition('half\ud83d name.pdf'));
   const inspect = (body: string, filename: string, contentType: string) => inspectAttachment({ body: Buffer.from(body), filename, contentType, allowedTypes: ['application/pdf', 'text/plain'], maxBytes: 64 });
   assert.equal(inspect('x'.repeat(65), 'a.txt', 'text/plain').ok, false, 'over the size limit');
+  // The limit is said as it is. One under a megabyte, which a deployment may set, read "Files are limited to 0 MB."
+  const over = (maxBytes: number) => { const r = inspectAttachment({ body: Buffer.alloc(maxBytes + 1), filename: 'a.txt', contentType: 'text/plain', allowedTypes: ['text/plain'], maxBytes }); return r.ok ? 'kept' : r.error; };
+  assert.deepEqual([256 * 1024, 1_572_864, 10 * 1_048_576].map(over), ['Files are limited to 256 KB.', 'Files are limited to 1.5 MB.', 'Files are limited to 10 MB.']);
   const kept = inspect('Completed.', 'Certificate%20of%20Completion.txt', 'text/plain');
   assert.equal(kept.ok && kept.filename, 'Certificate%20of%20Completion.txt', 'an import checks a stored name without decoding it again');
   assert.equal(inspect('a,b', 'a.csv', 'text/csv').ok, false, 'a type the service does not allow');
