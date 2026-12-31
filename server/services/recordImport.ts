@@ -546,18 +546,19 @@ function runImport(ctx: AppContext, user: SessionUser, importId: string, source:
     };
     const push = (outcome: RowOutcome, extra: Partial<ImportReviewRow> = {}) => { state.rows.push({ ...base, outcome, ...extra }); };
     const fixed = Boolean(choice.fix && Object.keys(choice.fix).length) || Boolean(choice.as && choice.as !== c.from);
+    // What is here already is not coming in, so there is nothing to import it as, also while one of its cells cannot be
+    // read: an entry moves from its own page.
+    const here = c.sourceId ? recordHere(ctx, c.from, as, c.sourceId, user.id) : null;
+    if (here) base.suggestion = null;
     if (correction?.problem) { push('problem', { reason: correction.problem, fieldErrors: correction.fieldErrors, include: false, toggle: false }); continue; }
     if (c.problem && !fixed) { push('problem', { reason: c.problem, fieldErrors: c.fieldErrors, include: false, toggle: false }); continue; }
 
     // Already here: a Vantage export's record is never overwritten; a spreadsheet's Vantage ID updates the person's own.
-    const here = c.sourceId ? recordHere(ctx, c.from, as, c.sourceId, user.id) : null;
     if (here) {
       const mine = here.row;
       const ref = { table: here.table, id: String(mine.id), title: titleOf(here.table, mine) };
       // Only a live project takes what the file holds under it. Under one deleted here it comes in without a project.
       if (here.table === 'projects' && !mine.deleted_at) projectIds.set(c.sourceId!, String(mine.id));
-      // What is here is not coming in, so there is nothing to import it as: an entry moves from its own page.
-      base.suggestion = null;
       const present = (reason: string, extra: Partial<ImportReviewRow> = {}) => push('present', { reason, include: false, toggle: false, duplicateOf: ref, ...extra });
       if (mine.deleted_at) {
         // A career step has no restore. Every other type has one, which the review offers on the row.
@@ -1081,6 +1082,8 @@ function importRow(ctx: AppContext, userId: string, id: string): ImportRow {
 }
 
 const planOf = (row: ImportRow): ImportPlan => { try { return JSON.parse(row.plan || '{}') as ImportPlan; } catch { return {}; } };
+/** What a plan asks for, to compare two: one that names a default asks for the same as one that leaves it out. */
+const chosenIn = (plan: ImportPlan) => JSON.stringify({ placement: 'keep', profile: 'fill', attachments: true, sheets: {}, rows: {}, ...plan });
 const resultsOf = (row: ImportRow): ImportResults | null => { try { return row.results ? JSON.parse(row.results) as ImportResults : null; } catch { return null; } };
 
 function reviewOf(row: ImportRow, source: Source | null, state: RunState | null, plan: ImportPlan): ImportReview {
@@ -1211,6 +1214,8 @@ export function commitImport(ctx: AppContext, user: SessionUser, id: string, bod
     // A review was made since the one on the page, and its answer never got there: what it found has not been seen.
     const stored = storedReview(row);
     if (expected?.stamp && stored?.stamp !== expected.stamp) throw conflict('Nothing was imported: this page shows an earlier review than the last one made. Review it again.', 'import_changed');
+    // Nor has a choice the page sends now that no review was made with: its request never got here.
+    if (expected?.stamp && chosenIn(plan) !== chosenIn(planOf(row))) throw conflict('Nothing was imported: your last choice was not in the review you were shown. Review it again.', 'import_changed');
     const state = runImport(ctx, user, row.id, source, plan, false, reqKey, ip);
     const made = { new: state.rows.filter((r) => r.outcome === 'new').length, update: state.rows.filter((r) => r.outcome === 'update').length };
     // What the person confirmed is what goes in: if the account changed since the review, nothing does.

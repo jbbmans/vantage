@@ -157,9 +157,21 @@ test('a choice on the review whose answer is lost leaves nothing written over an
   await send.click();
   await expect(page.getByRole('alert').filter({ hasText: 'Nothing was imported: this page shows an earlier review than the last one made. Review it again.' })).toBeVisible();
   expect(await title(), 'the edit stands').toBe('Close out the IDIQ and file it');
-  // The page asks for the review again by itself, and Import then goes by what it shows.
+  // The page asks for the review again by itself, and shows it.
   expect((await asked).ok()).toBeTruthy();
   await expect(send).toBeEnabled();
+  // A choice whose request never got there is in no review either, so Import does not take it unseen.
+  await page.route(/\/api\/me\/imports\/[^/]+$/, (route: Route) => route.abort('connectionreset'), { times: 1 });
+  const unsent = page.waitForEvent('requestfailed');
+  await dialog.getByRole('tab', { name: 'As the file says' }).click();
+  await unsent;
+  const next = page.waitForResponse((r) => r.request().method() === 'PUT' && /\/api\/me\/imports\/[^/]+$/.test(r.url()));
+  await send.click();
+  await expect(page.getByRole('alert').filter({ hasText: 'Nothing was imported: your last choice was not in the review you were shown. Review it again.' })).toBeVisible();
+  expect(await title()).toBe('Close out the IDIQ and file it');
+  expect((await next).ok()).toBeTruthy();
+  await expect(send).toBeEnabled();
+  // Import then goes by what the page shows.
   await send.click();
   await expect(dialog.getByRole('heading', { name: 'Imported.' })).toBeVisible();
   expect(await title()).toBe('Close out the BPA');

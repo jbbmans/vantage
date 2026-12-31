@@ -760,6 +760,27 @@ test('an import goes by the review its person was shown: one made and never seen
   assert.equal(title(), 'Close out the BPA');
 });
 
+test('a choice the server never heard of stops the import, and goes in once it has been reviewed', async () => {
+  const author = await app.register('planauthor');
+  assert.equal((await put(author.token, '/api/me/profile', { mos: '3451' })).status, 200);
+  const file = JSON.stringify((await get(author.token, '/api/me/export?format=json')).body);
+  const reader = await app.register('planreader');
+  assert.equal((await put(reader.token, '/api/me/profile', { mos: '0111' })).status, 200);
+  const mos = () => (app.ctx.db.prepare('SELECT mos FROM users WHERE id = ?').get(reader.id) as { mos: string }).mos;
+  const shown = await upload(reader.token, file, 'my-record.json');
+  assert.equal(shown.status, 201, JSON.stringify(shown.body).slice(0, 300));
+  // The person asks for the file's profile, and the request is lost on the way: the review still says it stays as it is.
+  const refused = await commit(reader.token, shown.body.id, { profile: 'replace', ...expected(shown.body) });
+  assert.equal(refused.status, 409, JSON.stringify(refused.body).slice(0, 300));
+  assert.equal(refused.body.code, 'import_changed');
+  assert.match(refused.body.error, /^Nothing was imported: your last choice was not in the review you were shown\. Review it again\.$/);
+  assert.equal(mos(), '0111');
+  assert.equal(status(shown.body.id), 'staged');
+  const again = await put(reader.token, `/api/me/imports/${shown.body.id}`, { profile: 'replace' });
+  assert.equal((await commit(reader.token, shown.body.id, { profile: 'replace', ...expected(again.body) })).status, 200);
+  assert.equal(mos(), '3451');
+});
+
 test('a refused row never hides a valid twin, an export’s own name says its category, a read-in type never overwrites, an edit after the review stops the import, and a frozen record keeps its files', async () => {
   const me = await app.register('castillo');
   await enroll(app, op.token, 'G8', me.id);
@@ -939,6 +960,9 @@ test('a row that is already an activity here is offered as nothing else, and a p
   const id = rows(marineIn.id, 'activities')[0].id as string;
   const fix = await review(`Vantage ID,Title,Date,Result\n${id},${title},2026-06-02,Presented by the G-8\n`, 'activities.csv');
   assert.deepEqual(fix.rows.map((r: { outcome: string; suggestion: unknown }) => [r.outcome, r.suggestion]), [['update', null]]);
+  // Nor is one with a cell that cannot be read: it still names the activity, and is that activity once the cell is right.
+  const unread = await review(`Vantage ID,Title,Date,Result\n${id},${title},13/45/2026,Presented by the G-8\n`, 'activities.csv');
+  assert.deepEqual(unread.rows.map((r: { outcome: string; suggestion: unknown }) => [r.outcome, r.suggestion]), [['problem', null]]);
 
   // A project the person brought in as a task, or has deleted since, is no project here, so what a later export files
   // under it comes in without one instead of being refused.
@@ -959,6 +983,13 @@ test('a row that is already an activity here is offered as nothing else, and a p
     const entry = later.rows.find((r: { from: string }) => r.from === 'activities');
     assert.deepEqual([entry.outcome, entry.reason], ['new', null], `${name}: ${JSON.stringify(later.rows)}`);
   }
+  // Nor does the project's own author find it, once it is deleted here: it is the one the file means, and it is gone.
+  assert.equal((await app.call('DELETE', `/api/records/projects/${project.id}`, { token: author.token })).status, 200);
+  const file = JSON.parse(after) as { records: { activities: Array<Record<string, unknown>> } };
+  file.records.activities = file.records.activities.map((a) => ({ ...a, id: 'from-another-account', title: 'Reconciled 3 ULOs' }));
+  const own = (await upload(author.token, JSON.stringify(file), 'my-record.json')).body;
+  const entry = own.rows.find((r: { from: string }) => r.from === 'activities');
+  assert.deepEqual([entry.outcome, entry.reason], ['new', null], JSON.stringify(own.rows));
 });
 
 test('undoing an import closes the open requests on what it takes away, as a delete does, and a restore opens them again', async () => {
