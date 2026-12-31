@@ -477,6 +477,10 @@ orgRouter.delete('/units/:unitId/members/:userId', wrap((req, res) => {
   if (lastUnitInInstance(ctx, userId, unitId) && assertMayEndInstanceRoles(ctx, req.user, orgOfUnit(ctx, unitId), userId).length) assertSudo(req);
   const removed = removeMember(ctx, userId, unitId, req.user.id);
   const revoked = invalidateUserSessions(ctx, userId);
+  // Leaving a unit is among the notices that always arrive (shared/notifications.ts): someone removed by somebody else is
+  // told who did it. Leaving on one's own tells nobody, as notify() tells no one of what they did themselves.
+  const leader = `${req.user.first_name} ${req.user.last_name}`;
+  notify(ctx, userId, { kind: 'unit', title: `Removed from ${getUnit(ctx, unitId)?.name ?? 'a unit'}`, message: `${leader} removed you from ${getUnit(ctx, unitId)?.name ?? 'a unit'}. If you did not expect this, ask ${leader} or the unit's Unit Manager why.`, actionUrl: '/team', actorId: req.user.id, orgId: orgOfUnit(ctx, unitId) });
   audit(ctx, { actor_id: req.user.id, action: 'remove_member', entity: 'unit', entity_id: unitId, subject_id: userId, unit_id: unitId, detail: `roles: ${removed.roles}; records frozen: ${removed.recordsFrozen}; work released: ${removed.claimsReleased}; responsibilities ended: ${removed.responsibilitiesEnded}; supervisions ended: ${removed.supervisionsEnded}; sessions revoked: ${revoked}`, ip: clientIp(req) });
   res.json({ ok: true, ...removed, sessionsRevoked: revoked } satisfies MemberRemoved);
 }));

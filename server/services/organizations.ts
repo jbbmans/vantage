@@ -380,6 +380,10 @@ export function removeFromOrg(ctx: AppContext, actor: SessionUser, orgId: string
   })();
   const sessionsRevoked = invalidateUserSessions(ctx, userId);
   audit(ctx, { actor_id: actor.id, action: 'removed_from_organization', entity: 'organization', entity_id: orgId, org_id: orgId, subject_id: userId, detail: `${units.length} units; ${claimsReleased} claims released`, ip });
+  // One notice for the Unit Instance, not one for each unit: who did it, and that the account is still theirs.
+  const by = `${actor.first_name} ${actor.last_name}`;
+  const orgName = getOrg(ctx, orgId)?.name ?? 'a Unit Instance';
+  notify(ctx, userId, { kind: 'unit', title: `Removed from ${orgName}`, message: `${by} removed you from every unit of ${orgName}. Your account stays yours. If you did not expect this, ask ${by} why.`, actionUrl: '/team', actorId: actor.id, orgId });
   return { units: units.length, claimsReleased, sessionsRevoked };
 }
 

@@ -344,7 +344,10 @@ test('a notice about a unit record is hidden from someone who left the unit', as
   kim.token = await login('kim');
   const afterIt = await inbox(kim);
   assert.deepEqual(linkedTo(afterIt, url), []);
-  assert.equal(afterIt.unread, before.unread - 1);
+  // The mention is no longer counted. Being removed is itself told, and that notice is.
+  const told = afterIt.rows.filter((n) => n.title.startsWith('Removed from'));
+  assert.equal(told.length, 1);
+  assert.equal(afterIt.unread, before.unread - 1 + told.length);
 });
 
 test('a counseling taken back to draft takes its notice out of its Marine’s list', async () => {
@@ -705,6 +708,34 @@ test('enrolling someone already in the unit tells them nothing new; adding them 
   assert.equal((await del(g1lead.token, `/api/org/units/${admin}/members/${g1member.id}`)).status, 200);
   await enrol();
   assert.equal(added().length, 2, 'added again after a removal, they are told again');
+});
+
+test('someone taken out of a unit, or out of every unit of a Unit Instance, by somebody else is told who did it', async () => {
+  const unitOf = async (name: string, short: string) => {
+    const u = await post(g1lead.token, '/api/org/units', { name, short_name: short, parent_id: 'G1' });
+    assert.equal(u.status, 201, JSON.stringify(u.body));
+    return u.body.id as string;
+  };
+  const [files, mail] = [await unitOf('G-1 Files', 'FILES'), await unitOf('G-1 Mail', 'MAILRM')];
+  const temp = await app.register('g1temp', { rank_id: 'LCpl', last_name: 'Temp' });
+  await enroll(app, g1lead.token, files, temp.id);
+  assert.equal((await post(g1lead.token, `/api/org/units/${mail}/members`, { user_id: temp.id })).status, 201);
+  const removed = () => storedFor(temp.id).filter((n) => n.title.startsWith('Removed from'));
+
+  // A leader removes them from one unit. Nothing told them, though Settings lists leaving a unit among the notices that
+  // always arrive, and their next sign-in simply showed one unit fewer.
+  assert.equal((await del(g1lead.token, `/api/org/units/${files}/members/${temp.id}`)).status, 200);
+  assert.deepEqual(removed().map((n) => [n.kind, n.title, n.actor_id, n.org_id]), [['unit', 'Removed from G-1 Files', g1lead.id, 'G1']]);
+  assert.match(removed()[0].message ?? '', /Lead removed you from G-1 Files\. If you did not expect this, ask /);
+
+  // A Unit Manager takes them out of the Unit Instance: one notice for it, not one for each unit.
+  const out = await del(g1lead.token, `/api/orgs/G1/members/${temp.id}`);
+  assert.equal(out.status, 200, JSON.stringify(out.body));
+  assert.deepEqual(removed().map((n) => n.title), ['Removed from G-1 Files', 'Removed from Example Command G-1']);
+  assert.match(removed()[1].message ?? '', /Lead removed you from every unit of Example Command G-1\. Your account stays yours\./);
+  assert.equal(removed()[1].org_id, 'G1');
+  const theirs = await inbox({ id: temp.id, token: await login('g1temp') });
+  assert.deepEqual(theirs.rows.filter((n) => n.title.startsWith('Removed from')).map((n) => n.group), ['unit', 'unit'], 'and they read both, in the group that always arrives');
 });
 
 test('a Unit Instance that signs someone out or changes their CAC link names itself on the notice, so its hold keeps it', async () => {
