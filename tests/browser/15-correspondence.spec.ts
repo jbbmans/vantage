@@ -362,3 +362,39 @@ test('a thread offers only the moves it can make, and only to someone who may ch
   await expect(theirs.getByPlaceholder(WHAT_YOU_WROTE)).toHaveCount(0);
   await context.close();
 });
+
+test('a thread opens from the document it is linked to, and the document from the thread', async ({ page }) => {
+  const H = { 'x-vantage-client': '1' };
+  const subject = unique('Missing receiving report ');
+  const reference = unique('LINK-');
+  const thread = await startThread(page, subject);
+  const work = await page.request.post('/api/work/items', { headers: H, data: { unit_id: 'G8', title: 'Synthetic linked document', reference } });
+  expect(work.ok(), await work.text()).toBeTruthy();
+  const { id } = await work.json();
+  const linked = await page.request.post(`/api/correspondence/threads/${thread}/links`, { headers: H, data: { work_item_id: id } });
+  expect(linked.ok(), await linked.text()).toBeTruthy();
+  const document = page.getByRole('heading', { level: 1, name: 'Synthetic linked document' });
+  const drawer = page.getByRole('dialog', { name: subject });
+
+  await page.goto(`/work/items/${id}`);
+  await page.getByRole('link', { name: subject }).click();
+  await expect(drawer.getByText('Written, not sent.')).toBeVisible();
+  await drawer.getByRole('link', { name: reference }).click();
+  await expect(document).toBeVisible();
+  await expect(drawer).toHaveCount(0);
+  await page.goBack();
+  await expect(drawer, 'Back returns to the thread').toBeVisible();
+  await page.goBack();
+  await expect(document, 'and then to the document').toBeVisible();
+
+  // Where Correspondence is not offered, the subject is still named, and leads nowhere.
+  try {
+    const off = await page.request.put('/api/platform/runtime', { headers: H, data: { modulesOff: ['correspondence'] } });
+    expect(off.ok(), await off.text()).toBeTruthy();
+    await page.reload();
+    await expect(page.getByText(subject)).toBeVisible();
+    await expect(page.getByRole('link', { name: subject })).toHaveCount(0);
+  } finally {
+    await page.request.put('/api/platform/runtime', { headers: H, data: { modulesOff: [] } });
+  }
+});

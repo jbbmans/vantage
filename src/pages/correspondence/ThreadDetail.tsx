@@ -1,4 +1,5 @@
 import { useRef, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
 import { Paperclip, Send, Upload, ShieldAlert, ImageOff } from 'lucide-react';
 import { Panel, Button, Textarea, Badge, Skeleton } from '@/components/ui/primitives';
@@ -158,7 +159,9 @@ export function ThreadDetail({ id, onClose }: { id: string | null; onClose: () =
               <ul className="space-y-1.5">
                 {detail.data.links.map((l) => (
                   <li key={String(l.id)} className="flex items-center justify-between gap-3 rounded-md border border-line px-3 py-2 text-sm">
-                    <span className="min-w-0">{documentNumber(l) && <><span className="font-mono text-xs text-ink-3">{documentNumber(l)}</span> </>}<span className="truncate text-ink-2">{String(l.title || '')}</span></span>
+                    <span className="min-w-0">{documentNumber(l)
+                      ? <><Link to={`/work/items/${l.work_item_id}`} className="link font-mono text-xs">{documentNumber(l)}</Link> <span className="truncate text-ink-2">{String(l.title || '')}</span></>
+                      : <Link to={`/work/items/${l.work_item_id}`} className="link">{String(l.title || '')}</Link>}</span>
                     {canEdit && <Button size="xs" variant="ghost" disabled={busy} onClick={async () => {
                       setBusy(true);
                       try { await api.unlinkThreadWork(thread.id, String(l.work_item_id)); invalidateCorrespondence(qc, thread.id); }

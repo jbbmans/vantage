@@ -240,7 +240,7 @@ export const DOCUMENTATION: ManualChapter = {
             { text: 'Open the document and turn on **Extended view** in its heading. Under **Correspondence**, select **Link a thread**.' },
             { text: 'Search for the thread by its subject and select it.' },
           ],
-          result: 'The message **Linked.** appears, and the thread is listed on the document.',
+          result: 'The message **Linked.** appears, and the thread is listed on the document. Select its subject to open it; on the thread, the document’s number opens the document.',
           mistakes: ['Keeping the emails only in your own mailbox. Link the thread, so whoever holds the document next can read it.'],
           troubleshooting: [
             { problem: 'No thread is offered.', fix: 'Start the thread under **Work → Correspondence** first, then link it.' },

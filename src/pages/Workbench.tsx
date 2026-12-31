@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
 import { History, Inbox, Mail, RefreshCw, Trash2, Upload } from 'lucide-react';
 import { Button, Input, EmptyState, Skeleton } from '@/components/ui/primitives';
@@ -14,6 +15,7 @@ import { readFailed } from '@/lib/loadState';
 import { formatNumber } from '../../shared/metrics';
 import { cn } from '@/lib/utils';
 import { track } from '@/lib/telemetry';
+import { useModulesOff } from '@/lib/useNav';
 import { DEFAULT_QUERY, WINDOW_OVERSCAN, needsFilterRow, type Query } from './workbench/queue';
 import { useQueueQuery, useQueueRows } from './workbench/useQueue';
 import { QueueFilters, QueueToolbar, SelectionBar, SelectionCount, WhoseWork } from './workbench/QueueControls';
@@ -189,6 +191,7 @@ export function ThreadsForItem({ itemId }: { itemId: string }) {
   const toast = useToast();
   const qc = useQueryClient();
   const linked = useItemThreads(itemId);
+  const offered = !useModulesOff().has('correspondence');
   const [picking, setPicking] = useState(false);
   const [busy, setBusy] = useState(false);
   const [text, setText] = useState('');
@@ -250,7 +253,7 @@ export function ThreadsForItem({ itemId }: { itemId: string }) {
           <ul className="space-y-1 text-sm">
             {linked.data.map((t) => (
               <li key={t.id} className="flex items-center justify-between gap-3 rounded-md border border-line px-3 py-2">
-                <span className="min-w-0 truncate text-ink">{t.subject}</span>
+                {offered ? <Link to={`/work/correspondence?thread=${t.id}`} className="link min-w-0 truncate">{t.subject}</Link> : <span className="min-w-0 truncate text-ink">{t.subject}</span>}
                 <span className="shrink-0 text-xs text-ink-3">{t.state.replace(/_/g, ' ')}</span>
               </li>
             ))}
