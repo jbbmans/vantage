@@ -94,8 +94,8 @@ export const emailVerify = (email: string) => api.post<Ok>('/me/email/verify', {
 export const emailConfirm = (token: string) => api.post<EmailConfirmed>('/me/email/confirm', { token });
 export const myExportUrl = (format: 'zip' | 'json' | 'xlsx' | 'csv', sections?: string[]) => `/api/me/export?format=${format}${sections?.length ? `&sections=${sections.map(encodeURIComponent).join(',')}` : ''}`;
 // Importing records (ADR-0019): staged, reviewed and corrected, then written in one go, and undone once.
-export const stageRecordImport = (file: File) =>
-  request<ImportReview>('POST', '/me/imports', file, { headers: { 'content-type': file.type || 'application/octet-stream', 'x-filename': file.name.replace(/[^\x20-\x7e]/g, '_').slice(0, 255) } });
+export const stageRecordImport = (file: File, signal?: AbortSignal) =>
+  request<ImportReview>('POST', '/me/imports', file, { headers: { 'content-type': file.type || 'application/octet-stream', 'x-filename': file.name.replace(/[^\x20-\x7e]/g, '_').slice(0, 255) }, signal });
 export const recordImports = () => api.get<ImportList>('/me/imports');
 /** One import as it is now: still waiting, in, or undone, with what it did. */
 export const recordImport = (id: string) => api.get<ImportReview>(`/me/imports/${encodeURIComponent(id)}`);

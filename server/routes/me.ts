@@ -287,7 +287,7 @@ const importBody: express.RequestHandler = (req, res, next) =>
 meRouter.post('/imports', importBody, wrap(async (req, res) => {
   const buffer = Buffer.isBuffer(req.body) ? req.body : Buffer.alloc(0);
   const filename = uploadNameFromHeader(req.get('x-filename'), 'import');
-  res.status(201).json(await stageImport(req.ctx, req.user, { buffer, filename, sessionId: req.sessionId }, req, clientIp(req)));
+  res.status(201).json(await stageImport(req.ctx, req.user, { buffer, filename, sessionId: req.sessionId, left: () => res.destroyed }, req, clientIp(req)));
 }));
 meRouter.get('/imports', wrap((req, res) => res.json({ imports: listImports(req.ctx, req.user) } satisfies ImportList)));
 meRouter.get('/imports/:id', wrap((req, res) => res.json(getImport(req.ctx, req.user, String(req.params.id), req))));

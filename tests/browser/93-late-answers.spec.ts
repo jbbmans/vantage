@@ -203,6 +203,28 @@ test('an import of records answered late is not shown over the file chosen since
   await expect(records.getByRole('button', { name: 'Import 1 record' })).toBeEnabled();
 });
 
+test('a file for an import of records that arrives late does not take the place of the one chosen after it', async ({ page }) => {
+  await registerAs(page, unique('lateupload'));
+  await page.goto('/settings?tab=data&import=1');
+  const records = page.getByRole('dialog', { name: 'Import records' });
+  const choose = (award: string) => records.getByLabel('Choose a file to import').setInputFiles(csvFile('awards.csv', `Name,Type,Status,Date\n${award},certificate,presented,2026-02-02\n`));
+  const arrives = await holdAnswer(page, /\/api\/me\/imports$/);
+  const went = page.waitForRequest(/\/api\/me\/imports$/);
+  await choose('Letter of Appreciation');
+  const first = await went;
+  await records.getByRole('button', { name: 'Cancel' }).click();
+  await page.getByRole('button', { name: 'Import records' }).click();
+  await choose('Meritorious Mast');
+  await expect(records.getByRole('checkbox', { name: 'Import Meritorious Mast' })).toBeVisible();
+  arrives();
+  // Before it was stopped, the first was read and let go of; both have happened once the page is quiet.
+  await first.response().catch(() => null);
+  await page.waitForLoadState('networkidle');
+  await records.getByRole('button', { name: 'Import 1 record' }).click();
+  await expect(page.getByRole('status').filter({ hasText: 'Imported.' }).first()).toBeAttached();
+  await expect(page.getByRole('alert')).toHaveCount(0);
+});
+
 test('a comment, or a console setting, answered late leaves alone what was opened since', async ({ page }) => {
   await loginAs(page, OPERATOR.username);
   const made = await page.request.post('/api/records/activities', { headers: H, data: { title: unique('Reconciled the ledger '), date: '2026-02-02', visibility: 'private' } });

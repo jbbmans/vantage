@@ -31,7 +31,10 @@ export function useRecordImportDialog(open: boolean, onOpenChange: (o: boolean) 
   const show = (r: ImportReview, chosen: ImportPlanBody) => { reviewed.current = chosen; setReview(r); setPlan(chosen); };
   // The row whose own form was applied last: it closes once the review has it, and keeps what was typed until then.
   const applied = useRef<string | null>(null);
-  const reset = () => { showing.current += 1; latest.current += 1; setBusy(null); setReview(null); setPlan({}); reviewed.current = {}; applied.current = null; setUnrestored({}); setError(''); setFilter('all'); setOpenRow(null); setMappingOpen(null); };
+  // The file on its way: stopped when it is left, for once read it would take the place of the one chosen since.
+  const uploading = useRef<AbortController | null>(null);
+  useEffect(() => () => uploading.current?.abort(), []);
+  const reset = () => { uploading.current?.abort(); showing.current += 1; latest.current += 1; setBusy(null); setReview(null); setPlan({}); reviewed.current = {}; applied.current = null; setUnrestored({}); setError(''); setFilter('all'); setOpenRow(null); setMappingOpen(null); };
   useEffect(() => { if (!open) reset(); }, [open]);
   const onScreen = () => { const mine = showing.current; return () => showing.current === mine; };
   // The import button that held focus is gone once it ran: focus goes to what it did.
@@ -45,9 +48,11 @@ export function useRecordImportDialog(open: boolean, onOpenChange: (o: boolean) 
   const stage = async (file: File) => {
     showing.current += 1; latest.current += 1;
     const here = onScreen();
+    uploading.current?.abort();
+    const upload = uploading.current = new AbortController();
     setError(''); setBusy('stage');
-    try { const r = await api.stageRecordImport(file); if (!here()) { letGo(r.id); return; } show(r, {}); setFilter(r.rows.length > 30 && r.rows.some((x) => ATTENTION.includes(x.outcome)) ? 'attention' : 'all'); }
-    catch (e) { if (here()) setError(api.errorText(e)); else toast.error(api.errorText(e)); }
+    try { const r = await api.stageRecordImport(file, upload.signal); if (!here()) { letGo(r.id); return; } show(r, {}); setFilter(r.rows.length > 30 && r.rows.some((x) => ATTENTION.includes(x.outcome)) ? 'attention' : 'all'); }
+    catch (e) { if (upload.signal.aborted) return; setError(api.errorText(e)); }
     finally { if (here()) setBusy(null); }
   };
   const replan = async (next: ImportPlanBody) => {

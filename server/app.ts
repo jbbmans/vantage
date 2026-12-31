@@ -475,6 +475,8 @@ export function createApp(ctx: AppContext) {
     if (e?.type === 'encoding.unsupported') return res.status(415).json({ error: 'That request encoding is not supported.', code: 'unsupported_encoding' });
     // A part of an address with a broken percent sign, which the router could not read (it marks the error 400).
     if (err instanceof URIError && e.status === 400) return res.status(400).json({ error: 'That address cannot be read. Check the link.', code: 'bad_address' });
+    // The sender stopped part way, as a page does with a file its person has left: nobody reads this, and nothing failed.
+    if (e?.type === 'request.aborted') return res.status(400).json({ error: 'The request was stopped before all of it arrived.', code: 'request_aborted' });
     if (e?.type === 'request.size.invalid') return res.status(400).json({ error: 'The request body length does not match its declared size.', code: 'invalid_body_size' });
     console.error('Unhandled request error:', err);
     record(ctx, 'reliability.request_failed', { status: 500, route: routeFamily(req.path) });

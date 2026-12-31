@@ -1145,9 +1145,11 @@ function reviewStaged(ctx: AppContext, user: SessionUser, row: ImportRow, reqKey
 /**
  * Upload: the file is checked (not a backup, within the size limit, scanned, and each file a ZIP carries scanned too),
  * held, and reviewed. One import waits at a time: an earlier one not yet imported is cancelled.
+ * `left` says whether whoever sent the file has stopped waiting for the answer.
  */
-export async function stageImport(ctx: AppContext, user: SessionUser, input: { buffer: Buffer; filename: string; sessionId: string | null }, reqKey: object, ip?: string): Promise<ImportReview> {
+export async function stageImport(ctx: AppContext, user: SessionUser, input: { buffer: Buffer; filename: string; sessionId: string | null; left?: () => boolean }, reqKey: object, ip?: string): Promise<ImportReview> {
   const { buffer } = input;
+  const began = now();
   if (!buffer.length) throw badRequest('That file is empty.');
   const maxBytes = limitOf(ctx, 'recordImportMaxBytes');
   if (buffer.length > maxBytes) throw badRequest(`That file is ${Math.ceil(buffer.length / 1_048_576)} MB. Imports here take up to ${formatFileSize(maxBytes)}.`, { code: 'too_large' });
@@ -1178,6 +1180,9 @@ export async function stageImport(ctx: AppContext, user: SessionUser, input: { b
   if (!sessionStands(ctx, input.sessionId, user.id)) throw unauthorized();
   const at = now();
   ctx.db.transaction(() => {
+    // A file left meanwhile, or overtaken by one chosen after it, does not take the place of the one being reviewed.
+    const newer = ctx.db.prepare("SELECT 1 FROM record_imports WHERE user_id = ? AND status = 'staged' AND created_at > ?").get(user.id, began);
+    if (newer || input.left?.()) throw conflict('You left this file or chose another after it, so it was not kept. Choose it again to import it.', 'import_overtaken');
     ctx.db.prepare("UPDATE record_imports SET status = 'cancelled', content = NULL, plan = '{}', review = NULL, updated_at = ? WHERE user_id = ? AND status = 'staged'").run(at, user.id);
     ctx.db.prepare('INSERT INTO record_imports (id, user_id, status, source_kind, filename, size_bytes, sha256, content, plan, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
       .run(id, user.id, 'staged', found.kind, filename, buffer.length, sha256(buffer), buffer, JSON.stringify({ scanned }), at, at);

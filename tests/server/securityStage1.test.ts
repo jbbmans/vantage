@@ -639,6 +639,31 @@ test('an upload that waited on the scanner is kept only for a session still live
     assert.equal(withheld.status, 403, JSON.stringify(withheld.body));
     assert.equal(withheld.body.code, 'feature_withheld');
     assert.deepEqual(kept(), before, 'nothing was kept for a session that had ended, or for a unit it had left');
+
+    // An import its owner left while the scanner had it is not kept, and does not cancel the one waiting. Nor does one
+    // overtaken by a file chosen after it.
+    const waiting = () => on.ctx.db.prepare("SELECT id FROM record_imports WHERE user_id = ? AND status = 'staged'").pluck().all(diaz.id);
+    const left = new AbortController();
+    const token = await fresh();
+    const [was] = waiting();
+    let gate = clamd.gate();
+    const leaving = fetch(`${on.base}/api/me/imports`, { method: 'POST', signal: left.signal, headers: { authorization: `Bearer ${token}`, 'content-type': 'text/csv', 'x-filename': 'left.csv' }, body: 'title,date\nReconciled a ledger,2026-09-01\n' });
+    await gate.seen;
+    left.abort();
+    await assert.rejects(leaving);
+    await new Promise((r) => setTimeout(r, 50));
+    gate.release();
+    await new Promise((r) => setTimeout(r, 150));
+    assert.deepEqual(waiting(), [was]);
+    gate = clamd.gate();
+    const overtaken = stage(token);
+    await gate.seen;
+    clamd.gate().release();
+    const chosenSince = await stage(token);
+    assert.equal(chosenSince.status, 201, JSON.stringify(chosenSince.body));
+    gate.release();
+    assert.deepEqual([(await overtaken).status, (await overtaken).body.code], [409, 'import_overtaken']);
+    assert.deepEqual(waiting(), [chosenSince.body.id]);
   } finally { clamd.close(); await on.close(); }
 });
 
