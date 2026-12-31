@@ -29,8 +29,9 @@ export function useWorkItemPage() {
   const qc = useQueryClient();
   const { data: identity } = useIdentity();
   const detail = useWorkItem(id);
-  useForgetVisit(identity?.user.id, `/work/items/${id}`, detail.error);
+  // Remembered, then forgotten: opened again once it is gone, the page still holds what it read before.
   useRememberVisit(identity?.user.id, detail.data ? { to: `/work/items/${id}`, title: [detail.data.item.reference, detail.data.item.title].filter(Boolean).join(' · '), kind: 'case' } : null);
+  useForgetVisit(identity?.user.id, `/work/items/${id}`, detail.error);
   const [focusStep, setFocusStep] = useState<string | null>(null);
   const [handoffOpen, setHandoffOpen] = useState(false);
   const [stageOpen, setStageOpen] = useState<Stage | null>(null);

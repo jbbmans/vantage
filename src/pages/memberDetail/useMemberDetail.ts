@@ -53,8 +53,9 @@ export function useMemberDetail() {
   const [prep, setPrep] = useState<{ output: Record<string, unknown>; meta: { model: string; tokens: number } } | null>(null);
   const myTrack = useTrack();
   const person = record?.person;
-  useForgetVisit(identity?.user.id, `/team/${id}`, personnel.error);
+  // Remembered, then forgotten: opened again once it may not be, the page still holds what it read before.
   useRememberVisit(identity?.user.id, person && id !== identity?.user.id ? { to: `/team/${id}`, title: `${person.rank_abbr ? `${person.rank_abbr} ` : ''}${person.last_name}, ${person.first_name}`, kind: 'marine' } : null);
+  useForgetVisit(identity?.user.id, `/team/${id}`, personnel.error);
   const track = person ? trackForGrade(person.rank_grade) : myTrack;
   const metrics = useMemo(() => aggregateMetrics((data?.activities || []).filter(isDone), cfg), [data, cfg]);
   // The Marine's own figures worked on the published tables, as they see it (ADR-0046); opening them is audited.

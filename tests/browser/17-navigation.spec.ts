@@ -384,6 +384,7 @@ test('an empty list that could not be read again says that it may be out of date
 
 test('a page stays in recent visits when it fails to load, and leaves it once it is gone or no longer theirs to open', async ({ page, browser, request }) => {
   await ensureSetup(request);
+  await page.clock.install();
   await loginAs(page, OPERATOR.username);
   const H = { 'x-vantage-client': '1' };
   const made = async (path: string, data: Record<string, unknown>) => {
@@ -421,6 +422,20 @@ test('a page stays in recent visits when it fails to load, and leaves it once it
     await page.reload();
     await expect(page.getByText(refused)).toBeVisible();
     await expect.poll(visited, `${address} answered ${status}`).not.toContain(address);
+
+    // Gone while it was open, the page still holds what it read before when somebody comes back to it.
+    await page.unroute(`**${read}`);
+    await page.reload();
+    await expect.poll(visited).toContain(address);
+    await page.route(`**${read}`, (route) => route.fulfill({ status, json: { error: 'Not available.' } }));
+    await page.clock.fastForward(61_000);
+    await comeBack(page);
+    await expect(page.getByText(refused)).toBeVisible();
+    await page.getByRole('link', { name: 'Today', exact: true }).first().click();
+    await expect(page.getByText(refused)).toHaveCount(0);
+    await page.goBack();
+    await expect(page.getByText(refused)).toBeVisible();
+    expect(await visited(), `${address} opened again once it is gone`).not.toContain(address);
   }
 });
 
