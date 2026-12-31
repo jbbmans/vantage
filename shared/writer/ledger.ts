@@ -50,14 +50,25 @@ const WORDS = new RegExp(`\\b(?:(${Object.keys(TENS).join('|')})(?:[- ](${Object
 const NAMED = new RegExp(`(?:\\b(?:${NAMED_BY_NUMBER}|${MONTH})\\.?\\s*|#\\s*)$`, 'i');
 const DATE_AFTER = new RegExp(`^\\s*${MONTH}\\b`, 'i');
 const CLOCK = /^(?:[01]\d|2[0-3])[0-5]\d$/;
-// The second time of a pair follows a first that is itself a time of day: "0800 to 1600", "08:30 and 1600", not "300 to 1200".
-const TIME_BEFORE = /(?:\b(?:at|by|from|until|till|before|after|between|through|thru)\s+|\b(?:[01]\d|2[0-3]):?[0-5]\d\s+(?:and|to)\s+)$/i;
+const TIME = '(?:(?:[01]?\\d|2[0-3]):[0-5]\\d|(?:[01]\\d|2[0-3])[0-5]\\d)';
+// The second time of a pair follows a first that is itself a time of day: "0800 to 1600", "8:30 and 1600", not "300 to 1200".
+const PAIRED = `\\b${TIME}\\s+(?:and|to)\\s+`;
+const TIME_BEFORE = new RegExp(`(?:\\b(?:at|by|from|until|till|before|after|between|through|thru)\\s+|${PAIRED})$`, 'i');
 /** Words that end in "s" and are no plural noun, as the writer's own reading of an outcome has them (lexicon.ts). */
 const NOT_PLURAL = '(?:as|is|was|has|its|this|thus|plus|us|his|yes|does|unless|always|perhaps|whereas|besides|towards|afterwards|sometimes|status|bonus|focus|basis)';
+const PLURAL = `(?!${NOT_PLURAL}\\b)[a-z]*[a-rt-z]s\\b`;
 // A plural noun straight after a number is the thing it counts: "2000 rounds", "1200 documents".
-const COUNTED = new RegExp(`^\\s+(?!${NOT_PLURAL}\\b)[a-z]*[a-rt-z]s\\b`, 'i');
-// A range whose other end is no time of day is a range of counts: "from 1200 to 300".
-const TO_A_COUNT = /^\s+(?:to|and)\s+(?!(?:[01]\d|2[0-3]):?[0-5]\d\b)\d/i;
+const COUNTED = new RegExp(`^\\s+${PLURAL}`, 'i');
+// The hour of a time of day is not hours counted: "at 1600 hours", "0800 to 1600 hours". "By 1200 hours" may be either, and is checked.
+const HOURS = '(?:hours|hrs)\\b';
+const HOUR_AFTER = new RegExp(`^\\s+${HOURS}`, 'i');
+const HOUR_BEFORE = new RegExp(`(?:\\b(?:at|until|till)\\s+|${PAIRED})$`, 'i');
+// The far end of a range makes it a range of counts when it is no time of day ("from 1200 to 300") or counts something
+// itself ("from 1200 to 1000 documents"). "And" joins two ends only after "between": "by 1600 and 12 Marines" is no range.
+const FAR_END = `\\s+(?:(?!${TIME}\\b)\\d|\\d[\\d,]*\\s+(?!${HOURS})${PLURAL})`;
+const TO_A_COUNT = new RegExp(`^\\s+to${FAR_END}`, 'i');
+const AND_A_COUNT = new RegExp(`^\\s+and${FAR_END}`, 'i');
+const BETWEEN = /\bbetween\s+$/i;
 
 const numberOf = (int: string, frac?: string) => Number(int.replace(/,/g, '') + (frac || ''));
 const half = (frac?: string) => 0.5 * 10 ** -(frac ? frac.length - 1 : 0);
@@ -85,14 +96,15 @@ export function figuresIn(text: string): Figure[] {
     if (at < line + (LEADING_MARKER.exec(text.slice(line, end + 2))?.[0].length ?? 0)) continue;
     // A time or a code ("0800"), a year, a name ("MOS 3451", "FY 26", "Dec 11") or a day before its month ("11 DEC").
     if (m[1].length > 1 && m[1].startsWith('0')) continue;
-    const after = text.slice(end, end + 32);
-    // A year or a time is skipped only where it counts nothing: "in 2026", not "2000 rounds".
-    const counts = COUNTED.test(after);
-    if (!m[2] && /^(?:19|20)\d\d$/.test(m[1]) && !counts) continue;
+    const after = text.slice(end, end + 48);
     const before = text.slice(Math.max(0, at - 24), at);
+    const hour = !m[2] && CLOCK.test(m[1]);
+    // A year or a time is skipped only where it counts nothing: "in 2026" and "at 1600 hours", not "2000 rounds".
+    const counts = COUNTED.test(after) && !(hour && HOUR_AFTER.test(after) && HOUR_BEFORE.test(before));
+    if (!m[2] && /^(?:19|20)\d\d$/.test(m[1]) && !counts) continue;
     if (NAMED.test(before) || DATE_AFTER.test(after)) continue;
     // A time of day written as four digits: "by 1600", "0800 to 1600".
-    if (!m[2] && CLOCK.test(m[1]) && TIME_BEFORE.test(before) && !counts && !TO_A_COUNT.test(after)) continue;
+    if (hour && TIME_BEFORE.test(before) && !counts && !(BETWEEN.test(before) ? AND_A_COUNT : TO_A_COUNT).test(after)) continue;
     out.push({ text: m[0], at, kind: 'count', value: numberOf(m[1], m[2]), slack: m[2] ? half(m[2]) : 0 });
   }
   for (const m of text.matchAll(WORDS)) {

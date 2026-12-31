@@ -129,6 +129,14 @@ test('a count that could be a year or a time of day is checked when it counts so
   // A year and a time of day name when, and stay out.
   assert.deepEqual(said('In 2026 and through 2027, formed at 0730, secured by 1600 and stood duty from 1200 to 1600, then from 1200 until relieved.'), []);
   assert.deepEqual(said('Since 2024 the section has closed every audit; the 2026 plan was approved by 1500.'), []);
+  // The hour of a time of day is not hours counted, and a time written with a colon opens a pair as well.
+  assert.deepEqual(said('Formed between 8:30 and 1600, secured at 1600 hours, stood duty from 0800 to 1600 hours and from 1200 to 1600 hours, until 2000 hours.'), []);
+  assert.deepEqual(refused('Cut processing time by 1200 hours.'), ['1200'], 'hours that are counted');
+  // "and" joins the two ends of a range only after "between"; anywhere else it starts something new.
+  assert.deepEqual(said('Secured by 1600 and 12 Marines stayed.'), [['12', 'count', 12]]);
+  assert.deepEqual(refused('Kept the backlog between 1200 and 300 vouchers.'), ['1200', '300']);
+  // Both ends are counts when the far end counts something, though each could be a time of day.
+  assert.deepEqual(refused('Cut the queue from 1200 to 1000 documents.'), ['1200', '1000']);
 });
 
 test('a figure in one of the writer’s own sentences names that sentence’s entries, and a sum says that it adds them up', () => {
