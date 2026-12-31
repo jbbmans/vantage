@@ -157,6 +157,7 @@ test('an import of activities answered late leaves alone the file chosen since',
   const answer = await holdAnswer(page, /\/activities\/import$/);
   await activities.getByLabel('Choose a CSV file').setInputFiles(csvFile('first.csv', 'Date,Title\n2026-02-02,Balanced the first ledger\n'));
   await activities.getByRole('button', { name: 'Import 1 rows' }).click();
+  await expect(activities.getByRole('button', { name: 'Choose another file' }), 'no file takes the place of the one being imported').toBeDisabled();
   await activities.getByRole('button', { name: 'Close' }).click();
   await page.getByRole('button', { name: 'Import activities' }).click();
   await activities.getByLabel('Choose a CSV file').setInputFiles(csvFile('second.csv', 'Date,Title\n2026-02-03,Balanced the second ledger\n'));

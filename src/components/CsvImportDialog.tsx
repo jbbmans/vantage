@@ -127,7 +127,8 @@ export default function CsvImportDialog({ open, onOpenChange }: { open: boolean;
         </label>
       ) : (
         <div className="space-y-4">
-          <div className="flex flex-wrap items-center gap-2 text-sm"><Badge tone="accent">{parsed.name}</Badge><span className="text-ink-3">{parsed.rows.length} rows · {parsed.columns.length} columns</span><Button size="xs" variant="ghost" className="ml-auto" onClick={() => setParsed(null)}>Choose another file</Button></div>
+          {/* A file on its way in stays until it is answered: the answer clears what is chosen here and closes the dialog. */}
+          <div className="flex flex-wrap items-center gap-2 text-sm"><Badge tone="accent">{parsed.name}</Badge><span className="text-ink-3">{parsed.rows.length} rows · {parsed.columns.length} columns</span><Button size="xs" variant="ghost" className="ml-auto" disabled={busy} onClick={() => setParsed(null)}>Choose another file</Button></div>
           <div>
             <p className="mb-2 text-xs font-semibold text-ink-2">Column mapping</p>
             <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
