@@ -253,10 +253,13 @@ function withDefaults(form: Params, spec: ReportSpec, firstUnit: string | null):
   };
 }
 
+/** What the save box holds before anything is entered: no name, and shared with nobody. */
+const UNNAMED = { name: '', share: false };
+
 function SaveDialog({ open, onOpenChange, type, params, units, defaultUnit, onSaved }: { open: boolean; onOpenChange: (o: boolean) => void; type: ReportType; params: Params; units: Array<{ id: string; name: string; short_name: string | null }>; defaultUnit: string; onSaved: () => void }) {
   const toast = useToast();
-  const [name, setName] = useState('');
-  const [share, setShare] = useState(false);
+  const [asked, setAsked] = useState(UNNAMED);
+  const { name, share } = asked;
   const [unit, setUnit] = useState('');
   const [during, busy] = usePending(open);
   const [error, setError] = useState<string | null>(null);
@@ -267,17 +270,17 @@ function SaveDialog({ open, onOpenChange, type, params, units, defaultUnit, onSa
       const { type: _type, ...rest } = params;
       await api.saveReportDefinition({ name, type, params: rest, visibility: share ? 'unit' : 'private', unit_id: share ? target : null });
       toast.success(`Saved ${name.trim()}.`); onSaved();
-      if (here()) { onOpenChange(false); setShare(false); }
-      // Closed meanwhile and opened again, the box keeps a name typed since.
-      setName((now) => (now === name ? '' : now));
+      if (here()) onOpenChange(false);
+      // Closed meanwhile and opened again, the box keeps what was entered since.
+      setAsked((now) => (now === asked ? UNNAMED : now));
     } catch (e) { if (here()) setError(api.errorText(e)); else toast.error(api.errorText(e)); }
   });
   return (
     <Dialog open={open} onOpenChange={onOpenChange} size="sm" title="Save these choices" description="The report, whom it is about and its filters, under a name. The records are read fresh each time it runs."
       footer={<><Button onClick={() => onOpenChange(false)}>Cancel</Button><Button variant="primary" loading={busy} disabled={!name.trim()} onClick={save}>Save</Button></>}>
       <div className="space-y-3">
-        <Field label="Name" error={error}><Input value={name} maxLength={80} onChange={(e) => setName(e.target.value)} placeholder={[REPORT_SPECS[type].title, params.period === CUSTOM_PERIOD && params.from && params.to ? formatRange(params.from, params.to) : PERIOD_OPTIONS.find((p) => p.value === params.period)?.label].filter(Boolean).join(', ')} /></Field>
-        {units.length ? <Switch checked={share} onChange={setShare} label="Share with a unit" description="Its members see the choices and run it with their own authority. A shared report names no Marine." /> : null}
+        <Field label="Name" error={error}><Input value={name} maxLength={80} onChange={(e) => setAsked({ name: e.target.value, share })} placeholder={[REPORT_SPECS[type].title, params.period === CUSTOM_PERIOD && params.from && params.to ? formatRange(params.from, params.to) : PERIOD_OPTIONS.find((p) => p.value === params.period)?.label].filter(Boolean).join(', ')} /></Field>
+        {units.length ? <Switch checked={share} onChange={(v) => setAsked({ name, share: v })} label="Share with a unit" description="Its members see the choices and run it with their own authority. A shared report names no Marine." /> : null}
         {share ? <Field label="Unit"><Select value={target} onValueChange={setUnit} options={units.map((u) => ({ value: u.id, label: u.short_name || u.name }))} /></Field> : null}
       </div>
     </Dialog>

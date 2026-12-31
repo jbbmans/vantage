@@ -415,6 +415,18 @@ test('choices saved, or a report started, answered late leaves alone the name be
   answer();
   await expect(told(page, `Saved Second ${last}.`)).toBeAttached();
   await expect(name).toHaveValue('Words of the third');
+  // Nothing typed since: the next set of choices starts with no name, and is not shared.
+  const share = save.getByRole('switch', { name: 'Share with a unit' });
+  answer = await holdAnswer(page, path);
+  await name.fill(`Third ${last}`);
+  await share.click();
+  await save.getByRole('button', { name: 'Save', exact: true }).click();
+  await save.getByRole('button', { name: 'Cancel' }).click();
+  answer();
+  await expect(told(page, `Saved Third ${last}.`)).toBeAttached();
+  await opener.click();
+  await expect(name).toHaveValue('');
+  await expect(share).not.toBeChecked();
 
   await page.goto('/reports');
   const start = page.getByRole('dialog', { name: 'New report' });
