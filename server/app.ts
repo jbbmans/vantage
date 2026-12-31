@@ -46,7 +46,7 @@ import { reportCenterRouter } from './routes/reportCenter.ts';
 import { errorReportsRouter } from './routes/errorReports.ts';
 import { platformRouter } from './routes/platform.ts';
 import { sweepExpiries, warnEndingAccess } from './services/access.ts';
-import { endExpiredDemoAccess } from './services/demoInstances.ts';
+import { demoAccessEndsNow, endExpiredDemoAccess } from './services/demoInstances.ts';
 import { orgsRouter } from './routes/orgs.ts';
 import { brandRouter } from './routes/brand.ts';
 import { supportRouter, publicSupportRouter } from './routes/support.ts';
@@ -629,7 +629,8 @@ export function scheduledJobs(ctx: AppContext): ScheduledJob[] {
     }),
     // Time-bound authority ends on time: expired roles and Vantage access leave the tables and enter the audit trail.
     job('expiries', 'Expiry sweep', 60_000, () => {
-      const r = sweepExpiries(ctx);
+      // Roles that end with a demonstration's access are told once, by the demonstration below.
+      const r = sweepExpiries(ctx, undefined, (orgId, userId, at) => demoAccessEndsNow(ctx, orgId, userId, at));
       // Access to a demonstration instance ends on its date too (ADR-0076).
       const demo = endExpiredDemoAccess(ctx);
       if (demo) console.log(`${now()} expiry sweep: ${demo} demonstration accesses ended`);

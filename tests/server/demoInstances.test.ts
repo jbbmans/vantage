@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import { startApp, type TestApp, PASSWORD } from './helpers.ts';
 import { zonedDateOf, zonedDay, zonedDayBounds } from '../../server/lib/clock.ts';
 import { endExpiredDemoAccess } from '../../server/services/demoInstances.ts';
+import { registerJobs } from '../../server/app.ts';
+import { clearJobs } from '../../server/services/operations.ts';
 import { addMember, ownerRoleId } from '../../server/services/org.ts';
 import type { DemoActivity, DemoInstance, DemoPeopleAdded } from '../../shared/demoInstances.ts';
 
@@ -307,6 +309,41 @@ test('access that runs out on its date tells its person once, with the day it wa
   assert.deepEqual(told().map((n) => [n.kind, n.org_id, n.message]), [['unit', demo.orgId, `It was given until ${zonedDateOf('Pacific/Honolulu', until)}. Your account stays yours.`]]);
   assert.equal(endExpiredDemoAccess(app.ctx), 0);
   assert.equal(told().length, 1, 'once');
+});
+
+test('someone added as manager and leader whose date comes is told once by the whole expiry sweep, and the trail keeps the end of each role', async (t) => {
+  const r = await addPeople(admin.token, demo.orgId, { people: [person('Pat', 'Lapse', 'pat.lapse@example.mil')], access: 'manager_and_leader', days: 3 });
+  assert.equal(r.status, 201, JSON.stringify(r.body));
+  const [pat] = (r.body as DemoPeopleAdded).added;
+  // The form writes the unit role and the Unit Instance role with the date the access is given until.
+  const until = new Date(Date.now() - 1000).toISOString();
+  app.ctx.db.prepare('UPDATE demo_people SET until = ? WHERE user_id = ?').run(until, pat.userId);
+  assert.equal(app.ctx.db.prepare('UPDATE org_roles SET expires_at = ? WHERE user_id = ? AND expires_at IS NOT NULL').run(until, pat.userId).changes, 1);
+  assert.equal(app.ctx.db.prepare('UPDATE member_roles SET expires_at = ? WHERE user_id = ? AND expires_at IS NOT NULL').run(until, pat.userId).changes, 1);
+  const notices = () => (app.ctx.db.prepare('SELECT title FROM notifications WHERE user_id = ? ORDER BY created_at, rowid').all(pat.userId) as Array<{ title: string }>).map((n) => n.title);
+  assert.deepEqual(notices(), []);
+
+  // The sweep as it runs each minute: the roles' dates, then the demonstration's. One lapse told them three times: two
+  // notices that a role ended, and that their access ended.
+  registerJobs(app.ctx);
+  t.after(() => clearJobs(app.ctx));
+  const run = await post(admin.token, '/api/platform/jobs/expiries/run');
+  assert.equal(run.status, 200, JSON.stringify(run.body));
+  assert.deepEqual(notices(), [`Your access to ${demo.name} ended`]);
+  assert.deepEqual(heldIn(demo.orgId, pat.userId), [0, 0, 0, 0]);
+  // Nothing is lost from the trail for it: each role's end and the access's end are still there.
+  const trail = (app.ctx.db.prepare("SELECT action FROM audit_log WHERE subject_id = ? AND action IN ('role_expired', 'org_role_expired', 'demo_access_expired') ORDER BY seq").all(pat.userId) as Array<{ action: string }>).map((e) => e.action);
+  assert.deepEqual(trail, ['role_expired', 'org_role_expired', 'demo_access_expired']);
+
+  // A role that runs out on its own date, with the access still running, is still told.
+  const l = await addPeople(admin.token, demo.orgId, { people: [person('Lee', 'Lapse', 'lee.lapse@example.mil')], access: 'leader', days: 3 });
+  assert.equal(l.status, 201, JSON.stringify(l.body));
+  const [lee] = (l.body as DemoPeopleAdded).added;
+  assert.equal(app.ctx.db.prepare('UPDATE member_roles SET expires_at = ? WHERE user_id = ? AND expires_at IS NOT NULL').run(until, lee.userId).changes, 1);
+  assert.equal((await post(admin.token, '/api/platform/jobs/expiries/run')).status, 200);
+  const hers = (app.ctx.db.prepare('SELECT title FROM notifications WHERE user_id = ?').all(lee.userId) as Array<{ title: string }>).map((n) => n.title);
+  assert.equal(hers.length, 1, JSON.stringify(hers));
+  assert.match(hers[0], /^Your .+ role ended$/);
 });
 
 test('activity counts a day as the deployment’s calendar has it, and a person’s sign-ins only while they had access', async () => {

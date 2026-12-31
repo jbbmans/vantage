@@ -116,8 +116,10 @@ export function accessForPlatform(ctx: AppContext, opts: { staffId?: string; sta
 /**
  * Time-bound authority ends on its own: an expired grant already confers nothing (scope reads expiry), and this sweep
  * removes it and writes the end into the audit trail, so the trail says when access stopped, not only when it began.
+ * `toldOnce` says whether a person's roles in a Unit Instance end as part of something that tells them of it once itself
+ * (access to a demonstration whose date has come): each role's end is recorded all the same, without a notice of its own.
  */
-export function sweepExpiries(ctx: AppContext, at = now()) {
+export function sweepExpiries(ctx: AppContext, at = now(), toldOnce: (orgId: string | null, userId: string, at: string) => boolean = () => false) {
   const result = { accessExpired: 0, accessLapsed: 0, unitRoles: 0, orgRoles: 0 };
   const grants = ctx.db.prepare("SELECT id, org_id, staff_user_id FROM access_grants WHERE status = 'active' AND expires_at <= ?").all(at) as Array<Pick<AccessGrant, 'id' | 'org_id' | 'staff_user_id'>>;
   for (const g of grants) {
@@ -135,7 +137,8 @@ export function sweepExpiries(ctx: AppContext, at = now()) {
   for (const r of unitRoles) {
     ctx.db.prepare('DELETE FROM member_roles WHERE user_id = ? AND role_id = ? AND unit_id = ?').run(r.user_id, r.role_id, r.unit_id);
     audit(ctx, { actor_id: null, action: 'role_expired', entity: 'role', entity_id: r.role_id, unit_id: r.unit_id, subject_id: r.user_id, detail: r.name });
-    notify(ctx, r.user_id, { kind: 'unit', title: `Your ${r.name} role ended`, message: 'It was granted until today.', actionUrl: '/team', orgId: orgOfUnit(ctx, r.unit_id), dedupeKey: `role-expired:${r.role_id}:${r.user_id}:${at.slice(0, 10)}` });
+    const orgId = orgOfUnit(ctx, r.unit_id);
+    if (!toldOnce(orgId, r.user_id, at)) notify(ctx, r.user_id, { kind: 'unit', title: `Your ${r.name} role ended`, message: 'It was granted until today.', actionUrl: '/team', orgId, dedupeKey: `role-expired:${r.role_id}:${r.user_id}:${at.slice(0, 10)}` });
     result.unitRoles++;
   }
   const orgRoles = ctx.db.prepare('SELECT org_id, user_id, role FROM org_roles WHERE expires_at IS NOT NULL AND expires_at <= ?').all(at) as Array<{ org_id: string; user_id: string; role: string }>;
@@ -143,7 +146,7 @@ export function sweepExpiries(ctx: AppContext, at = now()) {
     ctx.db.prepare('DELETE FROM org_roles WHERE org_id = ? AND user_id = ? AND role = ?').run(r.org_id, r.user_id, r.role);
     audit(ctx, { actor_id: null, action: 'org_role_expired', entity: 'organization', entity_id: r.org_id, org_id: r.org_id, subject_id: r.user_id, detail: r.role });
     // The console goes with the role, so its holder is told, as the holder of a unit role is.
-    notify(ctx, r.user_id, {
+    if (!toldOnce(r.org_id, r.user_id, at)) notify(ctx, r.user_id, {
       kind: 'unit', title: `Your ${ORG_ROLES[r.role as OrgRole]?.label ?? r.role} role in ${getOrg(ctx, r.org_id)?.name ?? 'a Unit Instance'} ended`, message: 'It was granted until today.',
       actionUrl: '/settings', orgId: r.org_id, dedupeKey: `org-role-expired:${r.org_id}:${r.role}:${r.user_id}:${at.slice(0, 10)}`,
     });

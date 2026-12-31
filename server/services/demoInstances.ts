@@ -229,6 +229,15 @@ export function endDemoAccess(ctx: AppContext, actor: SessionUser, orgId: string
 }
 
 /**
+ * Whether this person's access to this demonstration ends on its date in the sweep at `at`, with the one notice
+ * endExpiredDemoAccess writes for it: the roles the form gave them until that date end in the same sweep, and are not told
+ * one by one beside it.
+ */
+export function demoAccessEndsNow(ctx: AppContext, orgId: string | null, userId: string, at: string): boolean {
+  return Boolean(orgId && ctx.db.prepare("SELECT 1 FROM demo_people WHERE org_id = ? AND user_id = ? AND kind = 'added' AND ended_at IS NULL AND until IS NOT NULL AND until <= ?").get(orgId, userId, at));
+}
+
+/**
  * Ends the access whose date has come: run by the expiry sweep. Someone whose access ended while a team of the
  * demonstration still held them is finished here too; a membership begun since then was given to them anew, and stays.
  */
