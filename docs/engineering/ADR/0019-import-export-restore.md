@@ -97,8 +97,8 @@ The export still holds only the exporter's own data: their records, and the name
    (ADR-0015), or that an earlier import read as another type, is found where it is now, says so, and is left as it is;
    the files that came with it go on it there. An id in a spreadsheet is that sheet's own, so such a row is matched to an
    earlier import only under the type it is read as. A row that is already here, or twice in the file, is not offered as
-   another type. What a file holds under a project comes in under the project that is here for it, and without one when
-   that project came in as something else or has been deleted.
+   another type; one the person gave it before can be taken back. What a file holds under a project comes in under the
+   project that is here for it, and without one when that project came in as something else or has been deleted.
 6. **Preview and correct.** Each row shows what it is read as, where it goes and why. The person leaves rows out,
    corrects a field the review could not read, says what a row really is ("import as"), chooses who sees the records
    ("as the file says" or "only me"), how the profile is treated, and whether files come in. Each choice re-runs the
@@ -106,8 +106,8 @@ The export still holds only the exporter's own data: their records, and the name
 7. **Import** (`POST …/commit`). The run again, kept, in one transaction; each row in its own savepoint, so a row the
    server refuses is reported and the rest go in. The commit carries the counts the person saw and the stamp of the
    review they were shown: if the account changed in between, a record it updates or the profile it fills was edited
-   since the review, or a later review was made whose answer never reached the page, nothing is written (409
-   `import_changed`). The record limit is checked once for all it adds (507).
+   since the review, a later review was made whose answer never reached the page, or a choice was made that no review
+   has taken in, nothing is written (409 `import_changed`). The record limit is checked once for all it adds (507).
 8. **Results** per record type, files and profile fields, kept on the import.
 9. **Audit.** `record_import_staged`, `…_committed`, `…_undone`, `…_cancelled`; each record created carries `import <id>`
    in its own trail. Each record an import wrote is listed in `record_import_origins`, so its page says "imported …

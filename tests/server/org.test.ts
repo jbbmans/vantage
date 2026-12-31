@@ -412,6 +412,7 @@ test('a role deleted while a join code gives it is told to whoever made the code
   const told = app.ctx.db.prepare("SELECT user_id, title, message, action_url FROM notifications WHERE title LIKE '%join code%'").all() as Array<{ user_id: string; title: string; message: string; action_url: string }>;
   assert.deepEqual(told.map((n) => [n.user_id, n.title]), [[maker.id, 'Your join code for G8 no longer gives Mail Room']]);
   assert.match(told[0].message, /^That role was deleted\. The code noted “Second squad” still works/);
+  assert.equal(told[0].action_url, '/team/invitations?unit=G8', 'it opens the page where the code is revoked and another made, on that unit');
   assert.ok(!told[0].message.includes(live.code) && !told[0].message.includes(live.code.slice(0, 5)), 'the notice does not repeat the code');
   const joined = await app.register('mailroom2', { first_name: 'Lee', last_name: 'Marsh' });
   assert.equal((await app.call('POST', `/api/org/join-codes/${encodeURIComponent(live.code)}/join`, { token: joined.token })).status, 200, 'and the code still lets a Marine in');

@@ -335,7 +335,7 @@ test('a move says the assignment dates stay behind, a bulk one offers only teams
   await page.goto('/team/roster?unit=G8');
   await page.getByRole('button', { name: 'Enroll an existing account' }).click();
   const enroll = page.getByRole('dialog', { name: 'Enroll in G8' });
-  const find = enroll.getByRole('combobox', { name: 'Find by username or last name' });
+  const find = enroll.getByRole('combobox', { name: 'Find by username or name' });
   await find.fill('z');
   await expect(enroll.getByRole('status').filter({ hasText: 'Type at least 2 letters of a name.' })).toBeAttached();
   await find.fill(last);
@@ -451,7 +451,7 @@ test('a name the enroll search offers again from what it already found, after th
   await page.goto('/team/roster?unit=G8');
   const open = page.getByRole('button', { name: 'Enroll an existing account' });
   const enroll = page.getByRole('dialog', { name: 'Enroll in G8' });
-  const find = enroll.getByRole('combobox', { name: 'Find by username or last name' });
+  const find = enroll.getByRole('combobox', { name: 'Find by username or name' });
   const option = enroll.getByRole('option', { name: new RegExp(last) });
   await open.click();
   await find.fill(last);
@@ -519,7 +519,7 @@ test('Workload shows who left and who joined, and their documents back in Unassi
   await to('Roster');
   await page.getByRole('button', { name: 'Enroll an existing account' }).click();
   const enroll = page.getByRole('dialog', { name: 'Enroll in G8' });
-  await enroll.getByRole('combobox', { name: 'Find by username or last name' }).fill(joining);
+  await enroll.getByRole('combobox', { name: 'Find by username or name' }).fill(joining);
   await enroll.getByRole('option', { name: new RegExp(joining) }).click();
   await enroll.getByRole('button', { name: 'Enroll', exact: true }).click();
   await confirmSudoIfAsked(page);
@@ -729,7 +729,7 @@ test('a press under an open list of names lands, though the list folds away and 
   await page.goto('/team/roster?unit=G8');
   await page.getByRole('button', { name: 'Enroll an existing account' }).click();
   const enroll = page.getByRole('dialog', { name: 'Enroll in G8' });
-  await enroll.getByRole('combobox', { name: 'Find by username or last name' }).fill('ex');
+  await enroll.getByRole('combobox', { name: 'Find by username or name' }).fill('ex');
   await expect(enroll.getByRole('option')).toHaveCount(5);
   await enroll.evaluate((el) => Promise.all(el.getAnimations({ subtree: true }).map((a) => a.finished)));
   await pressAndHold(page, enroll.getByRole('button', { name: 'Cancel', exact: true }));
@@ -765,7 +765,7 @@ test('whoever is typing again before the list they left has folded away is still
   await page.goto('/team/roster?unit=G8');
   await page.getByRole('button', { name: 'Enroll an existing account' }).click();
   const enroll = page.getByRole('dialog', { name: 'Enroll in G8' });
-  const field = enroll.getByRole('combobox', { name: 'Find by username or last name' });
+  const field = enroll.getByRole('combobox', { name: 'Find by username or name' });
   await field.fill('ex');
   await expect(enroll.getByRole('option')).toHaveCount(5);
   // A press elsewhere takes the focus, and on a page that is busy the person is back and typing before the list folds.

@@ -156,8 +156,10 @@ A Unit Instance is what this section calls an organization ([ADR-0007](engineeri
   sign-in, has `edipi-` and the EDIPI as its username. It is printed where EDIPIs are: the Unit Manager console's People,
   unit roles, sign-in details and personnel feed, and the account pages of Vantage staff. The person picker, discussions,
   the search for someone to enroll, a support ticket's messages, the list of who runs a Unit Instance, the instance's
-  structure file, a person's own pages and the name of a file they take of their records never print it, and nobody else
-  finds anyone by typing it. A comment written while the picker still offered it reads as the person's name.
+  structure file, a person's own pages and the name of a file they take of their records never print it, and no search
+  of theirs finds anyone by it. One step reads it: a leader who invites or adds somebody by username, and types the whole
+  of it, is told that person's name when they are in the same Unit Instance, as for any username. For anyone else the
+  answer repeats what was typed. A comment written while the picker still offered it reads as the person's name.
 - **Exports are audited and minimal.** The roster CSV carries names, ranks, units, billets and roles, never
   EDIPI, email or records (`organization_roster_exported`); a username made from a card, which is the
   EDIPI, is left blank, and the instance's audit pages, search and export leave it out too. The audit export is filtered, refused above

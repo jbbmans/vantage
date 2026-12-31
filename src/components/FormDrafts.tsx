@@ -120,8 +120,8 @@ export function DraftStrip({ kind, subjectId = null, everyone = false, onContinu
     if (!discarding) return;
     try { await api.discardFormDraft(discarding.id); toast.success('Draft discarded.'); }
     catch (e) { if (lostFrom(e)?.why !== 'gone') { toast.error(api.errorText(e)); return; } }
-    invalidateDomains(qc, 'draft');
     qc.removeQueries({ queryKey: keys.formDraft(discarding.id) });
+    invalidateDomains(qc, 'draft');
   };
   return (
     <section className={className ?? 'card mb-4 overflow-hidden border border-dashed border-line-strong p-0'} aria-labelledby={`drafts-${kind}`}>

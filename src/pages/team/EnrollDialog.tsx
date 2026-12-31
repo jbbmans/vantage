@@ -73,7 +73,7 @@ export function EnrollDialog({ open, onOpenChange, unitId, unitLabel }: { open: 
             <span><span className="block font-medium text-ink">{picked.rank_abbr || ''} {picked.last_name}, {picked.first_name}</span>{picked.username && <span className="block text-xs text-ink-3">@{picked.username}</span>}</span>
             <Button size="xs" variant="ghost" onClick={() => setPicked(null)} aria-label={`Change from ${picked.last_name} to someone else`}>Change</Button>
           </div>
-        ) : <PersonPicker search={search} label="Find by username or last name" hint="Two letters or more" autoFocus onChoose={(p) => setPicked(isEnrollable(p) ? p.candidate : null)} />}
+        ) : <PersonPicker search={search} label="Find by username or name" hint="Two letters or more" autoFocus onChoose={(p) => setPicked(isEnrollable(p) ? p.candidate : null)} />}
         {picked && <>{roleField}<Field label="Billet"><Input maxLength={80} value={billet} onChange={(e) => setBillet(e.target.value)} placeholder="Budget Analyst" /></Field><Switch checked={primary} onChange={setPrimary} label="Make this their primary unit" description="New entries default to sharing here." /></>}
       </div>
     </Dialog>

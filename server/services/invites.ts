@@ -104,7 +104,7 @@ export function takeRoleOffCodes(ctx: AppContext, actorId: string, role: { id: s
     notify(ctx, row.created_by, {
       kind: 'unit', title: `Your join code for ${unit?.short_name || unit?.name || 'the unit'} no longer gives ${role.name}`,
       message: `That role was deleted. ${row.note ? `The code noted “${row.note}”` : 'The code'} still works, and whoever joins with it gets the default role only. Give them another role if they need one, or revoke the code and create a new one.`,
-      actionUrl: '/team', actorId, orgId: orgOfUnit(ctx, row.unit_id),
+      actionUrl: `/team/invitations?unit=${encodeURIComponent(row.unit_id)}`, actorId, orgId: orgOfUnit(ctx, row.unit_id),
     });
   }
   ctx.db.prepare('UPDATE unit_invites SET role_id = NULL WHERE role_id = ?').run(role.id);

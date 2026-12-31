@@ -109,7 +109,7 @@ A value outside its limit is refused when saved and clamped when read. Each chan
 Settings shows **Set by Vantage** (`enterpriseControls`):
 
 - which sign-in methods are on, and whether a card is required;
-- the session limits: idle, console idle, absolute and step-up;
+- the session limits: idle, the shorter one for Vantage staff, absolute and step-up;
 - whether attachments are on, and their size limit;
 - whether the audit trail is forwarded;
 - whether AI, email and the MARADMIN feed are on.

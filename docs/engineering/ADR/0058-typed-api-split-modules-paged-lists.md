@@ -161,7 +161,9 @@ which the thread's own page hides and `GET /items/:id/threads` already refused.
   does, and a menu badge reads "1000+". A row's duplicate mark is worked out on the server over every readable entry.
 - Search on the server folds case as the page did. A search of plain letters folds through SQLite's `lower()`; one with
   any other letter folds both sides through `fold()`, JavaScript's lower case, which `server/db/open.ts` registers on
-  the connection, since SQLite's `lower()` folds A to Z alone.
+  the connection, since SQLite's `lower()` folds A to Z alone. A person's name is looked for through
+  `fold(text, 'name')`, which also leaves the marks off its letters (`plainName` in `shared/nameSearch.ts`), so "Munoz"
+  finds Muñoz.
 - `record-lists-silent-cut-own-entries` and `correspondence-threads-cut-300` are closed, each with a probe test: a
   leader's own activities among a unit's 1,200 entries past where the whole list is cut, and a reader's own thread past the old 300-thread cut,
   each reached by paging and with the mine filter, and counted.

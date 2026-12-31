@@ -730,7 +730,7 @@ platformRouter.post('/accounts/:userId/reset-mfa', requirePlatform('platform.acc
   const revoked = invalidateUserSessions(ctx, target.id);
   audit(ctx, { actor_id: req.user.id, action: 'reset_mfa', entity: 'user', entity_id: target.id, subject_id: target.id, detail: `sessions revoked: ${revoked}${approvedBy(approval)}`, ip: ip(req) });
   tellInstancesOfSupport(ctx, req.user, target.id, 'reset the second factor', ip(req), approval?.approverName);
-  notify(ctx, target.id, { kind: 'security', title: 'Vantage support reset your second factor', message: 'Set up an authenticator or passkey again from Settings.', actionUrl: '/settings' });
+  notify(ctx, target.id, { kind: 'security', title: 'Vantage support reset your second factor', message: 'Set one up again from Settings.', actionUrl: '/settings' });
   res.json({ ok: true, sessionsRevoked: revoked } satisfies SessionsRevoked);
 }));
 

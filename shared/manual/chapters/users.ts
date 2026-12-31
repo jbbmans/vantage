@@ -110,7 +110,7 @@ export const USERS: ManualChapter = {
           when: 'A Marine you lead elsewhere joins this unit, or a Marine moves between teams.',
           needs: ['The Marine, and the unit or team they go to.'],
           steps: [
-            { text: 'To enroll, open **Personnel → Roster**, select **Enroll an existing account**, find the Marine by username or last name, choose their **Role** and **Billet**, and select **Enroll**.' },
+            { text: 'To enroll, open **Personnel → Roster**, select **Enroll an existing account**, find the Marine by username or name, choose their **Role** and **Billet**, and select **Enroll**.' },
             { text: 'For anyone else with an account, type their username under **Anyone else, by username**. Choose **Send an invitation**, which waits in their notices until they accept it, or **Add them now** if they are already in your Unit Instance. Either way they are told who did it.' },
             { text: 'To move, select the move button beside the Marine, which shows two arrows. Pick the **New team**, and decide whether to **Take their shared entries with them**. Select **Move**.' },
           ],
