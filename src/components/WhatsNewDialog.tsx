@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Dialog } from '@/components/ui/Dialog';
 import { Skeleton } from '@/components/ui/primitives';
@@ -7,7 +7,8 @@ import { formatDate } from '../../shared/metrics';
 import { VERSION } from '@/lib/version';
 import { readFailed } from '@/lib/loadState';
 
-const SEEN = 'vantage.seen-changes';
+/** Each person's own mark, as the other marks a browser keeps are: two people on one browser do not share a reading. */
+const seenKey = (userId: string) => `vantage.seen-changes.${userId}`;
 
 /**
  * The list of changes, read after the page has drawn rather than with it: it is long, and every page would otherwise
@@ -25,18 +26,22 @@ function useChanges() {
  * Whether there is something newer than this person last read. Somebody who joined after the newest change has nothing
  * to catch up on, so the mark is for people who were here before it. Until the list has been read, nothing is marked.
  */
-export function useWhatsNew(joined?: string | null) {
+export function useWhatsNew(joined?: string | null, userId?: string | null) {
   const latest = useChanges().data?.latest ?? null;
-  const [seen, setSeen] = useState<string | null>(() => { try { return localStorage.getItem(SEEN); } catch { return null; } });
-  const unseen = latest ? (seen ? seen < latest : Boolean(joined && joined.slice(0, 10) < latest)) : false;
+  const key = userId ? seenKey(userId) : null;
+  const stored = useMemo(() => { try { return key ? localStorage.getItem(key) : null; } catch { return null; } }, [key]);
+  // What this page marked read itself, for the person it marked it for.
+  const [read, setRead] = useState<{ key: string; at: string } | null>(null);
+  const seen = read && read.key === key ? read.at : stored;
+  const unseen = latest && key ? (seen ? seen < latest : Boolean(joined && joined.slice(0, 10) < latest)) : false;
   // Opened before the list arrived, it is marked read once it has: the dialog shows it as soon as it does.
   const [opened, setOpened] = useState(false);
   useEffect(() => {
-    if (!opened || !latest) return;
-    try { localStorage.setItem(SEEN, latest); } catch { /* a private window keeps the mark; it is only a mark */ }
-    setSeen(latest);
+    if (!opened || !latest || !key) return;
+    try { localStorage.setItem(key, latest); } catch { /* a private window keeps the mark; it is only a mark */ }
+    setRead({ key, at: latest });
     setOpened(false);
-  }, [opened, latest]);
+  }, [opened, latest, key]);
   const markSeen = useCallback(() => setOpened(true), []);
   return { unseen, markSeen };
 }

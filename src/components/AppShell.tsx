@@ -68,7 +68,7 @@ function Shell() {
   const [palette, setPalette] = useState(false);
   const [shortcuts, setShortcuts] = useState(false);
   const [whatsNew, setWhatsNew] = useState(false);
-  const news = useWhatsNew(identity?.user?.created_at);
+  const news = useWhatsNew(identity?.user?.created_at, identity?.user?.id);
   const openWhatsNew = () => { setWhatsNew(true); news.markSeen(); };
   const [sudoOpen, setSudoOpen] = useState<null | SudoRequest>(null);
   const [theme, setTheme] = useState<'light' | 'dark'>(() => resolveTheme(identity?.prefs.theme || storedTheme()));

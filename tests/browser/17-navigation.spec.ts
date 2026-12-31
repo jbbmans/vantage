@@ -166,7 +166,8 @@ test('what changed is a click away, marked until it has been read', async ({ pag
   await ensureSetup(request);
   await loginAs(page, OPERATOR.username);
   // Somebody who last read an older list sees the mark on their avatar.
-  await page.evaluate(() => localStorage.setItem('vantage.seen-changes', '2000-01-01'));
+  const me = (await (await page.request.get('/api/me')).json()) as { user: { id: string } };
+  await page.evaluate((id) => localStorage.setItem(`vantage.seen-changes.${id}`, '2000-01-01'), me.user.id);
   await page.reload();
   const account = page.getByRole('button', { name: /Account menu/ }).first();
   await expect(account).toHaveAccessibleName(/Something new/);
@@ -184,6 +185,35 @@ test('what changed is a click away, marked until it has been read', async ({ pag
   await page.getByRole('combobox', { name: 'Search' }).fill("what's new");
   await page.getByRole('option', { name: /What’s new in Vantage/ }).click();
   await expect(dialog).toBeVisible();
+});
+
+test('the mark on what changed is each person’s own, on a browser that more than one person uses', async ({ page, request }) => {
+  await ensureSetup(request);
+  const idOf = async () => ((await (await page.request.get('/api/me')).json()) as { user: { id: string } }).user.id;
+  const account = page.getByRole('button', { name: /Account menu/ }).first();
+  const second = unique('reader');
+  await registerAs(page, second);
+  const secondId = await idOf();
+  await loginAs(page, OPERATOR.username);
+  const firstId = await idOf();
+  // Both last read an older list on this browser.
+  await page.evaluate((ids) => { for (const id of ids) localStorage.setItem(`vantage.seen-changes.${id}`, '2000-01-01'); }, [firstId, secondId]);
+  await page.reload();
+  await expect(account).toHaveAccessibleName(/Something new/);
+  await page.getByRole('button', { name: /^Vantage v/ }).click();
+  await expect(page.getByRole('dialog', { name: 'What’s new' })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(account).not.toHaveAccessibleName(/Something new/);
+
+  // The second signs in here, never having opened it. One mark served the whole browser, so theirs had gone too.
+  await loginAs(page, second);
+  await expect(account).toHaveAccessibleName(/Something new/);
+
+  // Somebody who joined after the newest change has nothing to catch up on, whatever was last read here before them.
+  await page.evaluate(() => localStorage.setItem('vantage.seen-changes', '2000-01-01'));
+  await registerAs(page, unique('newcomer'));
+  await expect(account).toBeVisible();
+  await expect(account).toHaveAccessibleName(/Account menu$/);
 });
 
 test('F12: every page names itself in the browser tab, and a page with nothing to show still has one heading', async ({ page, request }) => {
