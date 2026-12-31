@@ -425,7 +425,9 @@ test('whoever reads a unit’s shared records opens a Marine’s training eviden
   const failed = lead.page.waitForResponse((r) => r.url().endsWith(`/api/org/team/${marineId}`) && r.status() === 500);
   await details.getByRole('button', { name: 'Save details' }).click();
   await toast(lead.page, 'Details saved.');
-  await failed;
+  // Looked at once the page has drawn what it makes of the failed read, not in the moment before.
+  await (await failed).finished();
+  await lead.page.evaluate(() => new Promise<void>((resolve) => { requestAnimationFrame(() => requestAnimationFrame(() => resolve())); }));
   await expect(existing).toContainText('Completion certificate, verified against the roster');
   await expect(open, 'the open training is not taken for one that was un-shared').toBeVisible();
   await expect(lead.page.locator('li').filter({ hasText: `Sergeants Course ${tag}` }), 'the page behind still lists it').toHaveCount(1);

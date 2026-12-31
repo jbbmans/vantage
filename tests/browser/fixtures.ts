@@ -97,7 +97,7 @@ const longAgo: string[] = [];
  * of these left behind would keep every later test's own document off that list: a spec that makes them clears them away
  * after each test, with `test.afterEach(clearLongAgo)`.
  */
-export async function dueLongAgo(page: Page, data: { reference: string; title: string; due_date: string }) {
+export async function dueLongAgo(page: Page, data: { reference: string; title: string; due_date: string; unit_id?: string; visibility?: string }) {
   const made = await page.request.post('/api/work/items', { headers: H, data: { unit_id: 'G8', ...data } });
   expect(made.ok(), await made.text()).toBeTruthy();
   const item = (await made.json()) as { id: string };

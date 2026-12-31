@@ -352,6 +352,8 @@ test('what is drafted for a section stays with that section when one above it is
   await section('Leadership').getByRole('button', { name: 'Use this text' }).click();
   await expect(page.getByLabel('Leadership text')).toHaveValue(drafted(1));
   await expect(page.getByLabel('Individual character text')).toHaveValue('');
+  await page.getByRole('button', { name: 'Remove Individual character' }).click();
+  await expect(page.getByLabel('Section 1 heading'), 'with none after it, the section before it has the focus').toBeFocused();
 });
 
 test('moving through the browser history from one open report to another shows the other one, not the first one\'s text', async ({ page }) => {
