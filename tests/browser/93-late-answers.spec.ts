@@ -1,5 +1,6 @@
 import { test, expect, type Page, type Route, type Browser } from '@playwright/test';
 import { confirmSudoIfAsked, ensureSetup, holdAnswer, instanceDay, joinUnit, loginAs, OPERATOR, PASSWORD, quickLog, registerAs, unique } from './fixtures';
+import { totpCode } from '../../server/auth/totp.ts';
 
 /**
  * A dialog left while its answer is on the way. The answer is still said in a message and still brings the page up to
@@ -1102,4 +1103,31 @@ test('a task saved with its answer lost, and saved again, is in the list once', 
   await expect(form).toHaveCount(0);
   await expect(page.locator('main').getByText('Certify the travel vouchers')).toHaveCount(1);
   expect(await (await page.request.get('/api/records/tasks', { headers: H })).json()).toHaveLength(1);
+});
+
+test('the authenticator turned on, or new recovery codes asked for, with two presses sends one', async ({ page }) => {
+  await registerAs(page, unique('twice'));
+  expect((await page.request.post('/api/auth/sudo', { headers: H, data: { password: PASSWORD } })).ok()).toBeTruthy();
+  const asked: string[] = [];
+  page.on('request', (r) => { if (/\/api\/me\/mfa\//.test(r.url())) asked.push(new URL(r.url()).pathname.replace('/api/me/mfa/', '')); });
+  await page.goto('/settings?tab=security');
+  const setUp = page.getByRole('dialog', { name: 'Set up your authenticator' });
+  const codes = page.getByRole('dialog', { name: 'Recovery codes' });
+  let answer = await holdAnswer(page, /\/mfa\/totp\/start$/);
+  await page.getByRole('button', { name: 'Set up', exact: true }).dblclick();
+  answer();
+  await expect(setUp).toBeVisible();
+  expect(asked).toEqual(['totp/start']);
+  const secret = (await setUp.locator('code').textContent())!;
+  await setUp.getByLabel('Code from the app').fill(totpCode(secret, Math.floor(Date.now() / 30_000)));
+  answer = await holdAnswer(page, /\/mfa\/totp\/confirm$/);
+  await setUp.getByRole('button', { name: 'Turn on' }).dblclick();
+  answer();
+  await expect(codes).toBeVisible();
+  await codes.getByRole('button', { name: 'I saved them' }).click();
+  answer = await holdAnswer(page, /\/mfa\/recovery\/regenerate$/);
+  await page.getByRole('button', { name: 'New recovery codes' }).dblclick();
+  answer();
+  await expect(codes).toBeVisible();
+  expect(asked).toEqual(['totp/start', 'totp/confirm', 'recovery/regenerate']);
 });
