@@ -133,6 +133,23 @@ const saidOfOneself = (numbered: string, word = '') => {
   return form === 'past' || (form === 'base' && !THINGS_TOO.has(w)) || (/^[a-z]{3,}ed$/.test(w) && !NOT_VERBS.has(w))
     || /^(?:was|am|had|have|did|do|could|would|will|can|may|must|should|need|want|belong|use|own|also|then|now|still|[a-z]+ly)$/.test(w);
 };
+/** What the thing itself does: "Class I arrived on time", "Section I met every deadline", "Part I covers the basics". */
+const THING_DID = new Set(['arrived', 'began', 'came', 'closed', 'contained', 'cost', 'covered', 'covers', 'ended', 'failed', 'finished', 'got', 'held', 'included', 'met', 'moved',
+  'opened', 'passed', 'ran', 'remained', 'required', 'started', 'stayed', 'took', 'went']);
+const HELPS = /^(?:was|had|have|did|do|could|would|will|can|may|must|should)$/;
+const ONES_OWN_I = new RegExp(String.raw`\b(${[...ONES_OWN].join('|')}) I ([A-Za-z]+)(?: ([A-Za-z]+))?`, 'g');
+/**
+ * The Marine speaking of their own class or section where its word has a capital: "Class I taught passed at 96 percent"
+ * opens an outcome, so its capital says nothing of a number. "Class I was issued" and "the Class I lead" are the supplies.
+ */
+export const spokenOfOnesOwn = (text: string): string | undefined => {
+  const said = [...text.matchAll(ONES_OWN_I)].find(([, name, word, next = '']) => {
+    const w = word.toLowerCase();
+    if (HELPS.test(w)) return /[a-z]{2,}ing$/.test(next);
+    return saidOfOneself(name, w) && !THING_DID.has(w) && !(WORK_TOO.has(w) && name !== 'Section' && name !== 'Course');
+  });
+  return said && `${said[1]} I ${said[2]}`;
+};
 const NUMERAL = /^[IVX]+(?:-[A-Z])?$/;
 /** The capital a second sentence opened with, once it is joined to the first. A name with its number, "Phase II", keeps its own. */
 const OPENS_AFTER_JOIN = new RegExp(String.raw`;\s+(?!(?:${NUMBERED.join('|')})\s+[IVX]+\b)([A-Z][a-z])`, 'g');
@@ -443,7 +460,7 @@ export function readEntry(entry: EntryInput, opts: { names: AreaNames; areas: re
     : annual ? { reason: fitrep ? 'Required annual training is not a billet accomplishment.' : 'Required annual training is not a billet accomplishment (MCO 1616.1, Appendix E).', ...appE }
     : IN_PROGRESS.test(clean(String(entry.title ?? ''))) ? { reason: 'Still in progress: log it as an accomplishment when it is done.', basis: 'style' }
     : judgment ? { reason: 'Rankings and recommendations are your reporting chain’s to write; input states what you did.', basis: 'guidance', cite: fitrep ? 'MCO 1610.7B' : 'MCO 1616.1' }
-    : firstPersonLeft(`${title} ${result}`) ? { reason: 'Still says “I” or “me” where the writer could not take it out; reword the entry without the first person.', basis: 'guidance', cite: fitrep ? 'NAVMC 10835' : 'MCO 1616.1, App. E' }
+    : firstPersonLeft(`${title} ${result}`) || [entry.title, entry.result].some((t) => spokenOfOnesOwn(clean(String(t ?? '')))) ? { reason: 'Still says “I” or “me” where the writer could not take it out; reword the entry without the first person.', basis: 'guidance', cite: fitrep ? 'NAVMC 10835' : 'MCO 1616.1, App. E' }
     : fitrep && attribute === 'Professional Military Education (PME)' ? { reason: 'PME and self-education have a block of their own on the MRO worksheet, so it is listed there.', basis: 'guidance', cite: 'MROW', route: 'pme' }
     : fitrep && category === 'Volunteer Service' ? { reason: 'Community involvement goes in the worksheet’s Other block, so it is listed there.', basis: 'guidance', cite: 'MROW', route: 'other' }
     : null;

@@ -417,6 +417,19 @@ test('typing as it comes: capitals, a second sentence, symbols, number words, th
     'TRAINED THE SECTION I SUPPORT', 'TRAINED THE SECTION I SUPPLY', 'IMPROVED THE COURSE I LAUNCH', 'REORGANIZED THE ECHELON I COMMAND']) {
     assert.match(heldFor(title).held[0]?.reason ?? '', /^Still says “I” or “me”/, `${title}: the Marine speaking is still held`);
   }
+  // Typed in ordinary case, the word has its capital from opening the sentence or the outcome: it says nothing of a number.
+  const outcome = (result: string) => writeNarrative([{ id: 'one', title: 'Trained 12 Marines', result, eval_area: M, date: '2026-09-01' }], opts({ format: 'bullets' }));
+  const flagged = (text: string) => reviewEdit(`-${text}.`, { sentences: [], facts: [], limit: 1000 }, configFor('jepes')).findings.find((f) => f.id === 'first')?.title;
+  for (const result of ['Class I taught passed at 96 percent', 'Section I lead cleared 40 ULOs', 'Section I was leading cleared 40 ULOs']) {
+    assert.match(outcome(result).held[0]?.reason ?? '', /^Still says “I” or “me”/, result);
+  }
+  assert.match(heldFor('Built the lesson plan. Class I taught passed at 96 percent').held[0]?.reason ?? '', /^Still says “I” or “me”/);
+  assert.equal(flagged('Trained 12 Marines; Class I taught passed at 96 percent'), '“Class I taught”: evaluation writing leaves out the first person');
+  for (const result of ['Class I arrived on time', 'Class I was issued to 400 Marines', 'Section I met every deadline', 'Class I support began on time', 'Phase I ran on time']) {
+    const draft = outcome(result);
+    assert.deepEqual([draft.held.map((h) => h.reason), draft.text.includes(result), flagged(`Trained 12 Marines; ${result}`)], [[], true, undefined], `${result}: ${draft.text}`);
+  }
+  assert.match(writeNarrative([{ id: 'one', title: 'Completed Section I', result: 'Cleared 40 ULOs', eval_area: M, date: '2026-09-01' }], opts({ format: 'bullets' })).text, /-Completed Section I, clearing 40 ULOs\./);
   assert.equal(tidy('Built the tracker. Also trained the section on it.').text, 'Built the tracker; also trained the section on it.');
   assert.equal(tidy('Deobligated $2.5M in expired funds!!! 🚚').text, 'Deobligated $2.5M in expired funds');
   assert.equal(tidy('processed twelve MIPRs for the G-8', { numerals: true }).text, 'processed 12 MIPRs for the G-8');

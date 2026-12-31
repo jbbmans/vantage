@@ -1,5 +1,5 @@
 import { FIRST_I, FIRST_MINE, GLOSSARY, IN_PROGRESS, NOT_AFTER_NUMBERED, PRIOR_AWARD, VERB_FORMS } from './lexicon.ts';
-import { nameOf, readEntry, type AreaKind, type AreaNames, type Fact } from './facts.ts';
+import { nameOf, readEntry, spokenOfOnesOwn, type AreaKind, type AreaNames, type Fact } from './facts.ts';
 import type { Held, Sentence } from './compose.ts';
 import { strengthOf } from './strength.ts';
 import { gradeOf, type Grade, type Reading, type ReviewPart } from './grade.ts';
@@ -334,8 +334,8 @@ export function reviewEdit(edit: string, n: Pick<Written, 'sentences' | 'facts' 
 
   const findings: Finding[] = [];
   if (!fits) findings.push({ id: 'over', tone: 'fix', basis: 'data', title: `${length - n.limit} characters over the limit`, detail: 'Cut it to fit: Copy and the PDF take the text as you edited it.' });
-  const firstPerson = typed.map((t) => ({ t, m: FIRST_PERSON_TYPED.exec(t.text) })).find((x) => x.m);
-  if (firstPerson) findings.push({ id: 'first', tone: 'fix', title: `“${firstPerson.m![0]}”: evaluation writing leaves out the first person`, detail: `Start with the verb: “Reconciled…”, not “I reconciled…”. In “${short(firstPerson.t.text.replace(/[.!?]+$/, ''), 48)}”.` });
+  const firstPerson = typed.map((t) => ({ t, said: FIRST_PERSON_TYPED.exec(t.text)?.[0] ?? spokenOfOnesOwn(t.text) })).find((x) => x.said);
+  if (firstPerson) findings.push({ id: 'first', tone: 'fix', title: `“${firstPerson.said}”: evaluation writing leaves out the first person`, detail: `Start with the verb: “Reconciled…”, not “I reconciled…”. In “${short(firstPerson.t.text.replace(/[.!?]+$/, ''), 48)}”.` });
   for (const area of expected) if (!covered.includes(area)) findings.push(emptyArea(area, ctx.names, jepes));
 
   // What came of it, sentence by sentence: an entry's Result for what was kept, the typed words for the rest.
