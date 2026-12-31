@@ -107,8 +107,9 @@ export function useAssignmentDialog(target: AssignmentTarget | null, onClose: ()
       close();
     } catch (e) {
       const l = savedRef.current ? lostFrom(e) : null;
-      // From the leave check too: it closes, so the form says what happened.
-      if (l) { setLost(l); setLeaving(false); }
+      // From the leave check too: it closes, so the form says what happened and what can be done with what was typed.
+      setLeaving(false);
+      if (l) setLost(l);
       else { if (e instanceof api.ApiError && e.fieldErrors) setErrors(e.fieldErrors); toast.error(api.errorText(e)); }
     } finally { setBusy(null); }
   };

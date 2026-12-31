@@ -338,6 +338,26 @@ test('a draft refused from the question before leaving says why at its field, wi
   await expect(goal).toHaveValue(long);
 });
 
+test('a drafted billet change refused from the question before leaving says why at its field, with the question gone', async ({ page, browser }) => {
+  const lead = await leader(browser);
+  await registerAs(page, unique('refusedbillet'));
+  await joinUnit(lead.page.request, page.request);
+  const me = (await (await page.request.get('/api/me')).json()).user;
+  await lead.page.goto(`/team/${me.id}`);
+  await lead.page.getByRole('button', { name: /’s assignment in G8$/ }).click();
+  const dialog = lead.page.getByRole('dialog', { name: /billet and assignment/ });
+  const billet = dialog.getByLabel('Billet', { exact: true });
+  await billet.fill('Budget Analyst');
+  await lead.page.route('**/api/drafts/forms', (route) => route.fulfill({ status: 400, json: { error: 'billet: Name another.', code: 'validation', fieldErrors: { billet: 'Name another.' } } }));
+  await lead.page.keyboard.press('Escape');
+  const leave = lead.page.getByRole('dialog', { name: 'Keep what you wrote?' });
+  await leave.getByRole('button', { name: 'Save draft' }).click();
+  await expect(leave, 'the reason is behind the question').toHaveCount(0);
+  await expect(dialog.getByRole('alert').filter({ hasText: 'Name another.' })).toBeVisible();
+  await expect(billet).toHaveValue('Budget Analyst');
+  await lead.context.close();
+});
+
 test('the list reading itself again behind an open activity form leaves what was typed, new or edited', async ({ page }) => {
   test.setTimeout(90_000);
   await page.clock.install();
