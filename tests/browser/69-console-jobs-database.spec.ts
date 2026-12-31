@@ -171,6 +171,25 @@ test('the sign-in trend names its busiest day and never adds the days up, as one
   await expect(trends.getByRole('figure', { name: 'How many entries did the audit trail gain each day?' })).toContainText(/\d (from|in) \d+ \w+/);
 });
 
+test('a day the count did not run is not called a day before the counting began', async ({ page }) => {
+  // Three days before the first count, and two days since on which the service did not run: neither has a figure.
+  await page.route(/\/api\/orgs\/[^/]+\/trends\?/, async (route) => {
+    const response = await route.fetch();
+    const body = await response.json() as { days: Array<{ members: number | null }> };
+    body.days.forEach((d, i) => { d.members = i < 3 || i === 10 || i === 11 ? null : d.members ?? 6; });
+    await route.fulfill({ response, json: body });
+  });
+  await loginAs(page, OPERATOR.username);
+  await page.goto(`/console/${OPERATOR.unit_short_name}`);
+  await confirmSudoIfAsked(page);
+  const trends = page.locator('[data-tile="trends"]');
+  await trends.getByRole('combobox', { name: 'Which figure' }).click();
+  await page.getByRole('option', { name: 'Members', exact: true }).click();
+  const figure = trends.getByRole('figure', { name: 'How many members did it have each day?' });
+  // It read "5 days before the counting began are left out of the chart."
+  await expect(figure).toContainText('3 days before the counting began and 2 days with no count since are left out of the chart.');
+});
+
 test('the Jobs and Database pages fit tablet and phone widths without sideways scrolling', async ({ page }) => {
   test.setTimeout(120_000);
   await loginAs(page, OPERATOR.username);

@@ -39,7 +39,7 @@ function SizeGraph({ days }: { days: DatabaseReport['sizeTrend'] }) {
   });
   return (
     <FigureFrame className="shadow-none" question="How large was the database each day?" summary={counted.length ? `${summaryOf(visual)} In MB.` : 'Nothing counted yet.'}
-      note="The last 90 days, as the daily count measured it; today as this page read it. A day before the counting began is left out."
+      note="The last 90 days, as the daily count measured it; today as this page read it. A day with no count is left out."
       empty={counted.length ? undefined : <p className="text-sm text-ink-3">Nothing counted yet. The count runs every hour.</p>}
       chart={<ColumnChart visual={visual} />}
       table={(

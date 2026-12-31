@@ -31,6 +31,19 @@ const countOf = (metric: TrendMetric<string>, d: TrendDay) => {
 };
 const shown = (metric: TrendMetric<string>, v: number | null) => (v === null ? 'Not counted' : metric.format === 'bytes' ? storageText(v) : formatNumber(v));
 
+/**
+ * Which days of the window have no figure, as the note says it: those before the first day counted, when the counting had
+ * not begun, and any since, when the count did not run (the service was stopped that day).
+ */
+function leftOut(firstCounted: number, missing: number): string {
+  if (!missing) return '';
+  const before = firstCounted < 0 ? missing : firstCounted;
+  const since = missing - before;
+  const days = (n: number) => `${n} ${n === 1 ? 'day' : 'days'}`;
+  const parts = [before ? `${days(before)} before the counting began` : '', since ? `${days(since)} with no count${before ? ' since' : ''}` : ''].filter(Boolean);
+  return `${parts.join(' and ')} ${missing === 1 ? 'is' : 'are'} left out of the chart.`;
+}
+
 export function TrendTile({ scopes, metricsFor, queryKey, read }: {
   scopes?: TrendScope[];
   metricsFor: (scope: string) => ReadonlyArray<TrendMetric<string>>;
@@ -65,10 +78,11 @@ export function TrendTile({ scopes, metricsFor, queryKey, read }: {
       level: metric.level, apart: metric.apart, drill: false, axis: 'Day', buckets: counted.map((f) => ({ key: f.day, label: dayLabel(f.day), values: [drawn(f.value)] })),
     });
     const missing = figures.length - counted.length;
+    const left = leftOut(figures.findIndex((f) => f.value !== null), missing);
     body = (
       <FigureFrame className="shadow-none" question={metric.question}
         summary={counted.length ? summaryOf(visual) : 'Nothing counted in this window yet.'}
-        note={<>Days in {data.timezone}. Today is counted as this tile reads it, earlier days as last counted.{missing ? ` ${missing} ${missing === 1 ? 'day' : 'days'} before the counting began ${missing === 1 ? 'is' : 'are'} left out of the chart.` : ''}{unit ? ` The chart is in ${unit}.` : ''}</>}
+        note={<>Days in {data.timezone}. Today is counted as this tile reads it, earlier days as last counted.{left ? ` ${left}` : ''}{unit ? ` The chart is in ${unit}.` : ''}</>}
         empty={counted.length ? undefined : <p className="text-sm text-ink-3">Nothing counted yet. The count runs every hour.</p>}
         chart={<ColumnChart visual={visual} />}
         table={(
