@@ -707,6 +707,10 @@ test('a key held to open a menu or a list of choices opens it and chooses nothin
   // Held while the names are still being read, Space is no letter of a name either: pressed anew at once, it chooses.
   const names = await holdAnswer(page, /\/api\/work\/bulk\/candidates$/);
   await page.reload();
+  // A search is kept out of the address, so the page comes back with every document in it.
+  await page.getByLabel('Search the queue').fill(reference);
+  await expect(page.getByText('1 document in this view.')).toBeVisible();
+  await expect(holder).toBeEnabled();
   await holder.focus();
   await page.keyboard.down('Space');
   await expect(page.getByText('Loading who can take it…')).toBeVisible();
