@@ -828,11 +828,11 @@ test('whoever holds a document hears that a review found something wrong with it
   const base = `/api/work/items/${c.id}`;
   assert.equal((await post(nunez.token, `${base}/claim`)).status, 200);
   const first = await asked(nunez.token, base, 'review_request', sato.id, 'Check the award total.');
-  const second = await asked(nunez.token, base, 'review_request', leaver.id, 'Check it too.');
+  const second = await asked(nunez.token, base, 'review_request', ford.id, 'Check it too.');
   const moved = await post(nunez.token, `${base}/handoff`, { to_user_id: mills.id, note: 'Yours now.', version: item(c.id).version });
   assert.equal(moved.status, 200, JSON.stringify(moved.body));
 
-  assert.equal((await answer(leaver.token, base, second.id, { outcome: 'looks_right' })).status, 200);
+  assert.equal((await answer(ford.token, base, second.id, { outcome: 'looks_right' })).status, 200);
   assert.equal(noticesAbout(mills.id, 'request_answered', c.id).length, 0, 'one that looks right asks nothing of its holder');
   assert.equal((await answer(sato.token, base, first.id, { outcome: 'needs_changes', body: 'Mod P00004 is missing.' })).status, 200);
   const [held, ...more] = noticesAbout(mills.id, 'request_answered', c.id);
