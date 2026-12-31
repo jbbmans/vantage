@@ -7,6 +7,7 @@ import { pruneStagedImports } from '../../server/services/recordImport.ts';
 import { forgetImportSnapshots, purgeDeleted } from '../../server/services/records.ts';
 import { removeMember } from '../../server/services/org.ts';
 import { runDisposition, saveSchedule } from '../../server/services/retention.ts';
+import { DECLARATIONS } from '../../server/services/privacyInventory.ts';
 import { ACTIVITY_CSV_COLUMNS } from '../../shared/csv.ts';
 
 /**
@@ -1043,6 +1044,10 @@ test('a profile edited after the review stops the import, the feed’s fields st
   const again = await put(me.token, `/api/me/imports/${staged.body.id}`, { profile: 'replace' });
   assert.equal((await commit(me.token, staged.body.id, { profile: 'replace', ...expected(again.body) })).status, 200);
   assert.equal(mos(), '3451');
+  // The finished import still holds the MOS the file gave and the one it replaced, and the data inventory says so.
+  const held = JSON.parse((app.ctx.db.prepare('SELECT review FROM record_imports WHERE id = ?').get(staged.body.id) as { review: string }).review);
+  assert.deepEqual(held.profile.changes.map((c: { field: string; current: string; incoming: string }) => [c.field, c.current, c.incoming]), [['mos', '9999', '3451']]);
+  assert.match(DECLARATIONS.record_imports.access, /The import keeps .*the profile fields the file held, each with what the profile said then\./);
   const org = (app.ctx.db.prepare("SELECT org_id FROM units WHERE id = 'G8'").get() as { org_id: string }).org_id;
   const at = new Date().toISOString();
   app.ctx.db.prepare("UPDATE users SET identity_source = 'roster', edipi = '1234509876' WHERE id = ?").run(me.id);

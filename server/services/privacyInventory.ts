@@ -131,7 +131,7 @@ export const DECLARATIONS: Record<string, TableDeclaration> = {
   record_imports: {
     purpose: 'A person’s import of their own records: the file while they review it, what they chose, and what it did, so it can be undone.',
     authority: 'Voluntarily provided by the person about their own record.',
-    access: 'The person only. The file’s bytes go when it is imported, cancelled or a day old. What its rows said, and what the person typed and chose for them, go then too: a finished import keeps only its counts, its sheets and the choices made for the whole file.',
+    access: 'The person only. The file’s bytes go when it is imported, cancelled or a day old. What its rows said, and what the person typed and chose for them, go then too. The import keeps the file’s name and, once it has gone in, whose export it was, its counts, its sheets, its notes, the choices made for the whole file, what it did, and the profile fields the file held, each with what the profile said then. One finished before its rows were left out keeps them until one of the person’s records is anonymized or destroyed.',
     columns: {
       id: 'technical', user_id: 'identifier', status: 'technical', source_kind: 'technical', filename: 'none', size_bytes: 'technical', sha256: 'technical',
       content: 'performance', plan: 'performance', review: 'performance', results: 'technical',
