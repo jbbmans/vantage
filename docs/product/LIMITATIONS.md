@@ -95,7 +95,7 @@ Written on 2026-12-15 against the redesign at the head of the close-out._
   [dynamic scan record](../security/DYNAMIC_SCAN.md). _Next work: describe the bodies in the route list._
 - **No static analysis while the repository is private.** CodeQL is free only for public repositories, so once the
   repository is private its workflow skips the analysis unless GitHub Code Security is enabled. Every result at
-  `c315f2e` is recorded with its reason in the [static analysis register](../security/STATIC_ANALYSIS.md).
+  `dedf44b` is recorded with its reason in the [static analysis register](../security/STATIC_ANALYSIS.md).
   _Owner's decision._
 - **An overview's minimum of three contributors holds for one range of dates at a time.** A member without View shared
   records is shown a team's totals only where three people shared something in the range asked for. Two ranges are not

@@ -2738,7 +2738,7 @@
       "title": "Static-analysis results, each fixed or recorded with its reason, and the record reviewed",
       "owner": "The ISSM, with the security package",
       "source": "ADR-0025; security review §8; docs/security/STATIC_ANALYSIS.md",
-      "note": "Done on the code side for main at c315f2e (2026-12-15): CodeQL's extended queries found 202 results; 7 were fixed in code and the other 195 are recorded with their reasons in docs/security/STATIC_ANALYSIS.md. GitHub's alert list held only the default queries' share. Once the repository is private, GitHub shows no code-scanning alerts without Code Security, so the register is the record. What remains is the ISSM's review of it."
+      "note": "Done on the code side for main at dedf44b (2026-12-29): CodeQL's extended queries found 199 results, each recorded with its reason in docs/security/STATIC_ANALYSIS.md. Seven of those found at c315f2e (2026-12-15) were changed in code. GitHub's alert list held only the default queries' share. Once the repository is private, GitHub shows no code-scanning alerts without Code Security, so the register is the record. What remains is the ISSM's review of it."
     },
     {
       "id": "mcele-source",

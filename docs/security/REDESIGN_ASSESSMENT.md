@@ -16,7 +16,7 @@ security model as a whole is [docs/security.md](../security.md), every permissio
 - **What the owner accepts or decides:** demonstration instances share the service's database, so people outside the
   organization are offered the separate synthetic site (RA-2); a module switch is not access control (RA-4). The
   [limitations](../product/LIMITATIONS.md) list what the redesign did not build.
-- **A dynamic scan now runs:** OWASP ZAP scans the API weekly, and its first complete run found no high-risk or
+- **A dynamic scan now runs:** OWASP ZAP scans the API twice a month, and its first complete run found no high-risk or
   medium-risk alert (RA-5).
 
 ## Scope and method
@@ -40,7 +40,7 @@ lint, the build and the dependency audit. CodeQL runs on every pull request on G
 results on the main branch at `c315f2e`: 7 were fixed, and each of the others is recorded with its reason in
 [STATIC_ANALYSIS.md](STATIC_ANALYSIS.md).
 
-A dynamic scan with OWASP ZAP ran on 2026-12-15 and runs weekly; its results are in
+A dynamic scan with OWASP ZAP ran on 2026-12-15 and runs twice a month; its results are in
 [DYNAMIC_SCAN.md](DYNAMIC_SCAN.md) (RA-5).
 
 Not done: a test by a third party, and a review on the intended Marine Corps Enterprise Network (MCEN) host.
@@ -180,7 +180,7 @@ Part 7 of the specification lists what the work must hold to while it is built.
 | RA-2 | Demonstration instances share the service's database | Low | Accepted (ADR-0076); people outside the organization get the synthetic site (owner, 2026-12-15) |
 | RA-3 | The "until proven" rule is waived in demonstration instances | Low | Accepted, by design |
 | RA-4 | A module switch is not access control | Informational | Documented |
-| RA-5 | No dynamic scan of the candidate | Informational | Fixed: OWASP ZAP scans the API weekly; no high or medium alert (2026-12-15) |
+| RA-5 | No dynamic scan of the candidate | Informational | Fixed: OWASP ZAP scans the API twice a month; no high or medium alert (2026-12-15) |
 
 **RA-1. Personal data as sample data.** The repository is public. Its test operator and setup helper named a real
 person, with an email address and, beside them, a real rank, occupational specialty and staff section; the console's
@@ -221,7 +221,7 @@ records is decided by roles. The manual's chapter on unit settings says so.
 
 **RA-5. No dynamic scan.** HawkScan is configured (`stackhawk.yml`), but StackHawk refuses it (402 Payment Required:
 the plan has expired), so the scan never started. Fixed on 2026-12-15 without a paid plan: OWASP ZAP scans every API
-route of the demo build, signed in, weekly and on demand (`.github/workflows/zap.yml`), and HawkScan runs only where the
+route of the demo build, signed in, twice a month and on demand (`.github/workflows/zap.yml`), and HawkScan runs only where the
 repository variable `VANTAGE_HAWKSCAN` is true. The first complete run sent 344,101 requests from 21 active rules; none
 raised an alert, the server logged no unhandled error, and the four passive alerts (one low, three informational) are
 explained in [DYNAMIC_SCAN.md](DYNAMIC_SCAN.md). The scan sends empty request bodies, so it attacks no field inside a

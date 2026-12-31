@@ -4,7 +4,7 @@ _Assessed 2026-10-10 against `main` plus the changes in [ADR-0013](../engineerin
 
 This is a self-assessment written by the people who built Vantage, not a penetration test or a third-party
 verification. Dynamic scanning (HawkScan) was not run for this assessment. Since 2026-12-15 OWASP ZAP scans the API of
-the demo build weekly (`.github/workflows/zap.yml`).
+the demo build, twice a month (`.github/workflows/zap.yml`).
 
 ## Source and provenance
 
