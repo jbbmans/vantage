@@ -135,7 +135,9 @@ test('a feature given back or withheld late leaves alone the question asked sinc
   // Two are laid over the page's own answer, and no change here reaches the server.
   const off = (flag: string, label: string) => ({ org_id: 'EARLIER', org_name: 'Earlier Command', flag, label, reason: 'Paused for the quarterly data call', set_at: new Date().toISOString(), set_by: null, set_by_name: null });
   let withheld = [off('attachments', 'Attachments'), off('intake', 'Spreadsheet intake')];
+  let reading = Promise.resolve();
   await page.route('**/api/platform/flags', async (route) => {
+    await reading;
     const response = await route.fetch();
     const body = await response.json();
     await route.fulfill({ response, json: { ...body, runtime: body.runtime.map((f: { key: string }) => (f.key === 'selfServiceUnits' ? { ...f, on: true } : f)), instances: { ...body.instances, withheld } } });
@@ -180,7 +182,8 @@ test('a feature given back or withheld late leaves alone the question asked sinc
   await number.fill('41');
   await save.click();
   await number.fill('42');
-  const read = await holdAnswer(page, /\/api\/platform\/flags$/, { method: 'GET' });
+  let read = () => {};
+  reading = new Promise<void>((resolve) => { read = resolve; });
   answered();
   await expect(page.locator('[data-toasts] [role="status"]').filter({ hasText: 'Limit saved.' })).toBeAttached();
   await expect(number).toHaveValue('42');

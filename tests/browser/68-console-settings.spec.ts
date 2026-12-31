@@ -574,7 +574,7 @@ test('a setting saved shows at once in either console, and what is typed while i
     const was = await ask.getAttribute('aria-checked');
     await ask.click();
     await expect(ask).not.toHaveAttribute('aria-checked', was ?? '');
-    await page.getByRole('table', { name: 'Unit Instance settings history' }).getByRole('button', { name: /^Put back vantage access to / }).first().click();
+    await page.getByRole('table', { name: 'Unit Instance settings history' }).getByRole('row').nth(1).getByRole('button', { name: /^Put back vantage access to / }).click();
     await page.getByRole('dialog', { name: 'Put back an earlier value' }).getByRole('button', { name: 'Put back', exact: true }).click();
     await expect(ask).toHaveAttribute('aria-checked', was ?? '');
 
