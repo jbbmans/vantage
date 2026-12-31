@@ -302,7 +302,7 @@ test('Today claims open work, closes plain work and checks a task off on the row
 
 test('on Today, the link on the Open to claim panel is named for the view of the queue it opens', async ({ page }) => {
   // Due long ago and held by nobody, so the panel has something to show whatever other tests have left.
-  const { id } = await dueLongAgo(page, { title: 'Synthetic link check', reference: unique('LINK-'), due_date: '2001-01-01' });
+  await dueLongAgo(page, { title: 'Synthetic link check', reference: unique('LINK-'), due_date: '2001-01-01' });
 
   await page.goto('/');
   const link = page.locator('a[href="/work/queue?claimed=nobody"]').filter({ hasText: /^All / });
@@ -312,8 +312,6 @@ test('on Today, the link on the Open to claim panel is named for the view of the
   const view = page.getByRole('group', { name: 'Whose work' }).locator('button[aria-pressed="true"]');
   await expect(view).toHaveText('Open to claim');
   expect(words).toContain((await view.innerText()).toLowerCase());
-  // Due before everything else, it would stand first on Today for every test after this one.
-  expect((await page.request.post('/api/work/items/delete', { headers: H, data: { ids: [id] } })).ok()).toBeTruthy();
 });
 
 test('each one-click move on Today is one click to take back: Undo releases the claim, reopens the case and unchecks the task', async ({ page }) => {
@@ -322,6 +320,7 @@ test('each one-click move on Today is one click to take back: Undo releases the 
   const { id } = await dueLongAgo(page, { title: 'Synthetic undo check', reference, due_date: '2001-01-01' });
   const added = await page.request.post('/api/records/tasks', { headers: H, data: { visibility: 'private', title: task, due_date: '2001-01-01' } });
   expect(added.status(), await added.text()).toBe(201);
+  const { id: taskId } = await added.json();
   const now = async () => (await (await page.request.get(`/api/work/items/${id}`)).json()) as { item: { claimed_by: string | null }; case: { stage: string } };
   const notice = (text: string) => page.getByRole('status').filter({ hasText: text });
 
@@ -355,6 +354,8 @@ test('each one-click move on Today is one click to take back: Undo releases the 
   await notice('Task done.').getByRole('button', { name: 'Undo' }).click();
   await expect(notice('Task open again.')).toBeVisible();
   await expect(check).toBeVisible();
+  // Left open, it would stand first on this person's Today for every test after this one.
+  expect((await page.request.delete(`/api/records/tasks/${taskId}`, { headers: H })).ok()).toBeTruthy();
 
   // The document keeps both, and says the close was undone, not that it was corrected.
   await page.evaluate(() => localStorage.setItem('vantage.caseView', 'extended'));

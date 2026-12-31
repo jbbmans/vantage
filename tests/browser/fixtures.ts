@@ -110,6 +110,7 @@ export async function clearLongAgo({ page }: { page: Page }) {
   if (!ids.length) return;
   const gone = await page.request.post('/api/work/items/delete', { headers: H, data: { ids } });
   expect(gone.ok(), await gone.text()).toBeTruthy();
+  expect((await gone.json() as { refused: unknown[] }).refused, 'none is left behind').toEqual([]);
 }
 
 /**

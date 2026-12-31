@@ -250,6 +250,33 @@ test.describe('on a touch screen, where no field takes focus by itself', () => {
     await page.getByRole('button', { name: 'Sign in', exact: true }).tap();
     await at('Second step');
   });
+
+  test('a tap in a list of people chooses the person under it, and one beside the open list lands where it was aimed', async ({ page, request }) => {
+    await ensureSetup(request);
+    await loginAs(page, OPERATOR.username);
+    const results = Array.from({ length: 8 }, (_, i) => ({ id: `person-${i + 1}`, username: `example${i + 1}`, first_name: 'Pat', last_name: `Example${i + 1}`, rank_abbr: 'LCpl' }));
+    await page.route(/\/api\/org\/directory\?/, (route) => route.fulfill({ json: { results, more: false } }));
+    await page.goto('/team/roster?unit=G8');
+    await page.getByRole('button', { name: 'Enroll an existing account' }).tap();
+    const form = page.getByRole('dialog', { name: 'Enroll in G8' });
+    const find = form.getByRole('combobox', { name: 'Find by username or name' });
+    const people = form.getByRole('option');
+    await find.tap();
+    await find.fill('exam');
+    await expect(people).toHaveCount(8);
+    await people.filter({ hasText: 'Example3' }).tap();
+    await expect(find).toHaveCount(0);
+    await expect(form.getByText('LCpl Example3, Pat')).toBeVisible();
+    await form.getByRole('button', { name: 'Change from Example3 to someone else' }).tap();
+    await find.tap();
+    await find.fill('exam');
+    await expect(people).toHaveCount(8);
+    // The form stands on the foot of the screen, so what is above the list moves down as the list folds away.
+    const now = form.getByRole('radio', { name: /^Add them now/ });
+    await now.tap();
+    await expect(now).toBeChecked();
+    await expect(people).toHaveCount(0);
+  });
 });
 
 const H = { 'x-vantage-client': '1' };
@@ -582,10 +609,13 @@ test('in the queue, a finished document that stays in the list keeps focus on it
   await page.getByRole('option', { name: 'Any stage' }).click();
   // The choice gives the focus back to its box, and would take it from the row again.
   await expect(page.getByRole('combobox', { name: 'Stage' })).toBeFocused();
-  await expect(row.getByRole('button', { name: 'Claim', exact: true })).toBeVisible();
+  const claim = row.getByRole('button', { name: 'Claim', exact: true });
+  // It takes no focus until the list has been read for that choice.
+  await expect(claim).toBeEnabled();
   const moves: string[] = [];
   page.on('request', (sent) => { const move = /\/api\/work\/items\/[^/]+\/(claim|release)$/.exec(sent.url()); if (move && sent.method() === 'POST') moves.push(move[1]); });
-  await row.getByRole('button', { name: 'Claim', exact: true }).focus();
+  await claim.focus();
+  await expect(claim).toBeFocused();
   await page.keyboard.down('Enter');
   const release = row.getByRole('button', { name: 'Release', exact: true });
   await expect(release).toBeFocused();

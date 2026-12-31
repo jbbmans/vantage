@@ -421,9 +421,10 @@ test('Contributions says how many documents it shows, and Show more brings the r
   test.slow();
   await registerAs(page, unique('contrib'));
   const tag = unique('CONTRIB-');
-  // The first one made is the last on the list, and has more entries than its card lists.
+  // The first one made is the last on the list, and has more entries than its card lists. The newest has no number.
   for (let n = 1; n <= 61; n += 1) {
-    const made = await page.request.post('/api/work/items', { headers: H, data: { visibility: 'private', title: 'Synthetic aged obligation', reference: `${tag}-${n}` } });
+    const about = n === 61 ? { title: `${tag} with no number` } : { title: 'Synthetic aged obligation', reference: `${tag}-${n}` };
+    const made = await page.request.post('/api/work/items', { headers: H, data: { visibility: 'private', ...about } });
     expect(made.ok(), await made.text()).toBeTruthy();
     const { id } = await made.json();
     for (let e = 0; e < (n === 1 ? 6 : 1); e += 1) {
@@ -433,6 +434,7 @@ test('Contributions says how many documents it shows, and Show more brings the r
   }
   await page.goto('/record/contributions');
   await expect(page.getByText('Showing 60 of 61 documents, newest first.')).toBeVisible();
+  await expect(page.locator('li.card').first().getByRole('link', { name: `${tag} with no number`, exact: true })).toBeVisible();
   const oldest = page.locator('li.card').filter({ has: page.getByRole('link', { name: `${tag}-1`, exact: true }) });
   await expect(oldest).toHaveCount(0);
   await page.getByRole('button', { name: 'Show more' }).click();
