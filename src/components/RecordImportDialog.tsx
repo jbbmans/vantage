@@ -12,6 +12,7 @@ import {
 } from '../../shared/recordTransfer';
 import { useRecordImportDialog } from './recordImportDialog/useRecordImportDialog';
 import { formatDate } from '../../shared/metrics';
+import { isCardUsername } from '../../shared/cardUsername';
 
 const OUTCOME: Record<RowOutcome, { label: string; tone: Tone }> = {
   new: { label: 'New', tone: 'good' },
@@ -39,6 +40,9 @@ export default function RecordImportDialog({ open, onOpenChange }: { open: boole
     review, plan, busy, error, filter, setFilter, openRow, setOpenRow, mappingOpen, setMappingOpen, resultHeading, another, stage, replan, choose, restore, unrestored, commit, undo,
     close, groups, writes, profileWrites, fileWrites, suggested,
   } = useRecordImportDialog(open, onOpenChange);
+  // An account made from a card is named by its person: its username is the card's number.
+  const file = review?.exported;
+  const exporter = file?.username && !isCardUsername(file.username) ? `@${file.username}` : file?.name;
 
   const footer = !review ? <Button variant="ghost" onClick={() => onOpenChange(false)}>Cancel</Button>
     : review.status === 'staged' ? <><Button variant="ghost" onClick={close}>Cancel import</Button><Button variant="primary" onClick={commit} loading={busy === 'commit'} disabled={Boolean(busy) || writes + profileWrites + fileWrites === 0}>{writes ? `Import ${writes} ${writes === 1 ? 'record' : 'records'}` : 'Import'}</Button></>
@@ -61,7 +65,7 @@ export default function RecordImportDialog({ open, onOpenChange }: { open: boole
       ) : (
         <div className={cn('space-y-4', busy === 'plan' && 'opacity-70')} aria-busy={busy === 'plan'}>
           <div className="flex flex-wrap items-center gap-2 text-sm">
-            <Badge tone="accent">{review.filename || 'File'}</Badge><span className="text-ink-3">{SOURCE[review.source]}{review.exported?.exported_at ? ` · exported ${formatDate(review.exported.exported_at)}` : ''}{review.exported?.username ? ` by @${review.exported.username}` : ''}</span>
+            <Badge tone="accent">{review.filename || 'File'}</Badge><span className="text-ink-3">{SOURCE[review.source]}{review.exported?.exported_at ? ` · exported ${formatDate(review.exported.exported_at)}` : ''}{exporter ? ` by ${exporter}` : ''}</span>
             <Button size="xs" variant="ghost" className="ml-auto" onClick={another}>Choose another file</Button>
           </div>
           {review.notes.length > 0 && <ul className="space-y-1 rounded-md border border-info/30 bg-info/5 p-3 text-xs text-ink-2">{review.notes.map((n) => <li key={n} className="flex gap-2"><Info className="mt-0.5 h-3.5 w-3.5 shrink-0 text-info" aria-hidden />{n}</li>)}</ul>}

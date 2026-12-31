@@ -1,5 +1,6 @@
+import { readFileSync } from 'node:fs';
 import { test, expect } from '@playwright/test';
-import { ensureSetup, loginAs, OPERATOR, PASSWORD } from './fixtures';
+import { confirmSudoIfAsked, ensureSetup, loginAs, OPERATOR, PASSWORD } from './fixtures';
 
 const H = { 'content-type': 'application/json', 'x-vantage-client': '1' };
 
@@ -129,5 +130,28 @@ test('someone who signs in with a card is named in a comment by name, and nobody
   await sam.goto('/settings');
   await expect(sam.getByText(`Sam Van ${last} · Staff Sergeant`)).toBeVisible();
   await expect(sam.locator('body')).not.toContainText(number);
+
+  // An export made before Vantage left the number out still holds it: what it is an export of is said by name.
+  const own = await (await sam.request.get('/api/me/export?format=json')).json();
+  own.profile.username = `edipi-${number}`;
+  await sam.goto('/settings?tab=data');
+  await sam.getByRole('button', { name: 'Import records', exact: true }).click();
+  const imports = sam.getByRole('dialog', { name: 'Import records' });
+  await imports.getByLabel('Choose a file to import').setInputFiles({ name: 'mine.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(own)) });
+  await expect(imports.getByText(/^Vantage export .*exported/)).toContainText(` by Sam Van ${last}`);
+  await expect(imports).not.toContainText(number);
+  await imports.getByRole('button', { name: 'Cancel' }).click();
+
+  // Nor is the number written at the head of the recovery codes they save.
+  await sam.route('**/api/me/mfa/totp/start', (route) => route.fulfill({ json: { secret: 'SYNTHETICSECRET', otpauth: '', qr: 'data:image/gif;base64,R0lGODlhAQABAAAAACw=' } }));
+  await sam.route('**/api/me/mfa/totp/confirm', (route) => route.fulfill({ json: { ok: true, recoveryCodes: ['aaaa-bbbb', 'cccc-dddd'] } }));
+  await sam.goto('/settings?tab=security');
+  await sam.getByRole('button', { name: 'Set up' }).click();
+  await confirmSudoIfAsked(sam);
+  await sam.getByLabel('Code from the app').fill('123456');
+  await sam.getByRole('button', { name: 'Turn on' }).click();
+  const saved = sam.waitForEvent('download');
+  await sam.getByRole('button', { name: 'Download' }).click();
+  expect(readFileSync((await (await saved).path())!, 'utf8')).toBe(`Vantage recovery codes for Sam Van ${last}\n\naaaa-bbbb\ncccc-dddd\n`);
   await theirs.close();
 });
