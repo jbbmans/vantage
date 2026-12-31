@@ -120,8 +120,6 @@
   html { -webkit-text-size-adjust: 100%; scroll-padding-top: 72px; }
   /* Large text (ADR-0078): every size given in rem grows with the root, spacing with it, so nothing crowds. */
   html[data-text-size='large'] { font-size: 112.5%; }
-  /* The bar for the queue's selection is one row under the header there: a button, and the bar's own padding (QueueControls). */
-  @media (max-width: 1023px) { html:has([data-selection-bar]) { scroll-padding-top: calc(72px + 3.75rem); } }
   @media print { html { scroll-padding-top: 0; } }
   body {
     @apply bg-canvas text-ink font-sans text-base antialiased;
@@ -390,6 +388,26 @@ html.has-tabbar { scroll-padding-bottom: calc(var(--tabbar, 0px) + 12px); }
    never sits over the dialog's own buttons (and, paused under the pointer, stays there). */
 body:has([role='dialog'][data-state='open'], [role='alertdialog'][data-state='open']) [data-toasts] { top: max(1rem, env(safe-area-inset-top)); bottom: auto; }
 .tick-area { display: flex; min-height: 2.75rem; min-width: 2.75rem; align-items: center; justify-content: center; cursor: pointer; }
+
+/* The bar for the queue's selection: beside the cards one row under the header, from edge to edge of the page, and what
+   the page scrolls to comes to rest below it. A margin wider than the page's own is cut off with the column. */
+@media (max-width: 1023px) {
+  .selection-bar { position: sticky; top: 60px; z-index: 20; margin-inline: -1.5rem; padding: .25rem 1.5rem; border-radius: 0; }
+  .selection-bar:focus-visible { outline-offset: -2px; }
+  html:has(.selection-bar) { scroll-padding-top: calc(72px + 3.75rem); }
+}
+/* A queue row's buttons stay at the right edge of a list that is narrower than its rows (from 1024 to about 1350 pixels
+   beside the menu), and the other columns pass under them. The cell has the row's colour on a ground of its own. The line at
+   its left is a box: a border of a collapsed table scrolls away with the columns, and a shadow is not drawn in one. Of the
+   outline of the row the keys act on, it draws what it covers: all but the left side. */
+[data-pinned] { position: sticky; right: 0; }
+td[data-pinned] { background: rgb(var(--surface)); }
+tr:hover > [data-pinned=''] { background: rgb(var(--surface-2)); }
+td[data-pinned='ticked'] { background-image: linear-gradient(rgb(var(--accent) / .05) 0 0); }
+[data-pinned]::before { content: ''; position: absolute; inset: -.5px auto -.5px -1px; width: 1px; background: rgb(var(--line)); }
+:focus-within > table [data-cursor]::after {
+  content: ''; position: absolute; inset: -.5px 0 -.5px -3px; clip-path: inset(0 0 0 2px); outline: 2px solid rgb(var(--accent)); outline-offset: -2px; pointer-events: none;
+}
 
 @media (max-width: 639px) {
   /* A phone's browser zooms into a field typed in under 16px. :not() names the fields that are larger already, and is

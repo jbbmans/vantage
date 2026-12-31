@@ -110,7 +110,7 @@ export function keepFocusClear(): () => void {
     const bar = document.querySelector<HTMLElement>('nav.tabbar');
     let top = header ? header.getBoundingClientRect().bottom + GAP : 0;
     // The queue's bar for the selection stays right under the header on a phone, and the cards after it pass beneath it.
-    const selection = document.querySelector<HTMLElement>('[data-selection-bar]');
+    const selection = document.querySelector<HTMLElement>('.selection-bar');
     if (selection && getComputedStyle(selection).position === 'sticky') {
       if (selection.contains(el)) top -= GAP;
       else if (selection.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING) top = Math.max(top, selection.getBoundingClientRect().bottom + GAP);

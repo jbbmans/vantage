@@ -29,14 +29,6 @@ function PageCheckbox({ rows, selected, toggleSelected }: { rows: WorkItemListEn
   );
 }
 
-/**
- * The buttons of a row stay at the right edge of the list where the list is narrower than its rows (from 1024 to about
- * 1350 pixels beside the menu), and the other columns pass under them. data-pinned tells keepFocusClear of it
- * (src/lib/keyboard.ts). The line at their left edge is a box of its own: a border of a collapsed table scrolls away with
- * the columns, and a shadow is not drawn in one.
- */
-const PINNED = 'sticky right-0 before:absolute before:-inset-y-[0.5px] before:-left-px before:w-px before:bg-line';
-
 export function QueueTable({
   scroller, head, list, onRowsKey, setScrollTop, total, query, sortBy, first, windowed, below, cursor, selected,
   setCursorAt, openItem, toggleSelected, tools, keysOn, compact, rowHeight,
@@ -70,7 +62,7 @@ export function QueueTable({
                   </th>
                 );
               })}
-              <th scope="col" data-pinned="" className={cn('w-[13.5rem] bg-surface-2 px-2 py-2', PINNED)}><span className="sr-only">Actions</span></th>
+              <th scope="col" data-pinned="" className="w-[13.5rem] bg-surface-2 px-2 py-2"><span className="sr-only">Actions</span></th>
             </tr>
           </thead>
           <tbody inert={tools.stale}>
@@ -91,7 +83,7 @@ export function QueueTable({
                   onClick={(e) => { if ((e.target as HTMLElement).closest('a[href], button, input, label')) return; setCursorAt({ id: row.id, index }); openItem(row.id); }}
                   // The row the keys act on is outlined while they act, which is with the focus in the rows. The style is written out
                   // because the class merger takes Tailwind's plain "outline" for a width and drops it before "outline-2".
-                  className={cn('group/row cursor-pointer border-b border-line transition-colors', isSelected && 'bg-accent/5', !isSelected && 'hover:bg-surface-2',
+                  className={cn('cursor-pointer border-b border-line transition-colors', isSelected && 'bg-accent/5', !isSelected && 'hover:bg-surface-2',
                     keysOn && isCursor && 'outline-2 -outline-offset-2 outline-accent group-focus-within/rows:[outline-style:solid]')}
                 >
                   <td className="p-0" onClick={(e) => e.stopPropagation()}>
@@ -127,11 +119,8 @@ export function QueueTable({
                   <td className={cn('fig break-all px-2 text-right text-xs', compact && 'leading-[1.15]')}>{row.amount == null ? '' : formatDollarsExact(row.amount)}</td>
                   {/* A click on the name, or in its menu, is not a click on the row: it must not open the case. */}
                   <td className="px-1.5 text-xs" onClick={(e) => e.stopPropagation()}><Holder row={row} tools={tools} /></td>
-                  {/* It has the row's colour on a ground of its own, so that nothing shows through, and the part of the row's
-                      outline that it would cover: the whole of it but the left side. */}
-                  <td data-pinned="" onClick={(e) => e.stopPropagation()} className={cn('bg-surface px-2 text-right transition-colors', PINNED,
-                    isSelected ? 'bg-[image:linear-gradient(rgb(var(--accent)/0.05),rgb(var(--accent)/0.05))]' : 'group-hover/row:bg-surface-2',
-                    keysOn && isCursor && "after:pointer-events-none after:absolute after:-inset-y-[0.5px] after:-left-[3px] after:right-0 after:outline-2 after:-outline-offset-2 after:outline-accent after:[clip-path:inset(0_0_0_2px)] group-focus-within/rows:after:[outline-style:solid]")}>
+                  {/* In sight at the list's right edge, over the other columns, however narrow the list is (src/styles/index.css). */}
+                  <td data-pinned={isSelected ? 'ticked' : ''} data-cursor={(keysOn && isCursor) || undefined} onClick={(e) => e.stopPropagation()} className="px-2 text-right transition-colors">
                     <RowActions row={row} tools={tools} />
                   </td>
                 </tr>
