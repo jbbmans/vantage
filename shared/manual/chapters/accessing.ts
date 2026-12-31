@@ -245,7 +245,7 @@ export const ACCESSING: ManualChapter = {
             { text: 'Enter the six-digit code the app now shows in **Code from the app**, then select **Turn on**.' },
             { text: 'In **Recovery codes**, select **Copy** or **Download** and store the codes somewhere other than your phone. Then select **I saved them**.' },
           ],
-          result: 'The Authenticator app panel shows **On**. From the next sign-in, Vantage asks for a code after your password.',
+          result: 'The Authenticator app panel shows **On**. When you sign in with your password, Vantage asks for a code after it.',
           mistakes: [
             'Keeping the recovery codes on the same phone as the app. If the phone is lost, so are the codes.',
             'Closing the recovery codes without saving them. Select **New recovery codes** later for a fresh set; the old set stops working.',
