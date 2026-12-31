@@ -94,7 +94,7 @@ export const ACCESSING: ManualChapter = {
             { problem: 'The new password is refused.', fix: 'It must be 15 characters or more and not common or predictable, and both new-password fields must match.' },
             { problem: 'You want to stop without choosing a password.', fix: 'Select **Sign out instead**. The temporary password keeps working until it is replaced.' },
           ],
-          permissions: 'The holder of the account. A Unit Manager or Vantage Administrator issues the temporary password.',
+          permissions: 'The holder of the account. A Unit Manager, a Vantage Administrator or Vantage Support issues the temporary password.',
         },
         {
           id: 'sign-in-link',
@@ -113,7 +113,7 @@ export const ACCESSING: ManualChapter = {
             { problem: 'The page says the link is invalid, has expired, or was already used.', fix: 'A link works once and expires after 72 hours. Use **Forgot your password?** on the sign-in page, or ask your Unit Manager to send your sign-in details again.' },
             { problem: 'The page says passwords are off here.', fix: 'Your deployment signs people in with the CAC or your organization’s sign-in page, and the link is not needed. Select **Back to sign in** and sign in that way.' },
           ],
-          permissions: 'The holder of the account. A Unit Manager or Vantage Administrator sends the sign-in details from their console.',
+          permissions: 'The holder of the account. A Unit Manager, a Vantage Administrator or Vantage Support sends the sign-in details from their console.',
         },
         {
           id: 'sign-in',

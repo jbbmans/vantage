@@ -147,6 +147,8 @@ test('starting a correspondence thread names the fields New thread has, and says
   assert.ok(thread.includes('Import .eml</Button>') && !compose.includes('.eml'));
   assert.ok(!w.needs.some((n) => n.includes('.eml')), 'starting a thread takes no file');
   assert.match(w.result, /\*\*Import \.eml\*\*/);
+  // One the mailbox brings in is sent, or answered, already (server/services/connectors.ts).
+  assert.match(w.result, /A thread you start begins as Draft\./);
   const page = source('Correspondence.tsx');
   assert.match(page, /title="No correspondence yet"\s+description="[^"]*Open it to import the \.eml file\./);
 });
@@ -255,8 +257,9 @@ test('recording work on a document names the form its procedure’s step has, an
   const without = w.steps.find((s) => s.text.includes('no procedure'));
   assert.ok(under && without, w.steps.map((s) => s.text).join(' '));
   const buttons = ['Record what you found', 'Record the decision', 'Record as prepared', 'Record as submitted', 'Record the check', 'Record the verification', 'Record it'];
-  assert.deepEqual(boldIn(under.text), buttons);
-  for (const name of buttons) assert.match(steps, new RegExp(`>${name}\\s*</Button>`), `"${name}" is a button of a step`);
+  // The last step has a button of its own, which closes the document.
+  assert.deepEqual(boldIn(under.text), [...buttons, 'Resolve']);
+  for (const name of [...buttons, 'Resolve']) assert.match(steps, new RegExp(`>${name}\\s*</Button>`), `"${name}" is a button of a step`);
   assert.deepEqual(boldIn(without.text), ['What did you do?', 'What happened', 'Also add this to my own record', 'This closes it out', 'Record what you did']);
   for (const name of boldIn(without.text)) assert.ok(plain.includes(name), `"${name}" is on the form with no procedure`);
   // Its box is ticked to start with, so the reader is told to clear it, not to tick it.
@@ -281,6 +284,9 @@ test('who may delete, attach to or amend a shared record names a leader who may 
   assert.doesNotMatch(workflowOf('move-entry').permissions, /Edit others’ records/, 'an entry is moved by its owner alone');
   // Such a leader takes back a delete with Undo: the recycle bin lists only its owner's entries.
   assert.match(workflowOf('delete-entry').permissions, /only with \*\*Undo\*\*[^.]*recycle bin is its owner’s/);
+  // The step restores from the list, whose message names the entry; the page of one entry says only "Restored."
+  assert.match(screenFile('pages/records/useRecordsPage.ts'), /const restoreRow = [^\n]*toast\.success\('Entry restored\.'\)/);
+  assert.match(workflowOf('delete-entry').result, /\*\*Entry restored\.\*\*/);
 });
 
 test('the manual says which drafts somebody else can read, and leaves a report to its row', () => {
@@ -450,7 +456,7 @@ test('putting a value back says which column holds it, as the button restores wh
 test('the Vantage access switch is described as taking effect when it is turned, with nothing to save', () => {
   assert.match(screenFile('console/sections.tsx'), /onChange=\{\(v\) => void setVantageAccess\(/);
   const steps = workflowOf('support-access-setting').steps.map((s) => s.text);
-  assert.deepEqual(steps.filter((t) => /\bSave\b/.test(t)), []);
+  assert.deepEqual(steps.filter((t) => /\bsave\b/i.test(t)), []);
   assert.ok(steps.some((t) => t.includes('as soon as you turn it')), steps.join(' '));
 });
 
@@ -463,6 +469,9 @@ test('creating a role names the fold that holds Position and Color, and both pic
     if (folded.some((name) => boldIn(s.text).includes(name))) assert.ok(boldIn(s.text).includes(fold), `"${s.text}" opens ${fold} first`);
   }
   assert.ok(workflowOf('create-role').steps.some((s) => boldIn(s.text).includes(fold)));
+  // The range is under Position, and Color is named between the two, so the sentence says which field it means.
+  assert.match(page, /<Field label="Position" hint=\{`0 to \$\{highest\}`\}/);
+  assert.ok(workflowOf('create-role').steps.some((s) => /The \*\*Position\*\* field shows the range you may use\./.test(s.text)));
   // The form as pictured, with the fold closed; and the button each role has.
   const editor = SCREEN_INDEX.get('role-editor')!;
   assert.ok(editor.alt.includes(fold) && editor.caption.toLowerCase().includes(fold.toLowerCase()), editor.alt);
@@ -498,6 +507,13 @@ test('the manual says who reads the audit trail, who answers a Vantage access re
 
   const help = workflowOf('admin-sign-in-help').permissions;
   for (const role of holders(PLATFORM_ROLES, 'platform.accounts').held) assert.ok(namesRole(help, role), `helping with sign-in: ${role}`);
+  // Whoever helps with sign-in issues what the first chapter's reader signs in with. It names one of each, not several.
+  for (const id of ['first-sign-in', 'sign-in-link']) {
+    for (const role of ['Unit Manager', 'Vantage Administrator', 'Vantage Support']) assert.ok(workflowOf(id).permissions.includes(role), `${id}: ${role}`);
+  }
+  // A second step reached without the phone: the link under its field, by its words.
+  const lost = MANUAL.flatMap((c) => c.sections).flatMap((s) => s.table?.rows ?? []).find(([problem]) => problem === 'The device with your second factor is lost')!;
+  assert.ok(screenFile('pages/login/SignInForms.tsx').includes("'Use a recovery code'") && lost[2].includes('Use a recovery code'), lost[2]);
 });
 
 test('the manual gives the Vantage Administrator console to everyone who holds a Vantage role, as the menu does', () => {

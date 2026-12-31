@@ -137,7 +137,7 @@ export const MODULES: ManualChapter = {
             { text: 'In **Follow up on**, enter the date a reply is owed. Leave it blank if nothing is owed back.' },
             { text: 'Choose **Who can see it**: My unit shares it with every member of the unit you choose, and Only me keeps it to you. Then select **Start thread**.' },
           ],
-          result: 'The message **Thread started.** appears and the thread is listed. A thread with a follow-up date shows when the reply is owed. Every thread starts as Draft. Open it to record what you sent, which moves it to Sent, to bring in an email saved as an .eml file with **Import .eml**, or to move it to its next state.',
+          result: 'The message **Thread started.** appears and the thread is listed. A thread with a follow-up date shows when the reply is owed. A thread you start begins as Draft. Open it to record what you sent, which moves it to Sent, to bring in an email saved as an .eml file with **Import .eml**, or to move it to its next state.',
           mistakes: ['Putting several matters in one thread. Keep one thread for one conversation, so its state means something.'],
           troubleshooting: [
             { problem: 'Correspondence is not in the menu.', fix: 'Your Unit Instance has turned the Correspondence module off.' },

@@ -220,7 +220,7 @@ export const HELP: HelpSection[] = [
         id: 'ask',
         q: 'How do I ask someone about a record?',
         a: [
-          'Open the record and, in its discussion, choose Ask a question or Ask for review, then choose whom to ask. You can ask someone who already reads the record and belongs to its Unit Instance, or its Marine. Only the person asked answers, and you can withdraw it while it is open.',
+          'Open the record and, in its discussion, choose Ask a question or Ask for review, then choose whom to ask. On a document, turn on Extended view in its heading to show the discussion. You can ask someone who already reads the record and belongs to its Unit Instance, or its Marine. Only the person asked answers, and you can withdraw it while it is open.',
           'A question is answered in words. A review comes back Looks right, or Needs changes with what needs changing. Requests and answers stay on the record as they were said. Open ones are listed under Notifications → Asked of you / You asked.',
           'On a counseling, sharing it with the Marine is the review, so ask a question instead. On a duty, a review request goes only to someone who may decide it. A work document takes questions and review requests but no free comments, because its notes are its own sealed history.',
           'To name someone in a comment, press Name someone and choose them, or write @ and their username, or @ and their first and last name with no space, as in @PatReyes. They are told. At most 10 people in one message; Vantage says who was told, and which names matched nobody who reads the record.',

@@ -103,7 +103,7 @@ export const RECORDS: ManualChapter = {
             { text: 'To restore it, open **Records → Activities**, select **Filters**, and set the quality filter to **Recycle bin (30 days)**.' },
             { text: 'Select **Restore** on the entry.' },
           ],
-          result: 'A deleted entry leaves your lists and reports. A restored one comes back as it was, and the message **Restored.** confirms it.',
+          result: 'A deleted entry leaves your lists and reports. A restored one comes back as it was, and the message **Entry restored.** confirms it.',
           mistakes: ['Waiting to restore. After 30 days a deleted entry is gone for good.'],
           troubleshooting: [
             { problem: 'A deleted training, award or counseling is not in the recycle bin filter.', fix: 'Those are restored with **Undo** on the message that confirms the delete, so act on it at once.' },

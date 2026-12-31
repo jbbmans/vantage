@@ -119,7 +119,7 @@ export const ROLES: ManualChapter = {
             { text: 'Open **Administration → Roles**. The page lists the roles of the unit in view.' },
             { text: 'Select **New role**.', screen: 'role-editor' },
             { text: 'Enter a **Name**, and a **Description** that says who the role is for.' },
-            { text: 'Leave **Position and colour** closed unless the order of the roles is wrong. Open it to set the **Position**, which must be lower than your own highest role in the unit, or to choose a **Color**. The field shows the range of positions you may use.' },
+            { text: 'Leave **Position and colour** closed unless the order of the roles is wrong. Open it to set the **Position**, which must be lower than your own highest role in the unit, or to choose a **Color**. The **Position** field shows the range you may use.' },
             { text: 'Select a standard role after **Start from:** to begin with its permissions, then tick or clear each permission under its group.' },
             { text: 'Select **Save role**.' },
           ],

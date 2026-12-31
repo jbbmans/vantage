@@ -129,7 +129,14 @@ test('a step about what only the whole of a document shows says to turn on Exten
   for (const t of TUTORIALS) for (const s of t.steps) {
     if (s.anchor?.startsWith('case-diagnosis') || s.body.includes('Prepare a private draft from my work')) assert.match(s.body, /Extended view/, `${t.id} → "${s.title}"`);
   }
-  for (const id of ['case-diagnosis', 'claim']) assert.match(ALL_ANSWERS.find((a) => a.id === id)!.a.join(' '), /Extended view/, id);
+  for (const id of ['case-diagnosis', 'claim', 'ask']) assert.match(ALL_ANSWERS.find((a) => a.id === id)!.a.join(' '), /Extended view/, id);
+});
+
+test('what a tutorial promises holds for a reader who is not offered one of its steps', () => {
+  // The step on sign-in is left out where the CAC or the organization signs people in, and in the demo.
+  const started = TUTORIALS.find((t) => t.id === 'getting-started')!;
+  assert.ok(started.steps.some((s) => s.when?.ownCredentials && s.title === 'Protect your sign-in'));
+  assert.doesNotMatch(started.outcome, /sign-in/);
 });
 
 test('the Field guide answers a tutorial points to exist', () => {

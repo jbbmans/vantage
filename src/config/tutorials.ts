@@ -63,7 +63,7 @@ export const TUTORIALS: Tutorial[] = [
   {
     id: 'getting-started',
     title: 'Getting started',
-    outcome: 'You can see what needs you, log what you did, find any page or record, and protect your sign-in.',
+    outcome: 'You can see what needs you, log what you did, and find any page or record.',
     pages: ['/'],
     help: ['first-week', 'quick-log', 'notifications', 'passkey', 'mfa'],
     keywords: 'start begin first week new onboarding tour basics',

@@ -73,7 +73,7 @@ export const TROUBLESHOOTING: ManualChapter = {
           ['The account is locked', 'Too many failed attempts.', 'Ask your Unit Manager to unlock it in the Unit Manager console, or wait and try again later.'],
           ['The Common Access Card (CAC) is not recognized', 'The electronic data interchange personal identifier (EDIPI) on your account does not match the card, or the card is expired or revoked.', 'Ask your Unit Manager to check the EDIPI on your account (chapter 14).'],
           ['The authenticator code is refused', 'The device clock is wrong, or the code was used.', 'Set the device to set its time automatically, and enter the next code.'],
-          ['The device with your second factor is lost', 'Your second factor cannot be reached.', 'Enter one of your recovery codes at the second step. Without one, ask Vantage support to reset your second factor; they confirm who you are first.'],
+          ['The device with your second factor is lost', 'Your second factor cannot be reached.', 'Choose Use a recovery code at the second step and enter one of yours. Without one, ask Vantage support to reset your second factor; they confirm who you are first.'],
           ['The invitation link has expired', 'It works once, for seven days.', 'Ask the person who invited you for a new one.'],
         ],
       },

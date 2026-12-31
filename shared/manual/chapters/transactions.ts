@@ -128,7 +128,7 @@ export const TRANSACTIONS: ManualChapter = {
           steps: [
             { text: 'Open the document you hold. On one under a procedure, **Next step** is the first thing under the document’s heading: it says what to do, and its form is where you record it. **How to do this** under it says why, and when the step is done.' },
             { text: 'Select **Copy** beside the document number at the top of the document, look the document up in the system and do the step there, then return to the document.' },
-            { text: 'Fill in the step’s form and select its button. By the kind of step, that is **Record what you found**, **Record the decision**, **Record as prepared** or **Record as submitted**, **Record the check**, **Record the verification** or, for what the system shows, **Record it**.' },
+            { text: 'Fill in the step’s form and select its button. By the kind of step, that is **Record what you found**, **Record the decision**, **Record as prepared** or **Record as submitted**, **Record the check**, **Record the verification** or, for what the system shows, **Record it**. The last step has **Resolve**, which closes the document.' },
             { text: 'A calculation step works its figure out from the document, such as with **Calculate the open residual**. To check yourself, enter **Your figure first** before you select it.' },
             { text: 'A document with no procedure has the form **What did you do?** instead. Write what you did under **What happened**. An entry on your own record is made with it unless you clear **Also add this to my own record**. If the work is finished and **This closes it out** is offered, tick it. Then select **Record what you did**.' },
           ],
