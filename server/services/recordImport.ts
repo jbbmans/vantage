@@ -9,7 +9,7 @@ import { isCardUsername } from '../lib/people.ts';
 import { zonedDateOf } from '../lib/clock.ts';
 import { zoneOf } from '../lib/zone.ts';
 import { sha256 } from '../lib/crypto.ts';
-import { readZip, ZipError } from '../lib/zip.ts';
+import { listZip, readZip, ZipError } from '../lib/zip.ts';
 import { readWorkbook, WorkbookError } from '../lib/workbook.ts';
 import { orgOfUnit, scopeFor, type Scope } from '../authz/scope.ts';
 import { canEdit, canPlace, canPlaceOwnDuty, readsUnfinalized, unfinalized, type RecordRow } from '../authz/records.ts';
@@ -156,7 +156,11 @@ function detect(content: Buffer): { kind: SourceKind; json?: Row; files?: Map<st
   if (backup) throw badRequest(backup, { code: 'infrastructure_file' });
   if (content[0] === 0x50 && content[1] === 0x4b) {
     let files: Map<string, Buffer>;
-    try { files = readZip(content, { maxEntries: 10_000, maxEntryBytes: 64 * 1024 * 1024, maxTotalBytes: 192 * 1024 * 1024 }); }
+    // A refusal names the file as the person knows it: a workbook where its directory lists one, and a ZIP otherwise,
+    // which is not saved again from Excel.
+    let book = false;
+    try { book = listZip(content).includes('xl/workbook.xml'); } catch { /* a directory that cannot be read names nothing */ }
+    try { files = readZip(content, { maxEntries: 10_000, maxEntryBytes: 64 * 1024 * 1024, maxTotalBytes: 192 * 1024 * 1024, ...(book ? {} : { file: { name: 'ZIP', again: 'Get the file again and upload that.' } }) }); }
     catch (e) { if (e instanceof ZipError) throw badRequest(e.message); throw e; }
     if (files.has('xl/workbook.xml')) return { kind: 'xlsx' };
     const doc = files.get('vantage-export.json') ?? files.get('record.json');

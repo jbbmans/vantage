@@ -52,7 +52,11 @@ export function listZip(buf: Buffer): string[] {
   return names;
 }
 
-export interface ZipLimits { maxEntries?: number; maxEntryBytes?: number; maxTotalBytes?: number }
+export interface ZipLimits {
+  maxEntries?: number; maxEntryBytes?: number; maxTotalBytes?: number;
+  /** What the person calls the file they chose, and what to do with one that arrived damaged. A workbook unless said. */
+  file?: { name: string; again: string };
+}
 
 export class ZipError extends Error {
   constructor(message: string) { super(message); this.name = 'ZipError'; }
@@ -63,16 +67,20 @@ export function readZip(buf: Buffer, limits: ZipLimits = {}): Map<string, Buffer
   const maxEntryBytes = limits.maxEntryBytes ?? 64 * 1024 * 1024;
   const maxTotalBytes = limits.maxTotalBytes ?? 128 * 1024 * 1024;
   const out = new Map<string, Buffer>();
+  // A refusal names the file as the person knows it: a personal export is no workbook, and is not saved again from Excel.
+  const it = limits.file?.name ?? 'workbook';
+  const again = limits.file ? ` ${limits.file.again}` : '';
+  const resave = limits.file ? again : ' Save it again from Excel and upload that.';
 
   const endIdx = buf.lastIndexOf(Buffer.from([0x50, 0x4b, 0x05, 0x06]));
-  if (endIdx < 0 || endIdx + 22 > buf.length) throw new ZipError('This is not a readable workbook. The archive has no directory.');
+  if (endIdx < 0 || endIdx + 22 > buf.length) throw new ZipError(`This is not a readable ${it}. The archive has no directory.${again}`);
   const count = buf.readUInt16LE(endIdx + 10);
-  if (count > maxEntries) throw new ZipError(`This workbook holds ${count} parts, more than the ${maxEntries} we will open.`);
+  if (count > maxEntries) throw new ZipError(`This ${it} holds ${count} parts, more than the ${maxEntries} we will open.`);
 
   let p = buf.readUInt32LE(endIdx + 16);
   let total = 0;
   for (let i = 0; i < count; i += 1) {
-    if (p + 46 > buf.length || buf.readUInt32LE(p) !== 0x02014b50) throw new ZipError('This workbook is damaged. Its directory does not line up.');
+    if (p + 46 > buf.length || buf.readUInt32LE(p) !== 0x02014b50) throw new ZipError(`This ${it} is damaged. Its directory does not line up.${again}`);
     const flags = buf.readUInt16LE(p + 8);
     const method = buf.readUInt16LE(p + 10);
     const checksum = buf.readUInt32LE(p + 16);
@@ -85,19 +93,19 @@ export function readZip(buf: Buffer, limits: ZipLimits = {}): Map<string, Buffer
     const name = buf.subarray(p + 46, p + 46 + nameLen).toString('utf8');
     p += 46 + nameLen + extraLen + commentLen;
 
-    if (flags & 0x1) throw new ZipError('This workbook is password protected. Remove the protection and upload it again.');
+    if (flags & 0x1) throw new ZipError(`This ${it} is password protected. Remove the protection and upload it again.`);
     // The sizes in the directory are the file's own claim. They refuse an honest oversized part early, but the
     // budget below is charged with what each part really expands to, so a file that understates its sizes
     // cannot expand past the limit.
-    if (uncompressed > maxEntryBytes) throw new ZipError(`One part of this workbook expands to ${uncompressed} bytes, past the limit we will read.`);
+    if (uncompressed > maxEntryBytes) throw new ZipError(`One part of this ${it} expands to ${uncompressed} bytes, past the limit we will read.`);
     // A way out is a ".." segment or a rooted path; two dots inside a name ("proof..pdf") are only a name.
-    if (name.split(/[\\/]/).includes('..') || /^[\\/]/.test(name)) throw new ZipError(`This workbook contains an unsafe part name: ${name}`);
+    if (name.split(/[\\/]/).includes('..') || /^[\\/]/.test(name)) throw new ZipError(`This ${it} contains an unsafe part name: ${name}`);
 
-    if (localOffset + 30 > buf.length || buf.readUInt32LE(localOffset) !== 0x04034b50) throw new ZipError('This workbook is damaged. A part header is missing.');
+    if (localOffset + 30 > buf.length || buf.readUInt32LE(localOffset) !== 0x04034b50) throw new ZipError(`This ${it} is damaged. A part header is missing.${again}`);
     const localNameLen = buf.readUInt16LE(localOffset + 26);
     const localExtraLen = buf.readUInt16LE(localOffset + 28);
     const start = localOffset + 30 + localNameLen + localExtraLen;
-    if (start + compressed > buf.length) throw new ZipError('This workbook is damaged. A part runs past the end of the file.');
+    if (start + compressed > buf.length) throw new ZipError(`This ${it} is damaged. A part runs past the end of the file.${again}`);
     const body = buf.subarray(start, start + compressed);
     const budget = Math.min(maxEntryBytes, maxTotalBytes - total);
     let data: Buffer;
@@ -105,14 +113,14 @@ export function readZip(buf: Buffer, limits: ZipLimits = {}): Map<string, Buffer
     else if (method === 8) {
       try { data = inflateRawSync(body, { maxOutputLength: Math.max(budget, 1) }); }
       catch (e) {
-        if ((e as { code?: string }).code === 'ERR_BUFFER_TOO_LARGE') throw new ZipError('This workbook expands past the size limit we will read.');
-        throw new ZipError(`This workbook could not be read. The part "${name}" did not decompress.`);
+        if ((e as { code?: string }).code === 'ERR_BUFFER_TOO_LARGE') throw new ZipError(`This ${it} expands past the size limit we will read.`);
+        throw new ZipError(`This ${it} could not be read. The part "${name}" did not decompress.${again}`);
       }
-    } else throw new ZipError(`This workbook uses a compression method we do not read (${method}).`);
-    if (data.length > budget) throw new ZipError('This workbook expands past the size limit we will read.');
+    } else throw new ZipError(`This ${it} uses a compression method we do not read (${method}).`);
+    if (data.length > budget) throw new ZipError(`This ${it} expands past the size limit we will read.`);
     // The directory holds each part's CRC-32. Damage can leave a part that still decompresses, to fewer rows or other
     // text: without this it would be read as if it were whole. A part that does not match is refused, never read in part.
-    if ((crc32(data) >>> 0) !== checksum) throw new ZipError(`This workbook is damaged. The part "${name}" does not match its checksum. Save it again from Excel and upload that.`);
+    if ((crc32(data) >>> 0) !== checksum) throw new ZipError(`This ${it} is damaged. The part "${name}" does not match its checksum.${resave}`);
     total += data.length;
     out.set(name, data);
   }

@@ -1259,3 +1259,35 @@ test('a workbook or CSV round trip keeps who wrote a record and what is financia
   assert.equal(stagedCounsel.body.rows[0].author, leaderLabel, JSON.stringify(stagedCounsel.body.rows[0]));
 });
 
+
+test('a personal export that arrived damaged is called what it is, with what to do about it, and a damaged workbook still reads as one', async () => {
+  const zip = await app.call('GET', '/api/me/export?format=zip', { token: marine.token, binary: true });
+  assert.equal(zip.status, 200);
+  const whole = zip.buffer!;
+  const part = listZip(whole)[0];
+  assert.ok(part, 'the export holds files');
+  // A download cut short, and one with a byte changed on the way. Both were refused in a workbook's words: "This is
+  // not a readable workbook", "Save it again from Excel and upload that."
+  const short = await upload(marine.token, whole.subarray(0, whole.length - 200), 'vantage-mercer.zip', 'application/zip');
+  assert.equal(short.status, 400);
+  assert.equal(short.body.error, 'This is not a readable ZIP. The archive has no directory. Get the file again and upload that.');
+  const changed = Buffer.from(whole);
+  changed[30 + Buffer.byteLength(part) + 4] ^= 0xff;
+  const damaged = await upload(marine.token, changed, 'vantage-mercer.zip', 'application/zip');
+  assert.equal(damaged.status, 400);
+  assert.match(damaged.body.error, /^This ZIP (is damaged|could not be read)\. /);
+  assert.match(damaged.body.error, / Get the file again and upload that\.$/);
+  assert.doesNotMatch(damaged.body.error, /workbook|Excel/i);
+
+  // A workbook keeps its own words, read as one or chosen here.
+  assert.throws(() => readZip(whole.subarray(0, whole.length - 200)), /^ZipError: This is not a readable workbook\. The archive has no directory\.$/);
+  assert.throws(() => readZip(changed), /workbook/);
+  const book = Buffer.from(writeWorkbook([{ name: 'Awards', rows: [['Award', 'Date'], ['Navy and Marine Corps Achievement Medal', '2026-11-03']] }]));
+  const sheet = listZip(book).find((name) => name.startsWith('xl/worksheets/'))!;
+  const at = book.indexOf(Buffer.from(sheet)) + Buffer.byteLength(sheet) + 6;
+  book[at] ^= 0xff;
+  const badBook = await upload(marine.token, book, 'awards.xlsx');
+  assert.equal(badBook.status, 400);
+  assert.match(badBook.body.error, /^This workbook (is damaged|could not be read)\. /, badBook.body.error);
+  assert.doesNotMatch(badBook.body.error, /ZIP/);
+});
