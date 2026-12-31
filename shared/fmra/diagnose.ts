@@ -203,7 +203,7 @@ export function diagnose(input: BalanceInput): DiagnosisResult {
   return {
     ok: true,
     observed: observedText(input, travel),
-    meaning: meaningText(findings, anomalies, complete),
+    meaning: meaningText(findings, anomalies, complete, figures.some((v) => shown(v)), error !== null),
     findings, anomalies, complete, causes,
     research: dedupe(research), roles: [...roles], next: dedupe(next), verification: dedupe(verification),
     evidence, error,
@@ -228,8 +228,12 @@ function observedText(i: BalanceInput, travel: boolean) {
   return `The record shows ${parts.join(', ')}${method}.`;
 }
 
-function meaningText(findings: Finding[], anomalies: Anomaly[], complete: boolean) {
+function meaningText(findings: Finding[], anomalies: Anomaly[], complete: boolean, anyShown: boolean, labelled: boolean) {
   if (complete) return 'Every phase shown is covered by the next one: nothing is open between commitment and payment in these figures.';
+  if (!findings.length && !anomalies.length) {
+    if (anyShown) return 'Nothing is posted in any phase shown: every figure read is zero, so there is no balance to compare.';
+    return labelled ? 'No figures are shown, so nothing is compared: the reading rests on the report’s error label alone.' : 'No figures are shown, so nothing is compared.';
+  }
   const bits = findings.map((f) => `${f.abbr} ${f.pattern === 'full' ? '(full)' : '(partial)'}, ${formatCents(f.residualCents)} open: ${f.whatIsOpen.charAt(0).toLowerCase()}${f.whatIsOpen.slice(1).replace(/\.$/, '')}`);
   const odd = anomalies.map((a) => `${a.title.toLowerCase()}, an abnormal pattern that needs research`);
   return [...bits, ...odd].join('; ') + '.';

@@ -134,6 +134,45 @@ test('a blank or a dash is unknown, never zero, and the figures it would need ar
   assert.ok(section(d, 'calculations').some((s) => s.label === 'known_fact' && s.text === 'Commitment: $100.00.' && /balances\.csv, row 2, column “Commitment”/.test(String(s.from))), 'a fact says where it came from');
 });
 
+test('figures that are all zero, cover each other or hold a credit are said as they are, never as an empty sentence or as missing', () => {
+  const sheetOf = (c: string, o: string, d: string, p: string): DiagnosisInput => ({
+    item: item({ title: 'Balance row', reference: 'OB-9', filename: 'balances.csv', source_row: 9 }),
+    sheet: [{ field: 'commitment', column: 'Commitment', value: c }, { field: 'obligation', column: 'Obligation', value: o }, { field: 'delivered', column: 'Delivered', value: d }, { field: 'paid', column: 'Paid', value: p }],
+    events: [], procedure: null, today: '2026-11-02',
+  });
+  const whole = (d: CaseDiagnosis) => all(d).map((s) => `${s.text} ${s.detail || ''}`);
+  const issueUnknown = (d: CaseDiagnosis) => section(d, 'issue_type').find((s) => s.label === 'unknown' && s.text === 'The issue type.')?.detail;
+  const figuresMissing = (d: CaseDiagnosis) => section(d, 'missing_information').some((s) => s.text.startsWith('The lifecycle figures:'));
+
+  // Every figure read as zero on a document that follows the UDOU procedure, as after an award was recouped.
+  const seen = (field: string) => ev('observation', { field, source: 'user', amount_cents: 0 });
+  const zero = diagnoseCase({
+    item: item(), procedure: PROCEDURES.udou_research, today: '2026-11-02',
+    events: [ev('procedure_applied', { procedure: 'udou_research', version: PROCEDURES.udou_research.version }), seen('commitment_amount'), seen('obligation_amount'), seen('delivered_amount'), seen('paid_amount')],
+  });
+  for (const line of whole(zero)) assert.doesNotMatch(line, /show \.|show\s*$/, line);
+  assert.ok(section(zero, 'issue_type').some((s) => s.label === 'derived_value' && s.text === 'The figures show nothing posted: every figure read is zero.'), texts(section(zero, 'issue_type')));
+  assert.ok(section(zero, 'issue_type').some((s) => s.detail === 'The document follows the UDOU procedure, but the figures show nothing posted.'), texts(section(zero, 'issue_type')));
+
+  // A row whose phases cover each other names no issue, and its figures are on the case.
+  const covered = diagnoseCase(sheetOf('100.00', '100.00', '100.00', '100.00'));
+  assert.equal(covered.issue.key, null);
+  assert.equal(issueUnknown(covered), 'Nothing on the document names an error the reference knows, and the figures show nothing open.');
+  assert.equal(figuresMissing(covered), false, 'figures that are recorded are not asked for');
+
+  // A credit: the four figures are facts, and they are not compared.
+  const credit = diagnoseCase(sheetOf('100.00', '100.00', '100.00', '-50.00'));
+  assert.ok(section(credit, 'calculations').some((s) => s.label === 'known_fact' && s.text === 'Paid: \u2212$50.00.'), texts(section(credit, 'calculations')));
+  assert.equal(issueUnknown(credit), 'Nothing on the document names an error the reference knows, and the figures are not compared: Paid is a credit.');
+  assert.equal(figuresMissing(credit), false, 'figures that are recorded are not asked for');
+  assert.ok(section(credit, 'missing_information').some((s) => s.label === 'unknown' && s.text === 'How the phases compare.' && s.detail === 'Paid is a credit (\u2212$50.00). The reference compares what is posted in each phase, so nothing is worked out from these figures.'), texts(section(credit, 'missing_information')));
+
+  // Nothing recorded at all is still said to be so.
+  const none = diagnoseCase(sheetOf('-', '-', '', ''));
+  assert.equal(issueUnknown(none), 'Nothing on the document names an error the reference knows, and no lifecycle figures are recorded.');
+  assert.equal(figuresMissing(none), true);
+});
+
 test('a cell that holds something nobody can read is said to be unread, not a figure the sheet does not show', () => {
   const at = item({ title: 'Undelivered order', reference: 'OB-2', filename: 'balances.csv', source_row: 3 });
   const sheet: DiagnosisInput['sheet'] = [

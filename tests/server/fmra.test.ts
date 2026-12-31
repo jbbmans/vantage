@@ -206,6 +206,17 @@ test('the reading of the figures is one sentence with one full stop', () => {
   assert.ok(two.ok);
   if (!two.ok) return;
   assert.ok(!/\.\.|\.;/.test(two.meaning), two.meaning);
+  // Figures that show nothing, and an error label with no figures, still get a sentence.
+  const zero = diagnose({ commitment: 0, obligation: 0, delivered: 0, paid: 0 });
+  const partlyRead = diagnose({ commitment: 0, obligation: null, delivered: null, paid: null });
+  const labelOnly = diagnose({ commitment: null, obligation: null, delivered: null, paid: null, error: { kind: 'umt', key: 'no_matching_record' } });
+  const unknownLabel = diagnose({ commitment: null, obligation: null, delivered: null, paid: null, error: { kind: 'umt', key: 'not_a_label' } });
+  assert.ok(zero.ok && partlyRead.ok && labelOnly.ok && unknownLabel.ok);
+  if (!zero.ok || !partlyRead.ok || !labelOnly.ok || !unknownLabel.ok) return;
+  assert.equal(zero.meaning, 'Nothing is posted in any phase shown: every figure read is zero, so there is no balance to compare.');
+  assert.equal(partlyRead.meaning, zero.meaning);
+  assert.equal(labelOnly.meaning, 'No figures are shown, so nothing is compared: the reading rests on the report’s error label alone.');
+  assert.equal(unknownLabel.meaning, 'No figures are shown, so nothing is compared.');
 });
 
 test('an open commitment and an unliquidated obligation are two stages: UDOU, DOU and OTO are ULOs, and an OCMT never is', () => {
