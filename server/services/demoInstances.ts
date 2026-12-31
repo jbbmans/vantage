@@ -7,7 +7,7 @@ import { notify } from './notifications.ts';
 import { addMember, ownerRoleId, removeMember } from './org.ts';
 import { createOrganization, getOrg, setOrgStatus } from './organizations.ts';
 import { invalidateUserSessions } from '../auth/sessions.ts';
-import { zonedDateOf } from '../lib/clock.ts';
+import { zonedDateOf, zonedDay, zonedDayBounds } from '../lib/clock.ts';
 import { hashPassword } from '../lib/crypto.ts';
 import { badRequest, conflict, notFound } from '../lib/errors.ts';
 import { newId, now } from '../lib/ids.ts';
@@ -279,21 +279,29 @@ export function freshDemoCopy(ctx: AppContext, actor: SessionUser, orgId: string
   return viewOf(ctx, fresh);
 }
 
-/** What has happened in a demonstration instance over the last 14 days, as counts: nothing anyone wrote. */
+/**
+ * What has happened in a demonstration instance over the last 14 days, as counts: nothing anyone wrote. A day is the
+ * deployment's calendar day, as in the consoles' other day-by-day counts (ADR-0054), so an evening's work is not shown
+ * under the next day's date. A person's sign-ins count from when they were added until their access ended, as the
+ * People list reads their last one: an account that was there before keeps its earlier sign-ins to itself.
+ */
 export function demoActivity(ctx: AppContext, orgId: string): DemoActivity {
   liveInstance(ctx, orgId);
-  const since = new Date(Date.now() - 13 * DAY).toISOString().slice(0, 10);
   const signIns = AUDIT_ACTION_FAMILIES.sign_in;
-  const actions = new Map((ctx.db.prepare('SELECT substr(at, 1, 10) AS day, COUNT(*) AS n FROM audit_log WHERE org_id = ? AND at >= ? GROUP BY day')
-    .all(orgId, since) as Array<{ day: string; n: number }>).map((r) => [r.day, r.n]));
-  const ins = new Map((ctx.db.prepare(`SELECT substr(l.at, 1, 10) AS day, COUNT(*) AS n FROM audit_log l
-      WHERE l.at >= ? AND l.action IN (${signIns.map(() => '?').join(',')})
-        AND l.actor_id IN (SELECT user_id FROM demo_people WHERE org_id = ? AND kind = 'added') GROUP BY day`)
-    .all(since, ...signIns, orgId) as Array<{ day: string; n: number }>).map((r) => [r.day, r.n]));
+  const actionsIn = ctx.db.prepare('SELECT COUNT(*) AS n FROM audit_log WHERE org_id = ? AND at >= ? AND at <= ?');
+  const signInsIn = ctx.db.prepare(`SELECT COUNT(*) AS n FROM audit_log l
+      JOIN demo_people p ON p.user_id = l.actor_id AND p.org_id = ? AND p.kind = 'added'
+     WHERE l.at >= ? AND l.at <= ? AND l.action IN (${signIns.map(() => '?').join(',')})
+       AND l.at >= p.added_at AND (p.ended_at IS NULL OR l.at <= p.ended_at)`);
   const days: DemoActivity['days'] = [];
   for (let i = 13; i >= 0; i -= 1) {
-    const day = new Date(Date.now() - i * DAY).toISOString().slice(0, 10);
-    days.push({ day, actions: actions.get(day) ?? 0, signIns: ins.get(day) ?? 0 });
+    const day = zonedDay(ctx.config.timezone, -i);
+    const [from, to] = zonedDayBounds(ctx.config.timezone, day, day);
+    days.push({
+      day,
+      actions: (actionsIn.get(orgId, from, to) as { n: number }).n,
+      signIns: (signInsIn.get(orgId, from, to, ...signIns) as { n: number }).n,
+    });
   }
   return { orgId, days };
 }

@@ -1,10 +1,10 @@
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { startApp, type TestApp, PASSWORD } from './helpers.ts';
-import { zonedDateOf } from '../../server/lib/clock.ts';
+import { zonedDateOf, zonedDay, zonedDayBounds } from '../../server/lib/clock.ts';
 import { endExpiredDemoAccess } from '../../server/services/demoInstances.ts';
 import { addMember, ownerRoleId } from '../../server/services/org.ts';
-import type { DemoInstance, DemoPeopleAdded } from '../../shared/demoInstances.ts';
+import type { DemoActivity, DemoInstance, DemoPeopleAdded } from '../../shared/demoInstances.ts';
 
 /**
  * Demonstration instances (ADR-0076): a Unit Instance of invented people, work and records; ordinary accounts a Vantage
@@ -244,7 +244,7 @@ test('activity is counts of actions and sign-ins, day by day, and nothing anyone
   assert.equal(r.status, 200);
   assert.equal(r.body.days.length, 14);
   const today = r.body.days.at(-1);
-  assert.equal(today.day, new Date().toISOString().slice(0, 10));
+  assert.equal(today.day, zonedDay(app.ctx.config.timezone), 'today on the deployment’s calendar');
   assert.ok(today.actions > 0 && today.signIns >= 1, JSON.stringify(today));
   assert.deepEqual(Object.keys(today).sort(), ['actions', 'day', 'signIns']);
   assert.equal((await get(admin.token, '/api/platform/demo-instances/G8/activity')).status, 404);
@@ -307,4 +307,33 @@ test('access that runs out on its date tells its person once, with the day it wa
   assert.deepEqual(told().map((n) => [n.kind, n.org_id, n.message]), [['unit', demo.orgId, `It was given until ${zonedDateOf('Pacific/Honolulu', until)}. Your account stays yours.`]]);
   assert.equal(endExpiredDemoAccess(app.ctx), 0);
   assert.equal(told().length, 1, 'once');
+});
+
+test('activity counts a day as the deployment’s calendar has it, and a person’s sign-ins only while they had access', async () => {
+  const zone = app.ctx.config.timezone;
+  const r = await addPeople(admin.token, demo.orgId, { people: [person('Ava', 'Evening', 'ava.evening@example.mil'), person('Ben', 'Left', 'ben.left@example.mil')], access: 'member' });
+  assert.equal(r.status, 201, JSON.stringify(r.body));
+  const [ava, ben] = (r.body as DemoPeopleAdded).added;
+  const ago = (days: number) => new Date(Date.now() - days * 86_400_000).toISOString();
+  app.ctx.db.prepare('UPDATE demo_people SET added_at = ? WHERE user_id IN (?, ?)').run(ago(5), ava.userId, ben.userId);
+  app.ctx.db.prepare('UPDATE demo_people SET ended_at = ? WHERE user_id = ?').run(ago(2), ben.userId);
+  const activity = async () => {
+    const res = await get(admin.token, `/api/platform/demo-instances/${demo.orgId}/activity`);
+    assert.equal(res.status, 200, JSON.stringify(res.body));
+    return new Map((res.body as DemoActivity).days.map((d) => [d.day, d]));
+  };
+  const before = await activity();
+  // The last moment of yesterday on the deployment's calendar: west of Greenwich, already today's date in UTC.
+  const yesterday = zonedDay(zone, -1);
+  const lateYesterday = zonedDayBounds(zone, yesterday, yesterday)[1];
+  const signIn = app.ctx.db.prepare("INSERT INTO audit_log (id, actor_id, action, at, entry_hash, category) VALUES (?, ?, 'login', ?, 'x', 'user')");
+  signIn.run('activity-late', ava.userId, lateYesterday);
+  signIn.run('activity-early', ava.userId, ago(6)); // before she was added: her account's own business
+  signIn.run('activity-after', ben.userId, ago(1)); // after his access ended
+  app.ctx.db.prepare("INSERT INTO audit_log (id, actor_id, action, org_id, at, entry_hash, category) VALUES ('activity-done', ?, 'create', ?, ?, 'x', 'user')").run(ava.userId, demo.orgId, lateYesterday);
+  const after = await activity();
+  assert.deepEqual([...after.keys()], Array.from({ length: 14 }, (_, i) => zonedDay(zone, i - 13)), 'the last 14 days of the deployment’s calendar, oldest first');
+  const gained = [...after.values()].map((d) => [d.day, d.signIns - (before.get(d.day)?.signIns ?? 0)] as const).filter(([, n]) => n !== 0);
+  assert.deepEqual(gained, [[yesterday, 1]], 'one sign-in, on the day it was made here');
+  assert.equal(after.get(yesterday)!.actions - before.get(yesterday)!.actions, 1, 'and what was done late that day counts in it too');
 });
