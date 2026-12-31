@@ -81,21 +81,23 @@ function decodeBuffer(bytes: Buffer, charset: string | undefined): string {
   catch { return bytes.toString('utf8'); }
 }
 
-function decodeBody(raw: string, encoding: string | undefined, charset: string | undefined): string {
+/** A part's own bytes, whatever they were encoded in to travel. */
+function bytesOf(raw: string, encoding: string | undefined): Buffer {
   const kind = (encoding || '7bit').trim().toLowerCase();
-  if (kind === 'base64') return decodeBuffer(Buffer.from(raw.replace(/\s+/g, ''), 'base64'), charset);
+  if (kind === 'base64') return Buffer.from(raw.replace(/\s+/g, ''), 'base64');
   if (kind === 'quoted-printable') {
     const unfolded = raw.replace(/=\r?\n/g, '');
-    const bytes: number[] = [];
+    const bytes = Buffer.allocUnsafe(unfolded.length);
+    let length = 0;
     for (let i = 0; i < unfolded.length; i += 1) {
       if (unfolded[i] === '=' && /^[0-9a-fA-F]{2}$/.test(unfolded.slice(i + 1, i + 3))) {
-        bytes.push(parseInt(unfolded.slice(i + 1, i + 3), 16));
+        bytes[length++] = parseInt(unfolded.slice(i + 1, i + 3), 16);
         i += 2;
-      } else bytes.push(unfolded.charCodeAt(i) & 0xff);
+      } else bytes[length++] = unfolded.charCodeAt(i) & 0xff;
     }
-    return decodeBuffer(Buffer.from(bytes), charset);
+    return bytes.subarray(0, length);
   }
-  return decodeBuffer(Buffer.from(raw, 'binary'), charset);
+  return Buffer.from(raw, 'binary');
 }
 
 export function parseAddresses(value: string | undefined): EmlAddress[] {
@@ -130,12 +132,34 @@ const paramOf = (header: string | undefined, key: string): string | undefined =>
   return m ? (m[2] ?? m[3]) : undefined;
 };
 
+/**
+ * A file's name as its sender gave it: in words, by the bytes of its letters (name*=UTF-8''R%C3%A9sum%C3%A9), or cut into
+ * numbered pieces (name*0=…; name*1=…). Long names and names with accents are sent in the last two ways (RFC 2231).
+ */
+function fileNameOf(header: string | undefined, key: string): string | undefined {
+  const pieces = [...(header || '').matchAll(new RegExp(`[;\\s]${key}\\*(\\d{0,3})(\\*?)\\s*=\\s*(?:"([^"]*)"|([^;\\s]+))`, 'gi'))]
+    .map(([, at, bytes, quoted, bare]) => ({ at: Number(at), byBytes: !at || Boolean(bytes), value: quoted ?? bare }))
+    .sort((a, b) => a.at - b.at);
+  if (!pieces.length) return decodeWords(paramOf(header, key) || '') || undefined;
+  let charset: string | undefined;
+  return decodeBuffer(Buffer.concat(pieces.map(({ byBytes, value }, i) => {
+    if (!byBytes) return Buffer.from(value);
+    const [stated, name] = (i === 0 && /^([^']*)'[^']*'/.exec(value)) || ['', undefined];
+    charset = name || charset;
+    return Buffer.from(value.slice(stated.length).replace(/%([0-9a-f]{2})/gi, (_m, hex: string) => String.fromCharCode(parseInt(hex, 16))), 'binary');
+  })), charset);
+}
+
 interface Part { headers: Map<string, string[]>; body: string }
 
+/** What stands between a message's boundaries, up to the closing one, or to the end of a message cut off before it. Spaces may follow a boundary. */
 function splitParts(body: string, boundary: string): string[] {
   const marker = `--${boundary}`;
-  const chunks = body.split(new RegExp(`(?:\\r?\\n)?${marker.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(--)?(?:\\r?\\n|$)`));
-  return chunks.slice(1, -1).filter((c) => c !== undefined && c !== '--');
+  const [, ...rest] = body.split(new RegExp(`(?:\\r?\\n)?${marker.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(--)?[ \\t]*(?:\\r?\\n|$)`));
+  // Each boundary leaves two: whether it was the closing one, and what follows it.
+  const parts: string[] = [];
+  for (let i = 0; i < rest.length && rest[i] !== '--'; i += 2) parts.push(rest[i + 1]);
+  return parts;
 }
 
 function walk(part: Part, out: { text: string[]; html: string[]; attachments: EmlAttachment[] }, depth = 0) {
@@ -157,22 +181,21 @@ function walk(part: Part, out: { text: string[]; html: string[]; attachments: Em
     return;
   }
 
-  const filename = paramOf(disposition, 'filename') || paramOf(contentType, 'name');
-  if (/attachment/i.test(disposition) || (filename && !mime.startsWith('text/'))) {
-    const raw = Buffer.from(part.body.replace(/\s+/g, ''), (encoding || '').toLowerCase() === 'base64' ? 'base64' : 'binary');
-    out.attachments.push({
-      filename: decodeWords(filename || 'attachment').slice(0, 255),
-      contentType: mime.slice(0, 120),
-      sizeBytes: raw.length,
-      sha256: createHash('sha256').update(raw).digest('hex'),
-    });
+  const bytes = bytesOf(part.body, encoding);
+  if ((mime === 'text/html' || mime === 'text/plain') && !/attachment/i.test(disposition)) {
+    out[mime === 'text/html' ? 'html' : 'text'].push(decodeBuffer(bytes, paramOf(contentType, 'charset')));
     return;
   }
-
-  const charset = paramOf(contentType, 'charset');
-  const decoded = decodeBody(part.body, encoding, charset);
-  if (mime === 'text/html') out.html.push(decoded);
-  else if (mime.startsWith('text/')) out.text.push(decoded);
+  // Whatever else it carries is named beside its words: a file, or what a mail program reads for itself (a meeting
+  // request). An image that has no name is a part of the page it stands in.
+  const filename = fileNameOf(disposition, 'filename') || fileNameOf(contentType, 'name');
+  if (!filename && mime.startsWith('image/') && !/attachment/i.test(disposition)) return;
+  out.attachments.push({
+    filename: (filename || 'attachment').slice(0, 255),
+    contentType: mime.slice(0, 120),
+    sizeBytes: bytes.length,
+    sha256: createHash('sha256').update(bytes).digest('hex'),
+  });
 }
 
 export function parseEml(buffer: Buffer, limits: { maxBytes?: number } = {}): ParsedEmail {

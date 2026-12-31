@@ -5,8 +5,13 @@ const ALLOWED_TAGS = new Set([
   'table', 'thead', 'tbody', 'tfoot', 'tr', 'td', 'th', 'caption', 'colgroup', 'col',
 ]);
 
-/** Everything inside these is content, not markup, and is dropped whole. */
-const VOID_CONTENT_TAGS = new Set(['script', 'style', 'iframe', 'object', 'embed', 'template', 'noscript', 'svg', 'math', 'title', 'head', 'link', 'meta', 'base', 'form', 'input', 'button', 'select', 'textarea']);
+/**
+ * Everything inside these is content, not markup, and is dropped whole. A tag that holds nothing and is never closed (meta,
+ * link, base, input, embed) is not among them: only the tag goes, or the rest of the message would go with it. Nor is a
+ * head, which need not be closed and holds what is dropped by itself.
+ */
+const VOID_CONTENT_TAGS = new Set(['script', 'style', 'iframe', 'object', 'template', 'noscript', 'svg', 'math', 'title', 'form', 'button', 'select', 'textarea']);
+const ACTIVE_TAGS = new Set(['script', 'iframe', 'object', 'embed', 'form']);
 
 const SELF_CLOSING = new Set(['br', 'hr', 'col']);
 
@@ -37,6 +42,33 @@ function parseAttributes(raw: string): Array<[string, string]> {
   return out;
 }
 
+/** A "<" that no name, "/", "!" or "?" follows starts no tag: it is a character of the text, as in "3 < 5". */
+const startsTag = (source: string, lt: number) => /[a-zA-Z/!?]/.test(source.charAt(lt + 1));
+
+/**
+ * Finds where a tag ends in one message: a ">" inside a quoted value belongs to the value. Where another tag starts first,
+ * the quotes are not what they seem and the first ">" ends it. Looking past the first ">" is rationed for the message as
+ * a whole, so one made to be slow costs no more than a plain one.
+ */
+function tagEnds(source: string): (from: number) => number {
+  let ration = 100_000;
+  return (from) => {
+    const first = source.indexOf('>', from);
+    let quote = '';
+    let before = '';
+    for (let i = from; first !== -1 && i < source.length; i += 1) {
+      if (i > first && (ration -= 1) < 0) return first;
+      const ch = source[i];
+      if (quote) { if (ch === quote) quote = ''; continue; }
+      if (ch === '>') return i;
+      if (ch === '<') return first;
+      if (before === '=' && (ch === '"' || ch === "'")) quote = ch;
+      if (ch !== ' ' && ch !== '\n' && ch !== '\r' && ch !== '\t') before = ch;
+    }
+    return first;
+  };
+}
+
 export function sanitizeEmailHtml(input: string, limits: { maxBytes?: number } = {}): SanitizeResult {
   const maxBytes = limits.maxBytes ?? 512 * 1024;
   const source = String(input || '').slice(0, maxBytes);
@@ -48,12 +80,14 @@ export function sanitizeEmailHtml(input: string, limits: { maxBytes?: number } =
   // the void-content search reads: made once, not once per tag (which made a long message quadratic).
   const depth = new Map<string, number>();
   const lower = source.toLowerCase();
+  const tagEnd = tagEnds(source);
 
   let i = 0;
   while (i < source.length) {
     const lt = source.indexOf('<', i);
     if (lt === -1) { out += escapeText(source.slice(i)); break; }
     out += escapeText(source.slice(i, lt));
+    if (!startsTag(source, lt)) { out += '&lt;'; i = lt + 1; continue; }
 
     if (source.startsWith('<!--', lt)) {
       const end = source.indexOf('-->', lt + 4);
@@ -66,7 +100,7 @@ export function sanitizeEmailHtml(input: string, limits: { maxBytes?: number } =
       continue;
     }
 
-    const gt = source.indexOf('>', lt);
+    const gt = tagEnd(lt + 1);
     if (gt === -1) { out += escapeText(source.slice(lt)); break; }
     const inner = source.slice(lt + 1, gt);
     const closing = inner.startsWith('/');
@@ -74,8 +108,8 @@ export function sanitizeEmailHtml(input: string, limits: { maxBytes?: number } =
     if (!nameMatch) { i = gt + 1; continue; }
     const tag = nameMatch[1].toLowerCase();
 
+    if (ACTIVE_TAGS.has(tag)) blockedActiveContent = true;
     if (VOID_CONTENT_TAGS.has(tag)) {
-      if (tag === 'script' || tag === 'iframe' || tag === 'object' || tag === 'embed' || tag === 'form') blockedActiveContent = true;
       if (closing) { i = gt + 1; continue; }
       // Skip the element and everything it contains.
       const close = lower.indexOf(`</${tag}`, gt);
@@ -151,21 +185,29 @@ const BREAK_AFTER = new Set(['p', 'div', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'bl
 export function htmlToText(html: string, limits: { maxBytes?: number } = {}): string {
   const source = String(html || '').slice(0, limits.maxBytes ?? 512 * 1024);
   const lower = source.toLowerCase();
+  const tagEnd = tagEnds(source);
   let out = '';
   let i = 0;
   while (i < source.length) {
     const lt = source.indexOf('<', i);
     if (lt === -1) { out += source.slice(i); break; }
     out += source.slice(i, lt);
-    const gt = source.indexOf('>', lt + 1);
+    if (!startsTag(source, lt)) { out += '<'; i = lt + 1; continue; }
+    if (source.startsWith('<!--', lt)) {
+      const end = source.indexOf('-->', lt + 4);
+      i = end === -1 ? source.length : end + 3;
+      continue;
+    }
+    const gt = tagEnd(lt + 1);
     if (gt === -1) { out += source.slice(lt); break; }
     const name = /^(\/?)\s*([a-z][a-z0-9]*)/.exec(lower.slice(lt + 1, Math.min(gt, lt + 40)));
     const tag = name?.[2] || '';
     const closing = name?.[1] === '/';
     i = gt + 1;
     if (!closing && (tag === 'script' || tag === 'style')) {
-      const close = lower.indexOf(`</${tag}>`, gt);
-      if (close !== -1) i = close + tag.length + 3;
+      // Never closed, it runs to the end of the message, as in the sanitizer above.
+      const close = lower.indexOf(`</${tag}`, gt);
+      i = close === -1 ? source.length : (source.indexOf('>', close) + 1 || source.length);
       out += ' ';
     } else if (tag === 'br' && !closing) out += '\n';
     else if (closing && BREAK_AFTER.has(tag)) out += '\n\n';

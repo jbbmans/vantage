@@ -95,7 +95,9 @@ test('the workbook reader answers in linear time to parts that never close their
 });
 
 test('the email sanitizer and its text rendering answer in linear time', () => {
-  for (const html of ['<svg></svg>'.repeat(40_000), '<script'.repeat(40_000), '<a'.repeat(100_000), `${'<b>'.repeat(60_000)}${'</i>'.repeat(60_000)}`]) {
+  const slow = ['<svg></svg>'.repeat(40_000), '<script'.repeat(40_000), '<a'.repeat(100_000), `${'<b>'.repeat(60_000)}${'</i>'.repeat(60_000)}`,
+    '<script>'.repeat(60_000), '<head>'.repeat(80_000), '<a x=">"'.repeat(60_000), 'x=">" y="<a" '.repeat(40_000), '<'.repeat(400_000)];
+  for (const html of slow) {
     const started = performance.now();
     sanitizeEmailHtml(html);
     htmlToText(html);

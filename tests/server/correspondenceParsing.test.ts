@@ -1,5 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import { sanitizeEmailHtml, htmlToText } from '../../server/lib/sanitizeHtml.ts';
 import { parseEml, parseAddresses, looksLikeOutlookMsg, EmlError } from '../../server/lib/eml.ts';
 
@@ -80,10 +81,38 @@ test('ordinary formatting an email actually uses is preserved', () => {
   assert.equal(out.blockedActiveContent, false);
 });
 
+test('a tag that has no content takes away only itself, never the words after it', () => {
+  // Mail programs put these in the middle of a message: Apple Mail a <meta> before what it quotes, a web page's copied text a <link>.
+  const after = (tag: string) => sanitizeEmailHtml(`<div>The ULO is closed.</div>${tag}<div>Please deobligate $2,500 by Friday.</div>`);
+  for (const tag of ['<meta charset="utf-8">', '<meta charset="utf-8"/>', '<link rel="stylesheet" href="https://x.example/a.css">', '<base href="https://x.example/">', '<input type="checkbox" name="password">', '<embed src="https://x.example/a.swf">']) {
+    const out = after(tag);
+    assert.equal(out.html, '<div>The ULO is closed.</div><div>Please deobligate $2,500 by Friday.</div>', tag);
+    assert.equal(out.blockedActiveContent, tag.startsWith('<embed'), tag);
+  }
+  // A head need not be closed: the body closes it. What only a head holds is still dropped whole.
+  assert.equal(sanitizeEmailHtml('<html><head><title>Mail</title><style>p{color:red}</style><body><p>Words</p></body></html>').html, '<p>Words</p>');
+  assert.equal(sanitizeEmailHtml('<html><head><title>Mail</title></head><body><p>Words</p></body></html>').html, '<p>Words</p>');
+});
+
+test('a ">" inside a quoted value belongs to the value', () => {
+  assert.equal(
+    sanitizeEmailHtml('<p>See <a title="Part 2 > Part 1" href="https://www.marines.mil/a">the order</a>.</p>').html,
+    '<p>See <a title="Part 2 &gt; Part 1" href="https://www.marines.mil/a" rel="noopener noreferrer nofollow" target="_blank">the order</a>.</p>',
+  );
+  // An apostrophe that is no value's quote ends nothing, and a quote never closed reaches no further than its own tag.
+  assert.equal(sanitizeEmailHtml("<p don't>One</p><p>It's two</p>").html, "<p>One</p><p>It's two</p>");
+  assert.equal(sanitizeEmailHtml('<p title="never closed>One</p><p>Two</p>').html, '<p>One</p><p>Two</p>');
+  assert.equal(htmlToText('<p title="a > b">One</p><!-- not > words --><p>Two</p>'), 'One\n\nTwo');
+  // A "<" that starts no tag is a character, and takes nothing after it away.
+  assert.equal(sanitizeEmailHtml('<p>Aged < 90 days, over > $500</p>').html, '<p>Aged &lt; 90 days, over &gt; $500</p>');
+  assert.equal(htmlToText('<p>Aged < 90 days, over > $500</p>'), 'Aged < 90 days, over > $500');
+});
+
 test('plain text falls out of HTML readably', () => {
   assert.equal(htmlToText('<p>Line one</p><p>Line two</p>'), 'Line one\n\nLine two');
   assert.equal(htmlToText('<p>a &amp; b</p>'), 'a & b');
   assert.ok(!htmlToText('<script>secret()</script><p>shown</p>').includes('secret'));
+  assert.equal(htmlToText('<p>shown</p><script>secret()'), 'shown', 'a script never closed runs to the end, as in the sanitizer');
 });
 
 const eml = (lines: string[]) => Buffer.from(lines.join('\r\n'), 'utf8');
@@ -133,6 +162,30 @@ test('a multipart message gives both the text and the HTML alternative', () => {
   assert.match(parsed.html, /<b>html<\/b>/);
 });
 
+test('a message with parts gives every part, with spaces after a boundary or its end cut off', () => {
+  const lines = (space: string) => [
+    'From: sender@example.mil', 'Subject: Two parts', 'Content-Type: multipart/alternative; boundary="XYZ"', '', 'Not part of the message.',
+    `--XYZ${space}`, 'Content-Type: text/plain', '', 'the plain version', `--XYZ${space}`, 'Content-Type: text/html', '', '<p>the html version</p>',
+  ];
+  const both = (parsed: ReturnType<typeof parseEml>) => [parsed.text, parsed.html];
+  const whole = ['the plain version', '<p>the html version</p>'];
+  assert.deepEqual(both(parseEml(eml([...lines(''), '--XYZ--', 'Not part of it either.', '']))), whole);
+  assert.deepEqual(both(parseEml(eml([...lines('  '), '--XYZ-- ', '']))), whole);
+  assert.deepEqual(both(parseEml(eml(lines('')))), whole);
+});
+
+test('only words are read as words: a meeting request and a sheet in the message are named beside it', () => {
+  const parsed = parseEml(eml([
+    'From: a@b.mil', 'Subject: Weekly ULO review', 'Content-Type: multipart/mixed; boundary="M"', '',
+    '--M', 'Content-Type: text/plain', '', 'Bring your aged documents.',
+    '--M', 'Content-Type: text/calendar; method=REQUEST', '', 'BEGIN:VCALENDAR', 'END:VCALENDAR',
+    '--M', 'Content-Type: text/csv; name="aged.csv"', 'Content-Disposition: inline; filename="aged.csv"', '', 'Document,Amount',
+    '--M--', '',
+  ]));
+  assert.equal(parsed.text, 'Bring your aged documents.');
+  assert.deepEqual(parsed.attachments.map((a) => [a.filename, a.contentType]), [['attachment', 'text/calendar'], ['aged.csv', 'text/csv']]);
+});
+
 test('quoted-printable and base64 bodies decode, including non-ASCII', () => {
   const qp = parseEml(eml([
     'From: a@b.mil', 'Subject: QP', 'Content-Type: text/plain; charset=utf-8', 'Content-Transfer-Encoding: quoted-printable', '',
@@ -177,6 +230,31 @@ test('an attachment is recorded by name, type, size and hash, and its bytes are 
   assert.equal(parsed.attachments[0].sizeBytes, payload.length);
   assert.equal(parsed.attachments[0].sha256.length, 64);
   assert.ok(!JSON.stringify(parsed).includes('pretend receiving report'), 'attachment bytes never travel with the parsed message');
+});
+
+test('an attachment keeps the name it was sent under, and its own size and hash however it was encoded', () => {
+  const sheet = 'Document,Amount\r\nM12345,"1,250.00"\r\n';
+  const attached = (disposition: string, encoding: string, body: string) => parseEml(eml([
+    'From: a@b.mil', 'Subject: Sheet', 'Content-Type: multipart/mixed; boundary="M"', '',
+    '--M', 'Content-Type: text/plain', '', 'See attached.',
+    '--M', 'Content-Type: text/csv', `Content-Disposition: ${disposition}`, `Content-Transfer-Encoding: ${encoding}`, '', body, '--M--', '',
+  ])).attachments[0];
+  const base64 = Buffer.from(sheet).toString('base64');
+  const hash = createHash('sha256').update(sheet).digest('hex');
+  for (const [encoding, body] of [['base64', base64], ['7bit', sheet], ['quoted-printable', sheet.replace('Amount', '=41mou=\r\nnt')]]) {
+    const { sizeBytes, sha256 } = attached('attachment; filename="ulo.csv"', encoding, body);
+    assert.deepEqual([sizeBytes, sha256], [sheet.length, hash], encoding);
+  }
+  // Long names and names with accents are sent in pieces or by their bytes (RFC 2231).
+  const names: Array<[string, string]> = [
+    ["attachment; filename*=UTF-8''R%C3%A9sum%C3%A9%20of%20ULOs.csv", 'Résumé of ULOs.csv'],
+    ["attachment; filename*=iso-8859-1'en'R%E9sum%E9.csv", 'Résumé.csv'],
+    ['attachment; filename*0="Unliquidated obligations "; filename*1="for September.csv"', 'Unliquidated obligations for September.csv'],
+    ["attachment; filename*1*=%A9sum.csv; filename*0*=UTF-8''R%C3", 'Résum.csv'],
+    ["attachment; filename=\"Resume.csv\"; filename*=UTF-8''R%C3%A9sum%C3%A9.csv", 'Résumé.csv'],
+    ['attachment; filename="=?UTF-8?B?UsOpc3Vtw6kuY3N2?="', 'Résumé.csv'],
+  ];
+  for (const [disposition, name] of names) assert.equal(attached(disposition, 'base64', base64).filename, name, disposition);
 });
 
 test('the reply chain headers are kept, so a thread is joined by identity rather than by subject', () => {
