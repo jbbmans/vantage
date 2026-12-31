@@ -663,3 +663,47 @@ test('an imported credit, a zero and a blank amount keep their sign, their zero 
     assert.deepEqual(['CR-1', 'ZR-2', 'BL-3'].map(after), ['-$1,234.56', '$0.00', 'None'], 'in the PDF');
   } finally { await alone.close(); }
 });
+
+test('a report with more groups than its chart draws still speaks of them all in its heading', async () => {
+  // An instance of its own, so the 45 Marines and their entries are every one there is.
+  const alone = await startApp();
+  try {
+    const owner = await alone.setupOperator();
+    const at = new Date().toISOString();
+    const day = today();
+    const person = alone.ctx.db.prepare("INSERT INTO users (id, username, password_hash, first_name, last_name, rank_id, created_at, updated_at) VALUES (?, ?, 'x', 'Test', ?, 'LCpl', ?, ?)");
+    const member = alone.ctx.db.prepare('INSERT INTO unit_members (user_id, unit_id, is_primary, joined_at) VALUES (?, ?, 1, ?)');
+    const entry = alone.ctx.db.prepare("INSERT INTO activities (id, user_id, unit_id, visibility, title, date, category, created_at, updated_at) VALUES (?, ?, ?, ?, 'Processed MIPRs', ?, 'Fiscal & Financial', ?, ?)");
+    // Twelve entries for the busiest Marine and five for each of the other 44: 232 in all.
+    alone.ctx.db.transaction(() => {
+      for (let i = 1; i <= 45; i++) {
+        const id = `many-${i}`;
+        person.run(id, id, `Marine${String(i).padStart(2, '0')}`, at, at);
+        member.run(id, 'G8', at);
+        for (let j = 0; j < (i === 1 ? 12 : 5); j++) entry.run(`${id}-${j}`, id, 'G8', 'unit', day, at, at);
+      }
+      // One Marine's own record over 40 months: nine entries in the latest month and four in each before it, 165 in all.
+      for (let m = 0; m < 40; m++) for (let j = 0; j < (m === 0 ? 9 : 4); j++) entry.run(`month-${m}-${j}`, owner.id, null, 'private', addMonths(`${day.slice(0, 7)}-10`, -m), at, at);
+    })();
+    const ran = async (params: Record<string, string>) => {
+      const res = await alone.call('GET', `/api/report-center/run?${new URLSearchParams(params)}`, { token: owner.token });
+      assert.equal(res.status, 200, JSON.stringify(res.body));
+      return res.body as ReportDocument;
+    };
+    const groupsOf = (doc: ReportDocument) => doc.sections.find((s) => s.id === 'groups')!;
+
+    const byMarine = await ran({ type: 'custom', dataset: 'activities', subject: 'unit', unit_id: 'G8', group: 'owner', period: 'all' });
+    const marines = groupsOf(byMarine);
+    assert.equal(byMarine.summary[0].value, 232);
+    assert.equal(marines.tables[0].rows.length, 45);
+    assert.match(marines.headline ?? '', /Marine01 leads, with 12 of 232 \(5%\)\.$/, 'the share is of every record, as the summary counts them');
+    assert.deepEqual([chartBars(marines.chart!).bars.length, chartBars(marines.chart!).left], [30, 15], 'the chart draws its first 30 and says 15 are left to the table');
+    assert.ok(pdfDraws(await renderReportDocumentPdf(byMarine), 'The first 30 of 45 are drawn; the table holds them all.'), 'and the PDF says so');
+
+    const byMonth = await ran({ type: 'custom', dataset: 'activities', group: 'month', period: 'all' });
+    const months = groupsOf(byMonth);
+    assert.equal(byMonth.summary[0].value, 165);
+    assert.match(months.headline ?? '', /leads, with 9 of 165 \(5%\)\.$/);
+    assert.equal(chartBars(months.chart!).left, 10);
+  } finally { await alone.close(); }
+});

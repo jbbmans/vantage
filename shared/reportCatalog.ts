@@ -304,6 +304,8 @@ export interface ReportChart {
    * up: its bars are never summed into a whole (chartHeadline).
    */
   level?: boolean;
+  /** Fewer bars than the rule draws, for a chart that sits among several tables: its headline still speaks of every bar. */
+  limit?: number;
 }
 
 /** The most a chart draws: 30 bars across (the largest first, as the table lists them), or the latest 60 columns. */
@@ -311,10 +313,11 @@ export const CHART_LIMIT = { bars: 30, columns: 60 } as const;
 
 /**
  * What a chart draws, on screen, in print and in the PDF alike: its bars, and how many it left out (the table holds
- * them all). A figure over time keeps its latest columns, so a long period still ends today.
+ * them all). A figure over time keeps its latest columns, so a long period still ends today. A chart is given every
+ * bar and cut only here, so its headline is worked out over the whole and the cut is always said.
  */
-export function chartBars(c: Pick<ReportChart, 'bars' | 'shape'>): { bars: ReportChart['bars']; left: number } {
-  const limit = c.shape === 'columns' ? CHART_LIMIT.columns : CHART_LIMIT.bars;
+export function chartBars(c: Pick<ReportChart, 'bars' | 'shape' | 'limit'>): { bars: ReportChart['bars']; left: number } {
+  const limit = Math.min(c.limit ?? Infinity, c.shape === 'columns' ? CHART_LIMIT.columns : CHART_LIMIT.bars);
   const bars = c.shape === 'columns' ? c.bars.slice(-limit) : c.bars.slice(0, limit);
   return { bars, left: c.bars.length - bars.length };
 }

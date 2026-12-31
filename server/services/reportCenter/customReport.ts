@@ -144,7 +144,7 @@ export function buildCustom(ctx: AppContext, t: ReportTarget, q: ReportQuery, pe
     const by_label = label(group).toLowerCase();
     sections.push({
       id: 'groups', heading: `By ${by_label}`,
-      chart: { title: `${ds.label} by ${by_label}`, kind: 'number', bars: groups.slice(0, 30).map((g) => ({ label: String(g.group), value: Number(g.count) })), table: 'groups', column: 'count' },
+      chart: { title: `${ds.label} by ${by_label}`, kind: 'number', bars: groups.map((g) => ({ label: String(g.group), value: Number(g.count) })), table: 'groups', column: 'count' },
       tables: [table('groups', `By ${by_label}`, [{ key: 'group', label: label(group), width: 22 }, { key: 'count', label: 'Records', kind: 'number', width: 8 }, ...measures], groups, 'Nothing matches.')],
     });
   }

@@ -6,7 +6,7 @@ import { readZip, ZipError } from '../../server/lib/zip.ts';
 import { errorReportTypesOf } from '../../server/services/unitConfig.ts';
 import { PERMISSIONS } from '../../shared/permissions.ts';
 import { parseSheetMoney } from '../../shared/money.ts';
-import { primaryTable, type ReportDocument } from '../../shared/reportCatalog.ts';
+import { chartBars, primaryTable, type ReportDocument } from '../../shared/reportCatalog.ts';
 import {
   FLAG_LABELS, STANDARD_ERROR_REPORT_TYPES, STANDING_LABELS, ageOf, compareRows, daysToResolve, groupLines, groupValue, inDrill, summarize,
   type ComparisonResult, type DrillResult, type ErrorReportPreview, type ErrorReportsOverview, type RefusedRows, type SeriesHistory, type SnapshotRow,
@@ -830,3 +830,16 @@ test('New is an error on no report up to the earlier one, which is what it count
   assert.deepEqual([figure.value, figure.hint], [2, STANDING_LABELS.new.hint]);
 });
 
+
+test('a comparison with more error types than its chart draws still gives the leader’s share of them all', async () => {
+  const made = await post(op.token, '/api/orgs/G8/error-report-types', { name: 'Many kinds', code: 'KINDS', description: 'A report with many error types.' });
+  assert.equal(made.status, 201, JSON.stringify(made.body));
+  // Fourteen error types: five open under the first and two under each of the other thirteen, 31 in all.
+  const lines = Array.from({ length: 14 }, (_, k) => Array.from({ length: k === 0 ? 5 : 2 }, (_, j) => `K${k}-${j},1,An open line,Kind ${String(k + 1).padStart(2, '0')},10.00,,Open,,G8`)).flat();
+  await fileReport(nco.token, 'many kinds.csv', [HEAD, ...lines].join('\n'), { type_id: made.body.id });
+  const res = await get(snco.token, `/api/report-center/run?${qs({ type: 'comparison', unit_id: 'G8', error_type: made.body.id })}`);
+  assert.equal(res.status, 200, JSON.stringify(res.body));
+  const section = (res.body as ReportDocument).sections.find((s) => s.id === 'groups')!;
+  assert.equal(section.headline, 'Kind 01 leads, with 5 of 31 (16%).', 'of every open line, not only those under the bars drawn');
+  assert.deepEqual([chartBars(section.chart!).bars.length, chartBars(section.chart!).left], [12, 2], 'it draws twelve and says two are left to the table');
+});

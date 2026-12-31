@@ -91,7 +91,7 @@ export function buildComparisonReport(ctx: AppContext, scope: Scope, t: ReportTa
       },
       {
         id: 'groups', heading: 'By error type, unit and Marine',
-        chart: { title: 'Open by error type', kind: 'number', bars: c.groups.category.filter((l) => l.open).slice(0, 12).map((l) => ({ label: l.label, value: l.open })), table: 'by_category', column: 'open' },
+        chart: { title: 'Open by error type', kind: 'number', bars: c.groups.category.filter((l) => l.open).map((l) => ({ label: l.label, value: l.open })), table: 'by_category', column: 'open', limit: 12 },
         tables: groups,
       },
       {

@@ -152,7 +152,9 @@ Chart/Table switch (`FigureTable`, the accessible alternative, captioned by the 
   (`server/services/dashboard.ts`). The months of "All time" start at the first month with an entry, and a series of
   months keeps its latest 121.
 - One rule for what a chart draws, on screen and in the PDF (`chartBars`): the first 30 bars, or the latest 60 columns so
-  a long period still ends today, and the source line says how many the table holds when it is cut. Column labels never
+  a long period still ends today, and the source line says how many the table holds when it is cut. A report hands its
+  chart every bar and never cuts them itself, so the section's sentence is worked out over the whole; a chart that sits
+  among several tables may name a smaller limit of its own (the comparison's twelve error types). Column labels never
   crowd the last one (`labelledColumn`).
 - New charts: the financial report's open cases by age; the training report's Marines who met each requirement; the
   duty report's hours by duty type (a new "By duty type" section and table); the personnel report's Marines on each
