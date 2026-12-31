@@ -279,6 +279,9 @@ const has = (text: string, part: string) => text.toLowerCase().includes(part.toL
 
 const FORMS: Record<string, string> = { ...PLAIN_FORMS, ...TYPED_LETTERS, ...TYPED_SIGNS };
 const HAS_FORM = new RegExp(`[${Object.keys(FORMS).join('')}]`, 'g');
+// A currency's sign typed after its figure ("40\u20ac", "15 \u00a3"): its code stands apart from the figure, since
+// "40EUR" is no figure to the figures list, and takes no space before a full stop.
+const CODE_AFTER_FIGURE = new RegExp(`(?<=\\d ?)[${Object.keys(TYPED_SIGNS).filter((sign) => /^[A-Z]{3} $/.test(TYPED_SIGNS[sign])).join('')}]`, 'g');
 const SPACES = new RegExp(`[\\t\\u00a0${WIDE_SPACES}]`, 'g');
 const TAKES_NO_ROOM = new RegExp(`[\\u00ad${NO_ROOM}]`, 'g');
 
@@ -291,6 +294,7 @@ export function plain(text: string): string {
     // A tab and a space of another width are a space, and a line break is one however it was typed.
     .replace(SPACES, ' ').replace(/\r\n?/g, '\n').replace(TAKES_NO_ROOM, '')
     // A sign reads as the other PDFs print it: "22→3" is "22->3", never "223". "×" between figures is "x".
+    .replace(CODE_AFTER_FIGURE, (ch, at: number, all: string) => ` ${FORMS[ch].trimEnd()}${/[A-Za-z0-9]/.test(all[at + 1] ?? '') ? ' ' : ''}`)
     .replace(HAS_FORM, (ch) => FORMS[ch]).replace(/(?<=\d ?)×(?= ?\d)/g, 'x')
     // A fraction keeps its value: "1½" is "1 1/2", never "112". A raised figure, such as a footnote mark, is set off too.
     .replace(/(\d)([\u00bc-\u00be\u2150-\u215e])/g, '$1 $2').replace(/(\d)(?=[\u00b2\u00b3\u00b9\u2070\u2074-\u2079])/g, '$1^')

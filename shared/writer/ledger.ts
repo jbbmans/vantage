@@ -33,10 +33,13 @@ const SCALE: Record<string, number> = { k: 1e3, thousand: 1e3, m: 1e6, mm: 1e6, 
 const MONTH = '(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)';
 const INTEGER = '(\\d{1,3}(?:,\\d{3})+|\\d+)';
 const MONEY = new RegExp(`\\$\\s?${INTEGER}(\\.\\d+)?(?:\\s?(k|mm|m|b|thousand|million|billion)\\b)?`, 'gi');
-const PERCENT = new RegExp(`(?<![\\w$.,/:-])${INTEGER}(\\.\\d+)?\\s?(?:%|percent\\b)`, 'gi');
+// A hyphen before a number joins it to what stands before ("F-18", "3-5 days", "-5"). The hyphen that closes a sign the
+// evaluation text prints does not: the tolerance "+/-5%" and the arrow that points back, "3<-22".
+const JOINED_BEFORE = '(?<!\\+/|<)-';
+const PERCENT = new RegExp(`(?<![\\w$.,/:]|${JOINED_BEFORE})${INTEGER}(\\.\\d+)?\\s?(?:%|percent\\b)`, 'gi');
 // A colon shuts a number out only inside a time ("08:30"): "including 30: cleared the backlog" states a count.
 // A hyphen after a number joins it to a word or a score ("14-day", "22-3"); the arrow the evaluation text prints ("22->3") does not.
-const NUMBER = new RegExp(`(?<![\\w$.,/-])(?<!\\d:)${INTEGER}(\\.\\d+)?(?![\\w/]|-(?!>)|:\\d|,\\d|\\.\\d|\\s?%|\\s?percent\\b)`, 'g');
+const NUMBER = new RegExp(`(?<![\\w$.,/]|${JOINED_BEFORE})(?<!\\d:)${INTEGER}(\\.\\d+)?(?![\\w/]|-(?!>)|:\\d|,\\d|\\.\\d|\\s?%|\\s?percent\\b)`, 'g');
 const ONES: Record<string, number> = { one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9 };
 const TEENS: Record<string, number> = { ten: 10, eleven: 11, twelve: 12, thirteen: 13, fourteen: 14, fifteen: 15, sixteen: 16, seventeen: 17, eighteen: 18, nineteen: 19 };
 const TENS: Record<string, number> = { twenty: 20, thirty: 30, forty: 40, fifty: 50, sixty: 60, seventy: 70, eighty: 80, ninety: 90 };

@@ -151,6 +151,27 @@ test('a sign before a figure keeps its meaning in the evaluation text: an amount
   assert.equal(w.text, 'MISSION: Reconciled 14 hotel folios, recovering EUR 1,200 for the detachment.');
   // The PDF fonts draw these signs as themselves, so the other PDFs keep them.
   assert.equal(pdfText('\u20ac1,200 \u00a340 \u00b15'), '\u20ac1,200 \u00a340 \u00b15');
+  // A sign typed after its figure keeps the figure apart from the code: "40\u20ac" read "40EUR", which is no figure.
+  assert.equal(plain('recovered 40\u20ac.'), 'recovered 40 EUR.');
+  assert.equal(plain('40\u20ac and 15 \u00a3 more, 3\u20ac50'), '40 EUR and 15 GBP more, 3 EUR 50');
+  assert.equal(plain(plain('40\u20ac, 15 \u00a3.')), plain('40\u20ac, 15 \u00a3.'));
+  // The figures list reads what the text now holds. A figure straight after "+/-" was skipped, and so was one before
+  // its code: changed by hand, neither was traced to the entry nor named as not in the record.
+  const t = composeNarrative([{ id: 'a', title: 'Reconciled 14 hotel folios', eval_area: M, quantity: 14, unit_label: 'folios', result: 'held variance within \u00b15% and recovered 40\u20ac', date: '2026-11-21' }] as never, { limit: 1000, spellOut: false });
+  assert.equal(t.text, 'MISSION: Reconciled 14 hotel folios, holding variance within +/-5% and recovering 40 EUR.');
+  const figures = (text: string) => ledgerOf(text, t.facts, [...t.sentences, ...t.left]).lines.map((l) => `${l.text}: ${l.how}`);
+  assert.deepEqual(figures(t.text), ['14: entry', '5%: entry', '40: entry']);
+  assert.deepEqual(figures(t.text.replace('+/-5%', '+/-9%').replace('40 EUR', '90 EUR')), ['14: entry', '9%: none', '90: none']);
+  // The page reads an edit as typed and the server as it prints: both find the same figures.
+  const typed = 'MISSION: Reconciled 14 hotel folios, holding variance within \u00b19% and recovering 90\u20ac.';
+  assert.deepEqual(figures(typed), ['14: entry', '9%: none', '90: none']);
+  assert.deepEqual(figures(printable(typed)), figures(typed));
+  // A count after "+/-", and the second figure of an arrow that points back ("3<-22"), are read as the first is.
+  const c = composeNarrative([{ id: 'a', title: 'Reconciled 14 hotel folios', eval_area: M, quantity: 14, unit_label: 'folios', result: 'cut errors to 5\u00b11 a week, from 3\u219022', date: '2026-11-21' }] as never, { limit: 1000, spellOut: false });
+  assert.match(c.text, /5\+\/-1 a week, from 3<-22\.$/);
+  assert.deepEqual(ledgerOf(c.text, c.facts, [...c.sentences, ...c.left]).lines.map((l) => `${l.text}: ${l.how}`), ['14: entry', '5: entry', '1: entry', '3: entry', '22: entry']);
+  // A hyphen before a figure still joins it to what stands before: a range, a name, a negative.
+  assert.deepEqual(ledgerOf('MISSION: Flew the F-18 for 3-5 days at -5 degrees.', [], []).lines.map((l) => l.text), []);
 });
 
 test('words pasted from a PDF keep their letters: a letter that joins two reads as both, in the evaluation and in every PDF', () => {
