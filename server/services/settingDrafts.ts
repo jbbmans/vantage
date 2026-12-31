@@ -11,6 +11,7 @@ import { checkModuleChoices } from './modules.ts';
 import { checkTodayLayout } from './todayLayout.ts';
 import { now } from '../lib/ids.ts';
 import { parseJson } from '../lib/json.ts';
+import { sha256 } from '../lib/crypto.ts';
 import { settingSpec, type SettingSpec } from '../../shared/settingsRegistry.ts';
 import type { SettingDraft, SettingDrafts, SettingScope, SettingsPublished } from '../../shared/settings.ts';
 import type { LimitKey } from '../../shared/limits.ts';
@@ -21,7 +22,9 @@ import { setCurrencySymbol, type PeriodKey } from '../../shared/metrics.ts';
  * it is made, so a value no setting may hold is refused at once, and checked again when it is published. Publishing puts
  * every draft of the Unit Instance, or of the service, in force together, each through the path a typed value takes, with
  * its history and its audit entry; if one is refused, none is. A draft whose setting changed since it was made is refused
- * at publish, so nobody publishes over a change they never saw. Who may draft, publish or discard a setting is the
+ * at publish, so nobody publishes over a change they never saw. A console sends back what it read (`seen`), and a
+ * publish or a discard is refused when a draft was made, changed or discarded since, so nobody publishes or discards
+ * a draft they never saw either. Who may draft, publish or discard a setting is the
  * setting's own permission, as the registry says (ADR-0074). Security controls, which a second Vantage Administrator
  * approves, and announcements and windows, which are posted where they are kept, are never drafted.
  */
@@ -49,6 +52,16 @@ function draftable(scope: SettingScope, setting: string, holds: Holds): SettingS
   }
   return spec;
 }
+
+/** Marks one draft as it was read. A draft made again in its place, by anyone and with any value, is another. */
+const versionOf = (row: DraftRow) => sha256(JSON.stringify([row.id, row.setting, row.drafted_at, row.value])).slice(0, 16);
+/** Marks a list of drafts as it was read. */
+const seenOf = (rows: DraftRow[]) => sha256(rows.map(versionOf).join('.')).slice(0, 16);
+const liveRows = (scope: SettingScope, rows: DraftRow[]) => rows.filter((row) => settingSpec(scope, row.setting)?.restore === 'direct');
+/** What a caller says it read, from a request: its mark, nothing when it sent none, and no mark at all when it sent anything else. */
+export const seenFrom = (sent: unknown): string | undefined => (sent === undefined ? undefined : typeof sent === 'string' ? sent.slice(0, 64) : '');
+const changedSince = (then: string) =>
+  conflict(`The drafts changed since you read them: someone drafted, changed or discarded one. They are shown again as they are now. Look at them, then ${then}.`, 'drafts_changed');
 
 const currentOf = (ctx: AppContext, scope: SettingScope, orgId: string | null, setting: string) =>
   (scope === 'org' ? currentOrgValue(ctx, orgId!, setting) : currentPlatformValue(ctx, setting));
@@ -100,18 +113,18 @@ function rowsOf(ctx: AppContext, scope: SettingScope, orgId: string | null): Dra
 /** The drafts waiting in a Unit Instance's console, or in the service's, oldest first, each beside what its setting holds now. */
 export function listDrafts(ctx: AppContext, scope: SettingScope, orgId: string | null, holds: Holds): SettingDrafts {
   const drafts: SettingDraft[] = [];
-  for (const row of rowsOf(ctx, scope, orgId)) {
-    // A setting a later build no longer drafts is left out, and publishing removes it.
-    const spec = settingSpec(scope, row.setting);
-    if (!spec || spec.restore !== 'direct') continue;
+  // A setting a later build no longer drafts is left out, and publishing removes it.
+  const rows = liveRows(scope, rowsOf(ctx, scope, orgId));
+  for (const row of rows) {
+    const spec = settingSpec(scope, row.setting)!;
     const base = parseJson<unknown>(row.base_value, null);
     const current = currentOf(ctx, scope, orgId, row.setting);
     drafts.push({
       setting: row.setting, label: spec.label, value: parseJson<unknown>(row.value, null), base, current, stale: !same(base, current),
-      mayChange: holds(spec.permission), draftedBy: row.drafted_by, draftedAt: row.drafted_at,
+      mayChange: holds(spec.permission), version: versionOf(row), draftedBy: row.drafted_by, draftedAt: row.drafted_at,
     });
   }
-  return { drafts };
+  return { drafts, seen: seenOf(rows) };
 }
 
 /** Drafts a value for a setting, in place of any draft it had: checked now, in force once published. */
@@ -131,10 +144,15 @@ export function putDraft(ctx: AppContext, actor: SessionUser, scope: SettingScop
   return listDrafts(ctx, scope, orgId, holds).drafts.find((d) => d.setting === setting)!;
 }
 
-/** Discards one setting's draft, or every draft the reader's role covers when no setting is named. */
-export function discardDrafts(ctx: AppContext, actor: SessionUser, scope: SettingScope, orgId: string | null, setting: string | null, holds: Holds, ip?: string): { discarded: number } {
-  const rows = rowsOf(ctx, scope, orgId).filter((row) => setting === null || row.setting === setting);
+/**
+ * Discards one setting's draft, or every draft the reader's role covers when no setting is named. With `seen`, the draft's
+ * mark or the list's as the caller read it, nothing is discarded once a draft was made, changed or discarded since.
+ */
+export function discardDrafts(ctx: AppContext, actor: SessionUser, scope: SettingScope, orgId: string | null, setting: string | null, holds: Holds, ip?: string, seen?: string): { discarded: number } {
+  const all = rowsOf(ctx, scope, orgId);
+  const rows = all.filter((row) => setting === null || row.setting === setting);
   if (setting !== null && !rows.length) throw conflict('That setting has no draft.', 'no_draft');
+  if (seen !== undefined && seen !== (setting === null ? seenOf(liveRows(scope, all)) : versionOf(rows[0]))) throw changedSince('discard');
   const labels: string[] = [];
   const ids: number[] = [];
   for (const row of rows) {
@@ -159,16 +177,17 @@ export function discardDrafts(ctx: AppContext, actor: SessionUser, scope: Settin
 
 /**
  * Puts every draft in force together, oldest first, each through the path a typed value takes, then removes them. Refused
- * whole if the reader's role does not cover one of them, if one's setting changed since it was drafted, or if one is no
- * longer a value its setting may hold.
+ * whole if the reader's role does not cover one of them, if one's setting changed since it was drafted, if one is no
+ * longer a value its setting may hold, or, with `seen`, if the drafts are not the ones the caller read.
  */
-export function publishDrafts(ctx: AppContext, actor: SessionUser, scope: SettingScope, orgId: string | null, holds: Holds, ip?: string): SettingsPublished {
+export function publishDrafts(ctx: AppContext, actor: SessionUser, scope: SettingScope, orgId: string | null, holds: Holds, ip?: string, seen?: string): SettingsPublished {
   const rows = rowsOf(ctx, scope, orgId);
   const live = rows.flatMap((row) => {
     const spec = settingSpec(scope, row.setting);
     return spec && spec.restore === 'direct' ? [{ row, spec }] : [];
   });
   if (!live.length) throw conflict('There is nothing drafted to publish.', 'nothing_drafted');
+  if (seen !== undefined && seen !== seenOf(live.map(({ row }) => row))) throw changedSince('publish');
   const barred = live.filter(({ spec }) => !holds(spec.permission)).map(({ spec }) => spec.label.toLowerCase());
   if (barred.length) throw forbidden(`Your role does not cover changing ${barred.join(', ')}. Someone whose role does publishes these drafts.`, scope === 'org' ? 'org_permission' : 'not_staff');
   const stale = live.filter(({ row }) => !same(parseJson<unknown>(row.base_value, null), currentOf(ctx, scope, orgId, row.setting))).map(({ spec }) => spec.label);

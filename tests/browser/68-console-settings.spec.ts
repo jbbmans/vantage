@@ -197,6 +197,61 @@ test('changes drafted on two pages wait in a bar, are previewed beside what hold
   }
 });
 
+test('a draft made while another is previewed is not published or discarded unseen: the drafts are shown again first', async ({ page }) => {
+  test.setTimeout(90_000);
+  await loginAs(page, OPERATOR.username);
+  const before = (await (await page.request.get('/api/orgs/G8/overview', { headers: H })).json()).organization as { name: string; short_name: string | null };
+  const hoursBefore = (await (await page.request.get('/api/orgs/G8/configuration', { headers: H })).json()).settings.work.claimExpiryHours as number;
+  const hours = hoursBefore === 96 ? 120 : 96;
+  const draft = async (setting: string, value: unknown) => expect((await page.request.put(`/api/orgs/G8/settings/drafts/${setting}`, { headers: H, data: { value } })).ok(), setting).toBeTruthy();
+  const bar = page.getByRole('region', { name: 'Unpublished changes' });
+  // A refusal is an alert, not a status.
+  const refused = () => expect(page.getByRole('alert').filter({ hasText: 'The drafts changed since you read them' }).first()).toBeVisible();
+  try {
+    await draft('claimExpiryHours', hours);
+    await open(page, '/console/G8/settings', 'Settings');
+    await expect(bar).toContainText('One change not yet published.');
+    await bar.getByRole('button', { name: 'Preview' }).click();
+    const preview = page.getByRole('dialog', { name: 'Unpublished changes' });
+    const drafts = preview.getByRole('list', { name: 'Drafts' }).getByRole('listitem');
+    await expect(drafts).toHaveCount(1);
+
+    // Someone else drafts a second change, which this page has not read.
+    await draft('shortName', 'UNSEEN');
+    await preview.getByRole('button', { name: 'Publish one change' }).click();
+    await page.getByRole('dialog', { name: 'Publish one change?' }).getByRole('button', { name: 'Publish' }).click();
+    await confirmSudoIfAsked(page);
+    await refused();
+    await expect(drafts, 'the drafts are shown again as they are').toHaveCount(2);
+    await expect(drafts.filter({ hasText: 'UNSEEN' })).toBeVisible();
+    const after = (await (await page.request.get('/api/orgs/G8/overview', { headers: H })).json()).organization as { short_name: string | null };
+    expect(after.short_name, 'nothing was published').toBe(before.short_name);
+    expect((await (await page.request.get('/api/orgs/G8/configuration', { headers: H })).json()).settings.work.claimExpiryHours).toBe(hoursBefore);
+
+    // The same for a discard: "Discard 2 changes?" does not discard a third.
+    await preview.getByRole('button', { name: 'Close', exact: true }).first().click();
+    await expect(preview).toHaveCount(0);
+    await draft('name', `${before.name} (unseen)`);
+    await bar.getByRole('button', { name: 'Discard' }).click();
+    await page.getByRole('dialog', { name: 'Discard 2 changes?' }).getByRole('button', { name: 'Discard' }).click();
+    await confirmSudoIfAsked(page);
+    await refused();
+    await expect(bar).toContainText('3 changes not yet published.');
+
+    // Read again, what is asked is what is done.
+    await bar.getByRole('button', { name: 'Discard' }).click();
+    await page.getByRole('dialog', { name: 'Discard 3 changes?' }).getByRole('button', { name: 'Discard' }).click();
+    await confirmSudoIfAsked(page);
+    await toast(page, '3 drafts discarded.');
+    await expect(bar).toHaveCount(0);
+  } finally {
+    // As it was, whatever became of the test: no draft left, and nothing a failed run published.
+    await page.request.delete('/api/orgs/G8/settings/drafts', { headers: H }).catch(() => undefined);
+    await page.request.patch('/api/orgs/G8', { headers: H, data: { name: before.name, short_name: before.short_name } });
+    await page.request.patch('/api/orgs/G8/configuration/settings', { headers: H, data: { work: { claimExpiryHours: hoursBefore } } });
+  }
+});
+
 test('a limit above what the deployment allows is refused at its field, and a lower one applies', async ({ page }) => {
   await loginAs(page, OPERATOR.username);
   const view = await (await page.request.get('/api/platform/limits', { headers: H })).json();

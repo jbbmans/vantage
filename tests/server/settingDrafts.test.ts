@@ -231,3 +231,67 @@ test('a publish refused part way puts nothing in force, the settings in memory i
   assert.deepEqual((await del(admin.token, '/api/platform/settings/drafts')).body, { discarded: 2 });
   assert.equal(draftCount(), 0);
 });
+
+test('publishing or discarding sends what was read, and is refused when a draft was made, changed or discarded since', async () => {
+  const name = await nameOf();
+  const { work } = await settingsOf();
+  const hours = work.claimExpiryHours === 96 ? 120 : 96;
+  const list = async (token: string) => (await get(token, '/api/orgs/G8/settings/drafts')).body as { drafts: Array<SettingDraft & { version: string }>; seen: string };
+
+  // One person previews one change. Before they publish, another drafts a second.
+  assert.equal((await draftOrg(manager.token, 'G8', 'claimExpiryHours', hours)).status, 200);
+  const read = await list(manager.token);
+  assert.equal(read.drafts.length, 1);
+  assert.match(read.seen, /^[0-9a-f]{16}$/);
+  assert.equal((await draftOrg(op.token, 'G8', 'name', `${name} (someone else’s)`)).status, 200);
+  const refused = await post(manager.token, '/api/orgs/G8/settings/drafts/publish', { seen: read.seen });
+  assert.equal(refused.status, 409, JSON.stringify(refused.body));
+  assert.equal(refused.body.code, 'drafts_changed');
+  assert.match(refused.body.error, /changed since you read them/);
+  assert.equal(await nameOf(), name, 'the draft they never saw is not in force');
+  assert.equal((await settingsOf()).work.claimExpiryHours, work.claimExpiryHours, 'nor the one they did see');
+  assert.equal(draftCount(), 2, 'both wait');
+
+  // "Discard one change?" does not discard two either.
+  const kept = await del(manager.token, `/api/orgs/G8/settings/drafts?seen=${read.seen}`);
+  assert.equal(kept.status, 409, JSON.stringify(kept.body));
+  assert.equal(kept.body.code, 'drafts_changed');
+  assert.equal(draftCount(), 2);
+
+  // One draft read, then replaced by another person's value: discarding the one that was read does not discard theirs.
+  const again = await list(manager.token);
+  const theirs = again.drafts.find((d) => d.setting === 'name')!;
+  assert.equal((await draftOrg(op.token, 'G8', 'name', `${name} (their second thought)`)).status, 200);
+  const stale = await del(manager.token, `/api/orgs/G8/settings/drafts/name?seen=${theirs.version}`);
+  assert.equal(stale.status, 409, JSON.stringify(stale.body));
+  assert.equal(stale.body.code, 'drafts_changed');
+  assert.equal((await list(manager.token)).drafts.find((d) => d.setting === 'name')!.value, `${name} (their second thought)`);
+
+  // Read again, what is sent is what is there: one draft discarded by itself, the other published.
+  const now = await list(manager.token);
+  assert.notEqual(now.seen, read.seen);
+  assert.equal(now.drafts.length, 2);
+  assert.equal((await del(manager.token, `/api/orgs/G8/settings/drafts/name?seen=${now.drafts.find((d) => d.setting === 'name')!.version}`)).status, 200);
+  const last = await list(manager.token);
+  const published = await post(manager.token, '/api/orgs/G8/settings/drafts/publish', { seen: last.seen });
+  assert.equal(published.status, 200, JSON.stringify(published.body));
+  assert.deepEqual(published.body.published.map((p: { setting: string }) => p.setting), ['claimExpiryHours']);
+  assert.equal(await nameOf(), name);
+  assert.equal(draftCount(), 0);
+
+  // The service's drafts are held the same way.
+  const shown = app.ctx.runtime.displayName;
+  assert.equal((await draftPlatform(admin.token, 'displayName', `${shown} East`)).status, 200);
+  const service = (await get(admin.token, '/api/platform/settings/drafts')).body as { seen: string };
+  assert.equal((await draftPlatform(admin.token, 'organizationName', 'Example Command, drafted since')).status, 200);
+  const held = await post(admin.token, '/api/platform/settings/drafts/publish', { seen: service.seen });
+  assert.equal(held.status, 409, JSON.stringify(held.body));
+  assert.equal(app.ctx.runtime.displayName, shown);
+  assert.equal((await del(admin.token, `/api/platform/settings/drafts?seen=${service.seen}`)).status, 409);
+  const serviceNow = (await get(admin.token, '/api/platform/settings/drafts')).body as { seen: string };
+  assert.deepEqual((await del(admin.token, `/api/platform/settings/drafts?seen=${serviceNow.seen}`)).body, { discarded: 2 });
+  assert.equal(draftCount(), 0);
+
+  // Back as it was, for any test that follows.
+  assert.equal((await patch(op.token, '/api/orgs/G8/configuration/settings', { work: { claimExpiryHours: work.claimExpiryHours } })).status, 200);
+});

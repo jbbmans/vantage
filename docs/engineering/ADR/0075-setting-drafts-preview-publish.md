@@ -48,6 +48,11 @@ history and its own audit entry, and one more entry names what was published (`i
   The bar says which one; drafting it again, over what it holds now, or discarding it clears the way;
 - one is refused by its checks at publish (a deployment that now allows less, say): the transaction rolls back, and the
   service's settings in memory are put back as they were.
+- the drafts are not the ones the caller read (`drafts_changed`, 409): nobody publishes a draft they never saw either.
+  The list of drafts carries a mark of itself (`seen`) and each draft one of its own (`version`). Both consoles send
+  back the mark of the list as it stood when Publish was pressed, so a draft someone made, changed or discarded since is
+  shown before anything goes in force. Discard sends it too: the list's mark for every draft, the draft's own for one.
+  A caller that sends no mark is not checked, so a script that publishes everything still can.
 
 ### 3. In the consoles
 

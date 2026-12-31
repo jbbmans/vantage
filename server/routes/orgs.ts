@@ -30,7 +30,7 @@ import { authorityBeyond, tellOtherInstances } from '../services/identity.ts';
 import { membershipHistory } from '../services/membership.ts';
 import { latestChanges, settingHistory } from '../services/settingHistory.ts';
 import { restoreOrgSetting } from '../services/settingRestore.ts';
-import { discardDrafts, listDrafts, publishDrafts, putDraft } from '../services/settingDrafts.ts';
+import { discardDrafts, listDrafts, publishDrafts, putDraft, seenFrom } from '../services/settingDrafts.ts';
 import type { SettingDraft, SettingDrafts, SettingRestored, SettingsPublished } from '../../shared/settings.ts';
 import { editAnnouncement, listAnnouncements, postAnnouncement, withdrawAnnouncement } from '../services/announcements.ts';
 import { ANNOUNCEMENTS_OPEN_MAX } from '../../shared/announcements.ts';
@@ -216,13 +216,13 @@ orgsRouter.put('/:orgId/settings/drafts/:setting', inOrg('org.settings', 'org.ow
   res.json(putDraft(req.ctx, req.user, 'org', orgOf(req).id, String(req.params.setting), value, orgHolds(req), ip(req)) satisfies SettingDraft);
 }));
 orgsRouter.delete('/:orgId/settings/drafts/:setting', inOrg('org.settings', 'org.owners', 'org.config'), wrap((req, res) => {
-  res.json(discardDrafts(req.ctx, req.user, 'org', orgOf(req).id, String(req.params.setting), orgHolds(req), ip(req)));
+  res.json(discardDrafts(req.ctx, req.user, 'org', orgOf(req).id, String(req.params.setting), orgHolds(req), ip(req), seenFrom(req.query.seen)));
 }));
 orgsRouter.delete('/:orgId/settings/drafts', inOrg('org.settings', 'org.owners', 'org.config'), wrap((req, res) => {
-  res.json(discardDrafts(req.ctx, req.user, 'org', orgOf(req).id, null, orgHolds(req), ip(req)));
+  res.json(discardDrafts(req.ctx, req.user, 'org', orgOf(req).id, null, orgHolds(req), ip(req), seenFrom(req.query.seen)));
 }));
 orgsRouter.post('/:orgId/settings/drafts/publish', inOrg('org.settings', 'org.owners', 'org.config'), wrap((req, res) => {
-  res.json(publishDrafts(req.ctx, req.user, 'org', orgOf(req).id, orgHolds(req), ip(req)) satisfies SettingsPublished);
+  res.json(publishDrafts(req.ctx, req.user, 'org', orgOf(req).id, orgHolds(req), ip(req), seenFrom((req.body as { seen?: unknown } | undefined)?.seen)) satisfies SettingsPublished);
 }));
 
 // The Unit Instance's own announcements (ADR-0053): shown in the app to its members and in this console, from a start

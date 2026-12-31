@@ -58,7 +58,7 @@ import { featureFlags } from '../services/featureFlags.ts';
 import { latestChanges, settingHistory } from '../services/settingHistory.ts';
 import { updateRuntime } from '../services/runtimeSettings.ts';
 import { restorePlatformSetting } from '../services/settingRestore.ts';
-import { discardDrafts, listDrafts, publishDrafts, putDraft } from '../services/settingDrafts.ts';
+import { discardDrafts, listDrafts, publishDrafts, putDraft, seenFrom } from '../services/settingDrafts.ts';
 import { cancelLimitApproval, decideLimitApproval, limitsView, requestLimitApproval, setLimit } from '../services/limits.ts';
 import { editAnnouncement, listAnnouncements, postAnnouncement, withdrawAnnouncement } from '../services/announcements.ts';
 import { cancelScheduledMaintenance, rescheduleMaintenance, scheduleMaintenance } from '../services/maintenanceSchedule.ts';
@@ -442,13 +442,13 @@ platformRouter.put('/settings/drafts/:setting', requirePlatform('platform.settin
   res.json(putDraft(req.ctx, req.user, 'platform', null, String(req.params.setting), value, staffHolds(req), ip(req)) satisfies SettingDraft);
 }));
 platformRouter.delete('/settings/drafts/:setting', requirePlatform('platform.settings'), wrap((req, res) => {
-  res.json(discardDrafts(req.ctx, req.user, 'platform', null, String(req.params.setting), staffHolds(req), ip(req)));
+  res.json(discardDrafts(req.ctx, req.user, 'platform', null, String(req.params.setting), staffHolds(req), ip(req), seenFrom(req.query.seen)));
 }));
 platformRouter.delete('/settings/drafts', requirePlatform('platform.settings'), wrap((req, res) => {
-  res.json(discardDrafts(req.ctx, req.user, 'platform', null, null, staffHolds(req), ip(req)));
+  res.json(discardDrafts(req.ctx, req.user, 'platform', null, null, staffHolds(req), ip(req), seenFrom(req.query.seen)));
 }));
 platformRouter.post('/settings/drafts/publish', requirePlatform('platform.settings'), wrap((req, res) => {
-  res.json(publishDrafts(req.ctx, req.user, 'platform', null, staffHolds(req), ip(req)) satisfies SettingsPublished);
+  res.json(publishDrafts(req.ctx, req.user, 'platform', null, staffHolds(req), ip(req), seenFrom((req.body as { seen?: unknown } | undefined)?.seen)) satisfies SettingsPublished);
 }));
 
 // Operational limits (ADR-0053): lowered here, never past the deployment's value; the security-relevant ones with a

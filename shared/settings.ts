@@ -99,11 +99,17 @@ export interface SettingDraft {
   stale: boolean;
   /** Whether the reader may publish or discard it: the setting's own permission. */
   mayChange: boolean;
+  /** Marks this draft as it was read. Sent back to discard it, so a draft someone made in its place since is not discarded unseen. */
+  version: string;
   draftedBy: string | null;
   draftedAt: string;
 }
 
-export interface SettingDrafts { drafts: SettingDraft[] }
+export interface SettingDrafts {
+  drafts: SettingDraft[];
+  /** Marks the list as it was read. Sent back to publish or discard it, so a draft made, changed or discarded since is never published or discarded unseen. */
+  seen: string;
+}
 
 /** The drafts published together, as each setting now holds them. */
 export interface SettingsPublished { published: SettingRestored[] }

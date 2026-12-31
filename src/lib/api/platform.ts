@@ -59,8 +59,8 @@ export const platformRestoreSetting = (changeId: number) => api.post<SettingRest
 /** Drafts (ADR-0075): a change kept out of force until the drafts are published together. */
 export const platformSettingDrafts = () => api.get<SettingDrafts>('/platform/settings/drafts');
 export const platformDraftSetting = (setting: string, value: unknown) => api.put<SettingDraft>(`/platform/settings/drafts/${enc(setting)}`, { value });
-export const platformDiscardDrafts = (setting?: string) => api.del<{ discarded: number }>(setting ? `/platform/settings/drafts/${enc(setting)}` : '/platform/settings/drafts');
-export const platformPublishDrafts = () => api.post<SettingsPublished>('/platform/settings/drafts/publish');
+export const platformDiscardDrafts = (seen: string, setting?: string) => api.del<{ discarded: number }>(`/platform/settings/drafts${setting ? `/${enc(setting)}` : ''}?seen=${enc(seen)}`);
+export const platformPublishDrafts = (seen: string) => api.post<SettingsPublished>('/platform/settings/drafts/publish', { seen });
 // Demonstration instances (ADR-0076): invented people and work, and the people added to see it, each until a date.
 export const platformDemoInstances = () => api.get<DemoInstances>('/platform/demo-instances');
 export const platformCreateDemoInstance = (name?: string | null) => api.post<DemoInstance>('/platform/demo-instances', { name: name || null });

@@ -17,8 +17,9 @@ export interface DraftSource {
   key: readonly string[];
   list: () => Promise<SettingDrafts>;
   put: (setting: string, value: unknown) => Promise<SettingDraft>;
-  discard: (setting?: string) => Promise<{ discarded: number }>;
-  publish: () => Promise<SettingsPublished>;
+  /** `seen` is the mark of what was read: one draft's, or the list's when no setting is named. A draft made, changed or discarded since is refused. */
+  discard: (seen: string, setting?: string) => Promise<{ discarded: number }>;
+  publish: (seen: string) => Promise<SettingsPublished>;
 }
 
 /** A Unit Instance's drafts, as its Unit Manager console reads and changes them. */
@@ -26,8 +27,8 @@ export const orgDraftSource = (orgId: string): DraftSource => ({
   key: ['org', orgId],
   list: () => api.orgSettingDrafts(orgId),
   put: (setting, value) => api.orgDraftSetting(orgId, setting, value),
-  discard: (setting) => api.orgDiscardDrafts(orgId, setting),
-  publish: () => api.orgPublishDrafts(orgId),
+  discard: (seen, setting) => api.orgDiscardDrafts(orgId, seen, setting),
+  publish: (seen) => api.orgPublishDrafts(orgId, seen),
 });
 
 /** The service's drafts, as the Vantage Administrator console reads and changes them. */
@@ -35,8 +36,8 @@ export const platformDraftSource: DraftSource = {
   key: ['platform'],
   list: () => api.platformSettingDrafts(),
   put: (setting, value) => api.platformDraftSetting(setting, value),
-  discard: (setting) => api.platformDiscardDrafts(setting),
-  publish: () => api.platformPublishDrafts(),
+  discard: (seen, setting) => api.platformDiscardDrafts(seen, setting),
+  publish: (seen) => api.platformPublishDrafts(seen),
 };
 
 export function useDrafts(source: DraftSource) {
@@ -55,5 +56,5 @@ const DraftBar = lazyNamed(() => import('./DraftBar'), 'DraftBar');
 export function DraftBanner({ source }: { source: DraftSource }) {
   const { data } = useDrafts(source);
   if (!data?.drafts.length) return null;
-  return <Suspense fallback={null}><DraftBar source={source} drafts={data.drafts} /></Suspense>;
+  return <Suspense fallback={null}><DraftBar source={source} drafts={data.drafts} seen={data.seen} /></Suspense>;
 }

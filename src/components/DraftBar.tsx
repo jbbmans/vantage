@@ -14,14 +14,18 @@ import type { SettingDraft } from '../../shared/settings';
 /**
  * The changes a console holds unpublished (ADR-0075): a bar under the header that says how many, a preview of each beside
  * what its setting holds now, and Publish and Discard. Publishing puts every draft in force at once; a draft its setting
- * moved past since it was made is shown as such, and publishing waits until it is drafted again or discarded.
+ * moved past since it was made is shown as such, and publishing waits until it is drafted again or discarded. What is
+ * published or discarded is what was on screen when it was asked for: if someone drafted, changed or discarded one since,
+ * the server refuses and the drafts are shown again as they are.
  */
 
 const changes = (n: number) => (n === 1 ? 'one change' : `${n} changes`);
 
-export function DraftBar({ source, drafts }: { source: DraftSource; drafts: SettingDraft[] }) {
+export function DraftBar({ source, drafts, seen }: { source: DraftSource; drafts: SettingDraft[]; seen: string }) {
   const [previewing, setPreviewing] = useState(false);
-  const [asking, setAsking] = useState<'publish' | 'discard' | null>(null);
+  // What is asked, with the mark of the list as it was read then: the list can be read again while the question stands.
+  const [asking, setAsking] = useState<{ what: 'publish' | 'discard'; seen: string } | null>(null);
+  const ask = (what: 'publish' | 'discard') => setAsking({ what, seen });
   const toast = useToast();
   const qc = useQueryClient();
   const refreshDrafts = useDraftsRefresh();
@@ -34,7 +38,7 @@ export function DraftBar({ source, drafts }: { source: DraftSource; drafts: Sett
   const done = () => { refreshDrafts(); refreshHistory(); };
   const publish = async () => {
     try {
-      const { published } = await withSudo(source.publish);
+      const { published } = await withSudo(() => source.publish(asking?.seen ?? seen));
       toast.success(`Published ${changes(published.length)}.`);
       setPreviewing(false);
       // Each published setting shows its new value wherever it is read: the pages, the header, the side bar.
@@ -43,7 +47,7 @@ export function DraftBar({ source, drafts }: { source: DraftSource; drafts: Sett
   };
   const discard = async (draft?: SettingDraft) => {
     try {
-      const { discarded } = await withSudo(() => source.discard(draft?.setting));
+      const { discarded } = await withSudo(() => source.discard(draft ? draft.version : asking?.seen ?? seen, draft?.setting));
       toast.success(draft ? `The draft of ${draft.label.toLowerCase()} is discarded.` : `${discarded === 1 ? 'One draft' : `${discarded} drafts`} discarded.`);
       done();
     } catch (e) { toast.error(api.errorText(e)); done(); }
@@ -59,11 +63,11 @@ export function DraftBar({ source, drafts }: { source: DraftSource; drafts: Sett
       </p>
       <span className="flex shrink-0 gap-2">
         <Button size="sm" variant="ghost" onClick={() => setPreviewing(true)}>Preview</Button>
-        {mine.length > 0 && <Button size="sm" variant="ghost" onClick={() => setAsking('discard')}>Discard</Button>}
-        {mayPublish && <Button size="sm" variant="primary" onClick={() => setAsking('publish')}>Publish</Button>}
+        {mine.length > 0 && <Button size="sm" variant="ghost" onClick={() => ask('discard')}>Discard</Button>}
+        {mayPublish && <Button size="sm" variant="primary" onClick={() => ask('publish')}>Publish</Button>}
       </span>
       <Dialog open={previewing} onOpenChange={setPreviewing} title="Unpublished changes" description="What each setting holds now, and what it will hold once the drafts are published."
-        footer={<><Button variant="ghost" onClick={() => setPreviewing(false)}>Close</Button>{mayPublish && <Button variant="primary" onClick={() => setAsking('publish')}>Publish {count}</Button>}</>}>
+        footer={<><Button variant="ghost" onClick={() => setPreviewing(false)}>Close</Button>{mayPublish && <Button variant="primary" onClick={() => ask('publish')}>Publish {count}</Button>}</>}>
         <ul className="divide-y divide-line" aria-label="Drafts">
           {drafts.map((d) => (
             <li key={d.setting} className="py-3 first:pt-0 last:pb-0">
@@ -81,9 +85,9 @@ export function DraftBar({ source, drafts }: { source: DraftSource; drafts: Sett
           ))}
         </ul>
       </Dialog>
-      <ConfirmDialog open={asking === 'publish'} onOpenChange={(o) => { if (!o) setAsking(null); }} title={`Publish ${count}?`} confirmLabel="Publish" danger={false}
+      <ConfirmDialog open={asking?.what === 'publish'} onOpenChange={(o) => { if (!o) setAsking(null); }} title={`Publish ${count}?`} confirmLabel="Publish" danger={false}
         body="Each takes effect at once, as if typed now: checked again, kept in its setting’s history and in the audit trail." onConfirm={publish} />
-      <ConfirmDialog open={asking === 'discard'} onOpenChange={(o) => { if (!o) setAsking(null); }} title={mine.length === drafts.length ? `Discard ${count}?` : 'Discard the drafts your role covers?'} confirmLabel="Discard"
+      <ConfirmDialog open={asking?.what === 'discard'} onOpenChange={(o) => { if (!o) setAsking(null); }} title={mine.length === drafts.length ? `Discard ${count}?` : 'Discard the drafts your role covers?'} confirmLabel="Discard"
         body="Nothing changes, and the drafts are gone." onConfirm={() => discard()} />
     </section>
   );
