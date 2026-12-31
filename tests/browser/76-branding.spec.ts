@@ -215,6 +215,7 @@ test('Large makes the text itself larger, in the app, the queue’s rows and the
     // Both are measured, as the table's own edge halves the line of a row that stands alone.
     for (const each of [row, withTag]) await expect.poll(async () => Math.floor((await each.boundingBox())?.height ?? 0), { message: 'and so does a compact row' }).toBe(36);
     await page.getByLabel(/^Compact rows/).uncheck();
+    let typed = 0;
     for (const width of [390, 320]) {
       await page.setViewportSize({ width, height: 844 });
       for (const path of ['/', '/work/queue', '/settings?tab=appearance']) {
@@ -222,6 +223,8 @@ test('Large makes the text itself larger, in the app, the queue’s rows and the
         await expect(page.getByRole('heading', { level: 1 }).first()).toBeVisible();
         await page.waitForLoadState('networkidle');
         expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth), `${path}: no sideways scroll at ${width}px`).toBeLessThanOrEqual(1);
+        // A field on a phone is at least 16px, so the browser does not zoom into it: one a person types in, too.
+        if (path === '/work/queue') typed = (await size('main input[aria-label="Search the queue"]'))[0];
         if (!path.startsWith('/settings')) continue;
         for (const name of ['Theme', 'Density', 'Text size']) {
           const choices = page.getByRole('tablist', { name, exact: true });
@@ -233,8 +236,7 @@ test('Large makes the text itself larger, in the app, the queue’s rows and the
     }
     const tab = page.locator('.tabbar-item');
     expect(await tab.evaluateAll((items) => items.filter((el) => el.scrollWidth > el.clientWidth).map((el) => el.textContent)), 'every tab’s label fits at 320px').toEqual([]);
-    // A field on a phone is at least 16px, so the browser does not zoom into it.
-    return { ...queue, titleWidth: lines.width, tab: await size('.tabbar-item'), phoneField: (await size('select, input.field, button[role="combobox"]'))[0] };
+    return { ...queue, titleWidth: lines.width, tab: await size('.tabbar-item'), phoneField: (await size('select, input.field, button[role="combobox"]'))[0], phoneTyped: typed };
   };
   try {
     await choose('standard');
@@ -242,12 +244,14 @@ test('Large makes the text itself larger, in the app, the queue’s rows and the
     expect(standard.body).toEqual([14, 21]);
     expect(standard.tag).toEqual([12, 17]);
     expect(standard.phoneField).toBe(16);
+    expect(standard.phoneTyped, 'a field typed in').toBeGreaterThanOrEqual(16);
     await choose('large');
     const large = await measure();
     expect(large.body, 'body text').toEqual([15.75, 23.625]);
     expect(large.tag, 'a tag').toEqual([13.5, 19.125]);
     for (const part of ['title', 'rowTitle', 'field', 'tab'] as const) expect(large[part][0] / standard[part][0], part).toBeCloseTo(1.125, 3);
     expect(large.phoneField).toBe(18);
+    expect(large.phoneTyped).toBe(18);
     // The title's column grows with its letters: it holds about as many of them, give or take one.
     expect(large.titleWidth).toBeGreaterThan(standard.titleWidth * 0.9);
     // Last, so that text which does not grow is what a failure names, and not the setting behind it.

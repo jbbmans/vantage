@@ -376,7 +376,9 @@ body:has([role='dialog'][data-state='open'], [role='alertdialog'][data-state='op
 .tick-area { display: flex; min-height: 2.75rem; min-width: 2.75rem; align-items: center; justify-content: center; cursor: pointer; }
 
 @media (max-width: 639px) {
-  input, select, textarea, button[role='combobox'] { font-size: max(16px, 1rem); }
+  /* A phone's browser zooms into a field typed in under 16px. :not() names the fields that are larger already, and is
+     what sets this above .field and a smaller text class, either of which would win over the bare element. */
+  :is(input, select, textarea):not(.text-lg, .text-xl, .doc-title), button[role='combobox'] { font-size: max(16px, 1rem); }
   [data-radix-popper-content-wrapper] { max-width: calc(100vw - 1rem) !important; }
 }
 @media (pointer: coarse) {
