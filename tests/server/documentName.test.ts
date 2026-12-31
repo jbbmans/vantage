@@ -52,6 +52,12 @@ test('search, a thread’s linked work, a drafted entry and the audit trail neve
     const saved = await call('POST', `/api/record/drafts/${draft.id}/save`);
     assert.doesNotMatch(JSON.stringify([draft, saved]), /manual:/);
 
+    // Cut to the length a draft's title may have, one ends in no space: nobody can save a title that does.
+    const long = await make({ reference: 'SYN-NAME-5', title: `${'Synthetic name check '.padEnd(287, 'x')} and the rest` });
+    await call('POST', `/api/work/items/${long}/entries`, { kind: 'finding', text: 'Checked the synthetic award.' });
+    const cut = await call('POST', '/api/record/drafts/from-work', { work_item_id: long });
+    assert.equal(cut.title, `SYN-NAME-5: ${'Synthetic name check '.padEnd(287, 'x')}`);
+
     await call('POST', '/api/work/items/delete', { ids: [bare, numbered] });
     const trail = app.ctx.db.prepare("SELECT entity_id, detail FROM audit_log WHERE action = 'work_deleted'").all() as Array<{ entity_id: string; detail: string | null }>;
     assert.deepEqual(new Map(trail.map((t) => [t.entity_id, t.detail])), new Map([[bare, null], [numbered, 'SYN-NAME-4']]));

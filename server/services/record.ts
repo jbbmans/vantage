@@ -484,7 +484,8 @@ export function draftFromWork(ctx: AppContext, user: SessionUser, scope: Scope, 
   }
   const names = othersOn(ctx, user.id, events);
   const number = documentNumber(item);
-  const title = (number ? `${number}: ${item.title}` : item.title).slice(0, 300);
+  // No space at its end where the cut falls after a word, as in a title somebody saves.
+  const title = (number ? `${number}: ${item.title}` : item.title).slice(0, 300).trimEnd();
   const wording = templateWording(item, facts, names);
   const id = newId();
   const at = now();

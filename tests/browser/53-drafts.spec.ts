@@ -440,8 +440,22 @@ test('an entry from work shows what was recorded on the document since, and leav
   expect((await again.json()).updated, 'the draft has a new version').toBe(true);
   await backTo('Finding: The refund posted.');
   await expect(wording, 'what is being typed stays').toHaveValue('Found and recovered a double payment.');
-  await page.getByRole('button', { name: 'Save draft' }).click();
+  // The server keeps no space at the end of a title, so one typed here is nobody's change: a new title from another
+  // window takes its place, and is not written over by the next save.
+  const title = page.getByLabel('Title');
+  const save = page.getByRole('button', { name: 'Save draft' });
+  await title.fill('Recovered a double payment ');
+  await save.click();
   await toast(page, 'Saved.');
+  await expect(title).toHaveValue('Recovered a double payment ');
+  const [named] = await (await page.request.get('/api/record/drafts', { headers: H })).json() as { id: string; title: string; version: number }[];
+  expect(named.title).toBe('Recovered a double payment');
+  const renamed = await page.request.put(`/api/record/drafts/${named.id}`, { headers: H, data: { title: 'Refund recovered', version: named.version } });
+  expect(renamed.ok(), await renamed.text()).toBeTruthy();
+  await find('The refund was matched.');
+  await backTo('Finding: The refund was matched.');
+  await expect(title).toHaveValue('Refund recovered');
+  await expect(save, 'nothing here is unsaved').toBeDisabled();
 
   // Worded by hand in another window meanwhile: saving here is refused, and what was typed here is still on the page.
   await wording.fill('Found and recovered a double payment, and closed it.');
