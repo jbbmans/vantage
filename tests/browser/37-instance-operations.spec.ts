@@ -138,7 +138,7 @@ test('a feature given back or withheld late leaves alone the question asked sinc
   await page.route('**/api/platform/flags', async (route) => {
     const response = await route.fetch();
     const body = await response.json();
-    await route.fulfill({ response, json: { ...body, instances: { ...body.instances, withheld } } });
+    await route.fulfill({ response, json: { ...body, runtime: body.runtime.map((f: { key: string }) => (f.key === 'selfServiceUnits' ? { ...f, on: true } : f)), instances: { ...body.instances, withheld } } });
   });
   const change = /\/api\/platform\/orgs\/[^/]+\/features\/[^/]+$/;
   await openAdmin(page, 'flags', 'Feature flags');
@@ -171,5 +171,24 @@ test('a feature given back or withheld late leaves alone the question asked sinc
   answered();
   await expect(page.locator('[data-toasts] [role="status"]').filter({ hasText: `Attachments off for ${OPERATOR.unit_name}.` })).toBeAttached();
   await expect(why).toHaveValue('Attachments paused until the command asks');
+
+  // The number beside a switch is the same: what was typed since stays, and once saved it shows before the page is read again.
+  const number = page.getByRole('textbox', { name: 'Unit Instances one person may start' });
+  const save = page.getByRole('button', { name: 'Save limit' });
+  const runtime = (selfServiceUnitLimit: number) => holdAnswer(page, /\/api\/platform\/runtime$/, { method: 'PUT', answered: (route) => route.fulfill({ json: { selfServiceUnits: true, selfServiceUnitLimit } }) });
+  answered = await runtime(41);
+  await number.fill('41');
+  await save.click();
+  await number.fill('42');
+  const read = await holdAnswer(page, /\/api\/platform\/flags$/, { method: 'GET' });
+  answered();
+  await expect(page.locator('[data-toasts] [role="status"]').filter({ hasText: 'Limit saved.' })).toBeAttached();
+  await expect(number).toHaveValue('42');
+  answered = await runtime(42);
+  await save.click();
+  answered();
+  await expect(save, 'nothing is left to save').toHaveCount(0);
+  await expect(number).toHaveValue('42');
+  read();
   await page.unrouteAll({ behavior: 'ignoreErrors' });
 });

@@ -25,7 +25,7 @@ import { fromLocalInput, toLocalInput } from '@/components/Announcements';
 import { usePlatformCan } from './people';
 import { NO_VALUE } from '../../shared/metrics';
 import type { InstanceOperations, UpgradeStatus } from '../../shared/api/orgs';
-import type { OperationsReport, ProviderCheck, RuntimeFlag, UpgradeRecord } from '../../shared/api/platform';
+import type { FlagReport, OperationsReport, ProviderCheck, RuntimeFlag, UpgradeRecord } from '../../shared/api/platform';
 
 /**
  * The Vantage Administrator console's operations pages (ADR-0011): the service's health, its sign-in health, its feature
@@ -276,8 +276,12 @@ export function FeatureFlags() {
   const editable = can('platform.settings');
   const apply = async (patch: Record<string, unknown>, done: string) => {
     setBusy(true);
-    try { await withSudo(() => api.platformRuntime(patch)); qc.invalidateQueries({ queryKey: keys.me }); qc.invalidateQueries({ queryKey: ['admin'] }); refreshHistory(); toast.success(done); }
-    catch (e) { toast.error(api.errorText(e)); } finally { setBusy(false); }
+    try {
+      const saved = await withSudo(() => api.platformRuntime(patch));
+      // What was saved shows at once, not the value before it until the page has been read again.
+      qc.setQueryData<FlagReport>(['admin', 'flags'], (was) => was && { ...was, selfServiceUnitLimit: saved.selfServiceUnitLimit, runtime: was.runtime.map((f) => ({ ...f, on: saved[f.key] })) });
+      qc.invalidateQueries({ queryKey: keys.me }); qc.invalidateQueries({ queryKey: ['admin'] }); refreshHistory(); toast.success(done); return true;
+    } catch (e) { toast.error(api.errorText(e)); return false; } finally { setBusy(false); }
   };
   const selfService = data.runtime.find((f) => f.key === 'selfServiceUnits');
   return (
@@ -296,7 +300,7 @@ export function FeatureFlags() {
               {flag.key === 'selfServiceUnits' && flag.on && (
                 <div className="mt-2 flex flex-wrap items-end gap-2 pl-1">
                   <Field label="Unit Instances one person may start"><Input inputMode="numeric" className="w-24" disabled={!editable} value={limit ?? String(data.selfServiceUnitLimit)} onChange={(e) => setLimit(e.target.value.replace(/\D/g, '').slice(0, 3))} /></Field>
-                  {editable && limit !== null && Number(limit) !== data.selfServiceUnitLimit && <Button size="sm" variant="primary" loading={busy} onClick={async () => { await apply({ selfServiceUnitLimit: Number(limit) || 0 }, 'Limit saved.'); setLimit(null); refetch(); }}>Save limit</Button>}
+                  {editable && limit !== null && Number(limit) !== data.selfServiceUnitLimit && <Button size="sm" variant="primary" loading={busy} onClick={async () => { if (await apply({ selfServiceUnitLimit: Number(limit) || 0 }, 'Limit saved.')) setLimit((now) => (now === limit ? null : now)); refetch(); }}>Save limit</Button>}
                   <HistoryDisclosure subject="Unit Instances one person may start" {...platformHistory({ setting: 'selfServiceUnitLimit' }, can)} />
                 </div>
               )}
