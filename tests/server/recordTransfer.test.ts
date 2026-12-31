@@ -1291,3 +1291,38 @@ test('a personal export that arrived damaged is called what it is, with what to 
   assert.match(badBook.body.error, /^This workbook (is damaged|could not be read)\. /, badBook.body.error);
   assert.doesNotMatch(badBook.body.error, /ZIP/);
 });
+
+test('a workbook cut short is still called a workbook where its owner imports it, and is told to get the file again', async () => {
+  const whole = Buffer.from(writeWorkbook([{ name: 'Awards', rows: [['Award', 'Date'], ['Navy and Marine Corps Achievement Medal', '2026-11-03']] }]));
+  // A download that stopped short has lost the end of the archive, where its directory is found. Nothing in the file
+  // says "workbook" any more, so the name it was chosen under does.
+  for (const lost of [60, 21, Math.floor(whole.length / 2), 2, 1]) {
+    const short = whole.subarray(0, whole.length - lost);
+    for (const name of ['awards.xlsx', 'AWARDS.XLSM']) {
+      const cut = await upload(marine.token, short, name);
+      assert.equal(cut.status, 400, `${name}, ${lost} bytes short`);
+      assert.equal(cut.body.error, 'This is not a readable workbook. The archive has no directory. Get the file again and upload that.', `${name}, ${lost} bytes short`);
+    }
+    // Under a name that says nothing it is a ZIP, as a personal export cut short is.
+    const unnamed = await upload(marine.token, short, 'awards');
+    assert.equal(unnamed.body.error, 'This is not a readable ZIP. The archive has no directory. Get the file again and upload that.', `no ending, ${lost} bytes short`);
+  }
+  // A workbook whose directory is no longer where the file says it is lists nothing either.
+  const adrift = Buffer.from(whole);
+  adrift.writeUInt32LE(4, adrift.length - 6);
+  assert.deepEqual(listZip(adrift), []);
+  const lostDirectory = await upload(marine.token, adrift, 'awards.xlsx');
+  assert.equal(lostDirectory.status, 400);
+  assert.equal(lostDirectory.body.error, 'This workbook is damaged. Its directory does not line up. Get the file again and upload that.');
+
+  // A personal export under a workbook's name still lists what it holds, so it stays a ZIP; and the workbook whole comes in.
+  const zip = await app.call('GET', '/api/me/export?format=zip', { token: marine.token, binary: true });
+  const changed = Buffer.from(zip.buffer!);
+  changed[30 + Buffer.byteLength(listZip(changed)[0]) + 4] ^= 0xff;
+  const renamed = await upload(marine.token, changed, 'vantage-mercer.xlsx');
+  assert.equal(renamed.status, 400);
+  assert.match(renamed.body.error, /^This ZIP (is damaged|could not be read)\. .* Get the file again and upload that\.$/, renamed.body.error);
+  const staged = await upload(marine.token, whole, 'awards.xlsx');
+  assert.equal(staged.status, 201, JSON.stringify(staged.body).slice(0, 300));
+  assert.equal(staged.body.source, 'xlsx');
+});

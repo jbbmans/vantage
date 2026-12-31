@@ -40,7 +40,8 @@ export function buildZip(entries: ZipEntry[]): Buffer {
 export function listZip(buf: Buffer): string[] {
   const names: string[] = [];
   const endIdx = buf.lastIndexOf(Buffer.from([0x50, 0x4b, 0x05, 0x06]));
-  if (endIdx < 0) return names;
+  // An end record cut short is no directory, as readZip has it: what it would list cannot be read.
+  if (endIdx < 0 || endIdx + 22 > buf.length) return names;
   let p = buf.readUInt32LE(endIdx + 16);
   const count = buf.readUInt16LE(endIdx + 10);
   for (let i = 0; i < count; i++) {

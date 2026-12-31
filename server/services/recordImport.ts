@@ -151,16 +151,18 @@ const str = (v: unknown) => (v == null ? '' : String(v));
 const nameIn = (row: Row | null): string | null => `${str(row?.first_name)} ${str(row?.last_name)}`.trim() || null;
 
 /** What kind of file this is, refusing an infrastructure backup and the other data exports before anything is read. */
-function detect(content: Buffer): { kind: SourceKind; json?: Row; files?: Map<string, Buffer> } {
+function detect(content: Buffer, filename: string): { kind: SourceKind; json?: Row; files?: Map<string, Buffer> } {
   const backup = infrastructureFileProblem(content);
   if (backup) throw badRequest(backup, { code: 'infrastructure_file' });
   if (content[0] === 0x50 && content[1] === 0x4b) {
     let files: Map<string, Buffer>;
     // A refusal names the file as the person knows it: a workbook where its directory lists one, and a ZIP otherwise,
-    // which is not saved again from Excel.
-    let book = false;
-    try { book = listZip(content).includes('xl/workbook.xml'); } catch { /* a directory that cannot be read names nothing */ }
-    try { files = readZip(content, { maxEntries: 10_000, maxEntryBytes: 64 * 1024 * 1024, maxTotalBytes: 192 * 1024 * 1024, ...(book ? {} : { file: { name: 'ZIP', again: 'Get the file again and upload that.' } }) }); }
+    // which is not saved again from Excel. A file cut short has no directory left to say which, so there the name it
+    // was chosen under does: a workbook's name keeps the word, and that file too is got again.
+    let names: string[] = [];
+    try { names = listZip(content); } catch { /* a directory that cannot be read names nothing */ }
+    const file = names.includes('xl/workbook.xml') ? null : { name: !names.length && /\.xls[xm]$/i.test(filename) ? 'workbook' : 'ZIP', again: 'Get the file again and upload that.' };
+    try { files = readZip(content, { maxEntries: 10_000, maxEntryBytes: 64 * 1024 * 1024, maxTotalBytes: 192 * 1024 * 1024, ...(file ? { file } : {}) }); }
     catch (e) { if (e instanceof ZipError) throw badRequest(e.message); throw e; }
     if (files.has('xl/workbook.xml')) return { kind: 'xlsx' };
     const doc = files.get('vantage-export.json') ?? files.get('record.json');
@@ -464,7 +466,7 @@ function fromSpreadsheet(content: Buffer, kind: 'csv' | 'xlsx', filename: string
 }
 
 function readSource(content: Buffer, filename: string, plan: ImportPlan): Source {
-  const found = detect(content);
+  const found = detect(content, filename);
   if (found.kind === 'vantage_json' || found.kind === 'vantage_zip') return fromVantage(found.json!, found.files ?? null, found.kind);
   return fromSpreadsheet(content, found.kind, filename, plan);
 }
@@ -1159,7 +1161,7 @@ export async function stageImport(ctx: AppContext, user: SessionUser, input: { b
   if (buffer.length > maxBytes) throw badRequest(`That file is ${Math.ceil(buffer.length / 1_048_576)} MB. Imports here take up to ${formatFileSize(maxBytes)}.`, { code: 'too_large' });
   // eslint-disable-next-line no-control-regex
   const filename = input.filename.replace(/[\\/]/g, '_').replace(/[\u0000-\u001f\u007f]/g, '').slice(0, 200) || 'import';
-  const found = detect(buffer);
+  const found = detect(buffer, filename);
   // This entry holds what the scanner found, never the name of the archive or of a file in it (ADR-0025). A file inside
   // a ZIP is told apart by its place in the archive, and the entry points at the import it was left out of.
   const id = newId();
