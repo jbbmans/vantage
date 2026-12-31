@@ -183,6 +183,8 @@ test('a card ticked far down the queue has the bar for the selection in reach, i
   await ticks.nth(14).check();
   const bar = page.getByRole('region', { name: 'Selected rows' });
   await expect(bar.getByText('1 selected')).toBeInViewport({ ratio: 1 });
+  // Clear is a picture alone there, in a narrower button than beside the table, which leaves the row to the others.
+  expect(await bar.getByRole('button', { name: 'Clear' }).evaluate((el) => getComputedStyle(el).paddingLeft)).toBe('10px');
   await bar.getByRole('button', { name: 'Assign to' }).tap();
   await expect(page.getByRole('menu')).toBeVisible();
   await page.keyboard.press('Escape');

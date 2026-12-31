@@ -453,6 +453,35 @@ test('a message on the screen is never printed with the page under it', async ()
   assert.equal([...toast.matchAll(/role=\{t\.kind === 'error' \? 'alert' : 'status'\}/g)].length, 1);
 });
 
+test('a rule for a screen narrower than a layout switch is written as the switch\u2019s own condition', async () => {
+  // A window zoomed to 125% is 1023.2 pixels wide when it is 1279 across: narrower than (min-width: 1024px), where the
+  // pages change to cards and the tab bar comes up, and not within (max-width: 1023px). A rule written the second way
+  // leaves the phone layout without what goes with it there. Both ways read the same at every whole width, which is all
+  // a browser test can set, so the rules are read here.
+  const { readFileSync, readdirSync } = await import('node:fs');
+  const under = (dir: URL): URL[] => readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
+    const at = new URL(entry.isDirectory() ? `${entry.name}/` : entry.name, dir);
+    return entry.isDirectory() ? under(at) : /\.(css|ts|tsx)$/.test(entry.name) ? [at] : [];
+  });
+  const src = new URL('../../src/', import.meta.url);
+  const tailwind = readFileSync(new URL('../../tailwind.config.ts', import.meta.url), 'utf8');
+  assert.doesNotMatch(tailwind, /\bscreens\b/, 'the switches are Tailwind\u2019s own: 640, 768, 1024, 1280 and 1536');
+  const gaps: string[] = [];
+  for (const file of under(src)) {
+    const text = readFileSync(file, 'utf8');
+    for (const m of text.matchAll(/max-width:\s*(639|767|1023|1279|1535)px|max-\[(639|767|1023|1279|1535)px\]:/g)) {
+      gaps.push(`${file.pathname.slice(src.pathname.length)}: ${m[0]}`);
+    }
+  }
+  assert.deepEqual(gaps, [], 'written as "not all and (min-width: ...)", or with a max- class of the switch');
+  const css = readFileSync(new URL('styles/index.css', src), 'utf8');
+  for (const rule of ['.selection-bar { position: sticky;', 'html.has-tabbar { --tabbar:']) {
+    const before = css.slice(0, css.indexOf(rule));
+    assert.ok(css.includes(rule), rule);
+    assert.match(before.slice(before.lastIndexOf('@media')), /^@media not all and \(min-width: 1024px\)\s*\{\s*$/, `${rule} is under the complement of the switch at 1024`);
+  }
+});
+
 test('every colour choice has a palette for light and dark, and every palette is offered', async () => {
   const { readFileSync } = await import('node:fs');
   const { ACCENTS } = await import('../../shared/constants.ts');

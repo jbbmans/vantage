@@ -105,7 +105,7 @@ export function SelectionBar({ selected, rows, setBulkItems, setBulkOpen, copySe
         <Button onClick={copySelection}><ClipboardCopy className="h-4 w-4" />Copy</Button>
         {onDelete && <Button variant="danger" onClick={onDelete}><Trash2 className="h-4 w-4" />Delete selected</Button>}
       </div>
-      <Button variant="ghost" aria-label="Clear" onClick={() => setSelected(new Set())}><X className="h-4 w-4" /><span className="hidden lg:inline">Clear</span></Button>
+      <Button variant="ghost" aria-label="Clear" className="max-lg:px-2.5" onClick={() => setSelected(new Set())}><X className="h-4 w-4" /><span className="hidden lg:inline">Clear</span></Button>
       {selected.size > BULK_WORK_LIMIT && (<>
         <p className="text-xs text-ink-2">Select up to {BULK_WORK_LIMIT} documents to update together.</p>
         {/* The heading's box ticks a page of up to 200, which Copy takes whole. This brings it to what one change takes, in the

@@ -73,7 +73,7 @@ export function useTutorialPanel() {
   const waiting = useBlocked(panel, Boolean(active));
 
   const say = useCallback((text: string) => { setSaid(''); window.requestAnimationFrame(() => setSaid(text)); }, []);
-  const narrow = () => window.matchMedia?.('(max-width: 1023px)').matches;
+  const narrow = () => window.matchMedia?.('not all and (min-width: 1024px)').matches;
   // Folded down to its heading, the steps are hidden: focus inside them goes to the button that unfolds it, not to the page.
   const foldDown = useCallback(() => {
     if (body.current?.contains(document.activeElement)) toggle.current?.focus();
