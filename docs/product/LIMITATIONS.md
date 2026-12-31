@@ -105,7 +105,7 @@ Written on 2026-12-15 against the redesign at the head of the close-out._
   compared, and the usual one, the last 90 days, moves on each day, so totals read over several ranges can say more than
   one alone. Names, titles and private entries are in none of them. Holding those readers to set periods would narrow
   this, not end it. _Owner's decision._
-- **SQLite only.** PostgreSQL is at stage 0: what stands in the way is counted (445 SQLite-only constructs) and held by
+- **SQLite only.** PostgreSQL is at stage 0: what stands in the way is counted (431 SQLite-only constructs) and held by
   lint, so the count only falls. _Next work (ADR-0069)._
 - **The old samples remain in the history and the frozen fixtures.** The owner decided on 2026-12-15 to make the
   repository private, which takes them out of public view; the visibility change is the owner's to make. See RA-1.
