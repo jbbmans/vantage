@@ -24,19 +24,30 @@ const KEY = 'demo-instances';
 const ACCESS_LABEL = new Map(DEMO_ACCESS.map((a) => [a.value, a.label]));
 const day = (iso: string | null) => (iso ? formatStamp(iso).split(' ').slice(0, 3).join(' ') : 'No end');
 
+type Issued = Record<string, DemoPeopleAdded>;
+/**
+ * The details still to hand over that belong with an instance: those made for it, and those of its people that were made
+ * for one no longer there. A fresh copy is another instance with the same people, whose passwords still hold, whether it
+ * was asked for here, its answer was lost, or somebody else made it.
+ */
+const detailsOf = (issued: Issued, instance: DemoInstance, instances: DemoInstance[]) => Object.keys(issued).filter((org) => org === instance.orgId
+  || (!instances.some((i) => i.orgId === org) && instance.people.some((p) => issued[org].added.some((a) => a.userId === p.userId))));
+
 export function Demonstration() {
   const { data, isPending, error, refetch } = useAdmin(KEY, api.platformDemoInstances);
-  // Sign-in details are shown once, so they are kept here until Done, by instance. A fresh copy is another instance with
-  // the same people, whose passwords still hold: what is still to hand over goes to it.
-  const [issued, setIssued] = useState<Record<string, DemoPeopleAdded | null>>({});
+  // Sign-in details are shown once, so they are kept here until Done, by the instance they were made for.
+  const [issued, setIssued] = useState<Issued>({});
   if (isPending) return <Skeleton className="h-64" />;
   if (readFailed({ data, error }) || !data) return <div className="card"><EmptyState title="Could not load" description={api.errorText(error)} action={<Button onClick={() => void refetch()}>Try again</Button>} /></div>;
+  const of = (all: Issued, i: DemoInstance) => detailsOf(all, i, data.instances);
+  const together = (all: Issued, i: DemoInstance) => of(all, i).reduce<DemoPeopleAdded | null>((was, org) => withEarlier(was, all[org]), null);
+  const without = (all: Issued, i: DemoInstance) => { const mine = of(all, i); return Object.fromEntries(Object.entries(all).filter(([org]) => !mine.includes(org))); };
   return (
     <div className="space-y-4">
       {data.instances.length ? data.instances.map((i) => (
-        <Instance key={i.orgId} instance={i} issued={issued[i.orgId] ?? null}
-          onIssued={(change) => setIssued((was) => ({ ...was, [i.orgId]: change(was[i.orgId] ?? null) }))}
-          onCopied={(copy) => setIssued(({ [i.orgId]: still, ...rest }) => ({ ...rest, [copy]: still ?? null }))} />
+        <Instance key={i.orgId} instance={i} issued={together(issued, i)}
+          onAdded={(added) => setIssued((was) => ({ ...without(was, i), [i.orgId]: withEarlier(together(was, i), added) }))}
+          onDone={() => setIssued((was) => without(was, i))} />
       )) : <MakeInstance />}
     </div>
   );
@@ -74,13 +85,7 @@ const withEarlier = (was: DemoPeopleAdded | null, now: DemoPeopleAdded): DemoPeo
   return { ...now, added: [...people.values()] };
 };
 
-function Instance({ instance, issued, onIssued, onCopied }: {
-  instance: DemoInstance;
-  issued: DemoPeopleAdded | null;
-  onIssued: (change: (was: DemoPeopleAdded | null) => DemoPeopleAdded | null) => void;
-  /** Told which instance took this one's place. */
-  onCopied: (orgId: string) => void;
-}) {
+function Instance({ instance, issued, onAdded, onDone }: { instance: DemoInstance; issued: DemoPeopleAdded | null; onAdded: (added: DemoPeopleAdded) => void; onDone: () => void }) {
   const act = useAct();
   const refresh = useRefresh();
   const [ending, setEnding] = useState<{ userId: string; name: string } | null>(null);
@@ -89,9 +94,9 @@ function Instance({ instance, issued, onIssued, onCopied }: {
   return (
     <>
       <Panel title={instance.name} subtitle={`Invented people, work and records, walled off from every other Unit Instance. ${instance.invented} invented people; made ${day(instance.createdAt)}${instance.createdBy ? ` by ${instance.createdBy}` : ''}.`}>
-        <AddPeople orgId={instance.orgId} onAdded={(r) => { onIssued((was) => withEarlier(was, r)); refresh(); }} />
+        <AddPeople orgId={instance.orgId} onAdded={(r) => { onAdded(r); refresh(); }} />
       </Panel>
-      {issued && <SignInDetails issued={issued} onDone={() => onIssued(() => null)} />}
+      {issued && <SignInDetails issued={issued} onDone={onDone} />}
       <Panel title="People" subtitle="Each sees this demonstration and nothing else through it, until the date shown. Their account stays theirs when access ends.">
         {!instance.people.length ? <p className="text-sm text-ink-3">Nobody yet. Add people above.</p> : (
           <div className="-mx-4 -mt-1">
@@ -122,7 +127,7 @@ function Instance({ instance, issued, onIssued, onCopied }: {
         onConfirm={async () => { if (ending) await act('Access ended.', () => api.platformEndDemoAccess(instance.orgId, ending.userId), refresh); }} />
       <ConfirmDialog open={refreshing} onOpenChange={setRefreshing} title="Start a fresh copy?" confirmLabel="Fresh copy" danger={false}
         body={`A new demonstration from the invented data takes this one’s place, with ${instance.people.length === 1 ? 'the one person' : `the ${instance.people.length} people`} in it. This one is archived with everything done in it; nothing is deleted.`}
-        onConfirm={async () => { const copy = await act('A fresh copy is ready.', () => api.platformFreshDemoCopy(instance.orgId), refresh); if (copy) onCopied(copy.orgId); }} />
+        onConfirm={async () => { await act('A fresh copy is ready.', () => api.platformFreshDemoCopy(instance.orgId), refresh); }} />
     </>
   );
 }

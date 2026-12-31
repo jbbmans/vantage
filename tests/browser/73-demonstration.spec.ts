@@ -116,3 +116,59 @@ test('a demonstration instance is made, a person is added in one step, sees only
   await toast(page, 'Access ended.');
   await expect(people.getByRole('row').filter({ hasText: email })).toHaveCount(0);
 });
+
+test('sign-in details still to hand over follow their people to a fresh copy this page was never told of', async ({ page }) => {
+  await loginAs(page, OPERATOR.username);
+  await page.clock.install();
+  await page.goto('/admin/demo');
+  await confirmSudoIfAsked(page);
+  const make = page.getByRole('button', { name: 'Make a demonstration instance' });
+  const form = page.getByRole('form', { name: 'Add people to the demonstration' });
+  await expect(make.or(form)).toBeVisible();
+  if (await make.isVisible()) {
+    await make.click();
+    await confirmSudoIfAsked(page);
+  }
+  const last = unique('Copied');
+  await form.getByLabel('First name').fill('Sam');
+  await form.getByLabel('Last name').fill(last);
+  await form.getByLabel('Email').fill(`${unique('sam.')}@example.mil`);
+  await form.getByRole('button', { name: 'Add this person' }).click();
+  await confirmSudoIfAsked(page);
+  const theirs = page.getByRole('list', { name: 'Sign-in details' }).getByRole('listitem').filter({ hasText: `Sam ${last}` });
+  await expect(theirs).toContainText(/Temporary password\s+[a-z]+-/);
+  const password = (await theirs.innerText()).match(/Temporary password\s+(\S+)/)![1];
+
+  const instanceNow = async () => (await (await page.request.get('/api/platform/demo-instances', { headers: H })).json()).instances[0].orgId as string;
+  const before = await instanceNow();
+  // The copy is made and its answer lost on the way, as when somebody else makes it.
+  await page.route('**/api/platform/demo-instances/*/fresh-copy', async (route) => { await route.fetch(); await route.abort('connectionreset'); }, { times: 1 });
+  await page.getByRole('button', { name: 'Fresh copy' }).click();
+  await page.getByRole('dialog', { name: 'Start a fresh copy?' }).getByRole('button', { name: 'Fresh copy' }).click();
+  await expect.poll(instanceNow).not.toBe(before);
+  const readAgain = async () => {
+    const listed = page.waitForResponse((r) => r.url().endsWith('/api/platform/demo-instances') && r.ok());
+    await page.clock.fastForward('01:00');
+    await page.evaluate(() => window.dispatchEvent(new Event('visibilitychange')));
+    await listed;
+  };
+  const added = page.waitForRequest((r) => r.method() === 'POST' && r.url().endsWith('/people'));
+  await readAgain();
+  await expect(page.getByRole('table', { name: 'People in the demonstration' })).toContainText(`Sam ${last}`);
+  await expect(theirs, 'shown once, and not handed over yet').toContainText(password);
+
+  // Someone added to the copy joins them, and Done puts away both.
+  await form.getByLabel('First name').fill('Riley');
+  await form.getByLabel('Last name').fill('Example');
+  await form.getByLabel('Email').fill(`${unique('riley.')}@example.mil`);
+  await form.getByRole('button', { name: 'Add this person' }).click();
+  await confirmSudoIfAsked(page);
+  expect((await added).url()).toContain(await instanceNow());
+  await expect(page.getByRole('list', { name: 'Sign-in details' }).getByRole('listitem')).toHaveCount(2);
+  await expect(theirs).toContainText(password);
+  await page.getByRole('button', { name: 'Done' }).click();
+  await expect(page.getByRole('list', { name: 'Sign-in details' })).toHaveCount(0);
+  await readAgain();
+  await expect(page.getByRole('list', { name: 'Sign-in details' })).toHaveCount(0);
+  await page.unrouteAll({ behavior: 'ignoreErrors' });
+});
