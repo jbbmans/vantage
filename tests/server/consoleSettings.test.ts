@@ -685,3 +685,67 @@ test('an edit says what its author read, so words or a time someone changed sinc
   assert.equal((await post(op.token, `/api/platform/announcements/${service.id}/withdraw`)).status, 200);
   assert.equal((await post(manager.token, `${path}/withdraw`)).status, 200);
 });
+
+test('an edit sent again after its answer was lost is no conflict, and a refusal names who changed that part, never whoever asks', async () => {
+  const first = 'Travel vouchers are due to the G-8 by 1200 Thursday';
+  const corrected = 'Travel vouchers are due to the G-8 by 1200 Wednesday';
+  const posted = await post(manager.token, '/api/orgs/G8/announcements', { message: first });
+  assert.equal(posted.status, 201, JSON.stringify(posted.body));
+  const opened = posted.body.announcement as { id: string; message: string; startsAt: string; endsAt: string | null };
+  const path = `/api/orgs/G8/announcements/${opened.id}`;
+  const history = (id: string) => count("SELECT COUNT(*) AS n FROM setting_changes WHERE setting = 'announcement' AND item_id = ?", id);
+  const edits = (id: string) => count("SELECT COUNT(*) AS n FROM audit_log WHERE action = 'instance_announcement_edited' AND entity_id = ?", id);
+
+  // The words are corrected and the answer never arrives. The form still holds what it read, and sends the same edit again.
+  const words = { message: corrected, was: { message: opened.message } };
+  assert.equal((await patch(manager.token, path, words)).status, 200);
+  const again = await patch(manager.token, path, words);
+  assert.equal(again.status, 200, JSON.stringify(again.body));
+  assert.equal(again.body.announcement.message, corrected);
+  // The same for an end, and for the two together.
+  const end = ahead(3 * HOUR);
+  const ends = { endsAt: end, was: { endsAt: opened.endsAt } };
+  assert.equal((await patch(manager.token, path, ends)).status, 200);
+  assert.equal((await patch(manager.token, path, ends)).status, 200);
+  assert.equal((await patch(manager.token, path, { ...words, ...ends, was: { ...words.was, ...ends.was } })).status, 200);
+  assert.deepEqual([history(opened.id), edits(opened.id)], [3, 2], 'posted, then each edit kept once');
+
+  // Someone else corrects the words; the manager moves the end, so the manager edited it last.
+  const second = await orgRoleHolder('setsecond', 'admin');
+  const theirs = 'Travel vouchers are due to the G-8 by 0900 Wednesday';
+  assert.equal((await patch(second.token, path, { message: theirs, was: { message: corrected } })).status, 200);
+  assert.equal((await patch(manager.token, path, { endsAt: ahead(4 * HOUR), was: { endsAt: end } })).status, 200);
+  // The manager's older words are refused. The words were changed by the other person, and the refusal says so.
+  const refused = await patch(manager.token, path, { message: `${corrected}, at the latest`, was: { message: corrected } });
+  assert.equal(refused.status, 409, JSON.stringify(refused.body));
+  assert.deepEqual(refused.body.fields, ['message']);
+  assert.match(refused.body.error, /^This announcement’s words changed since you opened it, by Setsecond Marine\. /);
+  // The other person's own older end is refused too: it was moved by the manager, and they are told that.
+  const theirEnd = await patch(second.token, path, { endsAt: ahead(6 * HOUR), was: { endsAt: end } });
+  assert.equal(theirEnd.status, 409, JSON.stringify(theirEnd.body));
+  assert.match(theirEnd.body.error, /^This announcement’s end changed since you opened it, by Setmanager Marine\. /);
+  // A part the asker changed themselves, from a form opened before, names nobody.
+  const own = await patch(second.token, path, { message: `${corrected}, without fail`, was: { message: corrected } });
+  assert.equal(own.status, 409, JSON.stringify(own.body));
+  assert.match(own.body.error, /^This announcement’s words changed since you opened it\. /);
+  assert.equal((await post(manager.token, `${path}/withdraw`)).status, 200);
+
+  // One that waits is started now, twice: the second asks for what it holds already, and is not told its start stays.
+  const waiting = (await post(manager.token, '/api/orgs/G8/announcements', { message: 'The vault is closed for inventory', startsAt: ahead(2 * HOUR) })).body.announcement as { id: string; startsAt: string; state: string };
+  assert.equal(waiting.state, 'scheduled');
+  const start = { startsAt: null, was: { startsAt: waiting.startsAt } };
+  const started = await patch(manager.token, `/api/orgs/G8/announcements/${waiting.id}`, start);
+  assert.equal(started.status, 200, JSON.stringify(started.body));
+  assert.equal(started.body.announcement.state, 'showing');
+  const startedAgain = await patch(manager.token, `/api/orgs/G8/announcements/${waiting.id}`, start);
+  assert.equal(startedAgain.status, 200, JSON.stringify(startedAgain.body));
+  assert.equal(startedAgain.body.announcement.startsAt, started.body.announcement.startsAt);
+  const past = await patch(manager.token, `/api/orgs/G8/announcements/${waiting.id}`, { startsAt: new Date(Date.now() - 60_000).toISOString(), was: { startsAt: waiting.startsAt } });
+  assert.equal(past.status, 200, JSON.stringify(past.body));
+  assert.deepEqual([history(waiting.id), edits(waiting.id)], [2, 1]);
+  // A start ahead of one that shows is still refused: its start stays.
+  const aheadOfIt = await patch(manager.token, `/api/orgs/G8/announcements/${waiting.id}`, { startsAt: ahead(HOUR), was: { startsAt: started.body.announcement.startsAt } });
+  assert.equal(aheadOfIt.status, 400, JSON.stringify(aheadOfIt.body));
+  assert.equal(aheadOfIt.body.code, 'already_showing');
+  assert.equal((await post(manager.token, `/api/orgs/G8/announcements/${waiting.id}/withdraw`)).status, 200);
+});

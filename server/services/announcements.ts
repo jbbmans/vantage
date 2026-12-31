@@ -1,6 +1,7 @@
 import type { AppContext, SessionUser } from '../context.ts';
 import { HttpError, badRequest, conflict, notFound } from '../lib/errors.ts';
 import { idFor, now } from '../lib/ids.ts';
+import { parseJson } from '../lib/json.ts';
 import { madeBefore } from './madeBefore.ts';
 import {
   ANNOUNCEMENT_AHEAD_DAYS, ANNOUNCEMENT_LONGEST_DAYS, ANNOUNCEMENT_MAX, ANNOUNCEMENTS_OPEN_MAX, SCHEDULED_MAINTENANCE_MESSAGE,
@@ -35,12 +36,46 @@ const PARTS = { message: 'words', startsAt: 'start', endsAt: 'end' } as const;
 type Part = keyof typeof PARTS;
 const sameTime = (a: string | null | undefined, b: string | null) => (a == null || b == null ? (a ?? null) === b : Date.parse(a) === Date.parse(b));
 
-/** The parts an edit changes that no longer hold what its author read: someone changed them since the form was opened. */
-function movedSince(input: AnnouncementInput, holds: { message: string; startsAt: string; endsAt: string | null }): Part[] {
+/** A start that asks for now: none, or a time already past. */
+const startsNow = (asked: string | null | undefined, at: string) => !asked || Date.parse(asked) <= Date.parse(at);
+
+/**
+ * The parts an edit changes that no longer hold what its author read: someone changed them since the form was opened.
+ * A part that already holds what the edit asks for is no conflict, so the same edit sent again after its answer was
+ * lost goes through and changes nothing (the rule an assignment is held to as well).
+ */
+function movedSince(input: AnnouncementInput, holds: { message: string; startsAt: string; endsAt: string | null }, at: string): Part[] {
   const was = input.was;
   if (!was) return [];
-  return (Object.keys(PARTS) as Part[]).filter((part) => input[part] !== undefined && was[part] !== undefined
-    && !(part === 'message' ? was.message === holds.message : sameTime(was[part], holds[part])));
+  const read = (part: Part) => (part === 'message' ? was.message === holds.message : sameTime(was[part], holds[part]));
+  const asked = (part: Part) => {
+    if (part === 'message') return message(input.message ?? '') === holds.message;
+    if (part === 'startsAt' && startsNow(input.startsAt, at)) return holds.startsAt <= at;
+    return sameTime(input[part], holds[part]);
+  };
+  return (Object.keys(PARTS) as Part[]).filter((part) => input[part] !== undefined && was[part] !== undefined && !read(part) && !asked(part));
+}
+
+const KEPT: Record<Part, 'message' | 'startsAt' | 'endsAt'> = { message: 'message', startsAt: 'startsAt', endsAt: 'endsAt' };
+
+/**
+ * Who last changed these parts, from the announcement's history, newest first. Never whoever edited it last, who may
+ * have changed another part, and never the person asking: a part they changed themselves names nobody.
+ */
+function changedBy(ctx: AppContext, id: string, parts: Part[], askerId: string): string[] {
+  const rows = ctx.db.prepare(`SELECT c.before_value, c.after_value, c.actor_id, NULLIF(TRIM(a.first_name || ' ' || a.last_name), '') AS actor
+      FROM setting_changes c LEFT JOIN users a ON a.id = c.actor_id WHERE c.setting = 'announcement' AND c.item_id = ? ORDER BY c.id DESC LIMIT 200`)
+    .all(id) as Array<{ before_value: string; after_value: string; actor_id: string | null; actor: string | null }>;
+  const names: string[] = [];
+  for (const part of parts) {
+    const change = rows.find((row) => {
+      const before = parseJson<Record<string, unknown> | null>(row.before_value, null);
+      const after = parseJson<Record<string, unknown> | null>(row.after_value, null);
+      return Boolean(before && after) && before![KEPT[part]] !== after![KEPT[part]];
+    });
+    if (change?.actor && change.actor_id !== askerId && !names.includes(change.actor)) names.push(change.actor);
+  }
+  return names;
 }
 
 const DAY = 86_400_000;
@@ -155,15 +190,16 @@ export function editAnnouncement(ctx: AppContext, actor: SessionUser, orgId: str
   const at = now();
   const state = stateOf(row, at);
   if (state === 'withdrawn' || state === 'ended') throw conflict(`That announcement has ${state === 'withdrawn' ? 'been withdrawn' : 'ended'}. Post a new one.`, 'announcement_closed');
-  const moved = movedSince(input, shape(row));
+  const moved = movedSince(input, shape(row), at);
   if (moved.length) {
-    const parts = moved.map((part) => PARTS[part]);
-    const list = parts.length === 1 ? parts[0] : `${parts.slice(0, -1).join(', ')} and ${parts[parts.length - 1]}`;
-    throw conflict(`This announcement’s ${list} changed since you opened it${row.updated_name ? `, by ${row.updated_name}` : ''}. Read what it holds now, then save again to replace it with yours.`,
+    const listed = (words: string[]) => (words.length === 1 ? words[0] : `${words.slice(0, -1).join(', ')} and ${words[words.length - 1]}`);
+    const who = changedBy(ctx, id, moved, actor.id);
+    throw conflict(`This announcement’s ${listed(moved.map((part) => PARTS[part]))} changed since you opened it${who.length ? `, by ${listed(who)}` : ''}. Read what it holds now, then save again to replace it with yours.`,
       'announcement_changed', { fields: moved, current: view(row, at) });
   }
   const started = state === 'showing';
-  if (started && input.startsAt !== undefined && input.startsAt !== null && Date.parse(input.startsAt) !== Date.parse(row.starts_at)) {
+  // One that shows keeps its start. A start that asks for now, or for a time already past, asks for what it has.
+  if (started && input.startsAt !== undefined && !startsNow(input.startsAt, at) && Date.parse(input.startsAt!) !== Date.parse(row.starts_at)) {
     throw new HttpError(400, 'It is already showing, so its start stays. Change the words or the end, or withdraw it.', 'already_showing', { fieldErrors: { startsAt: 'Already showing.' } });
   }
   const startsAt = !started && input.startsAt !== undefined ? startFrom(input.startsAt, at) : row.starts_at;
