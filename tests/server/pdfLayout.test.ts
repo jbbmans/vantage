@@ -166,8 +166,23 @@ test('text pasted from a slide, a web page or a list prints as it reads, with no
   assert.equal(pdfText('\uff13\uff14\uff15\uff11, \u2153 of lines, \u2116 7, 5\u20447, 1\u02e2\u1d57 Sgt, H\u2082O'), '3451, 1/3 of lines, No 7, 5/7, 1st Sgt, H2O');
   // A figure never joins the one beside it: a fraction after a whole number is set off, and a raised figure is marked.
   assert.equal(pdfText('1\u2153 hours, 10\u2074 rounds, x\u00b2'), '1 1/3 hours, 10^4 rounds, x\u00b2');
+  // Raised figures after a figure are marked as a whole where the fonts cannot draw all of them raised, and a raised
+  // minus stays the sign of what is raised after it: "10\u00b9\u2074" printed "10\u00b94", and "10\u207b\u2074" printed "10-4".
+  assert.equal(pdfText('10\u00b9\u2074, 10\u00b2\u2074, 10\u207b\u2074, 10\u207b\u00b9, m s\u207b\u00b9'), '10^14, 10^24, 10^-4, 10^-1, m s^-1');
+  // What the fonts draw raised stays as it is.
+  assert.equal(pdfText('10\u00b2, 6.02x10\u00b2\u00b3, Ca\u00b2\u207a'), '10\u00b2, 6.02x10\u00b2\u00b3, Ca\u00b2+');
+  // After a letter a raised figure is written on the line as before, the whole of it: "x\u00b9\u2074" printed "x\u00b94".
+  assert.equal(pdfText('x\u2074, x\u00b9\u2074, m\u00b2'), 'x4, x14, m\u00b2');
+  // A figure written below the line after a figure is set off from it: "1010\u2082" printed "10102".
+  assert.equal(pdfText('1010\u2082, H\u2082O'), '1010_2, H2O');
   // What has no plain form still prints as '?', one for each character.
   assert.equal(pdfText('\u2713 done, \u0394 $500'), '? done, ? $500');
+  // A sign struck through says the opposite of the sign, so it never prints as the sign: "\u226e" printed "<" and
+  // "\u2270" printed "<=". Only one the table knows has a plain form ("\u2260" is "!="), typed as one character or two.
+  assert.equal(pdfText('a \u226e b \u226f c \u2270 d \u2271 e, 3 \u219a 22 \u219b 4'), 'a ? b ? c ? d ? e, 3 ? 22 ? 4');
+  assert.equal(pdfText('a <\u0338 b, c \u2264\u0338 d, e =\u0338 f \u2260 g, h +\u0338 i'), 'a ? b, c ? d, e != f != g, h ? i');
+  // A letter or a figure struck through is still that letter or figure: a zero is often written with a slash.
+  assert.equal(pdfText('a\u0338 o\u0338, 10\u03380 rounds'), 'a o, 100 rounds');
 });
 
 test('a name with letters outside WinAnsi prints with their base letters, never as question marks', async () => {

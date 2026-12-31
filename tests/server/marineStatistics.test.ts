@@ -182,8 +182,13 @@ test('the Privacy Act statement is plain text the deployment sets, or none', () 
   // What the PDF prints as itself is allowed, so the statement reads the same in every file; what it cannot is named.
   const typeset = 'AUTHORITY: 5 U.S.C. § 552a. “ROUTINE USES” – disclosure… Café';
   assert.equal(privacyActStatement(typeset), typeset);
-  assert.throws(() => privacyActStatement('PURPOSE: identi\ufb01cation'), /U\+FB01 at character 16, which the PDF would print as '\?'/);
-  assert.throws(() => privacyActStatement('5\u202fU.S.C. 552a'), /U\+202F at character 2/);
+  // A letter that joins two, as copied out of a PDF, is the letters it joins: every file prints it so. The start was
+  // refused for it, with the words "which the PDF would print as '?'".
+  assert.equal(privacyActStatement('PURPOSE: identi\ufb01cation of the sta\ufb00'), 'PURPOSE: identification of the staff');
+  // Any other character the PDF does not print as itself is named, and no more is said of it than is true: a narrow
+  // space prints as a space, never as '?'.
+  assert.throws(() => privacyActStatement('5\u202fU.S.C. 552a'), /U\+202F at character 2, which the PDF cannot print as itself\. Type it again/);
+  assert.throws(() => privacyActStatement('rate \u2264 5'), /U\+2264 at character 6, which the PDF cannot print as itself/);
 });
 
 test('a Marine’s own statistics read every record they keep, and are not audited', async () => {

@@ -4,7 +4,7 @@ import { clauseOf, type Fact } from './facts.ts';
 import { figuresIn } from './ledger.ts';
 import { shortMoney } from './score.ts';
 import { GLOSSARY, NOT_VERBS, NUMBER_WORDS, VERB_FORMS, gerundOf, type VerbEntry } from './lexicon.ts';
-import { NO_ROOM, PLAIN_FORMS, TYPED_LETTERS, TYPED_SIGNS, WIDE_SPACES } from '../plainForms.ts';
+import { NO_ROOM, PLAIN_FORMS, STRUCK_SIGN, TYPED_LETTERS, TYPED_SIGNS, WIDE_SPACES, figuresApart, struckSign } from '../plainForms.ts';
 
 export type Density = 'full' | 'compact';
 /** "bullets" is the form MCO 1616.1 Appendix E shows: a dash, a past-tense verb, the count and context, then the result. */
@@ -283,6 +283,8 @@ const HAS_FORM = new RegExp(`[${Object.keys(FORMS).join('')}]`, 'g');
 // "40EUR" is no figure to the figures list, and takes no space before a full stop.
 const CODE_AFTER_FIGURE = new RegExp(`(?<=\\d ?)[${Object.keys(TYPED_SIGNS).filter((sign) => /^[A-Z]{3} $/.test(TYPED_SIGNS[sign])).join('')}]`, 'g');
 const SPACES = new RegExp(`[\\t\\u00a0${WIDE_SPACES}]`, 'g');
+/** What stands for a symbol with no plain form until the symbols go. */
+const NO_PLAIN_FORM = '\ufffd';
 const TAKES_NO_ROOM = new RegExp(`[\\u00ad${NO_ROOM}]`, 'g');
 
 /**
@@ -290,14 +292,19 @@ const TAKES_NO_ROOM = new RegExp(`[\\u00ad${NO_ROOM}]`, 'g');
  * sets words or figures apart is never dropped to nothing, since the figures on either side would read as one.
  */
 export function plain(text: string): string {
-  return text.replace(/[‘’]/g, "'").replace(/[“”]/g, '"').replace(/[–\u2014]/g, '-').replace(/…/g, '...')
+  // Composed first, so a sign and the stroke typed after it are the one sign they make ("=" struck through is "!=").
+  // A sign struck through that has no plain form is a symbol like any other, never the sign it negates.
+  const typed = text.normalize('NFC').replace(STRUCK_SIGN, NO_PLAIN_FORM).replace(/[\u0100-\uffff]/g, (ch) => (struckSign(ch) ? NO_PLAIN_FORM : ch))
+    .replace(/[‘’]/g, "'").replace(/[“”]/g, '"').replace(/[–\u2014]/g, '-').replace(/…/g, '...')
     // A tab and a space of another width are a space, and a line break is one however it was typed.
     .replace(SPACES, ' ').replace(/\r\n?/g, '\n').replace(TAKES_NO_ROOM, '')
     // A sign reads as the other PDFs print it: "22→3" is "22->3", never "223". "×" between figures is "x".
     .replace(CODE_AFTER_FIGURE, (ch, at: number, all: string) => ` ${FORMS[ch].trimEnd()}${/[A-Za-z0-9]/.test(all[at + 1] ?? '') ? ' ' : ''}`)
     .replace(HAS_FORM, (ch) => FORMS[ch]).replace(/(?<=\d ?)×(?= ?\d)/g, 'x')
-    // A fraction keeps its value: "1½" is "1 1/2", never "112". A raised figure, such as a footnote mark, is set off too.
-    .replace(/(\d)([\u00bc-\u00be\u2150-\u215e])/g, '$1 $2').replace(/(\d)(?=[\u00b2\u00b3\u00b9\u2070\u2074-\u2079])/g, '$1^')
+    // A fraction keeps its value: "1½" is "1 1/2", never "112".
+    .replace(/(\d)([\u00bc-\u00be\u2150-\u215e])/g, '$1 $2');
+  // A raised figure, such as a footnote mark, is set off too, and so is one written below the line.
+  return figuresApart(typed)
     // Accents to plain letters ("résumé" → "resume").
     .normalize('NFKD').replace(/\u2044/g, '/').replace(/[\u0300-\u036f]/g, '')
     // Symbols and emoji, which a form may refuse, go. One at the head of a line (a bullet glyph) takes its spacing with

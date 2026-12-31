@@ -238,6 +238,12 @@ test('a character that sets words or figures apart is never dropped to nothing: 
   assert.equal(plain('\u2022\tReconciled 14 ULOs\n\u2022\tTrained 6 Marines'), 'Reconciled 14 ULOs\nTrained 6 Marines');
   // A letter with a plain form takes it, so a name is not cut in two.
   assert.equal(plain('S\u00f8ren Stra\u00dfe \u0141ukasz'), 'Soren Strasse Lukasz');
+  // A sign struck through never reads as the sign it negates: "\u226e" read "<", and "=" struck through read "=".
+  assert.equal(plain('a \u226e b \u226f c \u2270 d, e =\u0338 f \u2260 g, h <\u0338 i, a\u0338, 10\u03380'), 'a b c d, e != f != g, h i, a, 100');
+  // A raised minus stays the sign of the figure raised after it ("10\u207b\u2074" read "10 4"), and a figure written
+  // below the line after a figure is set off from it ("1010\u2082" read "10102").
+  assert.equal(plain('10\u207b\u2074 and 10\u207b\u00b9, m s\u207b\u00b9, 1010\u2082, H\u2082O'), '10^-4 and 10^-1, m s^-1, 1010_2, H2O');
+  for (const text of ['a \u226e b', '10\u207b\u2074', '1010\u2082', 'e =\u0338 f']) assert.equal(plain(plain(text)), plain(text));
   // What read right before still does, and reading a plain text again changes nothing.
   assert.equal(plain('r\u00e9sum\u00e9 1\u00bd \u201cquoted\u201d \u2013 \u2026 40\u00a0hours'), 'resume 1 1/2 "quoted" - ... 40 hours');
   for (const text of ['22\u21923', 'a\tb', '\u2022\tx', '3\u00d75', '14\u00b9']) assert.equal(plain(plain(text)), plain(text));

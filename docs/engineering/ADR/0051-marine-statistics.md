@@ -125,8 +125,9 @@ an id nobody has, a Unit Manager and Vantage staff refused with 403 `forbidden`,
 `forbidden` on the tab and the report while the same leader reads a Marine below them, only that read logged; last
 sign-in to the SNCOIC and not to a Fire Team Leader; an empty fact worded for what was read; custom days and the range
 rule; twelve years of All time drawn as the Analysis's 121 months with the note, the total over every year; the
-setting's characters (an e-mail address or a link in angle brackets passes; a C1 control, a tag with or without spaces,
-a declaration and a ligature the PDF cannot print are refused, each named with where it is); the Statistics report's
+setting's characters (an e-mail address or a link in angle brackets passes, and a letter that joins two, as copied out
+of a PDF, is read as both; a C1 control, a tag with or without spaces, a declaration and a character the PDF cannot
+print as itself are refused, each named with where it is); the Statistics report's
 figures and tables equal the tab's, `view_report` and `export_report` per unit, the statement on the screen, the PDF,
 the workbook and the JSON, and only the PDF without `EXPORT_DATA` in every unit.
 Browser: `66-marine-statistics` (nothing read before the tab opens, the units note, the statement, the export menu and

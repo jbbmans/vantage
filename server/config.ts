@@ -3,6 +3,7 @@ import { fileURLToPath } from 'node:url';
 import express from 'express';
 import { parseAllowedDomains } from './lib/recipientDomains.ts';
 import { pdfDraws } from './lib/winAnsi.ts';
+import { lettersApart } from '../shared/plainForms.ts';
 import type { DeploymentProfile, InstanceTopology } from '../shared/api/platform.ts';
 import { AI_DEFAULT_MODEL } from '../shared/aiModels.ts';
 
@@ -387,11 +388,13 @@ const codeOf = (ch: string) => `U+${ch.codePointAt(0)!.toString(16).toUpperCase(
  * A Privacy Act statement: plain text, with \n for a paragraph break since a setting is one line, or nothing. A
  * control character (C0 or C1), markup (an e-mail address or a web link in angle brackets is text), a character the PDF
  * cannot print as itself (winAnsi.ts), or more than PRIVACY_ACT_STATEMENT_MAX characters stops the start, and the error
- * names what it found, so the statement reads the same on the screen and in every file.
+ * names what it found, so the statement reads the same on the screen and in every file. A letter that joins two is
+ * taken as the letters it joins, which is how every file prints it.
  */
 export function privacyActStatement(raw: string | undefined): string | null {
   // A hyphen that shows only where a line ends is no part of the words: a page hides it and the PDF prints nothing for it.
-  const value = String(raw ?? '').replace(/\u00ad/g, '').replace(/\\n/g, '\n').replace(/\r\n?/g, '\n').split('\n').map((line) => line.replace(/[ \t]+/g, ' ').trim()).join('\n').replace(/\n{3,}/g, '\n\n').trim();
+  // A letter that joins two, as words copied out of a PDF hold "fi", is those two letters: every file prints it so.
+  const value = lettersApart(String(raw ?? '').replace(/\u00ad/g, '')).replace(/\\n/g, '\n').replace(/\r\n?/g, '\n').split('\n').map((line) => line.replace(/[ \t]+/g, ' ').trim()).join('\n').replace(/\n{3,}/g, '\n\n').trim();
   if (!value) return null;
   if (value.length > PRIVACY_ACT_STATEMENT_MAX) throw new Error(`VANTAGE_PRIVACY_ACT_STATEMENT runs to ${value.length} characters; the most is ${PRIVACY_ACT_STATEMENT_MAX}.`);
   const control = value.match(CONTROL);
@@ -401,7 +404,7 @@ export function privacyActStatement(raw: string | undefined): string | null {
   if (at >= 0) throw new Error(`VANTAGE_PRIVACY_ACT_STATEMENT is plain text and holds markup at character ${at + 1}: "${value.slice(at, at + 24)}". An e-mail address or a web link in angle brackets is text.`);
   const chars = [...value];
   const odd = chars.findIndex((ch) => !pdfDraws(ch));
-  if (odd >= 0) throw new Error(`VANTAGE_PRIVACY_ACT_STATEMENT holds ${codeOf(chars[odd])} at character ${odd + 1}, which the PDF would print as '?'. Type it again as plain letters, digits and punctuation.`);
+  if (odd >= 0) throw new Error(`VANTAGE_PRIVACY_ACT_STATEMENT holds ${codeOf(chars[odd])} at character ${odd + 1}, which the PDF cannot print as itself. Type it again as plain letters, digits and punctuation.`);
   return value;
 }
 

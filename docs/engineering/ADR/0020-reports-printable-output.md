@@ -144,9 +144,11 @@ draws a file:
     another program prints as it reads: a letter that joins two ("fi" copied out of a PDF) by both, a wide digit, a
     fraction or a raised letter by its plain characters, the mark another program drew before a list's lines as a
     bullet, and a mark that takes no room (one that sets a pasted number's direction, a hyphen that shows only where a
-    line ends) as nothing. A fraction after a whole number is set off and a raised figure after one is marked, so
-    two figures are never read as one. A letter of another script, and a symbol with no plain form, still print as
-    "?". Every string a builder draws or measures goes through this, in the document itself (`newPdf`), so no builder
+    line ends) as nothing. A fraction after a whole number is set off, figures raised after one are marked unless
+    the fonts draw every one of them raised ("10^4", "10^14", and "10^-4" with its raised minus, never the "10-4" of
+    a range) and a figure below the line after one is marked too ("1010_2"), so two figures are never read as one. A
+    letter of another script, and a symbol with no plain form, still print as "?". So does a sign struck through,
+    which says the opposite of the sign: "not less than" never prints as "<". Every string a builder draws or measures goes through this, in the document itself (`newPdf`), so no builder
     can forget it; the analysis and input PDFs did.
   - **One line means one line.** Text drawn with a width and `lineBreak: false` is cut to that one line with an
     ellipsis. PDFKit wraps such text unless it is also given a height, which `newPdf` now gives.
