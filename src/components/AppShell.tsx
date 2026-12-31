@@ -28,7 +28,8 @@ import { placeOf, plainClick, surfaceOf } from '@/components/shell/helpers';
 import { TopBarGroup } from '@/components/shell/topBarGroup';
 import { useOnline, useOpenGroups, useOutboxCount, useOutboxFlush, useShellActions, useShellNav } from '@/components/shell/hooks';
 import { Rail, MenuDrawer } from '@/components/shell/Rail';
-import { DemoBar, Footer, TopBar, UpdateNotice } from '@/components/shell/Frame';
+import { DemoBar, Footer, TopBar } from '@/components/shell/Frame';
+import { UpdateNotice } from '@/components/UpdateNotice';
 import { SectionStrip } from '@/components/shell/NavList';
 
 /** The shell, inside the tutorials it offers (ADR-0034): the page header, the palette and the panel all read them. */

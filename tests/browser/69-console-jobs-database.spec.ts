@@ -27,6 +27,23 @@ async function openAdmin(page: Page, path: string, heading: string) {
   await expect(page.getByRole('heading', { name: heading, level: 1 })).toBeVisible();
 }
 
+test('a console left open across a release says that a new version is ready, with the button that loads it', async ({ page }) => {
+  await loginAs(page, OPERATOR.username);
+  for (const address of ['/admin/jobs', '/console/G8']) {
+    const served = page.waitForResponse('**/api/health');
+    await page.goto(address);
+    await confirmSudoIfAsked(page);
+    await served;
+    const notice = page.getByRole('status').filter({ hasText: 'A new version of Vantage is ready.' });
+    await expect(notice).toHaveCount(0);
+    await page.route('**/api/health', (route) => route.fulfill({ json: { ok: true, client: 'a-later-build' } }));
+    // The tab is come back to.
+    await page.evaluate(() => { document.dispatchEvent(new Event('visibilitychange')); });
+    await expect(notice.getByRole('button', { name: 'Reload' })).toBeVisible();
+    await page.unroute('**/api/health');
+  }
+});
+
 test('a job started by hand answers its result and heads its history; one that runs only on its schedule offers no Run now', async ({ page }) => {
   await loginAs(page, OPERATOR.username);
   await openAdmin(page, 'jobs', 'Scheduled jobs');

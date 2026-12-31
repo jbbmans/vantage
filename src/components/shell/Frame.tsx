@@ -1,4 +1,4 @@
-import { CloudOff, FlaskConical, Menu as MenuIcon, Plus, RefreshCw, Search, WifiOff } from 'lucide-react';
+import { CloudOff, FlaskConical, Menu as MenuIcon, Plus, Search, WifiOff } from 'lucide-react';
 import { cn, initials } from '@/lib/utils';
 import { shortcutLabel } from '@/lib/keyboard';
 import { Kbd, Tooltip } from '@/components/ui/primitives';
@@ -78,16 +78,6 @@ export function DemoBar({ demo, who, switchPersona, startOver }: {
         </span>
         <button type="button" onClick={startOver} className="ml-1 rounded-md px-2.5 py-1 text-xs font-medium text-ink-2 hover:bg-surface-2 hover:text-ink sm:px-3">Start over</button>
       </span>
-    </div>
-  );
-}
-
-export function UpdateNotice() {
-  return (
-    <div role="status" className="no-print page card mb-5 flex items-center gap-3 px-4 py-3 text-base text-ink">
-      <span className="flex h-7 w-7 items-center justify-center rounded-md bg-info/10 text-info"><RefreshCw className="h-4 w-4" /></span>
-      <span className="flex-1">A new version of Vantage is ready.</span>
-      <button type="button" className="rounded-md bg-ink px-3.5 py-1.5 text-xs font-medium text-surface hover:brightness-125" onClick={() => { navigator.serviceWorker?.getRegistration().then((r) => r?.waiting?.postMessage('skip-waiting')); setTimeout(() => window.location.reload(), 300); }}>Reload</button>
     </div>
   );
 }

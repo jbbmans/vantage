@@ -7,6 +7,7 @@ import AppLoader from '@/components/AppLoader';
 import ErrorBoundary from '@/components/ErrorBoundary';
 import SudoDialog, { type SudoRequest } from '@/components/SudoDialog';
 import IdleGuard from '@/components/IdleGuard';
+import { UpdateNotice } from '@/components/UpdateNotice';
 import { ToastProvider } from '@/components/ui/toast';
 import { Button, EmptyState, PageHeader, Skeleton, TooltipProvider } from '@/components/ui/primitives';
 import { keys, queryClient, useIdentity, useSavePrefs, type Identity } from '@/lib/queries';
@@ -16,6 +17,7 @@ import { effectiveBrand, type BrandChoices } from '../../shared/branding';
 import { isCardUsername } from '../../shared/cardUsername';
 import { appHref } from '@/lib/links';
 import { cn } from '@/lib/utils';
+import { useBuildWatch } from '@/lib/build';
 import { centerInStrip, keepFocusClear } from '@/lib/keyboard';
 import { usePageTitle } from '@/lib/title';
 
@@ -153,6 +155,7 @@ export function ConsoleLayout({ identity, badge, railLabel, headerLabel, eyebrow
   const savePrefs = useSavePrefs();
   const [theme, setTheme] = useState(() => resolveTheme(identity.prefs.theme || storedTheme()));
   const [sudo, setSudo] = useState<SudoRequest | null>(null);
+  const updateReady = useBuildWatch();
   useEffect(() => {
     const ask = (e: Event) => setSudo((e as CustomEvent<SudoRequest>).detail);
     window.addEventListener('vantage:sudo-required', ask);
@@ -233,7 +236,7 @@ export function ConsoleLayout({ identity, badge, railLabel, headerLabel, eyebrow
         )}
         {banner}
 
-        <main id="main" tabIndex={-1} className="min-w-0 flex-1 px-4 pb-16 pt-7 outline-none sm:px-6 lg:px-10 lg:pt-10"><div className="page">
+        <main id="main" tabIndex={-1} className="min-w-0 flex-1 px-4 pb-16 pt-7 outline-none sm:px-6 lg:px-10 lg:pt-10">{updateReady && <UpdateNotice />}<div className="page">
           <ErrorBoundary resetKey={location.pathname} surface={() => 'operator'}>
             <Routes>
               {shown.map((s) => (
