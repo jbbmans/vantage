@@ -1,6 +1,6 @@
 import { test, expect, type Browser, type Locator, type Page } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
-import { ensureSetup, joinUnit, loginAs, logout, registerAs, unique, OPERATOR } from './fixtures';
+import { ensureSetup, joinUnit, leavePage, loginAs, logout, registerAs, unique, OPERATOR } from './fixtures';
 
 /**
  * Workflow messages and notifications (ADR-0031). What is said is said on the record it is about: one Marine asks
@@ -509,6 +509,7 @@ test('on Notifications, a notice that arrives is said once, by the bell, and not
   const title = `Sort the October receipts ${unique('t')}`;
   const taskId = await sharedTask(lead.page, me.id, title);
   const page = me.page;
+  await leavePage(page);
   await page.clock.install();
   await page.goto('/notifications');
   await expect(page.getByRole('heading', { level: 1, name: 'Notifications' })).toBeVisible();

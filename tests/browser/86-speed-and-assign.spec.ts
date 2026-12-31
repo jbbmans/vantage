@@ -2,7 +2,7 @@ import { existsSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { gzipSync } from 'node:zlib';
 import { expect, test, type Browser, type Page } from '@playwright/test';
-import { clearLongAgo, confirmSudoIfAsked, dueLongAgo, ensureSetup, joinUnit, loginAs, OPERATOR, PASSWORD, registerAs, unique } from './fixtures';
+import { clearLongAgo, confirmSudoIfAsked, dueLongAgo, ensureSetup, joinUnit, leavePage, loginAs, OPERATOR, PASSWORD, registerAs, unique } from './fixtures';
 
 /**
  * What the section asked for on 2026-12-17: pages that do not make a slow computer wait, and work and roles handed out
@@ -187,6 +187,7 @@ test('coming back to Today does not read the section’s workload again, and cla
   // Each read of a section's workload is written to the unit's audit trail, so a change of tab must not ask for another.
   const reference = unique('RETURN-');
   await dueLongAgo(page, { title: 'Synthetic return check', reference, due_date: '2001-01-01' });
+  await leavePage(page);
   await page.clock.install();
   let asked = 0;
   page.on('request', (r) => { if (new URL(r.url()).pathname === '/api/work/workload') asked += 1; });

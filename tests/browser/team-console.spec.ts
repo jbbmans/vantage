@@ -1,5 +1,5 @@
 import { test, expect, type Browser, type Page } from '@playwright/test';
-import { ensureSetup, joinUnit, loginAs, registerAs, unique, OPERATOR } from './fixtures';
+import { ensureSetup, joinUnit, loginAs, registerAs, unique, OPERATOR, leavePage } from './fixtures';
 
 /**
  * A Fire Team Leader's way into the Team console: someone who holds the billet and the role in one team, and no Unit
@@ -123,6 +123,7 @@ test('coming back to the Team console reads neither its dashboard nor its roster
     if (path === `/api/org/units/${team}/dashboard`) asked.dashboard += 1;
     if (path === `/api/org/units/${team}/personnel`) asked.personnel += 1;
   });
+  await leavePage(page);
   await page.clock.install();
   const comeBack = async () => {
     await page.clock.fastForward(45_000);

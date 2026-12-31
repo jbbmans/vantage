@@ -248,8 +248,8 @@ async function awayThroughARestart(page: Page, read: string) {
 
 test('a form open on a page keeps what was typed when the page cannot be read again', async ({ page, request }) => {
   await ensureSetup(request);
-  await loginAs(page, OPERATOR.username);
   await page.clock.install();
+  await loginAs(page, OPERATOR.username);
   const made = await page.request.post('/api/records/activities', { headers: { 'x-vantage-client': '1' }, data: { title: unique('Reconciled MIPRs '), date: '2026-08-01', visibility: 'private' } });
   expect(made.ok(), await made.text()).toBeTruthy();
   const { id } = await made.json();
@@ -271,8 +271,8 @@ test('a form open on a page keeps what was typed when the page cannot be read ag
 
 test('what was found about an upgrade, and a job’s open history, stay when their page cannot be read again', async ({ page, request }) => {
   await ensureSetup(request);
-  await loginAs(page, OPERATOR.username);
   await page.clock.install();
+  await loginAs(page, OPERATOR.username);
   // No upgrade here has ever lost a row, so one that did is laid over the page's own report.
   const lost = { id: 'upgrade-that-lost-rows', at: '2026-08-01T12:00:00.000Z', status: 'changed' };
   const changes = [{ table: 'activities', before: 12, after: 11 }];
@@ -315,6 +315,7 @@ test('what was found about an upgrade, and a job’s open history, stay when the
 
 test('a page that cannot be read again stays as it was', async ({ page, browser, request }) => {
   await ensureSetup(request);
+  await page.clock.install();
   await loginAs(page, OPERATOR.username);
   const H = { 'x-vantage-client': '1' };
   const other = await browser.newContext();
@@ -326,7 +327,6 @@ test('a page that cannot be read again stays as it was', async ({ page, browser,
   const shared = await other.request.post('/api/records/activities', { headers: H, data: { title: entry, date: '2026-08-01', visibility: 'unit', unit_id: 'G8' } });
   expect(shared.ok(), await shared.text()).toBeTruthy();
   await other.close();
-  await page.clock.install();
   const pages: Array<[string, string, string]> = [
     ['/', 'Outcomes you logged', '/api/metrics'],
     ['/record', 'Assigned to you', '/api/record/summary'],
@@ -353,8 +353,8 @@ test('a page that cannot be read again stays as it was', async ({ page, browser,
 
 test('an empty list that could not be read again says that it may be out of date', async ({ page, request }) => {
   await ensureSetup(request);
-  await registerAs(page, unique('emptylists'));
   await page.clock.install();
+  await registerAs(page, unique('emptylists'));
   const lists: Array<[address: string, empty: string]> = [
     ['/record/activities', 'No activities yet'],
     ['/record/contributions', 'No recorded contributions in this window'],
@@ -443,8 +443,8 @@ test('a page stays in recent visits when it fails to load, and leaves it once it
 
 test('a form drawn on the page itself stays open, the cursor in it, when what it is drawn from cannot be read again', async ({ page, request }) => {
   await ensureSetup(request);
-  await loginAs(page, OPERATOR.username);
   await page.clock.install();
+  await loginAs(page, OPERATOR.username);
   const send = async (path: string, data: Record<string, unknown> | Buffer, headers = {}) => {
     const answer = await page.request.post(path, { headers: { 'x-vantage-client': '1', ...headers }, data });
     expect(answer.ok(), await answer.text()).toBeTruthy();

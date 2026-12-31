@@ -250,8 +250,8 @@ async function returnToTab(page: any) {
 }
 
 test('text edited here is not saved over a revision saved elsewhere since, and stays on screen', async ({ page }) => {
-  const report = await savedReport(page, 'Two places check');
   await page.clock.install();
+  const report = await savedReport(page, 'Two places check');
   await page.goto(`/reports?open=${report.id}`);
   const text = page.getByLabel('Mission accomplishment text');
   await expect(text).toHaveValue('Written first.');
@@ -276,6 +276,7 @@ test('text edited here is not saved over a revision saved elsewhere since, and s
 });
 
 test('a report nobody has edited here shows the newest revision when it is read again, and saves from it', async ({ page }) => {
+  await page.clock.install();
   const report = await savedReport(page, 'Reopened check');
   await page.route('**/api/me', async (route) => {
     const res = await route.fetch();
@@ -284,7 +285,6 @@ test('a report nobody has edited here shows the newest revision when it is read 
   });
   await page.route('**/api/ai/status', (route) => route.fulfill({ json: { available: true, models: ['synthetic-model'], default_model: 'synthetic-model' } }));
   await page.route('**/api/ai/assist', (route) => route.fulfill({ json: { output: { draft: 'Drafted from what was cited.' }, model: 'synthetic-model', usage: { total_tokens: 12 } } }));
-  await page.clock.install();
   await page.goto('/reports');
   await page.getByText('Reopened check').click();
   const text = page.getByLabel('Mission accomplishment text');

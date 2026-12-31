@@ -133,8 +133,8 @@ test('a demonstration instance is made, a person is added in one step, sees only
 });
 
 test('sign-in details still to hand over follow their people to a fresh copy this page was never told of', async ({ page }) => {
-  await loginAs(page, OPERATOR.username);
   await page.clock.install();
+  await loginAs(page, OPERATOR.username);
   await page.goto('/admin/demo');
   await confirmSudoIfAsked(page);
   const make = page.getByRole('button', { name: 'Make a demonstration instance' });
