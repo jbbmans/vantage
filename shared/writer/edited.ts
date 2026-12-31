@@ -1,4 +1,5 @@
 import { plain } from './realize.ts';
+import { LEADING_MARKER, LIST_ITEM as ITEM, LIST_MARKER as MARKER } from './lexicon.ts';
 import type { Sentence } from './compose.ts';
 
 /** Where an edit's areas are named: the headings over bullets, the labels before a paragraph's sentences. */
@@ -18,10 +19,6 @@ const ABBREVIATIONS = [
   'etc', 'approx', 'U\\.S', 'e\\.g', 'i\\.e', 'a\\.m', 'p\\.m',
 ];
 const SENTENCE_END = new RegExp(`(?<=[.!?])(?<!(?<![\\w.])(?:${ABBREVIATIONS.join('|')})\\.)\\s+(?=["'([$A-Z0-9-])`);
-// What opens a list item: dashes and bullets, "1.", "(1)", "a)", "iv.", "o".
-const ITEM = String.raw`\(?(?:\d{1,2}|[A-Za-z]|[ivxIVX]{2,4})[.)]`;
-const MARKER = String.raw`(?:[-•*+>]+[ \t]*|(?:${ITEM}|o)[ \t]+)`;
-export const LEADING_MARKER = new RegExp(`^[ \\t]*${MARKER}`);
 const ONLY_MARKER = new RegExp(`^[ \\t]*(?:${MARKER}|${ITEM}|[-•*+>]+)?[ \\t]*$`);
 // "MISSION: Reconciled…": a label opens a paragraph's area where a paragraph can have one: at the start of a line, after
 // a list marker, or after a sentence ends. "Taught 3 classes on Leadership: counseling…" is one sentence. The label may

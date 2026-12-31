@@ -425,3 +425,9 @@ export const NUMBER_WORDS: Record<string, number> = {
   fifteen: 15, sixteen: 16, seventeen: 17, eighteen: 18, nineteen: 19, twenty: 20, thirty: 30, forty: 40, fifty: 50, sixty: 60,
   seventy: 70, eighty: 80, ninety: 90, hundred: 100,
 };
+
+// What opens a list item: dashes and bullets, "1.", "(1)", "a)", "iv.", "o". Read by the edited text, which takes a
+// marker off a line, and by the figures list, which does not count the number in one.
+export const LIST_ITEM = String.raw`\(?(?:\d{1,2}|[A-Za-z]|[ivxIVX]{2,4})[.)]`;
+export const LIST_MARKER = String.raw`(?:[-•*+>]+[ \t]*|(?:${LIST_ITEM}|o)[ \t]+)`;
+export const LEADING_MARKER = new RegExp(`^[ \\t]*${LIST_MARKER}`);

@@ -145,7 +145,8 @@ test('a character that sets words or figures apart is never dropped to nothing: 
   const paste = '1.\tTrained 6 Marines on DTS.\nProcessed\t97\tMIPRs\t$1,250\tDAI';
   assert.equal(printable(paste), '1. Trained 6 Marines on DTS.\nProcessed 97 MIPRs $1,250 DAI');
   assert.deepEqual(figures(printable(paste)), figures(paste));
-  assert.deepEqual(figures(paste), ['1: none', '6: entry', '97: none', '$1,250: none']);
+  // The number of the list item is no figure.
+  assert.deepEqual(figures(paste), ['6: entry', '97: none', '$1,250: none']);
 });
 
 test('the narrative covers every area before any gets a second sentence, and stays inside the limit', () => {

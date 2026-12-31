@@ -1,7 +1,6 @@
 import type { CaseWork, Sentence } from './compose.ts';
 import { unitIdentity, type Fact } from './facts.ts';
-import { NAMED_BY_NUMBER } from './lexicon.ts';
-import { LEADING_MARKER } from './edited.ts';
+import { LEADING_MARKER, NAMED_BY_NUMBER } from './lexicon.ts';
 
 /**
  * The ledger of figures (docs/product/REDESIGN_PLAN.md, part 3): every figure a text states, each with the entries it
