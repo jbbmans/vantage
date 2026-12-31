@@ -263,7 +263,8 @@ test('recording work on a document names the form its procedure’s step has, an
   assert.deepEqual(boldIn(without.text), ['What did you do?', 'What happened', 'Also add this to my own record', 'This closes it out', 'Record what you did']);
   for (const name of boldIn(without.text)) assert.ok(plain.includes(name), `"${name}" is on the form with no procedure`);
   // Its box is ticked to start with, so the reader is told to clear it, not to tick it.
-  assert.match(plain, /\[draftRecord, setDraftRecord\] = useState\(true\)/);
+  assert.match(plain, /const blank = \(\) => \(\{[^}]*\bdraftRecord: true\b/);
+  assert.match(plain, /checked=\{draftRecord\}[^>]*>?[^/]*\/>Also add this to my own record/);
   assert.match(without.text, /clear \*\*Also add this to my own record\*\*/);
 });
 
