@@ -187,19 +187,35 @@ test('a Vantage Administrator is not told that nobody matches when the search fo
     },
     right: () => page.getByRole('dialog').getByRole('button', { name: new RegExp(`@${OPERATOR.username}`) }),
   });
-  // Where only the choices are missing, the control says so.
-  const mend = await failRead(page, '/api/platform/orgs');
-  const missing = page.getByText('The Unit Instances could not load. Reload the page to try again.');
+  // Where only the choices are missing, the page says so beside them and reads them again there, with what was typed kept.
+  const missing = page.getByRole('main').getByText('The Unit Instances could not load.');
   for (const path of ['access', 'flags']) {
+    const mend = await failRead(page, '/api/platform/orgs');
     await page.goto(`/admin/${path}`);
     await confirmSudoIfAsked(page);
     await expect(missing).toBeVisible();
+    const why = page.getByRole('textbox', { name: 'Why' });
+    if (path === 'flags') await why.fill('Synthetic reason, typed first');
+    mend();
+    await page.getByRole('main').getByRole('button', { name: 'Try again' }).click();
+    await expect(missing).toHaveCount(0);
+    await page.getByRole('combobox', { name: 'Unit Instance' }).click();
+    await expect(page.getByRole('option').first()).toBeVisible();
+    await page.keyboard.press('Escape');
+    if (path === 'flags') await expect(why).toHaveValue('Synthetic reason, typed first');
   }
-  mend();
-  await page.reload();
-  await confirmSudoIfAsked(page);
-  await expect(page.getByText('Withheld from one Unit Instance').first()).toBeVisible();
-  await expect(missing).toHaveCount(0);
+});
+
+test('a part of a page that is gone, or not the reader’s to read, is not offered again', async ({ page }) => {
+  await loginAs(page, OPERATOR.username);
+  for (const [status, said] of [[404, 'No such report.'], [403, 'You may not read that.'], [500, 'Something went wrong.']] as const) {
+    await page.route('**/api/platform/course-sources', (route) => route.fulfill({ status, json: { error: said, code: 'synthetic' } }));
+    await page.goto('/admin/courses');
+    await confirmSudoIfAsked(page);
+    await expect(page.getByRole('alert').filter({ hasText: said })).toBeVisible();
+    await expect(page.getByRole('main').getByRole('button', { name: 'Try again' }), String(status)).toHaveCount(status === 500 ? 1 : 0);
+    await page.unroute('**/api/platform/course-sources');
+  }
 });
 
 test('a panel in the app whose own read failed says so, and never that there is nothing in it', async ({ page }) => {

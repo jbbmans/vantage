@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { Button, Field, Panel, Select, Textarea } from '@/components/ui/primitives';
 import { ConfirmDialog } from '@/components/ui/Dialog';
+import { PartFailed } from '@/components/Failed';
 import { useToast } from '@/components/ui/toast';
 import { withSudo } from '@/components/SudoDialog';
 import { Table } from '@/components/common';
@@ -55,7 +56,8 @@ export function InstanceFlags({ report, editable, refresh }: { report: InstanceF
       )}
       {editable && (
         <form className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2" onSubmit={(e) => { e.preventDefault(); if (ready) { const org = choices.find((o) => o.id === draft.orgId); setConfirm({ orgId: draft.orgId, orgName: org?.name ?? 'the Unit Instance', flag: draft.flag, label: label(draft.flag), withheld: true, reason: draft.reason.trim() }); } }}>
-          <Field label="Unit Instance" hint={readFailed(orgs) ? 'The Unit Instances could not load. Reload the page to try again.' : undefined}><Select aria-label="Unit Instance" value={draft.orgId} onValueChange={(v) => setDraft({ ...draft, orgId: v })} options={choices.map((o) => ({ value: o.id, label: o.name }))} placeholder="Choose" /></Field>
+          {readFailed(orgs) && <PartFailed className="sm:col-span-2" error={orgs.error} what="The Unit Instances" retry={() => void orgs.refetch()} />}
+          <Field label="Unit Instance"><Select aria-label="Unit Instance" value={draft.orgId} onValueChange={(v) => setDraft({ ...draft, orgId: v })} options={choices.map((o) => ({ value: o.id, label: o.name }))} placeholder="Choose" /></Field>
           <Field label="Feature"><Select aria-label="Feature" value={draft.flag} onValueChange={(v) => setDraft({ ...draft, flag: v })} options={report.flags.map((f) => ({ value: f.key, label: f.label }))} placeholder="Choose" /></Field>
           <Field label="Why" required hint="its Lead Unit Managers read this; at least ten characters" className="sm:col-span-2"><Textarea rows={2} value={draft.reason} onChange={(e) => setDraft({ ...draft, reason: e.target.value })} maxLength={500} placeholder="Attachments paused while the command’s records officer reviews spillage" /></Field>
           <div className="sm:col-span-2"><Button type="submit" disabled={!ready}>Turn off for this Unit Instance</Button>{draft.orgId && draft.flag && taken.has(`${draft.orgId}:${draft.flag}`) && <span className="ml-3 text-xs text-ink-3">Already off there.</span>}</div>
