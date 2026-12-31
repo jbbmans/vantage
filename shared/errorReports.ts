@@ -7,6 +7,7 @@
  * the tests count the same way. Money is whole cents (ADR-0005); a day is YYYY-MM-DD.
  */
 import type { Rejection } from './api/common.ts';
+import { shareOf } from './share.ts';
 
 /** The standard kinds of report, offered to every Unit Instance. A Unit Instance keeps its own. */
 export const STANDARD_ERROR_REPORT_TYPES: ReadonlyArray<{ code: string; name: string; description: string }> = [
@@ -320,7 +321,7 @@ export function summarize(compared: readonly ComparedRow[], at: { before: string
       { id: 'amount_changed', label: FLAG_LABELS.amount_changed.label, kind: 'count', value: counts.amount_changed, cents: changedBy, drill: 'amount_changed', hint: 'The dollar figure is the net change, of amounts read on both reports' },
       { id: 'owner_changed', label: FLAG_LABELS.owner_changed.label, kind: 'count', value: counts.owner_changed, cents: after(sets.owner_changed), drill: 'owner_changed', hint: FLAG_LABELS.owner_changed.hint },
       { id: 'status_changed', label: FLAG_LABELS.status_changed.label, kind: 'count', value: counts.status_changed, cents: after(sets.status_changed), drill: 'status_changed', hint: FLAG_LABELS.status_changed.hint },
-      { id: 'resolution_rate', label: 'Resolution rate', kind: 'percent', value: counts.before ? round1((counts.resolved / counts.before) * 100) : null, drill: 'resolved', hint: 'Resolved, of those open on the earlier report' },
+      { id: 'resolution_rate', label: 'Resolution rate', kind: 'percent', value: counts.before ? shareOf(counts.resolved, counts.before) : null, drill: 'resolved', hint: 'Resolved, of those open on the earlier report' },
       { id: 'value_resolved', label: 'Value resolved', kind: 'money', value: before(sets.resolved), drill: 'resolved', hint: 'The dollar value of the resolved, as the earlier report had it' },
       { id: 'velocity', label: 'Resolved a week', kind: 'rate', value: days > 0 ? round1((counts.resolved * 7) / days) : null, drill: 'resolved', hint: `Resolved between the two reports, ${days} day${days === 1 ? '' : 's'} apart` },
       { id: 'days_to_resolve', label: 'Days to resolve', kind: 'days', value: toResolve.length ? round1(toResolve.reduce((n, d) => n + d, 0) / toResolve.length) : null, drill: 'resolved', hint: 'Average, for those resolved, from when each was opened' },

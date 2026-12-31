@@ -843,3 +843,29 @@ test('a comparison with more error types than its chart draws still gives the le
   assert.equal(section.headline, 'Kind 01 leads, with 5 of 31 (16%).', 'of every open line, not only those under the bars drawn');
   assert.deepEqual([chartBars(section.chart!).bars.length, chartBars(section.chart!).left], [12, 2], 'it draws twelve and says two are left to the table');
 });
+
+test('the resolution rate says 100% only when every error open on the earlier report is resolved, and 0% only when none is', async () => {
+  // Rounded on its own, 4,999 of 5,000 resolved read "100%" beside one error still open, and 1 of 5,000 read "0%".
+  const earlier = Array.from({ length: 5000 }, (_, i) => row(`S${i}`));
+  const facts = { firstOpenOn: new Map<string, string>(), persistent: new Set<string>(), recurring: new Set<string>(), persistentKnown: false };
+  const rate = (later: SnapshotRow[]) => summarize(compareRows(earlier, later, new Set(earlier.map((r) => r.key))), { before: '2026-09-24', after: '2026-10-01' }, facts).figures.find((f) => f.id === 'resolution_rate')!.value;
+  assert.equal(rate(earlier.slice(0, 1)), 99.9, '4,999 of 5,000');
+  assert.equal(rate(earlier.slice(0, 4999)), 0.1, '1 of 5,000');
+  assert.equal(rate([]), 100, 'every one of them');
+  assert.equal(rate(earlier), 0, 'none of them');
+  assert.equal(rate(earlier.slice(0, 1666)), 66.7, 'and a rate between the two is rounded as before');
+
+  // The same two reports filed: the page and the report library's comparison carry the figure as it is.
+  const made = await post(op.token, '/api/orgs/G8/error-report-types', { name: 'Nearly all resolved', code: 'NEARLY', description: 'A long report with one error left.' });
+  assert.equal(made.status, 201, JSON.stringify(made.body));
+  const type_id = made.body.id as string;
+  const line = (i: number) => `N${i},1,An open line,Unmatched,10.00,,Open,,G8`;
+  await fileReport(nco.token, 'nearly first.csv', [HEAD, ...Array.from({ length: 5000 }, (_, i) => line(i))].join('\n'), { type_id, as_of: R1_DAY });
+  await fileReport(nco.token, 'nearly second.csv', [HEAD, line(0)].join('\n'), { type_id, as_of: R2_DAY });
+  const page = await series(snco.token, { type_id });
+  assert.deepEqual([page.summary.counts.before, page.summary.counts.resolved, page.summary.counts.open], [5000, 4999, 1]);
+  assert.equal(figure(page, 'resolution_rate').value, 99.9);
+  const doc = await get(snco.token, `/api/report-center/run?${qs({ type: 'comparison', unit_id: 'G8', error_type: type_id })}`);
+  assert.equal(doc.status, 200, JSON.stringify(doc.body));
+  assert.equal((doc.body as ReportDocument).summary.find((f) => f.label === 'Resolution rate')?.value, 99.9);
+});
