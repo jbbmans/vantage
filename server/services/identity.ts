@@ -24,12 +24,12 @@ export function authorityBeyond(ctx: AppContext, userId: string, orgId: string):
 
 /**
  * Tells every other Unit Instance the person serves in that this one acted on the shared account: an entry in each
- * one's own audit log. It says what was done, not which instance did it or who; that stays in the acting instance's
- * log and in the service-wide log Vantage support reads.
+ * one's own audit log. It says what was done, not which instance did it, who, or the address they acted from; those
+ * stay in the acting instance's entry and in the service-wide log Vantage support reads.
  */
-export function tellOtherInstances(ctx: AppContext, userId: string, orgId: string, what: string, ip?: string | null) {
+export function tellOtherInstances(ctx: AppContext, userId: string, orgId: string, what: string) {
   for (const other of otherInstancesOf(ctx, userId, orgId)) {
-    audit(ctx, { actor_id: null, action: 'shared_account_notice', entity: 'user', entity_id: userId, subject_id: userId, org_id: other, detail: `Another Unit Instance this person serves in ${what}.`, ip });
+    audit(ctx, { actor_id: null, action: 'shared_account_notice', entity: 'user', entity_id: userId, subject_id: userId, org_id: other, detail: `Another Unit Instance this person serves in ${what}.` });
   }
 }
 

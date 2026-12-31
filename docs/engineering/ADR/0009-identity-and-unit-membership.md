@@ -191,7 +191,7 @@ rewriting its identity is not one instance's to do:
 | Unlock it | refused to the instance (`cross_instance`); the lock lapses, a reset link lifts it, or Vantage support does |
 | Edit its profile (name, rank, MOS, EAS) | only the instance holding its primary unit; the refusal does not say where that is |
 | The personnel feed updating its profile | only the extract of the instance holding its primary unit (`keepsProfile`), and the sourced fields shown are that instance's |
-| Sign it out everywhere | any instance it serves in, because that only protects it; the person is notified, and every other instance it serves in gets a `shared_account_notice` in its own audit trail that says what was done but not by whom |
+| Sign it out everywhere | any instance it serves in, because that only protects it; the person is notified, and every other instance it serves in gets a `shared_account_notice` in its own audit trail that says what was done but not by whom, nor the address they acted from |
 | Reset its password or second factor | Vantage support, as before (ADR-0006) |
 
 ### 7. Test sign-in never reaches production

@@ -330,7 +330,7 @@ orgsRouter.post('/:orgId/members/:userId/logout', inOrg('org.members'), wrap((re
   // and so is every other instance they serve in, since the sessions it ended were theirs too.
   const revoked = invalidateUserSessions(req.ctx, userId);
   audit(req.ctx, { actor_id: req.user.id, action: 'force_logout', entity: 'user', entity_id: userId, subject_id: userId, org_id: org.id, detail: `sessions revoked: ${revoked}`, ip: ip(req) });
-  tellOtherInstances(req.ctx, userId, org.id, `ended this account's sessions (${revoked})`, ip(req));
+  tellOtherInstances(req.ctx, userId, org.id, `ended this account's sessions (${revoked})`);
   if (userId !== req.user.id) notify(req.ctx, userId, { kind: 'security', orgId: org.id, title: `${org.name} signed you out everywhere`, message: 'Sign in again to carry on. If you did not expect this, ask your Unit Manager why.', actionUrl: '/settings' });
   res.json({ ok: true, sessionsRevoked: revoked } satisfies SessionsRevoked);
 }));

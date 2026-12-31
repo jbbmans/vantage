@@ -278,9 +278,15 @@ test('a shared account is governed once: no single Unit Instance unlocks it or r
   // Ending sessions only protects the account, so either instance may; the other one is told in its own audit log.
   const out = await post(g1, `/api/orgs/G1/members/${reyes.id}/logout`);
   assert.equal(out.status, 200);
-  const notice = app.ctx.db.prepare("SELECT actor_id, org_id, detail FROM audit_log WHERE action = 'shared_account_notice' AND subject_id = ?").all(reyes.id) as Array<{ actor_id: string | null; org_id: string; detail: string }>;
+  const notice = app.ctx.db.prepare("SELECT actor_id, org_id, detail, ip FROM audit_log WHERE action = 'shared_account_notice' AND subject_id = ?").all(reyes.id) as Array<{ actor_id: string | null; org_id: string; detail: string; ip: string | null }>;
   assert.deepEqual(notice.map((n) => [n.actor_id, n.org_id]), [[null, 'G8']]);
   assert.doesNotMatch(notice[0].detail, /G1|g1lead/i, 'it says what was done, not which instance or who');
+  // The address the other instance's manager acted from says who as surely as a name: it stays in that instance's own
+  // entry, which holds it, and is no part of what G8 reads.
+  assert.equal(notice[0].ip, null, 'nor where they acted from');
+  const acted = app.ctx.db.prepare("SELECT org_id, ip FROM audit_log WHERE action = 'force_logout' AND subject_id = ? ORDER BY rowid DESC LIMIT 1").get(reyes.id) as { org_id: string; ip: string | null };
+  assert.equal(acted.org_id, 'G1');
+  assert.ok(acted.ip, 'the acting instance keeps the address in its own entry');
   assert.ok(notified(reyes.id, /signed you out everywhere/));
 
   // The profile is kept by the instance that holds the primary unit, G8. G1 leads Reyes too, and still cannot rewrite it.
