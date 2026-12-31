@@ -193,6 +193,35 @@ test('a blank progress or current value cell over a 0 changes nothing, and over 
   assert.equal(now('projects', going.id).progress, 0);
 });
 
+test('an empty cell for a choice its record always has changes nothing, however often the sheet comes in', async () => {
+  const { token } = await app.register('emptychoice');
+  const course = (await post(token, '/api/records/trainings', { title: 'Anti-terrorism level one', date: '2026-02-05', status: 'in_progress' })).body;
+  const second = (await post(token, '/api/records/trainings', { title: 'Operations security', date: '2026-02-06', status: 'in_progress' })).body;
+  const goal = (await post(token, '/api/records/goals', { title: 'Close twelve documents', target_value: 12, type: 'annual' })).body;
+  const step = (await post(token, '/api/record/career/steps', { title: 'Submit the transcript', category: 'education', status: 'done' })).body;
+  const entry = (await post(token, '/api/records/activities', { title: 'Brief the new clerks', date: '2026-02-07', status: 'planned' })).body;
+  const book = writeWorkbook([
+    { name: 'Activities', rows: [['Vantage ID', 'Title', 'Date', 'Status'], [entry.id, 'Brief the new clerks', '2026-02-07', '']] },
+    { name: 'Training', rows: [['Vantage ID', 'Title', 'Status', 'Provider'], [course.id, 'Anti-terrorism level one', '', ''], [second.id, 'Operations security', '', 'MarineNet']] },
+    { name: 'Goals', rows: [['Vantage ID', 'Title', 'Type', 'Metric', 'Status'], [goal.id, 'Close twelve documents', '', '', '']] },
+    { name: 'Career steps', rows: [['Vantage ID', 'Title', 'Category', 'Status'], [step.id, 'Submit the transcript', '', '']] },
+  ]);
+  const staged = await upload(token, book, 'records.xlsx');
+  assert.equal(staged.status, 201, JSON.stringify(staged.body).slice(0, 300));
+  assert.deepEqual(staged.body.rows.map((r: { title: string; outcome: string }) => [r.title, r.outcome]).sort(), [
+    ['Anti-terrorism level one', 'unchanged'], ['Brief the new clerks', 'unchanged'], ['Close twelve documents', 'unchanged'], ['Operations security', 'update'], ['Submit the transcript', 'unchanged'],
+  ]);
+  assert.equal(staged.body.rows.find((r: { outcome: string }) => r.outcome === 'update').reason, 'Updates your training: provider.');
+  assert.equal((await commit(token, staged.body.id, expected(staged.body))).status, 200);
+  const kept = (table: string, id: string) => app.ctx.db.prepare(`SELECT status, version FROM ${table} WHERE id = ?`).get(id) as { status: string; version: number };
+  assert.deepEqual({ ...kept('trainings', course.id) }, { status: 'in_progress', version: course.version });
+  assert.deepEqual({ ...kept('goals', goal.id) }, { status: 'active', version: goal.version });
+  assert.deepEqual({ ...kept('career_steps', step.id) }, { status: 'done', version: step.version });
+  assert.deepEqual({ ...kept('activities', entry.id) }, { status: 'planned', version: entry.version });
+  assert.equal(entries('update').filter((e) => e.entity_id === course.id).length, 0, 'and no edit is on its trail');
+  assert.equal((await upload(token, book, 'records.xlsx')).body.counts.unchanged, 5);
+});
+
 test('an import never reaches another person’s import, another Unit Instance, or a backup', async () => {
   const staged = await upload(marine.token, 'Title,Date\nShared entry,2026-07-01\n', 'mine.csv', 'text/csv');
   assert.equal((await get(other.token, `/api/me/imports/${staged.body.id}`)).status, 404);

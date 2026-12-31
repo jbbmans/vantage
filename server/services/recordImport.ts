@@ -30,7 +30,7 @@ import { infrastructureBodyProblem, infrastructureFileProblem, DATA_EXPORT_FORMA
 import { DUTY_REVIEW_COLUMNS } from '../../shared/dutyReview.ts';
 import { formatDate } from '../../shared/metrics.ts';
 import { parseDelimited, MAX_IMPORT_COLUMNS } from '../../shared/csv.ts';
-import { BLANK_IS_ZERO, prefsSchema, profileSchema, readinessSchema, type RecordTable } from '../../shared/schemas.ts';
+import { BLANK_IS_ZERO, isChoice, prefsSchema, profileSchema, readinessSchema, type RecordTable } from '../../shared/schemas.ts';
 import { rifleClassFor } from '../../shared/jepesEstimate.ts';
 import { careerProfileSchema, careerStepSchema } from '../../shared/recordSchemas.ts';
 import { screenImport } from '../../shared/duplicates.ts';
@@ -815,6 +815,9 @@ function place(ctx: AppContext, scope: Scope, table: ImportTable, record: Row, m
   return { visibility: 'private', unitId: home, kept: false, why: wantedUnit ? 'The unit it was in is not one you can place records in here, so it comes in private.' : 'You cannot share it there, so it comes in private.' };
 }
 
+/** The fields a career step always has: one left empty would be saved as a new step starts. */
+const CAREER_CHOICES = new Set(['category', 'status']);
+
 function careerInput(body: Row) {
   const parsed = careerStepSchema.safeParse(Object.fromEntries(CAREER_FIELDS.filter((f) => body[f] != null && body[f] !== '').map((f) => [f, body[f]])));
   if (!parsed.success) throw badRequest(parsed.error.issues[0]?.message ?? 'That is not a career step.', { fieldErrors: Object.fromEntries(parsed.error.issues.map((i) => [String(i.path[0] ?? '_'), i.message])) });
@@ -864,9 +867,12 @@ function updateOne(ctx: AppContext, user: SessionUser, scope: Scope, table: Impo
   const changes: Row = {};
   for (const [k, cell] of Object.entries(record)) {
     if (k === 'visibility' || k === 'unit_id' || k === 'kind_confirmed') continue;
+    const blank = cell === null || cell === '';
+    // A status, type, priority or metric its record always has says nothing when it is blank: the record keeps its own.
+    if (blank && (table === 'career_steps' ? CAREER_CHOICES.has(k) : isChoice(table, k))) continue;
     const was = current[k];
     // A blank progress or current value is 0 when saved (shared/schemas.ts), so a blank cell over a 0 changes nothing.
-    const v = (cell === null || cell === '') && BLANK_IS_ZERO[table]?.includes(k) ? 0 : cell;
+    const v = blank && BLANK_IS_ZERO[table]?.includes(k) ? 0 : cell;
     // A duty's conditions are its claims: the order a sheet lists them in, and the weekend and overnight its times give,
     // say nothing new (ADR-0023 §3).
     const same = table === 'duties' && k === 'conditions' ? sameClaims(v, was)

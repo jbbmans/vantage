@@ -291,6 +291,12 @@ export const RECORD_SCHEMAS = {
   duties: dutySchema,
 } as const;
 export type RecordTable = keyof typeof RECORD_SCHEMAS;
+/** Whether a field is one `choice` reads: empty there is not made, so an import leaves out an empty cell over it. */
+export const isChoice = (table: RecordTable, field: string): boolean => {
+  const shape: Record<string, z.ZodType> = RECORD_SCHEMAS[table].shape;
+  const empty = shape[field]?.safeParse('');
+  return Boolean(empty?.success && empty.data === undefined);
+};
 
 export const readinessSchema = z.object({
   pft_score: optNumber(0, 300, true),

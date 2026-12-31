@@ -442,7 +442,8 @@ export function readRow(table: ImportTable, row: Record<string, string>, mapping
     const { records, problems, refused: [refused] } = applyMapping([row], mapping, { undated: true });
     const record = (records[0] ?? refused.read) as unknown as Record<string, unknown>;
     if (!record.date) record.date = null;
-    if (!mapping.status) delete record.status;
+    // Blank, it was not said: a new entry starts as completed, and one that is here keeps its own.
+    if (!cell(row, mapping.status)) delete record.status;
     if (!mapping.visibility || !record.visibility) delete record.visibility;
     for (const key of ['category', 'eval_area', 'quantity', 'unit_label', 'dollar_amount', 'dollar_type', 'result', 'organization', 'system', 'notes', 'evidence_links']) if (!mapping[key]) delete record[key];
     if (mapping.unit_id) record.unit_id = cell(row, mapping.unit_id) || null;
