@@ -17,7 +17,8 @@ const ENTRIES = [
   { id: 'd', title: 'Briefed 14 Marines on the travel policy', eval_area: L, quantity: 14, unit_label: 'Marines', result: 'cut voucher rejects 40 percent', date: '2026-11-21' },
   { id: 'f', title: 'Briefed the comptroller on the reconciliation', eval_area: M, result: null, date: '2026-11-28' },
 ];
-const ONE = 'Researched 12 ULOs in DAI, corrected 9 in SABRS and reconciled 50 totaling $48,250 in SABRS, clearing the aged backlog.';
+// Only 30 of the 50 state the outcome, so the group says it of those, as the total does on its own.
+const ONE = 'Researched 12 ULOs in DAI; corrected 9 in SABRS; and reconciled 50 totaling $48,250 in SABRS, including 30: cleared the aged backlog.';
 type Options = { themes?: string[]; exclude?: string[]; pin?: string[]; limit?: number; track?: 'jepes' | 'fitrep' };
 const write = (entries: unknown[], o: Options = {}) => composeNarrative(entries as never, { limit: 1500, ...o });
 const themeIn = (w: ReturnType<typeof write>) => w.sentences.find((s) => s.kind === 'theme');
@@ -29,7 +30,7 @@ test('different work on the same kind of thing is offered as one statement, in t
   const offer = plain.themes[0];
   assert.equal(offer.reason, 'Different work on ULOs');
   assert.equal(offer.accepted, false);
-  // The unit is said once and carried; the statement closes on the outcome of the last work in it.
+  // The unit is said once and carried; the statement closes on the outcome of the last work in it, said of the entries that state it.
   assert.equal(offer.text, ONE);
   assert.deepEqual(offer.parts.map((p) => [p.id, p.text]), [
     ['c', 'Researched 12 ULOs in DAI, finding the missing receiving reports.'],
@@ -55,7 +56,7 @@ test('a group taken is written once in place of its statements, speaks for every
   assert.equal(theme.key, 'theme:c');
   assert.deepEqual(taken.themes.map((t) => [t.accepted, t.reason]), [[true, 'Different work on ULOs']]);
   // Its statements are neither written again nor offered as left out, nor to another group.
-  for (const gone of ['Corrected 9 ULOs in SABRS.', 'including 30: cleared the aged backlog']) assert.ok(!taken.text.includes(gone), gone);
+  for (const gone of ['Corrected 9 ULOs in SABRS.', 'Reconciled 50 ULOs totaling $48,250 in SABRS, including 30']) assert.ok(!taken.text.includes(gone), gone);
   assert.ok(![...taken.sentences, ...taken.left].some((s) => s.kind !== 'theme' && s.sources.some((id) => ['a', 'b', 'c', 'e'].includes(id))));
   assert.deepEqual(taken.groupable.map((g) => g.id).sort(), ['d', 'f']);
   assert.deepEqual([...theme.sources].sort(), ['a', 'b', 'c', 'e']);
@@ -78,13 +79,13 @@ test('a group taken is written once in place of its statements, speaks for every
 test('a group closes on the outcome of the last work that states one, and never says an outcome of work done after it', () => {
   // The briefing came after the backlog was cleared: the outcome stays with the reconciling.
   const after = themeIn(write(ENTRIES, { themes: ['a~f'] }))!;
-  assert.equal(after.text, 'Reconciled 50 ULOs totaling $48,250 in SABRS, clearing the aged backlog, and briefed the comptroller on the reconciliation.');
+  assert.equal(after.text, 'Reconciled 50 ULOs totaling $48,250 in SABRS, including 30: cleared the aged backlog; and briefed the comptroller on the reconciliation.');
   const four = themeIn(write(ENTRIES, { themes: ['c~e~a~f'] }))!;
-  assert.equal(four.text, 'Researched 12 ULOs in DAI; corrected 9 in SABRS; reconciled 50 totaling $48,250 in SABRS, clearing the aged backlog; and briefed the comptroller on the reconciliation.');
+  assert.equal(four.text, 'Researched 12 ULOs in DAI; corrected 9 in SABRS; reconciled 50 totaling $48,250 in SABRS, including 30: cleared the aged backlog; and briefed the comptroller on the reconciliation.');
   // An earlier outcome that carries a figure stays with its own statement: no figure is ever left out.
   const figured = ENTRIES.map((e) => (e.id === 'c' ? { ...e, result: 'found 3 missing receiving reports' } : e));
   const kept = write(figured, { themes: ['c~e~a'] });
-  assert.equal(themeIn(kept)!.text, 'Researched 12 ULOs in DAI, finding 3 missing receiving reports; corrected 9 in SABRS; and reconciled 50 totaling $48,250 in SABRS, clearing the aged backlog.');
+  assert.equal(themeIn(kept)!.text, 'Researched 12 ULOs in DAI, finding 3 missing receiving reports; corrected 9 in SABRS; and reconciled 50 totaling $48,250 in SABRS, including 30: cleared the aged backlog.');
   assert.deepEqual(kept.themes[0].unsaid, []);
   clean(kept);
   // An outcome two statements give is said once, with the last of them.
@@ -97,6 +98,39 @@ test('a group closes on the outcome of the last work that states one, and never 
     'Researched 12 ULOs in DAI; corrected 9 in SABRS, finding 3 duplicate obligations; and reconciled 30 in SABRS, clearing the aged backlog.',
     'Researched 12 ULOs in DAI and corrected 9 in SABRS, finding 3 duplicate obligations.',
   ]);
+});
+
+test('a total in a group says its outcome of the entries that state it, as it does on its own, and of the whole total only when every entry states it', () => {
+  const corrected = { id: 'u', title: 'Corrected 12 UMTs in SABRS', eval_area: M, quantity: 12, unit_label: 'UMTs', system: 'SABRS', result: null, date: '2026-10-02' };
+  const researched = { id: 'r', title: 'Researched 12 ULOs in DAI', eval_area: M, quantity: 12, unit_label: 'ULOs', system: 'DAI', result: null, date: '2026-10-02' };
+  const reconciled = (result: string | null) => [
+    { id: 'b1', title: 'Reconciled 14 ULOs in DAI', eval_area: M, quantity: 14, unit_label: 'ULOs', system: 'DAI', result: 'all cleared on the next report', date: '2026-10-09' },
+    { id: 'b2', title: 'Reconciled 9 ULOs in SABRS', eval_area: M, quantity: 9, unit_label: 'ULOs', system: 'SABRS', result, date: '2026-10-12' },
+    { id: 'b3', title: 'Reconciled 27 ULOs in SABRS', eval_area: M, quantity: 27, unit_label: 'ULOs', system: 'SABRS', result, date: '2026-10-16' },
+  ];
+  // On its own the total says the outcome of the 14 that state it.
+  const some = [corrected, ...reconciled(null)];
+  assert.ok(write(some).text.includes('Reconciled 50 ULOs, including 14 in DAI: all cleared on the next report.'), write(some).text);
+  // Grouped by hand it says the same: the outcome is never said of the 36 that do not state it.
+  const taken = write(some, { themes: ['u~b1'] });
+  assert.equal(themeIn(taken)!.text, 'Corrected 12 UMTs in SABRS and reconciled 50 ULOs, including 14 in DAI: all cleared on the next report.');
+  assert.deepEqual(taken.themes[0].unsaid, []);
+  clean(taken);
+  // An outcome with a figure, or one that is a clause of its own, stays with the 14 too.
+  const withResult = (result: string) => some.map((e) => (e.id === 'b1' ? { ...e, result } : e));
+  assert.equal(themeIn(write(withResult('recovered $4,120 for the command'), { themes: ['u~b1'] }))!.text, 'Corrected 12 UMTs in SABRS and reconciled 50 ULOs, including 14 in DAI: recovered $4,120 for the command.');
+  assert.equal(themeIn(write(withResult('zero returned for correction'), { themes: ['u~b1'] }))!.text, 'Corrected 12 UMTs in SABRS and reconciled 50 ULOs, including 14 in DAI: zero returned for correction.');
+  // The group the record offers reads as the group taken does.
+  const offered = write([researched, ...reconciled(null)]);
+  assert.deepEqual(offered.themes.map((t) => [t.reason, t.text, t.unsaid]), [['Different work on ULOs', 'Researched 12 ULOs in DAI and reconciled 50, including 14 in DAI: all cleared on the next report.', []]]);
+  assert.equal(themeIn(write([researched, ...reconciled(null)], { themes: [offered.themes[0].spec] }))!.text, offered.themes[0].text);
+  // With more work after it, the total's own break sets the parts off with semicolons.
+  const briefed = { id: 'f2', title: 'Briefed the comptroller on the reconciliation', eval_area: M, result: null, date: '2026-10-20' };
+  assert.equal(themeIn(write([...some, briefed], { themes: ['u~b1~f2'] }))!.text, 'Corrected 12 UMTs in SABRS; reconciled 50 ULOs, including 14 in DAI: all cleared on the next report; and briefed the comptroller on the reconciliation.');
+  // Every entry of the total states the outcome: it is said once, of the whole total.
+  const every = [corrected, ...reconciled('all cleared on the next report')];
+  assert.ok(write(every).text.includes('Reconciled 50 ULOs; all cleared on the next report.'), write(every).text);
+  assert.equal(themeIn(write(every, { themes: ['u~b1'] }))!.text, 'Corrected 12 UMTs in SABRS and reconciled 50 ULOs; all cleared on the next report.');
 });
 
 test('an outcome that is a clause of its own stays with its statement, in parentheses where a semicolon would read as one more', () => {
@@ -251,7 +285,7 @@ test('the report and its PDFs write the groups the request names', async () => {
     // Each PDF's narrative prints the group as one statement when the request names it, and not otherwise. Acronyms as
     // typed, so the words are the ones above; a PDF's text is read a line at a time, so the lines are joined. (The
     // list of bullets a PDF also prints is the record's own and takes none of the studio's choices.)
-    const one = 'corrected 9 in SABRS and reconciled 50 totaling $48,250 in SABRS, clearing the aged backlog.';
+    const one = 'corrected 9 in SABRS; and reconciled 50 totaling $48,250 in SABRS, including 30: cleared the aged backlog.';
     const printedBy = async (address: string) => {
       const pdf = await app.call('GET', address, { token: op.token, binary: true });
       assert.equal(pdf.status, 200, address);

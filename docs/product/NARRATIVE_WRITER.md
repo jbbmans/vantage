@@ -99,14 +99,17 @@ studio calls it a group.
   group back apart.
 - **The statement** (`sentenceForTheme`). Each part keeps its own clause, with its count, dollars and system, in the
   order the work began (a total by its first entry). A unit the part before it counted in the same words is said once
-  and carried: "Researched 12 ULOs in DAI, corrected 9 in SABRS and reconciled 50 totaling $48,250 in SABRS, clearing
-  the aged backlog." Parts are set off with commas, or with semicolons once a part carries a comma of its own.
+  and carried: "Researched 12 ULOs in DAI, corrected 9 in SABRS and reconciled 30 totaling $41,806 in SABRS, clearing
+  the aged backlog." Parts are set off with commas, or with semicolons once a part carries a comma or a break of its
+  own.
 - **The outcome.** The statement closes on the outcome of the last part that states one, and that outcome stays with
-  its part, so it is never said of work that began after it: "Reconciled 50 ULOs totaling $48,250 in SABRS, clearing the
-  aged backlog, and briefed the comptroller on the reconciliation." An earlier outcome is left out and named as left
-  out, unless it carries a figure; then it stays with its part, as a participle or in parentheses ("validated 12
-  (zero returned for correction)"). An outcome two parts give is said once, with the last of them. No figure a
-  statement gives is lost, and the ledger traces every figure in a group.
+  its part, so it is never said of work that began after it: "Reconciled 30 ULOs totaling $41,806 in SABRS, clearing the
+  aged backlog, and briefed the comptroller on the reconciliation." A total says its outcome as it does on its own: of
+  the whole total only when every entry states it, otherwise with the entries it is true of ("Researched 12 ULOs in
+  DAI; corrected 9 in SABRS; and reconciled 50 totaling $48,250 in SABRS, including 30: cleared the aged backlog.").
+  An earlier outcome is left out and named as left out, unless it carries a figure; then it stays with its part, as a
+  participle or in parentheses ("validated 12 (zero returned for correction)"). An outcome two parts give is said
+  once, with the last of them. No figure a statement gives is lost, and the ledger traces every figure in a group.
 - **How it is kept.** The choices hold each group as the entries that name its statements, one apiece, joined with
   "~" (`themes`). One entry of a total brings the total whole. The writer reads a group against the record each time:
   an entry no longer there is passed over, a statement is in the first group that names it, and fewer than two

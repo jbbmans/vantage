@@ -15,8 +15,9 @@ import { finish, groupOutcome, sentenceFor, sentenceForGroup, shortDollars, type
  * A theme keeps every figure its statements give. Each part keeps its own clause, with its count, dollars and system,
  * in the order the work began. The statement closes on one outcome: the one its last part to state an outcome gives,
  * since what came of the work as a whole is what came at its end. That outcome stays with its part, so it is never
- * said of work that began after it. An earlier outcome is left out, and named as left out, unless it carries a figure
- * of its own; then it stays with its part.
+ * said of work that began after it. A total says it as it does on its own: of all its entries only when every one
+ * states it, otherwise with the entries it is true of ("reconciled 50, including 30: cleared the aged backlog"). An
+ * earlier outcome is left out, and named as left out, unless it carries a figure of its own; then it stays with its part.
  */
 export interface ThemePart {
   /** The statement's own key: the total's, or the entry's. */
@@ -61,6 +62,8 @@ const earliest = (p: ThemePart) => p.members.map((m) => m.date || '').filter(Boo
 const inOrder = (parts: ThemePart[]) => [...parts].sort((a, b) => earliest(a).localeCompare(earliest(b)));
 /** What a part says came of its work, as its own sentence says it. */
 const outcomeOf = (p: ThemePart): string | null => (p.group ? groupOutcome(p.group)?.result ?? null : p.fact!.result);
+/** Whether every entry of a part states its outcome. Only then is the outcome said of the whole part. */
+const ofEvery = (p: ThemePart) => p.members.every((m) => said(m.result) === said(outcomeOf(p)));
 
 /** Every statement a theme can take: a compiled total, or an entry that opens with what was done. */
 export function partsOf(facts: readonly Fact[], groups: readonly Group[]): ThemePart[] {
@@ -129,7 +132,8 @@ const lower = (c: string) => (/^[A-Z][a-z]/.test(c) ? `${c.charAt(0).toLowerCase
 
 /**
  * A part as a clause of the theme. Bare: what was done, with its count, dollars and system. Own: as it reads on its
- * own, outcome and all. Closing: with its outcome said of all of it, as the statement's last word.
+ * own, outcome and all. Closing: with its outcome said of all of it, as the statement's last word; only for a part
+ * whose every entry states that outcome (`ofEvery`), since a theme never says of an entry what the entry does not.
  */
 function clauseOf(p: ThemePart, mode: 'bare' | 'own' | 'closing', density: Density, seed: number, track: Track): string {
   let text: string;
@@ -176,7 +180,8 @@ const breaks = (c: string) => /[;:]/.test(c);
 export function sentenceForTheme(t: Theme, density: Density, seed: number, track: Track): string {
   const kept = said(t.closing ? outcomeOf(t.closing) : null);
   const modeOf = (p: ThemePart, i: number) => {
-    if (p === t.closing) return 'closing' as const;
+    // A total that only some entries state the outcome of keeps the clause it has on its own: "including 14 in DAI: ...".
+    if (p === t.closing) return ofEvery(p) ? 'closing' as const : 'own' as const;
     const own = outcomeOf(p);
     if (!own || said(own) === kept || !figuresIn(own).length) return 'bare' as const;
     // An outcome two statements give is said once, with the last of them.
@@ -190,14 +195,15 @@ export function sentenceForTheme(t: Theme, density: Density, seed: number, track
     const mode = modeOf(p, i);
     const full = mode === 'bare' ? plain : clauseOf(p, mode, density, seed, track);
     const head = shape(plain, i);
-    if (full.startsWith(`${plain}; `)) return { plain: head, text: head, aside: full.slice(plain.length + 2) };
+    if (full.startsWith(`${plain}; `)) return { plain: head, text: head, aside: full.slice(plain.length + 2), mode };
     // An outcome that follows what was done leaves that part as it reads bare, unit carried and all.
-    return { plain: head, text: full.startsWith(plain) ? `${head}${full.slice(plain.length)}` : shape(full, i), aside: null };
+    return { plain: head, text: full.startsWith(plain) ? `${head}${full.slice(plain.length)}` : shape(full, i), aside: null, mode };
   });
   const clauses = read.map((r, i) => (r.aside && i < last ? `${r.text} (${r.aside})` : r.text));
   // How the parts are set off is judged without the outcome that closes the statement: it follows the last part, which
-  // either states that outcome or states none.
-  const inner = [...clauses.slice(0, last), read[last].plain];
+  // either states that outcome or states none. A last part that says its outcome of some of its entries is judged
+  // whole, as any part with a break of its own is.
+  const inner = [...clauses.slice(0, last), read[last].mode === 'own' ? clauses[last] : read[last].plain];
   const semis = inner.slice(0, last).some(breaks) || (inner.length > 2 && inner.some((c) => commas(c) || breaks(c)));
   const end = read[last].aside ? (semis ? `${read[last].text} (${read[last].aside})` : `${read[last].text}; ${read[last].aside}`) : clauses[last];
   let list: string;
