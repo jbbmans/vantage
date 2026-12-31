@@ -820,6 +820,28 @@ test('a roster read, or sign-in details sent, late fills in nothing in the dialo
   await expect(send).toBeEnabled();
 });
 
+test('accounts being made keep their dialog when a roster chosen earlier is read late', async ({ page }) => {
+  await loginAs(page, OPERATOR.username);
+  await page.goto('/console/people');
+  await confirmSudoIfAsked(page);
+  const importing = page.getByRole('dialog', { name: 'Import accounts from a roster' });
+  const roster = (first: string) => importing.getByLabel('Choose a roster file').setInputFiles({ name: `${first}.csv`, mimeType: 'text/csv', buffer: Buffer.from(`First Name,Last Name,Username,Role\n${first},Import,${unique(`${first.toLowerCase()}.`)},Marine`) });
+  const read = await holdAnswer(page, /\/accounts\/import$/);
+  await page.getByRole('button', { name: 'Import accounts' }).click();
+  await roster('Avery');
+  await roster('Blake');
+  const made = await holdAnswer(page, /\/accounts\/import\?apply=1$/);
+  await importing.getByRole('button', { name: 'Create 1 account' }).click();
+  const answered = page.waitForResponse(/\/accounts\/import$/);
+  read();
+  await (await answered).finished();
+  // The temporary passwords are in the answer still to come, so nothing closes the dialog before it.
+  await page.keyboard.press('Escape');
+  await expect(importing.getByRole('button', { name: 'Cancel' })).toBeDisabled();
+  made();
+  await expect(page.getByRole('dialog', { name: 'Accounts created' }).getByText('1 row had no temporary password, so one was made. It is shown only now.')).toBeVisible();
+});
+
 test('an announcement changed or withdrawn late leaves alone the one opened since', async ({ page }) => {
   await loginAs(page, OPERATOR.username);
   const posted: Array<{ id: string; message: string }> = [];

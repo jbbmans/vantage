@@ -22,7 +22,9 @@ export default function AccountImport({ orgId, onDone }: { orgId: string; onDone
   const [file, setFile] = useState<File | null>(null);
   const [plan, setPlan] = useState<AccountPlan | null>(null);
   const [done, setDone] = useState<AccountImportResult | null>(null);
-  const [during, busy] = usePending(open);
+  const [during, reading] = usePending(open);
+  // Making the accounts has a wait of its own, so a file read late does not end it.
+  const [makeDuring, applying] = usePending(open);
   // The file the dialog is about: another may be chosen while one is still being read.
   const chosen = useRef<File | null>(null);
   const [downloaded, setDownloaded] = useState(false);
@@ -36,7 +38,7 @@ export default function AccountImport({ orgId, onDone }: { orgId: string; onDone
     setFile(f); setPlan(null); setDone(null);
     try { const read = await withSudo(() => api.orgImportAccounts(orgId, f, false)); if (here() && chosen.current === f) setPlan(read); } catch (e) { toast.error(api.errorText(e)); }
   });
-  const apply = () => during(async () => {
+  const apply = () => makeDuring(async () => {
     if (!file) return;
     try {
       const result = await withSudo(() => api.orgImportAccounts(orgId, file, true));
@@ -46,7 +48,6 @@ export default function AccountImport({ orgId, onDone }: { orgId: string; onDone
     } catch (e) { toast.error(api.errorText(e)); }
   });
 
-  const applying = busy && Boolean(plan);
   const unsaved = downloaded ? 0 : done?.generated?.length ?? 0;
   const leave = () => { setAsking(false); setOpen(false); reset(); };
   // The passwords made here are in this dialog and nowhere else: it stays open while the accounts are being made, and
@@ -73,7 +74,7 @@ export default function AccountImport({ orgId, onDone }: { orgId: string; onDone
           <label className="mb-4 flex cursor-pointer flex-col items-center justify-center gap-1 rounded-lg border-2 border-dashed border-line px-4 py-6 text-center text-sm hover:border-accent has-[:focus-visible]:border-accent has-[:focus-visible]:outline has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-accent">
             <FileSpreadsheet className="h-5 w-5 text-ink-3" />
             <span className="font-medium text-ink">{file ? file.name : 'Choose a roster file'}</span>
-            <span className="text-xs text-ink-3">{busy && !plan ? 'Reading…' : '.xlsx or .csv, up to 500 people'}</span>
+            <span className="text-xs text-ink-3">{reading && !plan ? 'Reading…' : '.xlsx or .csv, up to 500 people'}</span>
             <input type="file" aria-label="Choose a roster file" accept=".xlsx,.csv,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" className="sr-only" disabled={applying} onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void preview(f); }} />
           </label>
         )}
