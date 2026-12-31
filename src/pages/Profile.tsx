@@ -4,8 +4,9 @@ import { PageHeader, Button, Skeleton } from '@/components/ui/primitives';
 import { QueryFailure } from '@/components/QueryFailure';
 import { useCareer, useIdentity, useRecordTimeline, useTrack } from '@/lib/queries';
 import { useModulesOff } from '@/lib/useNav';
-import { fullName } from '@/lib/utils';
+import { fullName, humanize } from '@/lib/utils';
 import { readFailed } from '@/lib/loadState';
+import { describeTimelineItem } from '@/lib/timelineText';
 import { formatDate, formatNumber } from '../../shared/metrics';
 import { RECORD_KINDS } from '../../shared/recordKindTable';
 import type { CareerOverview } from '../../shared/api/record';
@@ -95,17 +96,21 @@ function Recent() {
         : !items.length ? <p className="card px-4 py-3 text-sm text-ink-3">Nothing recorded yet. Press N anywhere to log your first entry.</p>
         : (
           <ul className="card divide-y divide-line">
-            {items.map((i) => (
-              <li key={`${i.table}:${i.id}`}>
-                <Link to={i.href} className="flex items-baseline justify-between gap-3 px-4 py-3 hover:bg-surface-2">
-                  <span className="min-w-0">
-                    <span className="block truncate text-sm font-medium text-ink">{i.title}</span>
-                    <span className="block text-xs text-ink-3">{RECORD_KINDS.find((k) => k.key === i.kind)?.label ?? i.kind}{i.detail ? ` · ${i.detail}` : ''}</span>
-                  </span>
-                  <span className="shrink-0 text-xs text-ink-3">{formatDate(i.date)}</span>
-                </Link>
-              </li>
-            ))}
+            {items.map((i) => {
+              // Worded as the Timeline words it: a counseling by its kind, an award's type in words, never a stored code.
+              const { title, detail } = describeTimelineItem(i);
+              return (
+                <li key={`${i.table}:${i.id}`}>
+                  <Link to={i.href} className="flex items-baseline justify-between gap-3 px-4 py-3 hover:bg-surface-2">
+                    <span className="min-w-0">
+                      <span className="block truncate text-sm font-medium text-ink">{title}</span>
+                      <span className="block text-xs text-ink-3">{RECORD_KINDS.find((k) => k.key === i.kind)?.label ?? humanize(i.kind)}{detail ? ` · ${detail}` : ''}</span>
+                    </span>
+                    <span className="shrink-0 text-xs text-ink-3">{formatDate(i.date)}</span>
+                  </Link>
+                </li>
+              );
+            })}
           </ul>
         )}
     </section>

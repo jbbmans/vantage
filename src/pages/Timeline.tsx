@@ -17,6 +17,7 @@ import { usePeriodParam } from '@/lib/usePeriodParam';
 import { usePlace } from '@/lib/place';
 import { placeName } from '@/config/nav';
 import { readFailed } from '@/lib/loadState';
+import { describeTimelineItem as describe } from '@/lib/timelineText';
 import RecordTabs from './records/RecordTabs';
 
 interface Kind { key: string; one: string; many: string; icon: LucideIcon }
@@ -40,18 +41,6 @@ function kindOf(key: string): Kind {
   if (known) return known;
   const label = RECORD_KINDS.find((k) => k.key === key)?.label ?? humanize(key);
   return { key, one: label, many: label, icon: CalendarRange };
-}
-
-/** The line under an entry's title: what its own record holds beside the title. */
-function describe(item: TimelineItem): { title: string; detail: string | null } {
-  if (item.table === 'counselings') return { title: `${humanize(item.title)} counseling`, detail: item.detail ? `by ${item.detail}` : null };
-  if (item.table === 'awards') {
-    const type = item.detail === 'loa' ? 'Letter of appreciation' : item.detail ? humanize(item.detail) : null;
-    return { title: item.title, detail: type && type.toLowerCase() !== item.title.trim().toLowerCase() ? type : null };
-  }
-  // Duty is named by its title, else its type; the type goes beneath a title that is not it.
-  if (item.table === 'duties') return { title: item.title, detail: item.detail && item.detail !== item.title ? item.detail : null };
-  return { title: item.title, detail: item.detail };
 }
 
 const listed = (words: string[]) => (words.length < 2 ? words.join('') : `${words.slice(0, -1).join(', ')} and ${words[words.length - 1]}`);

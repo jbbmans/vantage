@@ -443,3 +443,23 @@ test('Contributions says how many documents it shows, and Show more brings the r
   await expect(oldest).toContainText('Showing the newest 5 of 6 entries.');
   await expect(page.getByRole('button', { name: 'Show more' })).toHaveCount(0);
 });
+
+test('the Profile’s recent record words each entry as the Timeline does, never by a stored code', async ({ page }) => {
+  await signUp(page, 'recents');
+  await make(page, 'counselings', { summary: 'Notes from my semi-annual counseling', date: '2026-12-01', type: 'semi_annual', counselor_name: 'SSgt Reyes' });
+  await make(page, 'awards', { name: 'Recognition', date: '2026-11-20', type: 'loa', status: 'presented' });
+  await make(page, 'awards', { name: 'Meritorious Mast', date: '2026-11-10', type: 'meritorious_mast', status: 'presented' });
+  await page.goto('/profile');
+  const recent = page.getByRole('region', { name: 'Recent record' });
+  await expect(recent.getByRole('listitem')).toHaveCount(3);
+  // It read "semi_annual", "Award · loa" and "Award · meritorious_mast".
+  await expect(recent).toContainText('Semi annual counseling');
+  await expect(recent).toContainText('by SSgt Reyes');
+  await expect(recent).toContainText('Letter of appreciation');
+  await expect(recent).not.toContainText(/semi_annual|meritorious_mast|\bloa\b/);
+  // The Timeline says the same of each.
+  await page.goto('/record/timeline');
+  const timeline = page.getByRole('main');
+  await expect(timeline).toContainText('Semi annual counseling');
+  await expect(timeline).toContainText('Letter of appreciation');
+});
