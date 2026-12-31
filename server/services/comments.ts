@@ -466,16 +466,18 @@ const retractCorrected = (ctx: AppContext, userId: string, table: string, id: st
   ctx.db.prepare(`DELETE FROM notifications WHERE user_id = ? AND entity = ? AND entity_id = ? AND dedupe_key LIKE 'entry-corrected:%' AND read_at IS NULL`).run(userId, table, id);
 
 /**
- * An entry on a document was corrected while a review of it is open: whoever is to review it may have read what stood
- * before, so each is told (ADR-0031). A correction takes the place of the notice of the one before it while that is
- * unread, so several in a row are one notice. A question asks nothing of the evidence, so nobody asked one is told.
+ * An entry on a document was corrected, or a newer sheet changed it, while a review of it is open: whoever is to review
+ * it may have read what stood before, so each is told (ADR-0031). A correction takes the place of the notice of the one
+ * before it while that is unread, so several in a row are one notice. A question asks nothing of the evidence, so nobody
+ * asked one is told.
  */
-export function tellReviewersCorrected(ctx: AppContext, user: SessionUser, itemId: string, eventId: string) {
+export function tellReviewersCorrected(ctx: AppContext, user: SessionUser, itemId: string, eventId: string, by: 'entry' | 'sheet' = 'entry') {
   for (const reviewer of openReviewers(ctx, 'work_items', itemId)) {
     if (reviewer === user.id) continue;
     retractCorrected(ctx, reviewer, 'work_items', itemId);
     notify(ctx, reviewer, {
-      kind: 'review_request', title: `${whoActs(user)} corrected an entry on work you were asked to review`, actionUrl: recordLink('work_items', itemId),
+      kind: 'review_request', title: `${whoActs(user)} ${by === 'sheet' ? 'brought in a newer sheet that changed' : 'corrected an entry on'} work you were asked to review`,
+      actionUrl: recordLink('work_items', itemId),
       entity: 'work_items', entityId: itemId, actorId: user.id, dedupeKey: `entry-corrected:${eventId}`,
     });
   }

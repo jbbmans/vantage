@@ -102,6 +102,37 @@ test('an import creates work items, and importing the identical file again chang
   } finally { await fresh.close(); }
 });
 
+test('a newer sheet tells whoever is to review a document it changed, and nobody about the rows it left alone', async () => {
+  const fresh = await startApp();
+  try {
+    const owner = await fresh.setupOperator();
+    const reviewer = await fresh.register('reviewer');
+    await enroll(fresh, owner.token, 'G8', reviewer.id);
+    const bringIn = async (csv: string, filename: string) => {
+      const source = await fresh.call('POST', '/api/work/sources', { token: owner.token, raw: Buffer.from(csv), headers: H(filename, 'text/csv') });
+      return (await fresh.call('POST', '/api/work/imports', { token: owner.token, body: { ...PLAN, source_file_id: source.body.id, sheet_name: filename } })).body;
+    };
+    await bringIn(CSV, 'work.csv');
+    const { items } = (await fresh.call('GET', '/api/work/items', { token: owner.token })).body;
+    const [changes, stays] = ['ULO-0264', 'ULO-0265'].map((key) => items.find((i: any) => i.natural_key === key).id as string);
+    for (const id of [changes, stays]) {
+      const review = await fresh.call('POST', `/api/work/items/${id}/requests`, { token: owner.token, body: { kind: 'review_request', addressee_id: reviewer.id, body: 'Check the amount.' } });
+      assert.equal(review.status, 201, JSON.stringify(review.body));
+    }
+    const told = (userId: string) => fresh.ctx.db.prepare("SELECT entity_id, title, message FROM notifications WHERE user_id = ? AND title LIKE '%newer sheet%'").all(userId) as Array<{ entity_id: string; title: string; message: string | null }>;
+
+    assert.equal((await bringIn(CSV.replace('1118.38', '2236.76'), 'work-v2.csv')).updated_rows, 1);
+    const [notice, ...more] = told(reviewer.id);
+    assert.match(notice?.title ?? '', /Bolger brought in a newer sheet that changed work you were asked to review$/);
+    assert.equal(notice.entity_id, changes);
+    assert.ok(!JSON.stringify(notice).includes('2236'), 'without the figure');
+    assert.deepEqual([more, told(owner.id)], [[], []]);
+
+    assert.equal((await bringIn(CSV.replace('1118.38', '3355.14'), 'work-v3.csv')).updated_rows, 1);
+    assert.equal(told(reviewer.id).length, 1, 'a second sheet before it is read is still one notice');
+  } finally { await fresh.close(); }
+});
+
 test('a changed row updates in place and keeps the claim on it', async () => {
   const fresh = await startApp();
   try {

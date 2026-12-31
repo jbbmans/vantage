@@ -10,6 +10,7 @@ import { newId, now } from '../lib/ids.ts';
 import { readWorkbook, readDelimited, sniffDelimiter, WorkbookError } from '../lib/workbook.ts';
 import { ZipError } from '../lib/zip.ts';
 import { appendEvent, applyProcedure, caseEventsOf, eventsFor, procedureOf, seedBody, type Seed } from './cases.ts';
+import { tellReviewersCorrected } from './comments.ts';
 import { CLOSED_STAGES, STATE_TO_STAGE, type ProcedurePick } from '../../shared/caseModel.ts';
 import { PROCEDURES, fieldsOf, standing, suggestProcedure } from '../../shared/procedures.ts';
 import { diagnose } from '../../shared/fmra/diagnose.ts';
@@ -750,7 +751,8 @@ export function seedsForRow(row: NormalizedRow, plan: ImportPlan): Seed[] {
 function reviseCase(ctx: AppContext, user: SessionUser, row: NormalizedRow & { existing_id: string; revisions: Array<{ field: string; from: string | null; to: string | null }> }, plan: ImportPlan, jobId: string) {
   const item = ctx.db.prepare('SELECT * FROM work_items WHERE id = ?').get(row.existing_id) as Parameters<typeof procedureOf>[0] & { id: string; unit_id: string | null; source_file_id: string | null; amount: number | null };
   if (!row.revisions.length) return;
-  appendEvent(ctx, { item, actorId: user.id, kind: 'source_revised', body: { import_job_id: jobId, source_row: row.source_row, changes: row.revisions } });
+  const revised = appendEvent(ctx, { item, actorId: user.id, kind: 'source_revised', body: { import_job_id: jobId, source_row: row.source_row, changes: row.revisions } });
+  tellReviewersCorrected(ctx, user, item.id, revised.id, 'sheet');
   const procedure = procedureOf(item).procedure;
   if (!procedure) return;
   const events = standing(caseEventsOf(eventsFor(ctx, item.id)));
