@@ -97,6 +97,11 @@ test('upstream failures are translated and the key lock is operator-visible', as
   assert.equal(notified.n, 1);
   mode = 'ok';
   assert.equal((await app.call('POST', '/api/ai/assist', { token: op.token, body: { workflow: 'writing', input: { source: 'facts' } } })).body.code, 'ai_key_locked');
+  // An unlock whose entry fails as it is committed is not in force: a reference looked at only then stands in for a full disk.
+  app.ctx.db.exec("CREATE TABLE synthetic_late (owner TEXT REFERENCES users (id) DEFERRABLE INITIALLY DEFERRED); CREATE TEMP TRIGGER refuse_entry AFTER INSERT ON audit_log WHEN NEW.action = 'ai_unlocked' BEGIN INSERT INTO synthetic_late VALUES ('nobody'); END");
+  assert.equal((await app.call('POST', '/api/platform/ai/unlock', { token: op.token })).status, 500);
+  app.ctx.db.exec('DROP TRIGGER refuse_entry; DROP TABLE synthetic_late');
+  assert.equal((await app.call('GET', '/api/ai/status', { token: op.token })).body.locked, true);
   assert.equal((await app.call('POST', '/api/platform/ai/unlock', { token: op.token })).body.locked, false);
   assert.equal((await app.call('POST', '/api/ai/assist', { token: op.token, body: { workflow: 'writing', input: { source: 'facts' } } })).status, 200);
   resetAiState();
