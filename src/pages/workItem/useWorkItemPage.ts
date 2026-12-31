@@ -60,18 +60,21 @@ export function useWorkItemPage() {
   /**
    * Says why a dialog's request was refused. A document that changed under the dialog is read again first, with who may
    * take it, so the dialog, left open with what was typed, goes through on the next press. Nothing else is read again:
-   * with no connection that read fails too, and the page's error would take the dialog and its text away.
+   * with no connection that read fails too, and the page's error would take the dialog and its text away. `closed` says
+   * whether the dialog was left before the answer: nothing typed is held then, and there is no page behind it to check.
    */
-  const refused = async (e: unknown) => {
+  const refused = async (e: unknown, closed: () => boolean) => {
     if (!(e instanceof api.ApiError && e.code === 'version_conflict')) { toast.error(api.errorText(e)); return; }
     refresh();
     const read = await detail.refetch({ cancelRefetch: false });
     if (read.isError) {
       // The page behind is still the document as it was, or, once it is no longer theirs to open, gone with the dialog.
-      toast.error(readFailed(read) ? api.errorText(read.error) : `This work changed while you were looking at it, and it could not be read again. What you typed is still here. ${api.errorText(read.error)}`);
+      toast.error(readFailed(read) ? api.errorText(read.error) : `This work changed while you were looking at it, and it could not be read again. ${closed() ? 'Your last change to it was not made.' : 'What you typed is still here.'} ${api.errorText(read.error)}`);
       return;
     }
-    toast.error('This work changed while you were looking at it. What you typed is still here. Check the page behind this, then try again.');
+    toast.error(closed()
+      ? 'This work changed while you were looking at it, so your last change to it was not made. Check the page, then try again.'
+      : 'This work changed while you were looking at it. What you typed is still here. Check the page behind this, then try again.');
   };
   return { id, navigate, toast, qc, identity, detail, focusStep, setFocusStep, handoffOpen, setHandoffOpen, stageOpen, setStageOpen, busy, refresh, run, refused, recordedOn, setRecordedOn };
 }

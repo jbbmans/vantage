@@ -16,7 +16,7 @@ import { SECOND_PERSON_NOTICE } from './stepForms';
 /** The stages a case is worked in. Leaving "Verification required" for one of these sends it back for correction (ADR-0031). */
 export const isReturn = (from: Stage, to: Stage) => from === 'verification_required' && !['verification_required', 'resolved', 'not_applicable'].includes(to);
 
-export function StageDialog({ itemId, version, from, stage, holding, procedure, resolution, onRefused, onClose, onDone }: { itemId: string; version: number; from: Stage; stage: Stage; holding: boolean; procedure: Procedure | null; resolution: CaseView['resolution']; onRefused: (e: unknown) => Promise<void>; onClose: () => void; onDone: () => void }) {
+export function StageDialog({ itemId, version, from, stage, holding, procedure, resolution, onRefused, onClose, onDone }: { itemId: string; version: number; from: Stage; stage: Stage; holding: boolean; procedure: Procedure | null; resolution: CaseView['resolution']; onRefused: (e: unknown, closed: () => boolean) => Promise<void>; onClose: () => void; onDone: () => void }) {
   const toast = useToast();
   const qc = useQueryClient();
   const [category, setCategory] = useState('');
@@ -78,7 +78,7 @@ export function StageDialog({ itemId, version, from, stage, holding, procedure, 
     setBusy(true);
     if (!moved) {
       try { await api.changeStage(itemId, { stage, waiting_category: category || null, reason: reason.trim() || null, version }); }
-      catch (e) { await onRefused(e); setBusy(false); return; }
+      catch (e) { await onRefused(e, () => closed.current); setBusy(false); return; }
     }
     if (asking && verifier) {
       if (!(await ask(verifier)) && !closed.current) { setMoved(true); setBusy(false); return; }

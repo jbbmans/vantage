@@ -1,5 +1,5 @@
 import { test, expect, type Browser, type Locator, type Page, type Route } from '@playwright/test';
-import { ensureSetup, joinUnit, loginAs, OPERATOR, registerAs, unique } from './fixtures';
+import { ensureSetup, holdAnswer, joinUnit, loginAs, OPERATOR, registerAs, unique } from './fixtures';
 
 // The case page, short by default: what to do next, the whole sheet row, and the work. Extended view adds the history,
 // the diagnosis, the discussion and the rest, and stays on. The queue previews a case without leaving the list.
@@ -1032,6 +1032,25 @@ test.describe('a document that changes under an open dialog', () => {
     await expect(dialog).toHaveCount(0);
     const { case: c } = await item(page, id);
     expect(c.events.filter((e: { kind: string }) => e.kind === 'handed_off').map((e: { body: { note: string } }) => e.body.note)).toEqual(['Start with the second invoice.']);
+    await context.close();
+  });
+
+  test('a hand-off refused after its dialog was left says it was not made, and of nothing typed that it is still here', async ({ page, browser }) => {
+    const { context, name } = await teammate(page, browser);
+    const { id } = await post(page, '', { unit_id: 'G8', title: 'Synthetic case to pass on', reference: unique('LEFT-') });
+    await post(page, `/${id}/claim`, {});
+    await page.goto(`/work/items/${id}`);
+    await page.getByRole('button', { name: 'Hand off', exact: true }).click();
+    const dialog = page.getByRole('dialog', { name: 'Hand this off' });
+    await dialog.getByRole('combobox').click();
+    await page.getByRole('option', { name: new RegExp(name, 'i') }).click();
+    await post(page, `/${id}/entries`, { kind: 'note', text: 'The vendor called back.' });
+    const answer = await holdAnswer(page, /\/handoff$/);
+    await dialog.getByRole('button', { name: 'Hand off', exact: true }).click();
+    await dialog.getByRole('button', { name: 'Cancel' }).click();
+    answer();
+    await expect(page.getByRole('alert').filter({ hasText: 'so your last change to it was not made. Check the page, then try again.' })).toBeVisible();
+    await expect(refusal(page)).toHaveCount(0);
     await context.close();
   });
 

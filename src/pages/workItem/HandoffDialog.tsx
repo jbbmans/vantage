@@ -8,7 +8,7 @@ import { useToast } from '@/components/ui/toast';
 import * as api from '@/lib/api';
 
 /** Passing held work on, or, for a leader, putting unheld work in somebody's hands. Same record either way. */
-export function HandoffDialog({ itemId, version, assigning, onRefused, onClose, onDone }: { itemId: string; version: number; assigning: boolean; onRefused: (e: unknown) => Promise<void>; onClose: () => void; onDone: () => void }) {
+export function HandoffDialog({ itemId, version, assigning, onRefused, onClose, onDone }: { itemId: string; version: number; assigning: boolean; onRefused: (e: unknown, closed: () => boolean) => Promise<void>; onClose: () => void; onDone: () => void }) {
   const toast = useToast();
   const candidates = useQuery({ queryKey: ['handoff-candidates', itemId], queryFn: () => api.handoffCandidates(itemId) });
   const [picked, setTo] = useState('');
@@ -26,7 +26,7 @@ export function HandoffDialog({ itemId, version, assigning, onRefused, onClose, 
       footer={<><Button variant="ghost" onClick={close}>Cancel</Button><Button variant="primary" loading={busy} disabled={!to} onClick={async () => {
         setBusy(true);
         try { await api.handOffWork(itemId, { to_user_id: to, note, version }); toast.success(assigning ? 'Assigned.' : 'Handed off.'); if (!closed.current) onClose(); onDone(); }
-        catch (e) { await onRefused(e); }
+        catch (e) { await onRefused(e, () => closed.current); }
         finally { setBusy(false); }
       }}><Users className="h-4 w-4" />{assigning ? 'Assign' : 'Hand off'}</Button></>}>
       <div className="space-y-3">
