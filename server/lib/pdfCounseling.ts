@@ -52,13 +52,14 @@ const lineHeight = (size: number) => size * 1.22;
 function wrapCourier(text: string, max: number): string[] {
   const out: string[] = [];
   for (const raw of text.split('\n')) {
-    let line = raw.replace(/\s+$/, '');
+    // A line's end is trimmed in one pass: a pattern for the spaces at its end reads a long run once for every space in it.
+    let line = raw.trimEnd();
     if (!line) { out.push(''); continue; }
     while (line.length > max) {
       const cut = line.lastIndexOf(' ', max);
       const at = cut > max * 0.4 ? cut : max;
-      out.push(line.slice(0, at).replace(/\s+$/, ''));
-      line = line.slice(at).replace(/^\s+/, '');
+      out.push(line.slice(0, at).trimEnd());
+      line = line.slice(at).trimStart();
     }
     out.push(line);
   }

@@ -144,8 +144,9 @@ test('the welcome messages a person hid are kept with their own settings, twenty
 
 test('a message of blanks is tidied in step with its length, so a long one is answered at once', async () => {
   const { tidyMessage } = await import('../../shared/messages.ts');
-  // A long run of spaces before a letter took time with the square of its length: 80,000 took seconds, on a request any
-  // Unit Manager can send, with the length limit read only afterwards.
+  // A long run of spaces before a letter took time with the square of its length: 80,000 took seconds. The request that
+  // reached it was the setting's draft, which takes any value and reads the length limit only after tidying; the direct
+  // route refuses anything over 4,000 characters before it reads them.
   const blanks = `Welcome aboard.${' '.repeat(80_000)}x\nSecond line   \n\n\n\nLast\t \u00a0`;
   const began = performance.now();
   const tidy = tidyMessage(blanks);
@@ -154,8 +155,24 @@ test('a message of blanks is tidied in step with its length, so a long one is an
   // What it keeps is what it kept: no space at a line's end, one blank line at most, trimmed.
   assert.equal(tidy, `Welcome aboard.${' '.repeat(80_000)}x\nSecond line\n\nLast`);
   assert.equal(tidyMessage('a \u2003\r\nb\u00a0\r c\t'), 'a\nb\n c');
+  const draft = (value: unknown) => put(manager.token, '/api/orgs/G8/settings/drafts/welcomeMessage', { value });
   const sent = performance.now();
-  const refused = await setWelcome(manager.token, blanks);
-  assert.equal(refused.status, 400);
-  assert.ok(performance.now() - sent < 1500, 'and refused for its length without holding the server');
+  const refused = await draft(blanks);
+  assert.equal(refused.status, 400, JSON.stringify(refused.body));
+  assert.match(refused.body.error, /at most 800 characters/);
+  assert.ok(performance.now() - sent < 1500, 'the draft is refused for its length without holding the server');
+  assert.equal((await setWelcome(manager.token, blanks)).status, 400, 'as the direct route refuses it');
+
+  // A draft takes no more than the direct route does: far more than the limit is refused as it arrived, before it is
+  // tidied, however little of it would be kept.
+  const padded = `Welcome aboard.${' '.repeat(4000)}`;
+  assert.equal((await setWelcome(manager.token, padded)).status, 400);
+  const paddedDraft = await draft(padded);
+  assert.equal(paddedDraft.status, 400, JSON.stringify(paddedDraft.body));
+  assert.match(paddedDraft.body.error, /at most 800 characters/);
+  // Within that, blanks are tidied away and the message is kept, as before.
+  const kept = await draft(`Welcome aboard.${' '.repeat(3000)}\n\n`);
+  assert.equal(kept.status, 200, JSON.stringify(kept.body));
+  assert.equal(kept.body.value, 'Welcome aboard.');
+  assert.equal((await app.call('DELETE', '/api/orgs/G8/settings/drafts/welcomeMessage', { token: manager.token })).status, 200);
 });

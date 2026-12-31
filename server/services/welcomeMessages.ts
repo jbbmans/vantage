@@ -4,7 +4,7 @@ import { now } from '../lib/ids.ts';
 import { audit } from './audit.ts';
 import { getOrg } from './organizations.ts';
 import { recordChanges } from './settingHistory.ts';
-import { WELCOME_MESSAGE_MAX, messageProblem, tidyMessage } from '../../shared/messages.ts';
+import { WELCOME_MESSAGE_MAX, WELCOME_MESSAGE_SENT_MAX, messageProblem, tidyMessage } from '../../shared/messages.ts';
 import type { WelcomeMessage } from '../../shared/api/orgs.ts';
 
 /**
@@ -24,7 +24,9 @@ export function welcomeMessageOf(ctx: AppContext, orgId: string): string {
 /** Refuses a welcome message the Unit Instance may not keep, as a typed one is refused, and answers it as it would be kept. */
 export function checkWelcomeMessage(value: unknown): string {
   if (typeof value !== 'string') throw badRequest('A welcome message is text.', { fieldErrors: { message: 'Text.' } });
-  const message = tidyMessage(value);
+  // A setting's draft takes any value, so the length is read here first: far more than the limit is refused as it
+  // arrived, as the direct route refuses it, and nothing that long is tidied.
+  const message = value.length > WELCOME_MESSAGE_SENT_MAX ? value : tidyMessage(value);
   const problem = messageProblem(message, WELCOME_MESSAGE_MAX);
   if (problem) throw badRequest(`The welcome message cannot be kept: ${problem.charAt(0).toLowerCase()}${problem.slice(1)}`, { fieldErrors: { message: problem } });
   return message;

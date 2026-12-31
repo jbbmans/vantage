@@ -7,6 +7,8 @@
 
 export const SIGN_IN_MESSAGE_MAX = 500;
 export const WELCOME_MESSAGE_MAX = 800;
+/** The most characters a welcome message may arrive with, blanks and all. More is refused as it arrived, before it is tidied. */
+export const WELCOME_MESSAGE_SENT_MAX = 4000;
 export const MESSAGE_MAX_LINES = 12;
 
 /**

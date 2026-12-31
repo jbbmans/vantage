@@ -34,6 +34,7 @@ import { discardDrafts, listDrafts, publishDrafts, putDraft, seenFrom } from '..
 import type { SettingDraft, SettingDrafts, SettingRestored, SettingsPublished } from '../../shared/settings.ts';
 import { editAnnouncement, listAnnouncements, postAnnouncement, withdrawAnnouncement } from '../services/announcements.ts';
 import { ANNOUNCEMENTS_OPEN_MAX } from '../../shared/announcements.ts';
+import { WELCOME_MESSAGE_SENT_MAX } from '../../shared/messages.ts';
 import { announcementEditSchema, announcementSchema, latestSettingsQuery, settingHistoryQuery, text } from '../../shared/schemas.ts';
 import { AUDIT_CSV_COLUMNS, SUBJECT_NAME, activityFeed, assertAuditExportFits, auditActions, auditDay, auditFilterLabel, auditQuery, auditRows, carriesActionList, drawAuditFile, type AuditTrail } from '../services/auditQuery.ts';
 import { sendExport } from '../services/exportLane.ts';
@@ -179,7 +180,7 @@ orgsRouter.put('/:orgId/today-layout', inOrg('org.settings'), wrap((req, res) =>
 
 // What the Unit Instance says to its members on Today: plain text, blank for none. Its history is the settings history's.
 orgsRouter.put('/:orgId/welcome', inOrg('org.settings'), wrap((req, res) => {
-  const body = parse(z.object({ message: text(4000) }), req.body);
+  const body = parse(z.object({ message: text(WELCOME_MESSAGE_SENT_MAX) }), req.body);
   res.json({ message: setWelcomeMessage(req.ctx, req.user, orgOf(req).id, body.message, ip(req)) });
 }));
 
