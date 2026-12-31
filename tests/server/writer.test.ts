@@ -121,6 +121,27 @@ test('a number written out from one hundred up stays in words: "two hundred acco
   assert.deepEqual(ledgerOf(w.text, w.facts, [...w.sentences, ...w.left]).lines.map((l) => `${l.text}: ${l.how}`), ['9: entry']);
 });
 
+test('an untagged entry is placed by its verb: work done for Marines is the billet\'s work, and Marines led or trained are led', () => {
+  const placed = (title: string) => {
+    const w = composeNarrative([{ id: 'a', title, date: '2026-11-21' }] as never, { limit: 1000, spellOut: false });
+    return `${w.text.slice(0, w.text.indexOf(':'))}${w.facts[0].areaInferred ? '' : ', not inferred'}`;
+  };
+  // The people the work was done for were not led (the ranking says the same: "40 people", not "led or trained").
+  for (const title of ['Processed travel claims for 40 Marines', 'Paid 212 Marines on time', 'Issued gear to 120 Marines', 'Coordinated transport for 85 Marines', 'Assisted 12 Marines with travel claims']) {
+    assert.equal(placed(title), 'MISSION', title);
+  }
+  // A verb that leads, develops, cares for or addresses people points to Leadership, with or without a count.
+  for (const title of ['Trained 6 Marines on DTS', 'Supervised 4 Marines during the audit', 'Mentored 2 junior Marines', 'Briefed 14 Marines on DTS', 'Counseled 3 Marines on their budgets']) {
+    assert.equal(placed(title), 'LEADERSHIP', title);
+  }
+  // With no verb the writer knows, a count of people is all the words point to.
+  assert.equal(placed('Range day for 40 Marines'), 'LEADERSHIP');
+  // A tag the Marine chose is never overruled.
+  const tagged = composeNarrative([{ id: 'a', title: 'Processed travel claims for 40 Marines', eval_area: 'Leadership', date: '2026-11-21' }] as never, { limit: 1000, spellOut: false });
+  assert.equal(tagged.text, 'LEADERSHIP: Processed travel claims for 40 Marines.');
+  assert.equal(tagged.facts[0].areaInferred, false);
+});
+
 test('a sign before a figure keeps its meaning in the evaluation text: an amount in euros or pounds, a tolerance', () => {
   // "\u20ac1,200" read "1,200", a bare count, and "\u00b1$500" read "$500", an amount.
   assert.equal(plain('saved \u20ac1,200 and \u00a340 within \u00b1$500, \u00b15%'), 'saved EUR 1,200 and GBP 40 within +/-$500, +/-5%');

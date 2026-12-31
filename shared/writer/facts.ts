@@ -315,10 +315,9 @@ function inferArea(fact: Pick<Fact, 'verb' | 'people' | 'category' | 'quantity'>
   if (fact.category === 'Leadership') return 'leadership';
   if (fact.category === 'Volunteer Service') return 'character';
   if (fact.category === 'Training & PME') return 'intellect';
-  if (kind) {
-    const area = AREA_FOR_KIND[kind];
-    if (area === 'leadership' || area === 'character' || area === 'intellect') return area;
-  }
+  // A verb the writer knows places the work: Marines paid, issued gear or helped with a claim were not led, so that work
+  // is the billet's. Where no verb is read, a count of people is all the words point to.
+  if (kind) return AREA_FOR_KIND[kind];
   if (fact.people && fact.people > 0) return 'leadership';
   return 'mission';
 }

@@ -39,7 +39,7 @@ descriptors (its Figure 1-2) were not available as text, so the writer does not 
    - The opening verb is found in a lexicon of about 170 verbs, each with a kind and a strength.
    - Numbers are sorted into work items, people, time, or measures such as kilometres.
    - Anything a reviewer would ask about is noted.
-   - An untagged entry is placed in the area its words point to, and says so.
+   - An untagged entry is placed in the area its words point to, and says so. Its verb places it: Marines paid, issued gear or helped with a claim were not led, so "Processed travel claims for 40 Marines" is the billet's work, and a verb that leads, trains, cares for or addresses people points to Leadership. Where no verb is read, a count of people points to Leadership.
    - Only the written text changes; the entry itself is untouched.
 2. **Hold** (`repeats.ts`, `facts.ts`). The same work logged twice (the same verb, figures, system and organization, a day apart at most, the same words) is held once, the fuller copy leading; keeping the held copy says it was separate work. Required annual training, a prior period's award, work still in progress and rankings are held with their rule ([ADR-0044](../engineering/ADR/0044-ranking-and-one-generator.md)).
 3. **Weigh** (`score.ts`). Each fact gets a tier and a score, with every point carrying its reason:
