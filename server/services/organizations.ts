@@ -8,7 +8,7 @@ import { endOpenAccess } from './accessEnding.ts';
 import { audit } from './audit.ts';
 import type { AuditCategory } from '../../shared/auditCatalog.ts';
 import { notify, notifyOrg } from './notifications.ts';
-import { addMember, claimUnit, guardSelfReach, guardUnprovenOwnAccount, removeMember } from './org.ts';
+import { addMember, claimUnit, guardSelfReach, guardUnprovenOwnAccount, removeMember, tellFormerLeader } from './org.ts';
 import { orgCan, scopeFor, seatedOrgRole } from '../authz/scope.ts';
 import { invalidateUserSessions } from '../auth/sessions.ts';
 import { assertCanFoundUnitInstance } from './deployment.ts';
@@ -401,6 +401,7 @@ export function setUnitLeader(ctx: AppContext, actor: SessionUser, orgId: string
   const { previous, sessionsRevoked } = claimUnit(ctx, unitId, userId);
   audit(ctx, { actor_id: actor.id, action: 'unit_leader_set', entity: 'unit', entity_id: unitId, unit_id: unitId, org_id: orgId, subject_id: userId, detail: `${previous || 'unled'} -> ${userId}`, ip });
   notify(ctx, userId, { kind: 'unit', title: `You now lead ${unit.name}`, message: 'Sign in again to pick up the new authority.', actionUrl: '/team', orgId });
+  tellFormerLeader(ctx, actor, previous, userId, unit.name, orgId);
   return { ok: true, sessionsRevoked };
 }
 

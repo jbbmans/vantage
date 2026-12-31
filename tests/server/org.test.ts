@@ -158,6 +158,9 @@ test('membership management respects hierarchy and freezes records on removal', 
   await enroll(app, op.token, 'G8', marine.id);
 });
 
+/** What someone was told about no longer leading a unit. */
+const ledNoMore = (userId: string) => app.ctx.db.prepare("SELECT title, message FROM notifications WHERE user_id = ? AND kind = 'unit' AND title LIKE 'You no longer lead %' ORDER BY rowid").all(userId) as Array<{ title: string; message: string }>;
+
 test('ownership transfer moves the Unit Leader role and strips the former owner', async () => {
   const transfer = await app.call('POST', '/api/org/units/ACCT/owner', { token: (await app.login('sncoic')).body.token, body: { user_id: nco.id } });
   assert.equal(transfer.status, 400);
@@ -168,6 +171,7 @@ test('ownership transfer moves the Unit Leader role and strips the former owner'
   assert.ok(ncoMe.body.ownedUnitIds.includes('ACCT'));
   const snMe = await app.call('GET', '/api/me', { token: (await app.login('sncoic')).body.token });
   assert.ok(!snMe.body.ownedUnitIds.includes('ACCT'));
+  assert.equal(ledNoMore(sncoic.id).length, 0, 'who hands it over themselves is told nothing about it');
   assert.equal((await app.call('DELETE', '/api/org/units/ACCT', { token: (await app.login('nco')).body.token })).status, 400);
 });
 
@@ -338,6 +342,16 @@ test('reassigning a unit leader from the owner console strips the former leader'
   assert.ok(!me.body.roles.some((r: any) => r.unit_id === unitId && r.key === 'unit-leader'));
   const ncoMe = await app.call('GET', '/api/me', { token: (await app.login('nco')).body.token });
   assert.ok(ncoMe.body.ownedUnitIds.includes(unitId));
+  const told = { title: 'You no longer lead Disbursing', message: 'Somebody else was named its leader, and what you recorded stays.' };
+  assert.deepEqual(ledNoMore(sncoic.id), [told], 'who led it before is told once');
+  assert.equal(ledNoMore(op.id).length, 0, 'and not who named another in their own place');
+  // Named again, they lead it as before; a leadership moved from the unit's own page tells them the same.
+  const opLast = (await app.login('bolger')).body.token;
+  await app.call('POST', '/api/auth/sudo', { token: opLast, body: { password: PASSWORD } });
+  assert.equal((await app.call('POST', `/api/orgs/G8/units/${unitId}/leader`, { token: opLast, body: { user_id: nco.id } })).status, 200);
+  assert.equal(ledNoMore(nco.id).length, 0);
+  assert.equal((await app.call('POST', `/api/org/units/${unitId}/owner`, { token: opLast, body: { user_id: sncoic.id } })).status, 200);
+  assert.deepEqual(ledNoMore(nco.id), [{ ...told, title: 'You no longer lead DISB' }]);
 });
 
 test('an invitation survives a rejected first attempt', async () => {

@@ -176,6 +176,12 @@ export function endLeadershipOnDeparture(ctx: AppContext, userId: string, unitId
   return true;
 }
 
+/** Naming a leader signs the one before out and takes the role from them, so they are told why, unless they named the other themselves. */
+export function tellFormerLeader(ctx: AppContext, actor: Pick<SessionUser, 'id'>, former: string | null, leaderId: string, unitName: string, orgId: string | null) {
+  if (!former || former === leaderId) return;
+  notify(ctx, former, { kind: 'unit', title: `You no longer lead ${unitName}`, message: 'Somebody else was named its leader, and what you recorded stays.', actionUrl: '/team', actorId: actor.id, orgId });
+}
+
 export function claimUnit(ctx: AppContext, unitId: string, ownerId: string, reason: StartReason = 'leader_assigned') {
   const previous = (ctx.db.prepare('SELECT owner_user_id FROM units WHERE id = ?').get(unitId) as { owner_user_id: string | null } | undefined)?.owner_user_id || null;
   let sessionsRevoked = 0;
@@ -333,6 +339,7 @@ export function transferOwnership(ctx: AppContext, actor: SessionUser, unitId: s
   })();
   audit(ctx, { actor_id: actor.id, action: 'transfer_ownership', entity: 'unit', entity_id: unitId, subject_id: successor.id, unit_id: unitId, detail: `${unit.owner_user_id || 'unowned'} -> ${successor.id}`, ip });
   notify(ctx, successor.id, { kind: 'unit', title: `You now lead ${unit.short_name || unit.name}`, message: 'Sign in again to pick up the new authority.', actionUrl: '/team', orgId: orgOfUnit(ctx, unitId), dedupeKey: `owner:${unitId}:${successor.id}:${now()}` });
+  tellFormerLeader(ctx, actor, unit.owner_user_id, successor.id, unit.short_name || unit.name, orgOfUnit(ctx, unitId));
   return { ok: true, sessionsRevoked };
 }
 
