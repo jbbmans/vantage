@@ -78,7 +78,7 @@ export default function UsageConsole() {
         <Stat label="Failed requests" value={formatNumber(r.reliability.failedRequests)} tone={r.reliability.failedRequests ? 'warn' : undefined} hint="server refused or broke" icon={ShieldCheck} />
       </div>
 
-      <Panel title="Three different times" subtitle="Measured separately because they measure different things; they are never added together">
+      <Panel title="Three different times" subtitle="Different things, never added together. Active editing is not measured today.">
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
           <TimeCard
             title="Form open"
@@ -88,7 +88,7 @@ export default function UsageConsole() {
           />
           <TimeCard
             title="Active editing, estimated"
-            body="Not measured today: Vantage keeps no record of when anyone types, so this card stays empty. Were it measured, it would be an estimate, never time worked."
+            body="Not measured today: no usage event carries typing time, so this card stays empty. Were it measured, it would be an estimate, never time worked."
             d={r.capture.times.activeEditorEstimate}
             format={ms}
           />
