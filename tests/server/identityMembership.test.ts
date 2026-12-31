@@ -10,6 +10,7 @@ import { totpCode } from '../../server/auth/totp.ts';
 import { loadConfig } from '../../server/config.ts';
 import { openDatabase } from '../../server/db/index.ts';
 import { addMember } from '../../server/services/org.ts';
+import { audit } from '../../server/services/audit.ts';
 import { signInMethods } from '../../server/services/deployment.ts';
 import { exportInstance, importInstance } from '../../server/services/exports.ts';
 
@@ -308,6 +309,40 @@ test('a shared account is governed once: no single Unit Instance unlocks it or r
   const fromG8 = await sync(op.token, 'G8', 'MSgt');
   assert.equal(fromG8.status, 200, JSON.stringify(fromG8.body));
   assert.equal(rank(), 'MSgt', 'the home instance’s feed keeps it');
+});
+
+test('a notice of what another Unit Instance did shows this one no address, though an older entry holds one: not listed, not found by it, not exported', async () => {
+  // Before the notice stopped carrying it, the entry G8 reads held the address the other instance's manager acted from.
+  // The log is never rewritten, so such an entry still holds it; what G8 is shown of it does not.
+  const address = '10.20.30.40';
+  const detail = 'Another Unit Instance this person serves in ended their sessions everywhere. Entry kept from before.';
+  audit(app.ctx, { actor_id: null, action: 'shared_account_notice', entity: 'user', entity_id: reyes.id, subject_id: reyes.id, org_id: 'G8', category: 'unit', detail, ip: address });
+  // An act of G8's own from the same address is G8's to read, and to find by it.
+  audit(app.ctx, { actor_id: op.id, action: 'force_logout', entity: 'user', entity_id: reyes.id, subject_id: reyes.id, org_id: 'G8', category: 'unit', detail: 'Sessions ended from the same desk', ip: address });
+  const stored = app.ctx.db.prepare("SELECT ip, entry_hash FROM audit_log WHERE action = 'shared_account_notice' AND detail = ?").get(detail) as { ip: string; entry_hash: string };
+  assert.equal(stored.ip, address, 'the entry itself is as it was written');
+
+  type Entry = { action: string; detail: string | null; ip: string | null; entry_hash?: string };
+  const listed = await get(op.token, '/api/orgs/G8/audit?action=shared_account_notice&limit=1000');
+  assert.equal(listed.status, 200, JSON.stringify(listed.body));
+  const mine = (listed.body.rows as Entry[]).find((r) => r.detail === detail);
+  assert.ok(mine, 'the notice is in G8’s trail');
+  assert.equal(mine.ip, null, 'without the other instance’s address');
+  const found = await get(op.token, `/api/orgs/G8/audit?q=${address}&limit=1000`);
+  assert.deepEqual((found.body.rows as Entry[]).map((r) => [r.action, r.ip]), [['force_logout', address]], 'a search for the address finds G8’s own act alone');
+  const file = await get(op.token, '/api/orgs/G8/audit/export?format=json&action=shared_account_notice');
+  assert.equal(file.status, 200, JSON.stringify(file.body).slice(0, 300));
+  const exported = (file.body.rows as Entry[]).find((r) => r.detail === detail);
+  assert.ok(exported, 'the notice is in the exported file');
+  assert.deepEqual([exported.ip, exported.entry_hash], [null, stored.entry_hash], 'with no address, and the seal it was written with');
+  const csv = await get(op.token, `/api/orgs/G8/audit/export?format=csv&q=${address}`);
+  assert.equal(String(csv.body).split('\n').filter((line) => line.includes('shared_account_notice')).length, 0, 'nor found by it for a file');
+
+  // The instance that acted reads where from in its own entry of the act, as before.
+  const theirs = await get(await login('g1lead'), '/api/orgs/G1/audit?action=force_logout&limit=1000');
+  assert.equal(theirs.status, 200, JSON.stringify(theirs.body));
+  const acts = (theirs.body.rows as Array<Entry & { subject_id: string | null }>).filter((r) => r.subject_id === reyes.id);
+  assert.ok(acts.length && acts.every((r) => r.ip), 'G1 keeps the address of its own act');
 });
 
 test('an instance archive carries the membership history, and history keeps being written after it loads', async () => {

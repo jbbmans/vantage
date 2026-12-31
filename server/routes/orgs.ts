@@ -557,6 +557,7 @@ function orgTrail(req: Request, unit?: string): AuditTrail {
     where: `${own.where}${unit ? ' AND al.unit_id = ?' : ''}`,
     params: [...own.params, ...(unit ? [unit] : [])],
     hideCacUsernames: true,
+    hideOthersAddresses: true,
     columns: `u.first_name || ' ' || u.last_name AS actor_name, ${SUBJECT_NAME} AS subject_name, (SELECT 1 FROM platform_roles p WHERE p.user_id = al.actor_id LIMIT 1) AS actor_is_staff`,
     names: true,
   };

@@ -60,6 +60,13 @@ export interface AuditTrail {
    */
   hideAddresses?: boolean;
   /**
+   * Carry no address on a notice of what another Unit Instance did to an account it shares (NOTICE_OF_ANOTHERS_ACT), and
+   * never match such an entry by one: the address is where that instance's manager acted from, and says who as surely
+   * as a name. An entry written before the notice stopped carrying it still holds one; the log is never rewritten, so it
+   * is left out as the entry is read. The instance that acted keeps the address in its own entry of the act.
+   */
+  hideOthersAddresses?: boolean;
+  /**
    * The index the trail is read through, where the planner could otherwise take one that walks more of the log: one
    * person's entries by `idx_audit_actor` or `idx_audit_subject`, newest first. SQLite refuses the read if it is missing.
    */
@@ -69,6 +76,9 @@ export interface AuditTrail {
 /** The audit log's indexes a trail may name. A fixed list, so nothing but these names reaches the SQL. */
 export type AuditIndex = 'idx_audit_actor' | 'idx_audit_subject' | 'idx_audit_unit' | 'idx_audit_org';
 const indexed = (trail: AuditTrail) => (trail.index ? ` INDEXED BY ${trail.index}` : '');
+
+/** The entry that tells one Unit Instance what another did to an account they share (server/services/identity.ts). */
+const NOTICE_OF_ANOTHERS_ACT = 'shared_account_notice';
 
 /** Ten digits standing alone: how an EDIPI appears in an entry's words. */
 const EDIPI_IN_WORDS = /(?<!\d)\d{10}(?!\d)/g;
@@ -146,7 +156,8 @@ function filterSql(trail: AuditTrail, q: Omit<AuditQuery, 'limit'>) {
     // A trail that hides EDIPIs never matches one either: not a roster entry's, nor one an entry's words carry.
     const words = trail.hideCacUsernames ? `(lower(coalesce(al.detail, '')) LIKE ? ESCAPE '\\' AND coalesce(al.detail, '') NOT GLOB ${TEN_DIGITS_GLOB})` : `lower(coalesce(al.detail, '')) LIKE ? ESCAPE '\\'`;
     const entity = trail.hideCacUsernames ? "(al.entity_id = ? AND al.entity IS NOT 'personnel_roster')" : 'al.entity_id = ?';
-    where.push(`(lower(al.action) LIKE ? ESCAPE '\\' OR ${words} OR lower(coalesce(${username('u')}, '')) LIKE ? ESCAPE '\\' OR lower(coalesce(${username('s')}, '')) LIKE ? ESCAPE '\\'${people} OR ${entity}${trail.hideAddresses ? '' : ' OR al.ip = ?'})`);
+    const address = trail.hideAddresses ? '' : trail.hideOthersAddresses ? ` OR (al.ip = ? AND al.action <> '${NOTICE_OF_ANOTHERS_ACT}')` : ' OR al.ip = ?';
+    where.push(`(lower(al.action) LIKE ? ESCAPE '\\' OR ${words} OR lower(coalesce(${username('u')}, '')) LIKE ? ESCAPE '\\' OR lower(coalesce(${username('s')}, '')) LIKE ? ESCAPE '\\'${people} OR ${entity}${address})`);
     params.push(like, like, like, like, ...(trail.names ? [...named.params, ...named.params] : []), q.q, ...(trail.hideAddresses ? [] : [q.q]));
   }
   return { where: where.join(' AND '), params, username };
@@ -170,7 +181,7 @@ export function auditRows(ctx: AppContext, trail: AuditTrail, q: Omit<AuditQuery
   for (const row of rows) {
     row.category ??= auditCategoryOf(row.action);
     if (trail.hideCacUsernames) withoutEdipis(row);
-    if (trail.hideAddresses) row.ip = null;
+    if (trail.hideAddresses || (trail.hideOthersAddresses && row.action === NOTICE_OF_ANOTHERS_ACT)) row.ip = null;
   }
   return rows;
 }
