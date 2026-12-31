@@ -9,9 +9,12 @@ export const SIGN_IN_MESSAGE_MAX = 500;
 export const WELCOME_MESSAGE_MAX = 800;
 export const MESSAGE_MAX_LINES = 12;
 
-/** As it is kept: line endings as \n, no space at a line's end, at most one blank line in a row, trimmed. */
+/**
+ * As it is kept: line endings as \n, no space at a line's end, at most one blank line in a row, trimmed. A line's end
+ * is trimmed in one pass: a pattern for the spaces at its end read a long run of them once for every space in it.
+ */
 export function tidyMessage(text: string): string {
-  return text.replace(/\r\n?/g, '\n').split('\n').map((line) => line.replace(/\s+$/, '')).join('\n').replace(/\n{3,}/g, '\n\n').trim();
+  return text.replace(/\r\n?/g, '\n').split('\n').map((line) => line.trimEnd()).join('\n').replace(/\n{3,}/g, '\n\n').trim();
 }
 
 /** A control character other than the line break, or a Unicode line or paragraph separator: each prints as nothing or moves the text about. */

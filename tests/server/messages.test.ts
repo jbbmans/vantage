@@ -141,3 +141,21 @@ test('the welcome messages a person hid are kept with their own settings, twenty
   assert.deepEqual((await get(member.token, '/api/me/prefs')).body.welcomeHidden, ['G8@2026-12-14T10:00:00.000Z']);
   assert.equal((await put(member.token, '/api/me/prefs', { welcomeHidden: Array.from({ length: 21 }, (_, i) => `G8@${i}`) })).status, 400, 'twenty at most');
 });
+
+test('a message of blanks is tidied in step with its length, so a long one is answered at once', async () => {
+  const { tidyMessage } = await import('../../shared/messages.ts');
+  // A long run of spaces before a letter took time with the square of its length: 80,000 took seconds, on a request any
+  // Unit Manager can send, with the length limit read only afterwards.
+  const blanks = `Welcome aboard.${' '.repeat(80_000)}x\nSecond line   \n\n\n\nLast\t \u00a0`;
+  const began = performance.now();
+  const tidy = tidyMessage(blanks);
+  const took = performance.now() - began;
+  assert.ok(took < 250, `tidied in ${Math.round(took)} ms`);
+  // What it keeps is what it kept: no space at a line's end, one blank line at most, trimmed.
+  assert.equal(tidy, `Welcome aboard.${' '.repeat(80_000)}x\nSecond line\n\nLast`);
+  assert.equal(tidyMessage('a \u2003\r\nb\u00a0\r c\t'), 'a\nb\n c');
+  const sent = performance.now();
+  const refused = await setWelcome(manager.token, blanks);
+  assert.equal(refused.status, 400);
+  assert.ok(performance.now() - sent < 1500, 'and refused for its length without holding the server');
+});
