@@ -157,6 +157,8 @@ test('a form’s draft, once discarded or sent, is not looked for again, and the
   /** Every notice shown from now on, and every read of the draft: a notice can be replaced before anyone could read it. */
   const watch = async (who: Page, id: string) => {
     const reads: number[] = [];
+    // A page with two forms that take a draft reads it twice as it opens: only what is read once it has settled counts.
+    await who.waitForLoadState('networkidle');
     who.on('response', (r) => { if (r.request().method() === 'GET' && r.url().endsWith(`/api/drafts/forms/${id}`)) reads.push(r.status()); });
     await who.evaluate(() => {
       const said: string[] = [];

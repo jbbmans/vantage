@@ -289,3 +289,39 @@ test('a download Vantage itself refuses keeps the reason it gave, and one refuse
     for (const [key, d] of saved) { if (d) Object.defineProperty(globalThis, key, d); else Reflect.deleteProperty(globalThis, key); }
   }
 });
+
+test('the page keeps the words of fifty forms: past that the one typed in longest ago goes, never one on screen, and signing out empties them all', async () => {
+  type Form = { words: string };
+  const { formHeld, holdForm, showForm, clearDrafts } = await import(new URL('../../src/lib/drafts.ts', import.meta.url).href) as {
+    formHeld: (key: string) => object | undefined; clearDrafts: () => void;
+    holdForm: (key: string, change: (held: Form | undefined) => Form, worded: (form: Form) => boolean) => void;
+    showForm: (key: string, draw: () => void, worded: (form: Form) => boolean) => () => void;
+  };
+  const worded = (form: Form) => Boolean(form.words);
+  let drawn = 0;
+  /** A form comes on screen and is typed in. What it gives back takes it off the screen again. */
+  const typed = (key: string, words: string) => { const leave = showForm(key, () => { drawn += 1; }, worded); holdForm(key, () => ({ words }), worded); return leave; };
+  const leaveFirst = typed('first', 'still being written');
+  typed('empty', '')();
+  assert.equal(formHeld('empty'), undefined, 'left with nothing in it, a form is not kept');
+  for (let n = 0; n < 50; n += 1) typed(`form-${n}`, `words ${n}`)();
+  assert.deepEqual(formHeld('first'), { words: 'still being written' }, 'the oldest is on screen, so it stays');
+  assert.equal(formHeld('form-0'), undefined, 'and the oldest that is not goes');
+  assert.deepEqual(formHeld('form-1'), { words: 'words 1' });
+  // An answer that changes a form off the screen makes it the newest, and one for a form no longer kept changes nothing.
+  holdForm('form-1', () => ({ words: 'more' }), worded);
+  holdForm('form-0', () => ({ words: 'too late' }), worded);
+  assert.equal(formHeld('form-0'), undefined);
+  typed('form-50', 'words 50')();
+  assert.equal(formHeld('form-2'), undefined);
+  assert.deepEqual(formHeld('form-1'), { words: 'more' });
+  // Emptied by an answer while off the screen, it is let go.
+  holdForm('form-3', () => ({ words: '' }), worded);
+  assert.equal(formHeld('form-3'), undefined);
+  const before = drawn;
+  clearDrafts();
+  assert.equal(formHeld('first'), undefined);
+  assert.equal(formHeld('form-50'), undefined);
+  assert.equal(drawn, before + 1, 'the form on screen is drawn again, empty');
+  leaveFirst();
+});

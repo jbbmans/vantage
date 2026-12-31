@@ -1,5 +1,7 @@
 import { after, before, test } from 'node:test';
 import assert from 'node:assert/strict';
+import { once } from 'node:events';
+import { connect } from 'node:net';
 import { gzipSync } from 'node:zlib';
 import express, { type NextFunction, type Request, type Response } from 'express';
 import { z } from 'zod';
@@ -76,6 +78,22 @@ test('ordinary requests retain size limits and useful 400/415 errors; valid gzip
   assert.equal(encoding.status, 415); assert.equal(encoding.body.code, 'unsupported_encoding');
   const zipped = await app.call('POST', '/api/auth/login', { raw: gzipSync(Buffer.from('{}')), headers: { 'content-type': 'application/json', 'content-encoding': 'gzip' } });
   assert.equal(zipped.status, 400, 'decompression succeeds and login validation rejects missing fields');
+  assert.equal((await app.call('GET', '/api/health')).status, 200);
+});
+
+test('a request that stops before all of it arrived is not counted as a failure of Vantage', async () => {
+  const failures = () => (app.ctx.db.prepare("SELECT COUNT(*) AS n FROM product_events WHERE name = 'reliability.request_failed'").get() as { n: number }).n;
+  const counted = failures();
+  // A page lets go of a file its person has left: the request says how much is coming, sends part of it and closes.
+  const socket = connect(Number(new URL(app.base).port), '127.0.0.1');
+  await once(socket, 'connect');
+  socket.write('POST /api/auth/login HTTP/1.1\r\nHost: 127.0.0.1\r\nContent-Type: application/json\r\nContent-Length: 1000\r\n\r\n{"username":');
+  await new Promise((resolve) => setTimeout(resolve, 100));
+  socket.destroy();
+  await once(socket, 'close');
+  // The server sees the line close a moment later; whatever it answers, nobody reads it.
+  for (let waited = 0; waited < 20 && failures() === counted; waited += 1) await new Promise((resolve) => setTimeout(resolve, 25));
+  assert.equal(failures(), counted);
   assert.equal((await app.call('GET', '/api/health')).status, 200);
 });
 
