@@ -681,3 +681,29 @@ test('feedback from earlier cases sits beside the same recommendation, a correct
   assert.ok(research.indexOf(offered[0]) > research.indexOf(same), 'it sorts below every better-ranked recommendation');
   assert.equal(diagnoseCase({ ...udouWorked(), feedback: [{ ...signal, key: 'research:nothing' }] }).sections.flatMap((s) => s.statements).some((s) => s.basis?.authority === 'case_feedback'), false, 'a key no recommendation has reaches nothing');
 });
+
+test('a day somebody typed for an entry is printed as typed, wherever its reader is', () => {
+  // "Seen on 30 November" is kept at noon UTC of that day, which is already 1 December on Kiritimati and in Auckland.
+  const events = [
+    { id: 'k1', kind: 'observation', actor_id: 'u1', occurred_at: '2026-11-30T12:00:00.000Z', body: { field: 'obligation_amount', source: 'user', system: 'DAI', amount_cents: 10000, observed_on: '2026-11-30' } },
+  ];
+  for (const zone of ['Pacific/Kiritimati', 'Pacific/Auckland', 'America/Los_Angeles', 'UTC', undefined]) {
+    const d = diagnoseCase({ item: item({ created_at: '2026-11-30T12:00:00.000Z' }), events, procedure: PROCEDURES.udou_research, people: { u1: 'SSgt Okafor' }, today: '2026-12-30', zone });
+    assert.equal(all(d).find((s) => s.from?.startsWith('Recorded by'))?.from, 'Recorded by SSgt Okafor on 2026-11-30, read in DAI', String(zone));
+  }
+});
+
+test('with a zone that does not exist, a stamp is dated by its own day whatever zone the server keeps', () => {
+  const stamp = '2026-12-02T01:30:00.000Z';
+  const events = [{ id: 'w1', kind: 'observation', actor_id: 'u1', occurred_at: stamp, body: { field: 'obligation_amount', source: 'user', system: 'DAI', amount_cents: 10000 } }];
+  const before = process.env.TZ;
+  try {
+    // 0130 UTC on the 2nd is still the 1st in Chicago and already the 2nd in Tokyo: neither is the reader's zone.
+    for (const serverZone of ['America/Chicago', 'Asia/Tokyo', 'UTC']) {
+      process.env.TZ = serverZone;
+      const d = diagnoseCase({ item: item({ created_at: stamp }), events, procedure: PROCEDURES.udou_research, people: { u1: 'Sgt Vance' }, today: '2026-12-30', zone: 'Not/AZone' });
+      assert.equal(all(d).find((s) => s.from?.startsWith('Recorded by'))?.from, 'Recorded by Sgt Vance on 2026-12-02, read in DAI', serverZone);
+      assert.equal(all(d).find((s) => s.text.startsWith('Open '))?.text, 'Open 28 days in Vantage.', serverZone);
+    }
+  } finally { if (before === undefined) delete process.env.TZ; else process.env.TZ = before; }
+});

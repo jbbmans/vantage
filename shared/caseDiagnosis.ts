@@ -238,11 +238,13 @@ export function orderStatements(statements: Statement[]): Statement[] {
 
 const lower = (t: string) => (/^[A-Z][a-z]/.test(t) ? t.charAt(0).toLowerCase() + t.slice(1) : t);
 const words = (t: string) => ` ${t.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim()} `;
-/** The calendar day of a stamp: in the reader's zone when one is given and exists. A plain day stays as it is. */
+/** The calendar day of a stamp: in the reader's zone when one is given and exists, else the day the stamp itself names. A plain day stays as it is. */
 function day(iso: string, zone?: string | null): string {
   const at = zone && iso.length > 10 ? new Date(iso) : null;
   if (!at || Number.isNaN(at.getTime())) return iso.slice(0, 10);
   const there = zonedNow(zone!, at);
+  // A zone that does not exist gives the stamp back untouched, and its local fields would name the server's day.
+  if (there === at) return iso.slice(0, 10);
   return `${there.getFullYear()}-${String(there.getMonth() + 1).padStart(2, '0')}-${String(there.getDate()).padStart(2, '0')}`;
 }
 const daysBetween = (from: string, to: string) => Math.round((Date.UTC(+to.slice(0, 4), +to.slice(5, 7) - 1, +to.slice(8, 10)) - Date.UTC(+from.slice(0, 4), +from.slice(5, 7) - 1, +from.slice(8, 10))) / 86_400_000);
@@ -355,7 +357,9 @@ function fromOf(input: DiagnosisInput, e: CaseEvent): string {
   const who = e.actor_id ? input.people?.[e.actor_id] || 'A former member' : 'Vantage';
   const where = e.body.system ? `, read in ${e.body.system}` : '';
   const ref = e.body.reference ? `, reference ${e.body.reference}` : '';
-  return `Recorded by ${who} on ${day(e.occurred_at, input.zone)}${where}${ref}`;
+  // A day somebody typed ("Seen on") is that day for every reader. It is kept at noon UTC, already the next day far enough east.
+  const on = isDay(e.body.observed_on) ? e.body.observed_on.slice(0, 10) : day(e.occurred_at, input.zone);
+  return `Recorded by ${who} on ${on}${where}${ref}`;
 }
 
 const isClosed = (input: DiagnosisInput) => input.item.stage === 'resolved' || input.item.stage === 'not_applicable';
