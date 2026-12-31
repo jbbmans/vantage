@@ -237,6 +237,53 @@ test('across seeded records every version, chosen, is written word for word, say
   assert.ok(counts.compact > 300 && counts.outcome > 300 && counts['outcome-compact'] > 20, JSON.stringify(counts));
 });
 
+test('the compact version cuts no figure from an outcome: its figures are the full version’s, rounding aside', () => {
+  // Each figure of one text is in the other, a short figure ("$41.8K") standing for the one it rounds.
+  const sameFigures = (compact: string, full: string) => {
+    const c = figuresIn(compact);
+    const f = figuresIn(full);
+    const held = (x: (typeof c)[number], by: typeof c) => by.some((y) => y.kind === x.kind && Math.abs(y.value - x.value) <= y.slack + x.slack + 1e-9);
+    assert.deepEqual(f.filter((x) => !held(x, c)).map((x) => x.text), [], `figures cut from: ${compact}`);
+    assert.deepEqual(c.filter((x) => !held(x, f)).map((x) => x.text), [], `figures added to: ${compact}`);
+    assert.equal(c.length, f.length, compact);
+  };
+  const long = [
+    { ...ENTRIES[0], result: 'cleared the aged backlog before the quarter closed, returning $48,250 to the G-8 for the range upgrade' },
+    { ...ENTRIES[1], result: 'cut late vouchers from 22 to 3 in the first month, saving the section about 40 hours a week' },
+    // What follows the break holds no figure: the compact version still ends there.
+    { ...ENTRIES[2], result: 'closed every open item the inspection had named, with the comptroller signing the same day' },
+  ];
+  const w = write(long);
+  const of = (id: string) => Object.fromEntries((said(w, id)!.versions || []).map((v) => [v.id, v.text]));
+  assert.equal(of('a').compact, 'Reconciled 30 ULOs totaling $41.8K; cleared the aged backlog before the quarter closed, returning $48,250 to the G-8 for the range upgrade.');
+  // With nothing else to leave out, compact reads as full does and the statement has one version.
+  assert.equal(said(w, 'b')!.text, 'Briefed 14 Marines on the travel policy; cut late vouchers from 22 to 3 in the first month, saving the section about 40 hours a week.');
+  assert.equal(said(w, 'b')!.versions, undefined);
+  assert.equal(said(write(long, { density: 'compact' }), 'b')!.text, said(w, 'b')!.text);
+  assert.equal(of('c').compact, 'Validated 12 MIPRs; closed every open item the inspection had named.');
+  for (const id of ['a', 'c']) for (const v of said(w, id)!.versions!) sameFigures(v.text, of(id).full);
+  // Short of room the writer goes compact on its own: the outcome it writes still holds the hours, or the statement is left out whole.
+  for (const limit of [340, 300, 260, 220]) {
+    const tight = write(long.slice(0, 2), { limit });
+    assert.ok(tight.fits, tight.text);
+    assert.ok(!tight.text.includes('first month') || tight.text.includes('about 40 hours a week'), tight.text);
+    assert.ok(!tight.text.includes('quarter closed') || tight.text.includes('$48,250'), tight.text);
+  }
+  // Across seeded records, every version of every statement.
+  let compared = 0;
+  for (let seed = 1; seed <= 30; seed += 1) {
+    for (const n of [6, 18, 40]) {
+      for (const track of ['jepes', 'fitrep'] as const) {
+        for (const s of write(seededRecord(n, seed), { limit: 6000, track, seed }).sentences) {
+          const full = s.versions?.find((v) => v.id === 'full');
+          for (const v of s.versions || []) if (full && v.id !== 'full') { sameFigures(v.text, full.text); compared += 1; }
+        }
+      }
+    }
+  }
+  assert.ok(compared > 600, `${compared} versions compared`);
+});
+
 test('the studio’s choices: a version set, changed, and given back to the writer', () => {
   assert.deepEqual(reworded([], 'a', 'outcome'), ['a~outcome']);
   // One choice a statement: a new one takes the old one's place, and the others stay.

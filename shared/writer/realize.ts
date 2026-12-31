@@ -1,6 +1,7 @@
 import { escapeRe, formatNumber } from '../metrics.ts';
 import { unitFor } from './units.ts';
 import { clauseOf, type Fact } from './facts.ts';
+import { figuresIn } from './ledger.ts';
 import { shortMoney } from './score.ts';
 import { GLOSSARY, NOT_VERBS, NUMBER_WORDS, VERB_FORMS, gerundOf, type VerbEntry } from './lexicon.ts';
 import { NO_ROOM, PLAIN_FORMS, TYPED_LETTERS, WIDE_SPACES } from '../plainForms.ts';
@@ -608,11 +609,15 @@ function withCount(clause: string, f: Fact, result: string | null): string {
   return /\)$/.test(clause) ? `${clause.slice(0, -1)}; ${shown})` : `${clause} (${shown})`;
 }
 
-/** Shortens a long outcome at its first natural break, when the break leaves the main claim whole. */
+/**
+ * Shortens a long outcome at its first natural break, when the break leaves the main claim whole. A figure is never
+ * cut away: where what would go holds one ("..., returning $48,250 to the G-8"), the outcome stays whole, so the
+ * compact form says the figures the full one says.
+ */
 function shortResult(result: string): string {
   if (result.length <= 70) return result;
   const cut = result.slice(25).search(/[,;]\s|\s-\s/);
-  return cut >= 0 ? result.slice(0, 25 + cut) : result;
+  return cut >= 0 && !figuresIn(result.slice(25 + cut)).length ? result.slice(0, 25 + cut) : result;
 }
 
 /**

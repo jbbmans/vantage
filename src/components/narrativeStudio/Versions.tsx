@@ -20,6 +20,11 @@ export function Versions({ sentence, choices, setChoices }: { sentence: Sentence
   if (!versions) return <p className="mt-3 text-xs text-ink-3">This statement has one version.</p>;
   const worded = Boolean(sentence.worded);
   const choose = (id: VersionId | null) => setChoices({ wording: reworded(choices.wording, sentence.key, id) });
+  // What the writer does with the statement under the Density that is set. Set to Full, a statement the Marine keeps
+  // may still go compact to fit.
+  const writers = choices.density === 'compact' ? 'Compact, as Density is set.'
+    : choices.density === 'full' && !sentence.pinned ? 'Full, as Density is set.'
+      : 'Full, or compact when that is what fits.';
   return (
     <fieldset className="mt-3 min-w-0" data-versions>
       <legend className="text-xs font-medium text-ink">Versions</legend>
@@ -30,7 +35,7 @@ export function Versions({ sentence, choices, setChoices }: { sentence: Sentence
           <input type="radio" name={name} className="mt-0.5 shrink-0" checked={!worded} onChange={() => choose(null)} />
           <span className="min-w-0">
             <span className="block font-medium text-ink">Writer’s choice</span>
-            <span className="mt-1 block text-ink-2">Full, or compact when that is what fits. The statement stays while it earns its place.</span>
+            <span className="mt-1 block text-ink-2">{writers} The statement stays while it earns its place.</span>
           </span>
         </label>
         {versions.map((v) => (

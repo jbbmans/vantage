@@ -258,6 +258,15 @@ test('the studio lists a statement’s versions side by side; the Marine chooses
   const option = (name: RegExp) => versions.getByRole('radio', { name });
   await expect(versions.getByRole('radio')).toHaveCount(5);
   await expect(option(/^Writer’s choice/)).toBeChecked();
+  // The writer's choice says what the writer does under the Density that is set.
+  await expect(option(/^Writer’s choice Full, or compact when that is what fits\./)).toBeVisible();
+  const density = page.getByRole('tablist', { name: 'Density' });
+  await density.getByRole('tab', { name: 'Compact' }).click();
+  await expect(option(/^Writer’s choice Compact, as Density is set\./)).toBeVisible();
+  await density.getByRole('tab', { name: 'Full' }).click();
+  await expect(option(/^Writer’s choice Full, as Density is set\./)).toBeVisible();
+  await density.getByRole('tab', { name: 'Best fit' }).click();
+  await expect(option(/^Writer’s choice Full, or compact when that is what fits\./)).toBeVisible();
   await expect(option(new RegExp(`^Full, ${FULL.length} characters In the text now Reconciled 30 ULOs totaling \\$41,806 in SABRS, clearing the aged backlog\\.$`))).toBeVisible();
   await expect(option(/^Compact, \d+ characters Reconciled 30 ULOs totaling \$41\.8K, clearing the aged backlog\.$/)).toBeVisible();
   await expect(option(new RegExp(`^Outcome first, ${LED.length} characters Cleared the aged backlog by reconciling 30 ULOs totaling \\$41,806 in SABRS\\.$`))).toBeVisible();

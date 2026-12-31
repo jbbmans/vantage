@@ -143,7 +143,9 @@ statement's versions, and the studio shows them side by side on the statement's 
   A compiled total leads with an outcome only when every entry gives it. A group is written full or compact and no
   other way: its outcome stays with the part that gives it.
 - **Every version says the same figures.** The outcome first moves words; it adds none and drops none. Compact
-  shortens as it always has.
+  writes money short and leaves out the setting. It ends an outcome of more than 70 characters at its first break
+  only where what goes holds no figure: "..., returning $48,250 to the G-8" stays, so compact says the figures full
+  says, rounding aside.
 - **Choosing one.** The card lists the versions under "Writer's choice", which is where every statement starts. Each
   is shown as it would read in that place (an acronym spelled out where the text first uses it), with its length. A
   version chosen is written word for word, and the statement stays in the text as one the Marine keeps does: short of
