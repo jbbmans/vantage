@@ -173,7 +173,7 @@ test('one press of Enter moves the import one step, and focus goes to the start 
   // No column says what the work is, so this sheet takes the sheet and column steps.
   const dialog = await sheetStepOf(page, ['Document,Office', `${unique('STEP').toUpperCase()}-1,Travel desk`]);
   const start = (name: string) => dialog.getByRole('group', { name });
-  const read = page.evaluate(() => document.activeElement?.getAttribute('aria-label'));
+  await expect(start('Which sheet, and where do the headings sit?'), 'the step the file opened').toBeFocused();
 
   await dialog.getByRole('button', { name: 'Next' }).focus();
   await page.keyboard.press('Enter');
@@ -181,7 +181,6 @@ test('one press of Enter moves the import one step, and focus goes to the start 
   await expect(dialog.getByRole('heading', { name: 'What does each column mean?' })).toBeVisible();
   expect(asked, 'the second press previews nothing').toEqual([]);
   await expect(start('What does each column mean?')).toBeFocused();
-  expect(await read, 'the step the file opened').toBe('Which sheet, and where do the headings sit?');
 
   // A preview that is refused stays on its step, and focus stays on the button to press again.
   await page.route('**/api/work/imports/preview', (route) => route.abort('connectionreset'), { times: 1 });

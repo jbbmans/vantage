@@ -12,6 +12,16 @@ const startShort = (page: Page) => page.addInitScript(() => {
     if (!sessionStorage.getItem('document-view-cleared')) { localStorage.removeItem('vantage.caseView'); sessionStorage.setItem('document-view-cleared', '1'); }
   } catch { /* no storage */ }
 });
+/**
+ * Opens a document, and waits until the page has been told which questions are asked on it: the short view draws its
+ * discussion from that answer, so one looked for before it is missing whatever the answer says.
+ */
+async function openAnswered(page: Page, open: () => Promise<unknown>) {
+  const asked = page.waitForResponse((r) => new URL(r.url()).pathname === '/api/me/requests' && r.ok());
+  await open();
+  await (await asked).finished();
+  await page.waitForLoadState('networkidle');
+}
 test.beforeEach(async ({ page, request }) => {
   await ensureSetup(request);
   await loginAs(page, OPERATOR.username);
@@ -74,7 +84,7 @@ test('a case opens short: what to do next, the whole sheet row, and Extended vie
   const reference = unique('CP-');
   await importRow(page, reference);
   const row = await findInQueue(page, reference);
-  await row.getByText('Clear an aged obligation').click();
+  await openAnswered(page, () => row.getByText('Clear an aged obligation').click());
   await expect(page).toHaveURL(/\/work\/items\//);
 
   const facts = page.getByRole('region', { name: 'Key facts' });
@@ -683,7 +693,7 @@ test('the short view shows what a notice brings a person to: the request to whoe
   const open = async (by: Page) => {
     // Every visit in this test is a short one, whatever the fixtures chose before it.
     await by.evaluate(() => sessionStorage.removeItem('document-view-cleared'));
-    await by.goto(`/work/items/${id}`);
+    await openAnswered(by, () => by.goto(`/work/items/${id}`));
     await expect(by.getByRole('heading', { level: 1, name: 'Synthetic case to verify' })).toBeVisible();
     await expect(by.getByRole('switch', { name: /Extended view/ })).not.toBeChecked();
   };
@@ -743,7 +753,7 @@ test('the short view shows the note a document was handed over with, and a quest
   const open = async (by: Page) => {
     // Every visit in this test is a short one, whatever the fixtures chose before it.
     await by.evaluate(() => sessionStorage.removeItem('document-view-cleared'));
-    await by.goto(`/work/items/${id}`);
+    await openAnswered(by, () => by.goto(`/work/items/${id}`));
     await expect(by.getByRole('heading', { level: 1, name: 'Synthetic case to hand over' })).toBeVisible();
     await expect(by.getByRole('switch', { name: /Extended view/ })).not.toBeChecked();
   };

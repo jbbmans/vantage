@@ -987,6 +987,17 @@ test('in Search, Enter waits for the answer to the words in the box, and opens a
   await expect(options.first()).toHaveAttribute('id', 'activity-z~x-1');
   await page.keyboard.press('Enter');
   await expect(page).toHaveURL(/\/records\/z~x-1$/);
+
+  // What is not an answer waits for none: an action for the words in the box runs at once, with the search still out.
+  let out = false;
+  await page.route('**/api/search?*', async () => { out = true; await new Promise(() => undefined); });
+  await page.keyboard.press('Control+k');
+  await expect(search).toBeFocused();
+  await page.keyboard.type('z~x y~z');
+  await expect(options.first()).toHaveText(/Log activity: “z~x y~z”/);
+  await expect.poll(() => out).toBe(true);
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('dialog', { name: 'Log activity' }).getByLabel('What did you do?')).toHaveValue('z~x y~z');
 });
 
 test('in Search, a search that fails says so and can be tried again, and one that finds nothing does not', async ({ page, request }) => {

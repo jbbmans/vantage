@@ -903,6 +903,24 @@ test('Drafts and a page with drafts fit a phone', async ({ browser }) => {
   await expect(page.getByRole('region', { name: /Waiting on you/ })).toBeVisible();
   await noSidewaysScroll(page, 'the Drafts page');
   expect(await axe(page), 'the Drafts page, on a phone').toEqual([]);
+
+  // A desktop window at four times its size: a goal opened again from its draft can still be read, finished and added.
+  const title = `Close every aged ULO ${unique('g')}`;
+  const goal = await page.request.post('/api/drafts/forms', { headers: H, data: { kind: 'goal', payload: { title } } });
+  expect(goal.ok(), await goal.text()).toBeTruthy();
+  await page.setViewportSize({ width: 320, height: 256 });
+  await page.goto(`/goals?draft=${(await goal.json()).id}`);
+  const form = page.getByRole('dialog', { name: 'New goal' });
+  await expect(form.getByLabel('Goal')).toHaveValue(title);
+  for (const stop of [form.getByLabel('Goal'), form.getByRole('button', { name: 'Discard draft' }), form.getByRole('button', { name: 'Save draft' }), form.getByRole('button', { name: 'Add goal' })]) {
+    await stop.focus();
+    await expect(stop).toBeInViewport({ ratio: 0.99 });
+    // In view, and not under the title or anything else that stays put.
+    expect(await stop.evaluate((el) => { const b = el.getBoundingClientRect(); return el.contains(document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2)); }), 'nothing covers it').toBe(true);
+  }
+  await noSidewaysScroll(page, 'the goal form at 320 by 256');
+  await form.getByRole('button', { name: 'Add goal' }).click();
+  await toast(page, 'Goal added.');
   await context.close();
 });
 

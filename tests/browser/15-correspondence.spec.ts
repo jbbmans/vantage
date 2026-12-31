@@ -255,6 +255,9 @@ test('words typed on one thread stay with it, and another thread opens with an e
   // Closed by mistake, the same thread still holds what was being written.
   await page.getByRole('button', { name: new RegExp(first) }).click();
   await expect(drawer.getByPlaceholder(WHAT_YOU_WROTE)).toHaveValue('Vendor says the invoice is disputed');
+  // A draft made from them belongs to this thread as well.
+  await drawer.getByRole('button', { name: 'Draft this email' }).click();
+  await expect(drawer.getByRole('button', { name: 'Use this draft' })).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(drawer).toBeHidden();
 
@@ -264,6 +267,8 @@ test('words typed on one thread stay with it, and another thread opens with an e
   const box = other.getByPlaceholder(WHAT_YOU_WROTE);
   await expect(box).toBeVisible();
   await expect(box).toHaveValue('');
+  await expect(other.getByRole('button', { name: 'Use this draft' }), 'the other thread’s draft is not offered here').toHaveCount(0);
+  await expect(other.getByText(/^Drafted with/)).toHaveCount(0);
   await box.fill('Asked for the receiving report');
   await other.getByRole('button', { name: 'Record message' }).click();
   await expect(other.getByRole('listitem').filter({ hasText: 'Asked for the receiving report' })).toHaveCount(1);

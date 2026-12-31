@@ -97,13 +97,13 @@ test('a figure that cannot be read is refused at its own field, and gives no rea
 test('a document that was made but not finished is opened, saying what was not recorded, and is never made twice', async ({ page, request }) => {
   await ensureSetup(request);
   await loginAs(page, OPERATOR.username);
-  const begin = async (reference: string) => {
+  const begin = async (reference: string, [obligation, delivered, paid] = ['50,000.00', '30,000.00', '30,000.00']) => {
     await page.goto('/reference?tab=diagnose');
     const figures = page.locator('section[aria-label="The figures"]');
     await figures.getByLabel('Commitment', { exact: true }).fill('50,000.00');
-    await figures.getByLabel('Obligation', { exact: true }).fill('50,000.00');
-    await figures.getByLabel('Delivered', { exact: true }).fill('30,000.00');
-    await figures.getByLabel('Paid', { exact: true }).fill('30,000.00');
+    await figures.getByLabel('Obligation', { exact: true }).fill(obligation);
+    await figures.getByLabel('Delivered', { exact: true }).fill(delivered);
+    await figures.getByLabel('Paid', { exact: true }).fill(paid);
     await page.getByLabel('Document number').fill(reference);
     await page.getByRole('button', { name: /Open the document/ }).click();
   };
@@ -136,6 +136,11 @@ test('a document that was made but not finished is opened, saying what was not r
   await expect(page).toHaveURL(/\/work\/items\//);
   await expect(notice).toContainText('The document is open and in your hands, but its procedure and figures were not recorded. The server is busy.');
   expect(await made(`M67854-26-RC-3${stamp}`)).toBe(1);
+  // Paid beyond the award opens under a procedure that takes no figures, so none are said to be missing.
+  await begin(`M67854-26-RC-6${stamp}`, ['50,000.00', '50,000.00', '60,000.00']);
+  await expect(page).toHaveURL(/\/work\/items\//);
+  await expect(notice).toContainText('The document is open and in your hands, but its procedure was not recorded. The server is busy.');
+  expect(await made(`M67854-26-RC-6${stamp}`)).toBe(1);
   await page.unroute('**/api/work/items/*/procedure');
 
   // The claim is refused: nobody holds it either.
@@ -195,7 +200,8 @@ test('showing the reference’s reading puts focus on the verdict, and nothing g
     await reading.getByRole('button', { name: 'OCMT' }).click();
     await reading.getByRole('button', { name: /Show the reference/ }).press('Enter');
     const focused = page.locator(':focus');
-    await expect(focused).toContainText('the reference');
+    // The verdict and nothing around it: the page and the reading hold these words too.
+    await expect(focused).toHaveText(/^(Your read matches the reference: .+\.|You read .+ shows where the difference sits\.)$/);
     await expect(focused.getByRole('status')).toBeInViewport();
   };
 
