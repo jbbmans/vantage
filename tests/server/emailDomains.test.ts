@@ -339,9 +339,27 @@ test('the Email page is told when mail leaves only through the enterprise relay,
     assert.equal(email.status, 200, JSON.stringify(email.body));
     assert.equal(email.body.relayOnly, true);
   } finally { await mcen.close(); }
+  // That instance runs on the suite's own provider. With no provider at all, as an MCEN deployment has until its relay
+  // is set, the page is told both things it needs to advise the relay, and so is the Overview's Email card.
+  const off = await startApp({ VANTAGE_DEPLOYMENT_PROFILE: 'mcen', VANTAGE_SELF_REGISTRATION: '', VANTAGE_EMAIL_PROVIDER: '' });
+  try {
+    const setup = await off.call('POST', '/api/auth/setup', { headers: { 'x-vantage-consent': '1' }, body: { username: 'bolger', password: 'cobalt-orbit-velvet-anchor-927', first_name: 'Evan', last_name: 'Bolger', rank_id: 'Cpl', unit_name: 'G-8 Comptroller', unit_short_name: 'G8' } });
+    assert.ok(setup.body.token, JSON.stringify(setup.body));
+    const token = setup.body.token as string;
+    const email = await off.call('GET', '/api/platform/email', { token });
+    assert.deepEqual([email.status, email.body.provider, email.body.relayOnly], [200, 'none', true]);
+    const overview = await off.call('GET', '/api/platform/overview', { token });
+    assert.deepEqual([overview.status, overview.body.email.enabled, overview.body.deployment.profile], [200, false, 'mcen']);
+    // The page offers the own-domain checks only where Vantage delivers its own mail. Asked for directly, the refusal
+    // said "Set VANTAGE_EMAIL_PROVIDER=direct first.", which an MCEN start refuses.
+    const check = await off.call('POST', '/api/platform/email/check', { token });
+    assert.deepEqual([check.status, check.body.error], [400, 'These checks are for sending from the service\u2019s own domain. On MCEN, mail leaves through the enterprise relay, so they do not apply here.']);
+  } finally { await off.close(); }
   const elsewhere = await startApp();
   try {
     const op = await elsewhere.setupOperator();
     assert.equal((await elsewhere.call('GET', '/api/platform/email', { token: op.token })).body.relayOnly, false);
+    const check = await elsewhere.call('POST', '/api/platform/email/check', { token: op.token });
+    assert.deepEqual([check.status, check.body.error], [400, 'These checks are for sending from the service\u2019s own domain. Set VANTAGE_EMAIL_PROVIDER=direct first.'], 'elsewhere the advice stands');
   } finally { await elsewhere.close(); }
 });

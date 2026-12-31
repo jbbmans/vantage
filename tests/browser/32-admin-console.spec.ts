@@ -476,4 +476,26 @@ test('the Email page names the settings the start accepts where mail leaves only
   // It told an administrator to set a provider that an MCEN start refuses.
   await expect(page.getByText('VANTAGE_EMAIL_PROVIDER=direct')).toHaveCount(0);
   await expect(page.getByRole('heading', { name: 'Send from your own domain' })).toHaveCount(0);
+
+  // The Overview points to what this tab shows there. Its Email card still said "The Email tab shows how to send from
+  // your own domain with no email service", which the tab does not show on MCEN and the start refuses.
+  await page.route('**/api/platform/home', async (route) => {
+    const answer = await route.fetch();
+    const home = await answer.json();
+    await route.fulfill({ response: answer, json: { ...home, overview: { ...home.overview, email: { ...home.overview.email, enabled: false }, deployment: { ...home.overview.deployment, profile: 'mcen' } } } });
+  });
+  await openAdmin(page, '', 'The service');
+  await expect(page.getByText('The Email tab shows what to set to send through the enterprise relay.')).toBeVisible();
+  await expect(page.getByText('your own domain')).toHaveCount(0);
+});
+
+test('where Vantage may deliver its own mail, the Overview still points to sending from your own domain', async ({ page }) => {
+  await loginAs(page, OPERATOR.username);
+  await page.route('**/api/platform/home', async (route) => {
+    const answer = await route.fetch();
+    const home = await answer.json();
+    await route.fulfill({ response: answer, json: { ...home, overview: { ...home.overview, email: { ...home.overview.email, enabled: false } } } });
+  });
+  await openAdmin(page, '', 'The service');
+  await expect(page.getByText('The Email tab shows how to send from your own domain with no email service.')).toBeVisible();
 });

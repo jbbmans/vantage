@@ -43,7 +43,7 @@ export default function AdminHome() {
     { id: 'audit', title: 'Audit chain', render: () => <AuditChain data={data} refresh={refresh} /> },
     { id: 'instances', title: 'Unit Instances', wide: true, render: () => <Instances instances={instances} /> },
     { id: 'service', title: 'Service', render: () => <Service data={data} /> },
-    { id: 'email', title: 'Email', render: () => <Email email={data.email} /> },
+    { id: 'email', title: 'Email', render: () => <Email email={data.email} relayOnly={data.deployment?.profile === 'mcen'} /> },
     ...(data.deployment ? [{ id: 'deployment', title: 'Deployment', wide: true, render: () => <Deployment posture={data.deployment!} /> }] : []),
     // The service's counts day by day, or one Unit Instance's (ADR-0054). Last, so a layout arranged before keeps its order.
     {
@@ -214,11 +214,12 @@ function Service({ data }: { data: PlatformOverview }) {
   return <Panel title="Service"><dl className="space-y-1.5 text-sm">{rows.map(([k, v]) => <div key={k} className="flex justify-between gap-3"><dt className="text-ink-3">{k}</dt><dd className="fig truncate text-right text-ink">{String(v)}</dd></div>)}</dl></Panel>;
 }
 
-function Email({ email }: { email: PlatformOverview['email'] }) {
+/** `relayOnly`: mail leaves only through the enterprise relay here, so the card points to what the Email tab shows for that. */
+function Email({ email, relayOnly }: { email: PlatformOverview['email']; relayOnly: boolean }) {
   const toast = useToast();
   return (
     <Panel title="Email" subtitle={email.enabled ? `${email.provider} · from ${email.from}` : 'not configured'} action={email.enabled ? <Button size="sm" onClick={async () => { try { await withSudo(() => api.platformEmailTest()); toast.success('Test email sent to you.'); } catch (e) { toast.error(api.errorText(e)); } }}><Mail className="h-3.5 w-3.5" />Send test</Button> : undefined}>
-      {!email.enabled ? <p className="text-sm text-ink-2">Turn email on to send reset links, invitations and digests. The Email tab shows how to send from your own domain with no email service.</p> : !email.recent.length ? <p className="text-sm text-ink-3">No email sent yet.</p> : <ul className="space-y-1 text-xs">{email.recent.map((m, i) => <li key={i} className="flex justify-between gap-2"><span className="truncate text-ink">{m.kind} → {m.to_address}</span><span className={m.status === 'sent' ? 'text-good' : m.status === 'queued' ? 'text-warn' : 'text-bad'}>{m.status}{m.error ? `: ${m.error}` : ''}</span></li>)}</ul>}
+      {!email.enabled ? <p className="text-sm text-ink-2">Turn email on to send reset links, invitations and digests. {relayOnly ? 'The Email tab shows what to set to send through the enterprise relay.' : 'The Email tab shows how to send from your own domain with no email service.'}</p> : !email.recent.length ? <p className="text-sm text-ink-3">No email sent yet.</p> : <ul className="space-y-1 text-xs">{email.recent.map((m, i) => <li key={i} className="flex justify-between gap-2"><span className="truncate text-ink">{m.kind} → {m.to_address}</span><span className={m.status === 'sent' ? 'text-good' : m.status === 'queued' ? 'text-warn' : 'text-bad'}>{m.status}{m.error ? `: ${m.error}` : ''}</span></li>)}</ul>}
     </Panel>
   );
 }

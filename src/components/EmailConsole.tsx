@@ -27,7 +27,6 @@ const STATUS: Record<string, { label: string; tone: 'good' | 'bad' | 'warn' | 'n
   unknown: { label: 'Needs the path check', tone: 'neutral', icon: CircleDashed },
 };
 
-/** Sending from the deployment's own domain, with no email service: what to publish, and whether it is working. */
 /** Email is off where mail leaves only through the enterprise relay: what to set, which is not what delivering its own mail takes. */
 function RelayOff() {
   return (
@@ -43,6 +42,10 @@ function RelayOff() {
   );
 }
 
+/**
+ * Sending from the deployment's own domain, with no email service: what to publish, and whether it is working. Where
+ * mail leaves only through the enterprise relay, the page shows what that takes and nothing about its own domain.
+ */
 export default function EmailConsole() {
   const toast = useToast();
   const qc = useQueryClient();

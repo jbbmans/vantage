@@ -535,7 +535,10 @@ platformRouter.get('/email', requirePlatform('platform.email'), wrap((req, res) 
 
 platformRouter.post('/email/check', requirePlatform('platform.email'), wrap(async (req, res) => {
   const ctx = req.ctx;
-  if (ctx.mailer.provider !== 'direct') throw badRequest('These checks are for sending from the service’s own domain. Set VANTAGE_EMAIL_PROVIDER=direct first.');
+  // On MCEN the start refuses the direct provider (mcenRefusals in server/config.ts), so the refusal does not advise it.
+  if (ctx.mailer.provider !== 'direct') {
+    throw badRequest(`These checks are for sending from the service’s own domain. ${ctx.config.deployment.profile === 'mcen' ? 'On MCEN, mail leaves through the enterprise relay, so they do not apply here.' : 'Set VANTAGE_EMAIL_PROVIDER=direct first.'}`);
+  }
   const path = await probePath(ctx.db, ctx.config);
   const records = await checkRecords(ctx.db, ctx.config);
   const dnsHost = await dnsHostOf(domainOf(ctx.config.email.from));
