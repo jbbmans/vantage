@@ -218,7 +218,7 @@ const AFFECTS: Record<Domain, ReadonlyArray<readonly unknown[]>> = {
   goal: [['records', 'goals'], ['record', 'goals'], ['goal-contributors'], ['dashboard'], ['unit-overview'], ['report'], ['statistics'], ['delta'], ['record-timeline'], ['member'], ['personnel', 'record'], ['drafts']],
   task: [['records', 'tasks'], ['record', 'tasks'], ['records', 'projects'], ['dashboard'], ['member'], ['personnel', 'record'], ['project-work'], ['drafts']],
   project: [['records', 'projects'], ['record', 'projects'], ['records', 'tasks'], ['records', 'activities'], ['project-work'], ['work-items'], ['dashboard']],
-  work: [['work-items'], ['unit-analytics'], ['record-summary'], ['record-assigned'], ['record-contributions'], ['record-drafts'], ['workload'], ['notifications'], ['project-work'], ['item-threads'], ['bulk-candidates'], ['handoff-candidates']],
+  work: [['work-item'], ['work-items'], ['unit-analytics'], ['record-summary'], ['record-assigned'], ['record-contributions'], ['record-drafts'], ['workload'], ['notifications'], ['project-work'], ['item-threads'], ['bulk-candidates'], ['handoff-candidates']],
   draft: [['record-drafts'], ['drafts'], ['form-draft'], ['record-summary']],
   career: [['career']],
   correspondence: [['threads'], ['item-threads'], ['connectors'], ['drafts'], ['record-summary']],
@@ -543,7 +543,5 @@ export const useCareer = () => useQuery({ queryKey: caseKeys.career, queryFn: ap
 export const useWorkload = (unitId: string | null, params: Record<string, string | undefined> = {}) =>
   useQuery({ queryKey: caseKeys.workload(unitId || '', params), queryFn: () => api.workload(unitId!, params), enabled: Boolean(unitId), staleTime: 60_000, refetchOnWindowFocus: false, retry: false });
 
-export function invalidateWork(qc: QueryClient, itemId?: string, ...also: Domain[]) {
-  if (itemId) qc.invalidateQueries({ queryKey: caseKeys.item(itemId) });
-  invalidateDomains(qc, 'work', ...also);
-}
+/** After a change to a document, made anywhere: its own page, if it was open, is read again with the lists. */
+export const invalidateWork = (qc: QueryClient) => invalidateDomains(qc, 'work');

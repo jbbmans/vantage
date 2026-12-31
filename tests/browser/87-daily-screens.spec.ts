@@ -263,7 +263,12 @@ test('Today claims open work, closes plain work and checks a task off on the row
   const added = await page.request.post('/api/records/tasks', { headers: H, data: { visibility: 'private', title: task, due_date: '2001-01-01' } });
   expect(added.status(), await added.text()).toBe(201);
 
-  await page.goto('/');
+  // Looked at first, in nobody's hands yet.
+  await page.goto(`/work/items/${id}`);
+  const heldBy = (whom: string) => expect(page.getByRole('main').locator('dl').filter({ hasText: 'Held by' }).first()).toContainText(`Held by ${whom}`);
+  await heldBy('Nobody yet');
+  const today = page.getByRole('link', { name: 'Today', exact: true }).first();
+  await today.click();
   const needs = page.getByRole('region', { name: 'Needs you' });
   await expect(needs).toBeVisible();
 
@@ -273,6 +278,11 @@ test('Today claims open work, closes plain work and checks a task off on the row
   const done = needs.getByRole('button', { name: `Mark ${reference} done` });
   await expect(done).toBeVisible();
   await expect(page).toHaveURL(/\/$/);
+
+  // Its own page, opened again from the row, says so too.
+  await needs.getByRole('link', { name: new RegExp(reference) }).click();
+  await heldBy('You');
+  await today.click();
 
   // It follows no procedure, so Done on the row closes it.
   await done.click();

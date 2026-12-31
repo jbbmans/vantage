@@ -37,7 +37,10 @@ export function Profile() {
       if (emailChanged && form.email && identity!.instance.emailEnabled) { await withSudo(() => api.emailVerify(form.email)); toast.info(`Confirmation sent to ${form.email}. The address changes once you click the link.`); }
       else if (emailChanged) body.email = form.email || null;
       await withSudo(() => api.updateProfile(body));
-      qc.invalidateQueries({ queryKey: keys.me }); toast.success('Profile saved.');
+      qc.invalidateQueries({ queryKey: keys.me });
+      // The weekly digest is written to them by name, on their time zone.
+      qc.invalidateQueries({ queryKey: ['digest-preview'] });
+      toast.success('Profile saved.');
     } catch (e: any) { setErrors(e?.fieldErrors || {}); refuse(api.errorText(e)); } finally { setBusy(false); }
   };
   return (

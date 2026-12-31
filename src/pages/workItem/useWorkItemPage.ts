@@ -40,7 +40,7 @@ export function useWorkItemPage() {
   const [recordedOn, setRecordedOn] = useState<string | null>(null);
 
   // Closing a case closes what was asked on it, so its Discussion is read again with the case.
-  const refresh = () => { invalidateWork(qc, id); void qc.invalidateQueries({ queryKey: discussionKey({ kind: 'work', id }) }); };
+  const refresh = () => { invalidateWork(qc); void qc.invalidateQueries({ queryKey: discussionKey({ kind: 'work', id }) }); };
   const run = async (fn: () => Promise<unknown>, done?: string) => {
     setBusy(true);
     try { await fn(); if (done) toast.success(done); refresh(); return true; }

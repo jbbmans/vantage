@@ -126,7 +126,7 @@ function DeleteCaseButton({ id, name }: { id: string; name: string }) {
   const fromQueue = (useLocation().state as { fromQueue?: boolean } | null)?.fromQueue;
   const qc = useQueryClient();
   const refresh = () => {
-    invalidateWork(qc, id);
+    invalidateWork(qc);
     void qc.invalidateQueries({ queryKey: ['work-deleted'] });
   };
   const [busy, setBusy] = useState(false);

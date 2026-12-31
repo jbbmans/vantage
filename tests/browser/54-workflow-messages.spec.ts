@@ -283,6 +283,16 @@ test('the weekly digest’s hour is said to be on the time zone the person chose
   expect(Math.abs(day!.y - at!.y), 'Day and Hour stand level').toBeLessThanOrEqual(1);
   await choose(null);
   await expect(hour).toHaveAccessibleDescription(/^in the unit’s time zone \(New York · .+\)$/);
+
+  // The preview is written to them by name, and follows a name they have just changed.
+  const preview = page.locator('pre');
+  await expect(preview).toContainText('Wmz');
+  await page.getByRole('tab', { name: 'Profile' }).click();
+  await page.getByLabel('First name').fill('Avery');
+  await page.getByRole('button', { name: 'Save', exact: true }).click();
+  await toast(page, 'Profile saved.');
+  await page.getByRole('tab', { name: 'Notifications' }).click();
+  await expect(preview).toContainText('Avery');
 });
 
 test('Notifications fits a phone: both tabs, the bell and the record the question is on', async ({ browser }) => {

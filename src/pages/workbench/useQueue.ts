@@ -140,7 +140,7 @@ export function useQueueRows({ toast, qc, query, setQuery, search, openItem, imp
 
   const refresh = useCallback(() => {
     invalidateWork(qc);
-    for (const key of ['work-item', 'work-deleted', 'dashboard']) void qc.invalidateQueries({ queryKey: [key] });
+    for (const key of ['work-deleted', 'dashboard']) void qc.invalidateQueries({ queryKey: [key] });
   }, [qc]);
   useQueuePosition({ back, query, rows, scroller, list }, setCursorAt, setSelected, setScrollTop);
 
