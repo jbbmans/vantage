@@ -2,7 +2,8 @@ import type { AppContext, SessionUser } from '../context.ts';
 import type { Scope } from '../authz/scope.ts';
 import { PERMISSIONS, orgOfUnit, unitsWith, scopeFor } from '../authz/scope.ts';
 import { badRequest, conflict, forbidden, notFound } from '../lib/errors.ts';
-import { newId, now } from '../lib/ids.ts';
+import { idFor, newId, now } from '../lib/ids.ts';
+import { madeBefore } from './madeBefore.ts';
 import { chosenUsername } from '../lib/people.ts';
 import { audit } from './audit.ts';
 import { notify } from './notifications.ts';
@@ -43,7 +44,11 @@ export function raiseTicket(
   input: { subject: string; body: string; category?: string; requester_email?: string | null; requester_name?: string | null; unit_id?: string | null },
   user?: SessionUser | null,
   ip?: string,
+  sentAs?: string | null,
 ) {
+  // Nobody is signed in at the sign-in page's form: what is sent again from the same address is the same request.
+  const id = idFor(user?.id ?? `from ${ip ?? ''}`, 'support ticket', sentAs);
+  if (madeBefore(ctx, 'support_tickets', id)) return getTicket(ctx, id)!;
   const subject = String(input.subject || '').trim();
   if (!subject) throw badRequest('Say what the problem is.', { fieldErrors: { subject: 'Required.' } });
   if (subject.length > 200) throw badRequest('Keep the subject under 200 characters.', { fieldErrors: { subject: 'Limit 200 characters.' } });
@@ -58,7 +63,6 @@ export function raiseTicket(
   const email = user?.email || (input.requester_email ? String(input.requester_email).trim().slice(0, 200) : null);
   const name = user ? `${user.first_name} ${user.last_name}`.trim() : (input.requester_name ? String(input.requester_name).trim().slice(0, 120) : null);
 
-  const id = newId();
   const at = now();
   ctx.db.transaction(() => {
     ctx.db.prepare(
@@ -152,10 +156,12 @@ function deliveryFor(ctx: AppContext, user: SessionUser, row: TicketRow) {
   ).all(row.requester_id, JSON.stringify(ACCOUNT_MAIL_KINDS), orgId) as SupportDelivery[];
 }
 
-export function replyToTicket(ctx: AppContext, user: SessionUser, scope: Scope, id: string, body: string, internal: boolean, ip?: string) {
+export function replyToTicket(ctx: AppContext, user: SessionUser, scope: Scope, id: string, body: string, internal: boolean, ip?: string, name?: string | null) {
   const row = getTicket(ctx, id);
   if (!row) throw notFound('No such ticket.');
   if (!readable(user, scope, row)) throw forbidden('That ticket is not yours.');
+  const messageId = idFor(user.id, `reply on ${id}`, name);
+  if (madeBefore(ctx, 'support_messages', messageId)) return ticketDetail(ctx, user, scope, id);
   const staff = worksTicket(user, scope, row);
   if (internal && !staff) throw forbidden('Only somebody working the queue can leave an internal note.');
   const text = String(body || '').trim();
@@ -165,7 +171,7 @@ export function replyToTicket(ctx: AppContext, user: SessionUser, scope: Scope, 
 
   const at = now();
   ctx.db.prepare('INSERT INTO support_messages (id, ticket_id, author_id, body, internal, created_at) VALUES (?, ?, ?, ?, ?, ?)')
-    .run(newId(), id, user.id, text, internal ? 1 : 0, at);
+    .run(messageId, id, user.id, text, internal ? 1 : 0, at);
   // A requester who answers a resolved ticket is saying it is not resolved; it goes back to the queue.
   const fromRequester = row.requester_id === user.id && !internal;
   const nextState = fromRequester ? (row.state === 'resolved' ? 'open' : row.state === 'closed' ? row.state : 'in_progress')

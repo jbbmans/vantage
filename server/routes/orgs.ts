@@ -2,7 +2,7 @@ import { Router, type NextFunction, type Request, type Response } from 'express'
 import type { SessionUser } from '../context.ts';
 import express from 'express';
 import { z } from 'zod';
-import { wrap, parse, clientIp } from '../lib/http.ts';
+import { wrap, parse, clientIp, requestName } from '../lib/http.ts';
 import { HttpError, badRequest, forbidden, notFound, unauthorized } from '../lib/errors.ts';
 import { limitConsoleReads, requireAuth, requireSudo } from '../auth/middleware.ts';
 import { scopeFor, orgCan, type Scope } from '../authz/scope.ts';
@@ -231,7 +231,7 @@ orgsRouter.get('/:orgId/announcements', inOrg('org.view'), wrap((req, res) => {
   res.json({ announcements: listAnnouncements(req.ctx, orgOf(req).id), most: ANNOUNCEMENTS_OPEN_MAX.org } satisfies AnnouncementsResponse);
 }));
 orgsRouter.post('/:orgId/announcements', inOrg('org.settings'), wrap((req, res) => {
-  res.status(201).json({ announcement: postAnnouncement(req.ctx, req.user, orgOf(req).id, parse(announcementSchema, req.body), ip(req)) } satisfies AnnouncementAnswer);
+  res.status(201).json({ announcement: postAnnouncement(req.ctx, req.user, orgOf(req).id, parse(announcementSchema, req.body), ip(req), requestName(req)) } satisfies AnnouncementAnswer);
 }));
 orgsRouter.patch('/:orgId/announcements/:id', inOrg('org.settings'), wrap((req, res) => {
   res.json({ announcement: editAnnouncement(req.ctx, req.user, orgOf(req).id, String(req.params.id), parse(announcementEditSchema, req.body ?? {}), ip(req)) } satisfies AnnouncementAnswer);

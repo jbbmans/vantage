@@ -7,7 +7,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { mkdtempSync, rmSync, statSync } from 'node:fs';
 import { PLATFORM_ROLE_KEYS, PLATFORM_ROLES, PLATFORM_PERMISSION_LIST, ORG_ROLES, ORG_PERMISSION_LIST, UNIT_MANAGER_ROLES, type PlatformRole } from '../../shared/permissions.ts';
-import { wrap, wrapOutsideTransaction, parse, clientIp } from '../lib/http.ts';
+import { wrap, wrapOutsideTransaction, parse, clientIp, requestName } from '../lib/http.ts';
 import { HttpError, badRequest, conflict, forbidden, notFound } from '../lib/errors.ts';
 import { notify, notifyOrg, notifyStaff } from '../services/notifications.ts';
 import { limitConsoleReads, requireAuth, requirePlatform, requireSudo } from '../auth/middleware.ts';
@@ -491,7 +491,7 @@ platformRouter.get('/announcements', requirePlatform('platform.view'), wrap((req
   res.json({ announcements: listAnnouncements(req.ctx, null), most: ANNOUNCEMENTS_OPEN_MAX.platform } satisfies AnnouncementsResponse);
 }));
 platformRouter.post('/announcements', requirePlatform('platform.settings'), wrap((req, res) => {
-  res.status(201).json({ announcement: postAnnouncement(req.ctx, req.user, null, parse(announcementSchema, req.body), ip(req)) } satisfies AnnouncementAnswer);
+  res.status(201).json({ announcement: postAnnouncement(req.ctx, req.user, null, parse(announcementSchema, req.body), ip(req), requestName(req)) } satisfies AnnouncementAnswer);
 }));
 platformRouter.patch('/announcements/:id', requirePlatform('platform.settings'), wrap((req, res) => {
   res.json({ announcement: editAnnouncement(req.ctx, req.user, null, String(req.params.id), parse(announcementEditSchema, req.body ?? {}), ip(req)) } satisfies AnnouncementAnswer);

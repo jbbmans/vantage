@@ -2,7 +2,8 @@ import { z } from 'zod';
 import type { AppContext, SessionUser } from '../context.ts';
 import { can, PERMISSIONS, positionIn, scopeFor, scopesFor, isUnitOwner, orgOfUnit, detailUnitsFor, subtreeIds, unitTree, seatedLeader, sameInstance, type Scope } from '../authz/scope.ts';
 import { badRequest, conflict, forbidden, notFound, HttpError, isBoundaryRefusal } from '../lib/errors.ts';
-import { newId, now } from '../lib/ids.ts';
+import { idFor, newId, now } from '../lib/ids.ts';
+import { madeBefore } from './madeBefore.ts';
 import { chosenUsername, holdsName, namesOf } from '../lib/people.ts';
 import { audit } from './audit.ts';
 import { notify } from './notifications.ts';
@@ -621,7 +622,7 @@ function inOrder(table: TimeframedTable, row: object) {
 }
 
 /** Gives the Marine a functional responsibility in this unit, under the same rule as any other change to their assignment. */
-export function addResponsibility(ctx: AppContext, c: ChangeContext, unitId: string, userId: string, body: z.infer<typeof responsibilitySchema>, ip: string | null = null): string {
+export function addResponsibility(ctx: AppContext, c: ChangeContext, unitId: string, userId: string, body: z.infer<typeof responsibilitySchema>, ip: string | null = null, name?: string | null): string {
   const { actor, scope } = c;
   if (!can(scope, PERMISSIONS.MANAGE_MEMBERS, unitId)) throw forbidden('You cannot manage members in that unit.');
   if (!ctx.db.prepare('SELECT 1 FROM unit_members WHERE user_id = ? AND unit_id = ?').get(userId, unitId)) throw notFound('That Marine is not a member of this unit.');
@@ -629,11 +630,12 @@ export function addResponsibility(ctx: AppContext, c: ChangeContext, unitId: str
   if (!isUnitOwner(ctx, actor.id, unitId) && positionIn(scopeFor(ctx, { id: userId }), unitId) >= positionIn(scope, unitId)) throw forbidden('You cannot change the assignment of a Marine at or above your own position.', 'hierarchy');
   const orgId = orgOfUnit(ctx, unitId);
   if (!orgId) throw badRequest('This unit belongs to no Unit Instance.');
+  const id = idFor(actor.id, `responsibility of ${userId} in ${unitId}`, name);
+  if (madeBefore(ctx, 'personnel_responsibilities', id)) return id;
   inOrder('personnel_responsibilities', body);
   const held = ctx.db.prepare('SELECT title FROM personnel_responsibilities WHERE org_id = ? AND user_id = ? AND ended_at IS NULL').all(orgId, userId) as Array<{ title: string }>;
   if (held.some((h) => h.title.toLowerCase() === body.title.toLowerCase())) throw conflict('They already hold that responsibility.', 'duplicate_responsibility');
   if (held.length >= RESPONSIBILITY_LIMIT) throw badRequest(`A Marine holds at most ${RESPONSIBILITY_LIMIT} responsibilities at once. End one first.`, { code: 'too_many_responsibilities' });
-  const id = newId();
   ctx.db.prepare('INSERT INTO personnel_responsibilities (id, org_id, user_id, unit_id, title, starts_on, ends_on, assigned_by, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)')
     .run(id, orgId, userId, unitId, body.title, body.starts_on ?? null, body.ends_on ?? null, actor.id, now());
   audit(ctx, { actor_id: actor.id, action: 'add_responsibility', entity: 'personnel_responsibility', entity_id: id, subject_id: userId, unit_id: unitId, detail: `${body.title}${c.batchId ? `; bulk ${c.batchId}` : ''}${body.reason ? `; ${body.reason}` : ''}`, ip });

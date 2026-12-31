@@ -5,7 +5,8 @@ import { assertSameInstance, can, isMember, PERMISSIONS } from '../authz/scope.t
 import { audit } from './audit.ts';
 import { record } from './telemetry.ts';
 import { badRequest, conflict, forbidden, notFound } from '../lib/errors.ts';
-import { newId, now } from '../lib/ids.ts';
+import { idFor, newId, now } from '../lib/ids.ts';
+import { madeBefore } from './madeBefore.ts';
 import { zonedDateOf, zonedDay } from '../lib/clock.ts';
 import { zoneOf } from '../lib/zone.ts';
 import { parseEml, looksLikeOutlookMsg, EmlError, type ParsedEmail } from '../lib/eml.ts';
@@ -65,14 +66,21 @@ export function listContacts(ctx: AppContext, user: SessionUser, scope: Scope) {
   return ctx.db.prepare(`SELECT c.* FROM contacts c WHERE ${readableClause.sql} ORDER BY c.name`).all(...readableClause.params) as ContactRow[];
 }
 
-export interface ContactChange { action: 'create_contact' | 'edit_contact'; contact: ContactRow; detail: string }
+/** `again`: sent once more after a lost answer, and nothing was written this time. */
+export interface ContactChange { action: 'create_contact' | 'edit_contact'; contact: ContactRow; detail: string; again?: true }
 
 /**
  * Add or change a contact. A change is checked and written in one transaction against the version the editor read, so a
  * contact made private, moved or removed meanwhile is never overwritten (ADR-0035). The returned detail names only what
  * kind of change it was, never the contact's words, for the audit trail.
  */
-export function saveContact(ctx: AppContext, user: SessionUser, scope: Scope, input: Record<string, unknown>, id?: string): ContactChange {
+export function saveContact(ctx: AppContext, user: SessionUser, scope: Scope, input: Record<string, unknown>, id?: string, sentAs?: string | null): ContactChange {
+  const newContactId = idFor(user.id, 'contact', sentAs);
+  if (!id && madeBefore(ctx, 'contacts', newContactId)) {
+    const contact = ctx.db.prepare('SELECT * FROM contacts WHERE id = ?').get(newContactId) as ContactRow & ContactAccessRow;
+    if (!contactReadable(scope, user, contact)) throw notFound('No such contact.');
+    return { action: 'create_contact', contact, detail: contact.visibility, again: true };
+  }
   const cut = (field: keyof typeof CONTACT_LIMITS) => String(input[field] || '').slice(0, CONTACT_LIMITS[field]) || null;
   const name = String(input.name || '').trim().slice(0, CONTACT_LIMITS.name);
   if (!name) throw badRequest('Give the contact a name.');
@@ -118,7 +126,6 @@ export function saveContact(ctx: AppContext, user: SessionUser, scope: Scope, in
       return { action: 'edit_contact', contact: ctx.db.prepare('SELECT * FROM contacts WHERE id = ?').get(id) as ContactRow, detail: `${owner ? 'owner' : 'unit_manager'} ${movement}` };
     })();
   }
-  const newContactId = newId();
   ctx.db.prepare('INSERT INTO contacts (id, owner_id, unit_id, visibility, name, email, organization, role, phone, notes, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
     .run(newContactId, user.id, unitId, visibility, ...fields, at, at);
   return { action: 'create_contact', contact: ctx.db.prepare('SELECT * FROM contacts WHERE id = ?').get(newContactId) as ContactRow, detail: visibility };
@@ -265,7 +272,7 @@ export function listThreads(ctx: AppContext, user: SessionUser, scope: Scope, fi
   return { threads, next: more ? encodeThreadCursor(threads.at(-1)!) : null, ...counts, today };
 }
 
-export function createThread(ctx: AppContext, user: SessionUser, scope: Scope, input: Record<string, unknown>) {
+export function createThread(ctx: AppContext, user: SessionUser, scope: Scope, input: Record<string, unknown>, id: string = newId()) {
   const subject = String(input.subject || '').trim().slice(0, THREAD_SUBJECT_MAX);
   if (!subject) throw badRequest('Give the thread a subject.');
   const visibility = input.visibility === 'private' ? 'private' : 'unit';
@@ -278,7 +285,6 @@ export function createThread(ctx: AppContext, user: SessionUser, scope: Scope, i
     if (!contactReadable(scope, user, contact)) throw forbidden('That contact is not one you can use.');
     assertSameInstance(ctx, contact.unit_id as string | null, unitId, 'That contact belongs to another Unit Instance.');
   }
-  const id = newId();
   const at = now();
   ctx.db.prepare('INSERT INTO threads (id, owner_id, unit_id, visibility, contact_id, subject, state, follow_up_at, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
     .run(id, user.id, unitId, visibility, contactId, subject, 'draft', (input.follow_up_at as string | null) || null, at, at);
@@ -385,15 +391,16 @@ function sendDraft(ctx: AppContext, user: SessionUser, scope: Scope, thread: Thr
 }
 
 /** Files a message written by hand on a thread. */
-export function addMessage(ctx: AppContext, user: SessionUser, scope: Scope, threadId: string, input: MessageInput, ip?: string | null) {
+export function addMessage(ctx: AppContext, user: SessionUser, scope: Scope, threadId: string, input: MessageInput, ip?: string | null, name?: string | null) {
   return ctx.db.transaction(() => {
     const thread = readableThread(ctx, user, scope, threadId);
+    const id = idFor(user.id, `message on ${threadId}`, name);
+    if (madeBefore(ctx, 'thread_messages', id)) return ctx.db.prepare('SELECT * FROM thread_messages WHERE id = ?').get(id) as ThreadMessageRow;
     if (!writable(scope, user, thread)) throw forbidden('That correspondence is not yours to add to.');
     const direction = input.direction === 'inbound' ? 'inbound' : 'outbound';
     sendDraft(ctx, user, scope, thread, direction, ip);
     const at = now();
     const sentAt = input.sent_at && /^\d{4}-\d{2}-\d{2}/.test(input.sent_at) ? input.sent_at : at;
-    const id = newId();
     ctx.db.prepare(
       `INSERT INTO thread_messages (id, thread_id, direction, source, from_name, from_email, to_emails, cc_emails, sent_at, subject, body_text, created_by, created_at)
        VALUES (?, ?, ?, 'manual', ?, ?, ?, ?, ?, ?, ?, ?, ?)`

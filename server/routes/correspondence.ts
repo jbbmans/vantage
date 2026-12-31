@@ -1,6 +1,6 @@
 import express, { Router } from 'express';
 import { z } from 'zod';
-import { wrap, parse, clientIp } from '../lib/http.ts';
+import { wrap, parse, clientIp, requestName } from '../lib/http.ts';
 import { badRequest, conflict, unauthorized } from '../lib/errors.ts';
 import { sessionStands } from '../auth/sessions.ts';
 import { freshAuthority } from '../auth/fresh.ts';
@@ -9,10 +9,12 @@ import { isoDate, text } from '../../shared/schemas.ts';
 import { requireAuth } from '../auth/middleware.ts';
 import { scopeFor } from '../authz/scope.ts';
 import { audit } from '../services/audit.ts';
+import { idFor } from '../lib/ids.ts';
+import { madeBefore } from '../services/madeBefore.ts';
 import { MalwareRejected, scanUpload } from '../services/scanner.ts';
 import {
   listContacts, saveContact, listThreads, threadListQuery, createThread, threadDetail, setThreadState,
-  addMessage, importEml, assertEmlTarget, linkThreadMany, unlinkThread, threadsForItem, assertPlacement, THREAD_STATES,
+  addMessage, readableThread, importEml, assertEmlTarget, linkThreadMany, unlinkThread, threadsForItem, assertPlacement, THREAD_STATES,
 } from '../services/correspondence.ts';
 import {
   listConnectors, createConnector, ownedConnector, deleteConnector, authorizationPlan,
@@ -68,8 +70,8 @@ const auditContact = (req: express.Request, change: ReturnType<typeof saveContac
 
 correspondenceRouter.post('/contacts', wrap((req, res) => {
   const q = parse(contactSchema, req.body);
-  const change = saveContact(req.ctx, req.user, scopeFor(req.ctx, req.user, req), q as never);
-  auditContact(req, change);
+  const change = saveContact(req.ctx, req.user, scopeFor(req.ctx, req.user, req), q as never, undefined, requestName(req));
+  if (!change.again) auditContact(req, change);
   res.status(201).json(change.contact satisfies ContactRow);
 }));
 
@@ -100,7 +102,10 @@ const threadSchema = z.object({
 
 correspondenceRouter.post('/threads', wrap((req, res) => {
   const q = parse(threadSchema, req.body);
-  const thread = createThread(req.ctx, req.user, scopeFor(req.ctx, req.user, req), q as never);
+  const scope = scopeFor(req.ctx, req.user, req);
+  const id = idFor(req.user.id, 'thread', requestName(req));
+  if (madeBefore(req.ctx, 'threads', id)) return void res.status(201).json(readableThread(req.ctx, req.user, scope, id) satisfies ThreadRow);
+  const thread = createThread(req.ctx, req.user, scope, q as never, id);
   audit(req.ctx, { actor_id: req.user.id, action: 'create_thread', entity: 'threads', entity_id: thread.id, unit_id: thread.unit_id, ip: clientIp(req) });
   res.status(201).json(thread satisfies ThreadRow);
 }));
@@ -138,7 +143,7 @@ const messageSchema = z.object({
 
 correspondenceRouter.post('/threads/:id/messages', wrap((req, res) => {
   const q = parse(messageSchema, req.body);
-  res.status(201).json(addMessage(req.ctx, req.user, scopeFor(req.ctx, req.user, req), String(req.params.id), q as never, clientIp(req)) satisfies ThreadMessageRow);
+  res.status(201).json(addMessage(req.ctx, req.user, scopeFor(req.ctx, req.user, req), String(req.params.id), q as never, clientIp(req), requestName(req)) satisfies ThreadMessageRow);
 }));
 
 // Links: one thread, many pieces of work.

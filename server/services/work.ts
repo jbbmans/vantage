@@ -6,7 +6,8 @@ import { assertFileableProject, readableClause } from '../authz/records.ts';
 import { audit } from './audit.ts';
 import { record } from './telemetry.ts';
 import { badRequest, conflict, forbidden, notFound } from '../lib/errors.ts';
-import { newId, now } from '../lib/ids.ts';
+import { idFor, newId, now } from '../lib/ids.ts';
+import { madeBefore } from './madeBefore.ts';
 import { zonedDay } from '../lib/clock.ts';
 import { appendEvent, caseView, changeStage, assertMayResolveCase, isReturn, tellReturned, caseClosed, SELF_RESOLVED_DETAIL } from './cases.ts';
 import { notify, retractNotice } from './notifications.ts';
@@ -280,7 +281,10 @@ export function createItem(
   user: SessionUser,
   scope: Scope,
   input: { unit_id?: string | null; title: string; reference?: string | null; due_date?: string | null; project_id?: string | null; visibility?: string },
+  name?: string | null,
 ) {
+  const id = idFor(user.id, 'work item', name);
+  if (madeBefore(ctx, 'work_items', id)) return hydrate(readableItem(ctx, user, scope, id));
   const title = String(input.title || '').trim();
   if (!title) throw badRequest('A piece of work needs a title.', { fieldErrors: { title: 'Required.' } });
   if (title.length > 300) throw badRequest('Keep the title under 300 characters.', { fieldErrors: { title: 'Limit 300 characters.' } });
@@ -296,7 +300,6 @@ export function createItem(
 
   const projectId = input.project_id ? assertFileableProject(ctx, scope, user.id, String(input.project_id), unitId).id : null;
 
-  const id = newId();
   const at = now();
   ctx.db.prepare(
     `INSERT INTO work_items (id, unit_id, owner_id, visibility, source_file_id, import_job_id, natural_key, row_hash, source_row,

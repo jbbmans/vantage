@@ -27,6 +27,10 @@ under a used name (`idempotency_conflict`) while the record is as it was made; f
 name while its words are corrected, whatever came after. The browser holds the last 20 unanswered names in memory and
 forgets them at sign-out. A request with no name makes a new record each time, as before. A failure the server answers
 with is not a lost answer: what it tried is undone and the next press is a new request.
+The same holds for a remark on a record, a contact, a thread and a message on it, a support ticket (from the sign-in
+page too, where the address it came from stands for the person) and a reply to one, a work item, an announcement, a
+responsibility and a career step. Whatever else can be created is as it was: a rule of its own refuses the second, or it is
+made anew.
 
 ## Consequences and limits
 

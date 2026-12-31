@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import { z } from 'zod';
-import { wrap, parse, clientIp } from '../lib/http.ts';
+import { wrap, parse, clientIp, requestName } from '../lib/http.ts';
 import { requireAuth } from '../auth/middleware.ts';
 import { scopeFor } from '../authz/scope.ts';
 import {
@@ -104,6 +104,6 @@ recordRouter.delete('/drafts/:id', wrap((req, res) => { deleteDraft(req.ctx, req
 
 recordRouter.get('/career', wrap((req, res) => res.json(careerOverview(req.ctx, req.user))));
 recordRouter.put('/career/profile', wrap((req, res) => res.json(saveCareerProfile(req.ctx, req.user, parse(careerProfileSchema, req.body)))));
-recordRouter.post('/career/steps', wrap((req, res) => res.status(201).json(saveCareerStep(req.ctx, req.user, null, parse(careerStepSchema, req.body)))));
+recordRouter.post('/career/steps', wrap((req, res) => res.status(201).json(saveCareerStep(req.ctx, req.user, null, parse(careerStepSchema, req.body), requestName(req)))));
 recordRouter.put('/career/steps/:id', wrap((req, res) => res.json(saveCareerStep(req.ctx, req.user, String(req.params.id), parse(careerStepSchema, req.body)))));
 recordRouter.delete('/career/steps/:id', wrap((req, res) => { deleteCareerStep(req.ctx, req.user, String(req.params.id)); res.status(204).end(); }));

@@ -5,7 +5,8 @@ import { PERMISSIONS, can, ownScope, scopeFor } from '../authz/scope.ts';
 import { canRead, dutyReviewAuthority, unfinalized, type RecordRow } from '../authz/records.ts';
 import { badRequest, conflict, forbidden, notFound, tooMany } from '../lib/errors.ts';
 import { parse } from '../lib/http.ts';
-import { newId, now } from '../lib/ids.ts';
+import { idFor, newId, now } from '../lib/ids.ts';
+import { madeBefore } from './madeBefore.ts';
 import { chosenUsername, holdsName, isCardUsername, nameKey, nameKeySql, namesOf, plainRunTogether, runTogether, withoutCardNumbers } from '../lib/people.ts';
 import { limiters } from '../auth/limiter.ts';
 import { audit } from './audit.ts';
@@ -383,14 +384,19 @@ function untellMentions(ctx: AppContext, commentId: string, targets: readonly st
   for (const target of targets) retractNotice(ctx, target, mentionNoticeKey(commentId, target));
 }
 
-export function addComment(ctx: AppContext, user: SessionUser, scope: Scope, table: string, id: string, rawBody: unknown, ip?: string): DiscussionEntry & Told {
+export function addComment(ctx: AppContext, user: SessionUser, scope: Scope, table: string, id: string, rawBody: unknown, ip?: string, name?: string | null): DiscussionEntry & Told {
   const host = openHost(ctx, user, scope, table, id);
   if (host.item) throw badRequest('A document keeps its own notes in its history. Ask a question or ask for a review here instead.', { code: 'case_comment' });
+  const commentId = idFor(user.id, `comment on ${host.table} ${host.id}`, name);
+  if (madeBefore(ctx, 'comments', commentId)) {
+    const said = entryOn(ctx, host, user, commentId);
+    const { told, not_told } = resolveMentions(ctx, host, user, said.body, Boolean(said.private));
+    return { ...getComment(ctx, commentId)!, told, not_told };
+  }
   assertSpeaks(ctx, host, user, scope);
   const { body } = parse(commentBodySchema, { body: typeof rawBody === 'string' ? rawBody : '' });
   const isPrivate = privateNow(host);
   const mentioned = resolveMentions(ctx, host, user, body, isPrivate);
-  const commentId = newId();
   ctx.db.transaction(() => {
     ctx.db.prepare(`INSERT INTO comments (id, record_table, record_id, author_id, unit_id, body, mentions, created_at, kind, private)
                     VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'comment', ?)`)

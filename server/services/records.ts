@@ -51,6 +51,7 @@ const changesTimeframe = (table: RecordTable, row: Record<string, unknown>, data
   isTimeframed(table) && [...timeframeColumns(table), ...(table === 'trainings' ? ['status'] : [])].some((c) => data[c] !== undefined && data[c] !== row[c]);
 import { parse } from '../lib/http.ts';
 import { idFor, newId, now } from '../lib/ids.ts';
+import { takenAway } from './madeBefore.ts';
 import { todayOf } from '../lib/zone.ts';
 import { record } from './telemetry.ts';
 import { audit, privateEntry } from './audit.ts';
@@ -466,10 +467,10 @@ const noAssignmentForNote = () => badRequest('A note goes with assigning this to
  * what its request said, so one that says otherwise is another request under a used name. A counseling's form keeps its
  * name while its words are corrected, so there other words are never taken for the ones saved, whatever came after.
  */
-function madeBefore<T extends RecordTable>(ctx: AppContext, user: SessionUser, table: T, id: string, data: Record<string, unknown>, reqKey: object): RecordRows[T] | null {
+function recordMadeBefore<T extends RecordTable>(ctx: AppContext, user: SessionUser, table: T, id: string, data: Record<string, unknown>, reqKey: object): RecordRows[T] | null {
   const row = getRecord(ctx, table, id, { includeDeleted: true });
   if (!row) return null;
-  if (row.deleted_at) throw conflict('This was saved the first time and has been deleted or moved since, so nothing was added.');
+  if (row.deleted_at) throw takenAway();
   readableRecord(ctx, user, table, id, reqKey);
   const spec = TABLES[table];
   const said: Record<string, unknown> = { ...data };
@@ -491,7 +492,7 @@ export function createRecord<T extends RecordTable>(ctx: AppContext, user: Sessi
   const data = parse(RECORD_SCHEMAS[table] as never, body) as Record<string, unknown>;
   // Looked for before anything that would refuse a second one: the first is there.
   const id = idFor(user.id, table, opts.name);
-  const before = opts.name ? madeBefore(ctx, user, table, id, data, reqKey) : null;
+  const before = opts.name ? recordMadeBefore(ctx, user, table, id, data, reqKey) : null;
   if (before) return before;
   checkValueType(ctx, table, data);
   checkTimeframe(table, data, '', todayOf(ctx, user));

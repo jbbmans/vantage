@@ -397,7 +397,7 @@ recordsRouter.get('/:table/:id/comments', wrap((req, res) => {
 }));
 
 recordsRouter.post('/:table/:id/comments', wrap((req, res) => {
-  res.status(201).json(addComment(...commentArgs(req), String(req.body?.body ?? ''), clientIp(req)));
+  res.status(201).json(addComment(...commentArgs(req), String(req.body?.body ?? ''), clientIp(req), requestName(req)));
 }));
 
 recordsRouter.put('/:table/:id/comments/:commentId', wrap((req, res) => {

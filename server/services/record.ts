@@ -6,7 +6,8 @@ import { can, PERMISSIONS, membersAcross } from '../authz/scope.ts';
 import { readableClause } from '../authz/records.ts';
 import { readableSubtree } from './dashboard.ts';
 import { badRequest, conflict, forbidden, notFound } from '../lib/errors.ts';
-import { newId, now } from '../lib/ids.ts';
+import { idFor, newId, now } from '../lib/ids.ts';
+import { madeBefore } from './madeBefore.ts';
 import { audit } from './audit.ts';
 import { draftCount } from './drafts.ts';
 import { NOT_CONTRIBUTION_KINDS, RESEARCH_KINDS, describeEvent, humanKey, type Stage } from '../../shared/caseModel.ts';
@@ -644,7 +645,7 @@ const stepRow = (ctx: AppContext, userId: string, id: string): CareerStep => {
   return row;
 };
 
-export function saveCareerStep(ctx: AppContext, user: SessionUser, id: string | null, input: z.output<typeof careerStepSchema>): CareerStep {
+export function saveCareerStep(ctx: AppContext, user: SessionUser, id: string | null, input: z.output<typeof careerStepSchema>, name?: string | null): CareerStep {
   const at = now();
   if (id) {
     const row = stepRow(ctx, user.id, id);
@@ -654,7 +655,8 @@ export function saveCareerStep(ctx: AppContext, user: SessionUser, id: string | 
     ).run(input.title, input.category, input.status, input.due_date, input.notes, input.source_label, input.source_url, input.source_checked_on, at, id);
     return stepRow(ctx, user.id, id);
   }
-  const newStepId = newId();
+  const newStepId = idFor(user.id, 'career step', name);
+  if (madeBefore(ctx, 'career_steps', newStepId)) return stepRow(ctx, user.id, newStepId);
   ctx.db.prepare(
     `INSERT INTO career_steps (id, user_id, title, category, status, due_date, notes, source_label, source_url, source_checked_on, version, created_at, updated_at)
      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?)`

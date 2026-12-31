@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import { z } from 'zod';
 import { text } from '../../shared/schemas.ts';
-import { wrap, parse, clientIp } from '../lib/http.ts';
+import { wrap, parse, clientIp, requestName } from '../lib/http.ts';
 import { forbidden } from '../lib/errors.ts';
 import { requireAuth } from '../auth/middleware.ts';
 import { scopeFor } from '../authz/scope.ts';
@@ -36,7 +36,7 @@ publicSupportRouter.post('/tickets', wrap((req, res) => {
   const ticket = raiseTicket(req.ctx, {
     subject: q.subject, body: q.body, category: q.category,
     requester_email: q.requester_email ?? null, requester_name: q.requester_name ?? null,
-  }, null, ip);
+  }, null, ip, requestName(req));
   return res.status(201).json({ ok: true, id: ticket.id } satisfies HelpRequested);
 }));
 
@@ -55,7 +55,7 @@ supportRouter.get('/tickets', wrap((req, res) => {
 
 supportRouter.post('/tickets', wrap((req, res) => {
   const q = parse(raiseSchema, req.body);
-  res.status(201).json(raiseTicket(req.ctx, { ...q, unit_id: q.unit_id ?? null }, req.user, clientIp(req)) satisfies SupportTicket);
+  res.status(201).json(raiseTicket(req.ctx, { ...q, unit_id: q.unit_id ?? null }, req.user, clientIp(req), requestName(req)) satisfies SupportTicket);
 }));
 
 supportRouter.get('/tickets/:id', wrap((req, res) => {
@@ -64,7 +64,7 @@ supportRouter.get('/tickets/:id', wrap((req, res) => {
 
 supportRouter.post('/tickets/:id/messages', wrap((req, res) => {
   const scope = scopeFor(req.ctx, req.user, req);
-  res.status(201).json(replyToTicket(req.ctx, req.user, scope, String(req.params.id), String(req.body?.body ?? ''), Boolean(req.body?.internal), clientIp(req)) satisfies SupportTicketDetail);
+  res.status(201).json(replyToTicket(req.ctx, req.user, scope, String(req.params.id), String(req.body?.body ?? ''), Boolean(req.body?.internal), clientIp(req), requestName(req)) satisfies SupportTicketDetail);
 }));
 
 const patchSchema = z.object({

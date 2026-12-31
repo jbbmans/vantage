@@ -606,3 +606,53 @@ test('tasks, projects and goals take files, and the file is exactly as reachable
     'a file on a private task is not readable by a unit peer, even an SNCO');
   assert.equal((await app.call('GET', `/api/records/tasks/${secret.body.id}/attachments`, { token: rivera.token })).body.attachments.length, 1);
 });
+
+test('whatever else a request makes is made once when it is sent again under the same name', async () => {
+  const send = (path: string, body: unknown, name?: string, token: string | undefined = op.token) => app.call('POST', path, { token, headers: { 'x-vantage-client': '1', ...(name ? { 'idempotency-key': name } : {}) }, body });
+  const id = async (path: string, body: unknown) => { const made = await send(path, body); assert.equal(made.status, 201, JSON.stringify(made.body)); return made.body.id as string; };
+  assert.equal((await send('/api/auth/sudo', { password: PASSWORD })).status, 200);
+  const org = (app.ctx.db.prepare("SELECT org_id FROM units WHERE id = 'G8'").get() as { org_id: string }).org_id;
+  const task = await id('/api/records/tasks', { title: 'Reconcile the travel ledger', visibility: 'unit', unit_id: 'G8', assignee_id: rivera.id });
+  const thread = await id('/api/correspondence/threads', { subject: 'Ledger question', visibility: 'unit', unit_id: 'G8' });
+  const ticket = await id('/api/support/tickets', { subject: 'Ledger page', body: 'It does not load.', unit_id: 'G8' });
+  const makes: Array<[table: string, path: string, body: Record<string, unknown>, other?: Record<string, unknown>]> = [
+    ['comments', `/api/records/tasks/${task}/comments`, { body: 'Two vouchers are left.' }],
+    ['contacts', '/api/correspondence/contacts', { name: 'Travel office', visibility: 'unit', unit_id: 'G8' }],
+    ['threads', '/api/correspondence/threads', { subject: 'Voucher question', visibility: 'unit', unit_id: 'G8' }],
+    ['thread_messages', `/api/correspondence/threads/${thread}/messages`, { body_text: 'Please send the voucher.' }],
+    ['support_tickets', '/api/support/tickets', { subject: 'A voucher', body: 'It does not open.', unit_id: 'G8' }],
+    ['support_messages', `/api/support/tickets/${ticket}/messages`, { body: 'It still does not load.' }],
+    ['work_items', '/api/work/items', { title: 'Aged voucher', visibility: 'unit', unit_id: 'G8' }],
+    ['announcements', '/api/platform/announcements', { message: 'The ledger closes on Friday.' }],
+    ['announcements', `/api/orgs/${org}/announcements`, { message: 'The ledger closes on Friday.' }],
+    ['personnel_responsibilities', `/api/org/units/G8/members/${rivera.id}/responsibilities`, { title: 'Voucher examiner' }, { title: 'Ledger clerk' }],
+    ['career_steps', '/api/record/career/steps', { title: 'Ledger course' }],
+  ];
+  const count = (table: string) => (app.ctx.db.prepare(`SELECT COUNT(*) AS n FROM ${table}`).get() as { n: number }).n;
+  for (const [table, path, body, other] of makes) {
+    const before = count(table);
+    const first = await send(path, body, 'lost');
+    assert.equal(first.status, 201, `${path} ${JSON.stringify(first.body)}`);
+    assert.equal(count(table), before + 1, path);
+    const told = [count('audit_log'), count('notifications')];
+    const again = await send(path, body, 'lost');
+    assert.equal(again.status, 201, `${path} ${JSON.stringify(again.body)}`);
+    assert.deepEqual(again.body, first.body, path);
+    assert.equal(count(table), before + 1, `${path} once`);
+    assert.deepEqual([count('audit_log'), count('notifications')], told, `${path} said once`);
+    assert.equal((await send(path, other ?? body, 'meant')).status, 201, path);
+    assert.equal(count(table), before + 2, `${path} under another name`);
+  }
+  // Nobody is signed in where a request for help is sent from the sign-in page, and it is one request all the same.
+  const asked = { subject: 'I cannot sign in', body: 'My code is refused.', requester_email: 'marine@example.mil' };
+  const outside = await app.call('POST', '/api/public-support/tickets', { headers: { 'x-vantage-client': '1', 'idempotency-key': 'lost' }, body: asked });
+  assert.equal(outside.status, 201, JSON.stringify(outside.body));
+  assert.deepEqual((await app.call('POST', '/api/public-support/tickets', { headers: { 'x-vantage-client': '1', 'idempotency-key': 'lost' }, body: asked })).body, outside.body);
+  // The name is good for the place it was sent to: the same words on another record are another remark.
+  const elsewhere = await send(`/api/records/tasks/${await id('/api/records/tasks', { title: 'Reconcile the card ledger' })}/comments`, { body: 'Two vouchers are left.' }, 'lost');
+  assert.equal(elsewhere.status, 201, JSON.stringify(elsewhere.body));
+  // Taken away since: it is not made anew.
+  const remark = (await send(`/api/records/tasks/${task}/comments`, { body: 'Three are left.' }, 'taken')).body.id as string;
+  assert.equal((await app.call('DELETE', `/api/records/tasks/${task}/comments/${remark}`, { token: op.token })).status, 200);
+  assert.equal((await send(`/api/records/tasks/${task}/comments`, { body: 'Three are left.' }, 'taken')).status, 409);
+});

@@ -1,6 +1,7 @@
 import type { AppContext, SessionUser } from '../context.ts';
 import { HttpError, badRequest, conflict, notFound } from '../lib/errors.ts';
-import { newId, now } from '../lib/ids.ts';
+import { idFor, now } from '../lib/ids.ts';
+import { madeBefore } from './madeBefore.ts';
 import {
   ANNOUNCEMENT_AHEAD_DAYS, ANNOUNCEMENT_LONGEST_DAYS, ANNOUNCEMENT_MAX, ANNOUNCEMENTS_OPEN_MAX, SCHEDULED_MAINTENANCE_MESSAGE,
   type Announcement, type AnnouncementState, type LiveNotice, type LiveNotices,
@@ -112,13 +113,14 @@ function auditOf(ctx: AppContext, actor: SessionUser, orgId: string | null, step
   else audit(ctx, { action: 'announcement_withdrawn', ...service });
 }
 
-export function postAnnouncement(ctx: AppContext, actor: SessionUser, orgId: string | null, input: AnnouncementInput, ip?: string | null): Announcement {
+export function postAnnouncement(ctx: AppContext, actor: SessionUser, orgId: string | null, input: AnnouncementInput, ip?: string | null, name?: string | null): Announcement {
   const at = now();
+  const id = idFor(actor.id, `announcement ${orgId ?? 'of the service'}`, name);
+  if (madeBefore(ctx, 'announcements', id)) return view(load(ctx, orgId, id), at);
   const kept = validate({ message: input.message ?? '', startsAt: startFrom(input.startsAt, at), endsAt: input.endsAt ?? null }, { startFixed: false });
   const open = (ctx.db.prepare(`SELECT COUNT(*) AS n FROM announcements a WHERE ${scopeClause(orgId)} AND a.withdrawn_at IS NULL AND (a.ends_at IS NULL OR a.ends_at > ?)`).get(orgId, at) as { n: number }).n;
   const most = orgId ? ANNOUNCEMENTS_OPEN_MAX.org : ANNOUNCEMENTS_OPEN_MAX.platform;
   if (open >= most) throw conflict(`${most} announcements are showing or waiting to show${orgId ? ' in this Unit Instance' : ''}. Withdraw one first.`, 'too_many_announcements');
-  const id = newId();
   ctx.db.transaction(() => {
     ctx.db.prepare('INSERT INTO announcements (id, org_id, message, starts_at, ends_at, created_by, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)')
       .run(id, orgId, kept.message, kept.startsAt, kept.endsAt, actor.id, at);

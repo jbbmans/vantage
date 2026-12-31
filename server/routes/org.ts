@@ -1,7 +1,7 @@
 import { Router, json, type NextFunction, type Response } from 'express';
 import type { AppContext } from '../context.ts';
 import { z } from 'zod';
-import { wrap, parse, clientIp } from '../lib/http.ts';
+import { wrap, parse, clientIp, requestName } from '../lib/http.ts';
 import { HttpError, badRequest, conflict, forbidden, notFound, tooMany } from '../lib/errors.ts';
 import { requireAuth, stepUpOnInstanceAuthority, assertSudo } from '../auth/middleware.ts';
 import { scopeFor, scopesFor, can, has, PERMISSIONS, isUnitOwner, positionIn, visibleUserIds, detailUnitsFor, unitsWith, sameInstance, orgOfUnit, orgCan } from '../authz/scope.ts';
@@ -362,7 +362,7 @@ orgRouter.post('/units/:unitId/members/:userId/responsibilities', wrap((req, res
   const body = parse(responsibilitySchema, req.body);
   const scope = scopeFor(ctx, req.user, req);
   stepUpOnInstanceAuthority(req, scope, [String(req.params.unitId)]);
-  const id = addResponsibility(ctx, { actor: req.user, scope }, String(req.params.unitId), String(req.params.userId), body, clientIp(req));
+  const id = addResponsibility(ctx, { actor: req.user, scope }, String(req.params.unitId), String(req.params.userId), body, clientIp(req), requestName(req));
   res.status(201).json({ id } satisfies ResponsibilityAdded);
 }));
 

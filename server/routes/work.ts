@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import express from 'express';
 import { z } from 'zod';
-import { wrap, wrapOutsideTransaction, parse, clientIp } from '../lib/http.ts';
+import { wrap, wrapOutsideTransaction, parse, clientIp, requestName } from '../lib/http.ts';
 import { forbidden, notFound } from '../lib/errors.ts';
 import { requireAuth } from '../auth/middleware.ts';
 import { scopeFor } from '../authz/scope.ts';
@@ -181,7 +181,7 @@ workRouter.post('/items', wrap((req, res) => {
   res.status(201).json(createItem(req.ctx, req.user, scope, {
     unit_id: q.unit_id ?? null, title: q.title, reference: q.reference ?? null,
     due_date: q.due_date || null, project_id: q.project_id ?? null, visibility: q.visibility,
-  }) satisfies WorkItemView);
+  }, requestName(req)) satisfies WorkItemView);
 }));
 
 workRouter.get('/items/:id', wrap((req, res) => {
