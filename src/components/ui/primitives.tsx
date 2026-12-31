@@ -96,7 +96,7 @@ export function Field({ label, hint, error, children, className, required }: { l
     <div className={cn('min-w-0', className)}>
       <div className="mb-1.5 flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5">
         <span className="text-base font-medium text-ink"><span id={labelId}>{label}</span>{required && <span className="ml-1 text-bad" aria-hidden>*</span>}</span>
-        {hint && <span id={hintId} className="text-xs leading-snug text-ink-3">{hint}</span>}
+        {hint && <span id={hintId} className="min-w-0 break-words text-xs leading-snug text-ink-3">{hint}</span>}
       </div>
       {applyToControl(children, extra)}
       {error && <p id={errorId} className="mt-1 text-xs leading-snug text-bad" role="alert">{error}</p>}

@@ -99,12 +99,12 @@ function SourceCard({ source: s, canEdit, onLoad, onWithdraw, onBrowse, onApply,
       {s.staged && <StagedLoad load={s.staged} canEdit={canEdit} onApply={onApply} onDiscard={onDiscard} onBrowse={() => onBrowse(s.staged!)} />}
       <div className="mt-3 text-sm">
         {s.current ? (
-          <p className="text-ink-2">{s.withdrawn_at ? <Badge tone="neutral">Verifies nothing now</Badge> : <Badge tone="good">In use</Badge>} <span className="ml-1">{s.withdrawn_at ? 'Its last catalog, as of' : 'Catalog as of'} {s.current.as_of}: {pluralFormatted(s.current.courses, 'course')}, from {s.current.file_name}, applied by {s.current.applied_by_name ?? 'a former member'} {formatStamp(s.current.applied_at)}.</span>{' '}
+          <p className="break-words text-ink-2">{s.withdrawn_at ? <Badge tone="neutral">Verifies nothing now</Badge> : <Badge tone="good">In use</Badge>} <span className="ml-1">{s.withdrawn_at ? 'Its last catalog, as of' : 'Catalog as of'} {s.current.as_of}: {pluralFormatted(s.current.courses, 'course')}, from {s.current.file_name}, applied by {s.current.applied_by_name ?? 'a former member'} {formatStamp(s.current.applied_at)}.</span>{' '}
             <Button size="xs" variant="ghost" onClick={() => onBrowse(s.current!)}>Browse</Button></p>
         ) : <p className="text-ink-3">No catalog applied yet: it answers no lookup.</p>}
         {s.history.length > 0 && (
           <details className="mt-2"><summary className="cursor-pointer text-xs text-ink-3">Earlier catalogs ({formatNumber(s.history_total)}{s.history_total > s.history.length ? `, the latest ${formatNumber(s.history.length)} shown` : ''})</summary>
-            <ul className="mt-1 space-y-1 text-xs text-ink-3">{s.history.map((h) => (
+            <ul className="mt-1 space-y-1 break-words text-xs text-ink-3">{s.history.map((h) => (
               <li key={h.id}>As of {h.as_of}: {pluralFormatted(h.courses, 'course')}, {h.file_name}, applied {formatStamp(h.applied_at)}, replaced {formatStamp(h.superseded_at)}. <Button size="xs" variant="ghost" onClick={() => onBrowse(h)}>Browse</Button></li>
             ))}</ul>
           </details>
@@ -127,7 +127,7 @@ function StagedLoad({ load, canEdit, onApply, onDiscard, onBrowse }: { load: Cat
     <section className="mt-3 rounded border border-accent/40 bg-accent-soft/20 p-3" aria-label="Catalog waiting to be applied">
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div className="min-w-0 text-sm">
-          <p className="font-medium text-ink">Waiting to be applied: {load.file_name}, as of {load.as_of}</p>
+          <p className="break-words font-medium text-ink">Waiting to be applied: {load.file_name}, as of {load.as_of}</p>
           <p className="text-xs text-ink-3">Read by {load.staged_by_name ?? 'a former member'} {formatStamp(load.staged_at)}. Discarded if it is not applied within {STAGED_CATALOG_HOURS} hours.</p>
         </div>
         {canEdit && <div className="flex gap-2"><Button size="sm" variant="primary" {...button('apply')}>Apply it</Button><Button size="sm" variant="ghost" {...button('discard')}>Discard</Button></div>}

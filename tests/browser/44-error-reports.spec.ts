@@ -350,8 +350,10 @@ test('a long series lists its latest reports, and the rows behind a figure come 
   // the latest 230: 100 still open, 130 new and 90 resolved, so its figures run to millions of dollars.
   const row = (doc: string) => `${doc},1,Obligation not liquidated,Unmatched,12345.67,,Open,,G8`;
   const keys = (prefix: string, n: number) => Array.from({ length: n }, (_, i) => `${prefix}-${String(i + 1).padStart(4, '0')}`);
+  // The latest one's name is long and holds no space, for the phone below.
+  const latest = `ULO_${short}_${'exported_'.repeat(8)}27.csv`;
   const fileThrough = async (n: number, docs: string[]) => {
-    const name = `ULO ${short} ${n}.csv`;
+    const name = n === 27 ? latest : `ULO ${short} ${n}.csv`;
     const source = await page.request.post('/api/work/sources', {
       headers: { ...H, 'content-type': 'text/csv', 'x-filename': name, 'x-unit-id': '', 'x-visibility': 'private' },
       data: Buffer.from([HEAD, ...docs.map(row)].join('\n')),
@@ -383,7 +385,7 @@ test('a long series lists its latest reports, and the rows behind a figure come 
   const openFigure = page.getByRole('button', { name: /^Open: 230, \$2,839,504\.10\. .+\. Show the rows$/ });
   await openFigure.click();
   const rows = page.getByRole('dialog', { name: 'Open' });
-  await expect(rows).toContainText(`230 rows · $2,839,504.10 · from ULO ${short} 27.csv`);
+  await expect(rows).toContainText(`230 rows · $2,839,504.10 · from ${latest}`);
   const lines = rows.getByRole('table').locator('tbody > tr');
   await expect(lines).toHaveCount(100);
   await expect(rows.getByRole('status')).toHaveText('Showing 100 of 230 rows.');
@@ -414,6 +416,8 @@ test('a long series lists its latest reports, and the rows behind a figure come 
     const card = await figure.boundingBox();
     expect(value!.x + value!.width, `${await figure.getAttribute('aria-label')} keeps inside its card`).toBeLessThanOrEqual(card!.x + card!.width - 16 + 0.5);
   }
+  const cited = await page.getByText(`${latest} · filed by`).boundingBox();
+  expect(cited!.x + cited!.width, 'a long file name breaks beside Report').toBeLessThanOrEqual(390);
   await noSidewaysScroll(page, 'a long series at 390px');
   expect(await axe(page), 'a long series at 390px').toEqual([]);
   expect(errors).toEqual([]);
