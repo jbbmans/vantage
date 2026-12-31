@@ -79,7 +79,7 @@ for the Unit Instance and on the unit page for one unit, so the two cannot drift
   takeaways and the analysis PDF (ADR-0070). A leader opens a Marine's from their page (ADR-0050).
 - **Statistics** (`/reports/statistics`): one's own record month by month over a range, with the Statistics report
   (ADR-0051). The same view is the Statistics tab on a Marine's page for a leader who manages them.
-- **Unit dashboard** (`/team/dashboard`): a unit's output, casework, duty, training and roster in figures that open the
+- **Unit dashboard** (`/team/dashboard`): a unit's output, documents, duty, training and roster in figures that open the
   records they count (ADR-0028).
 
 **What they overlap.** Analysis and Statistics both describe **one person's record over time**: Analysis by period with
