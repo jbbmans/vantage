@@ -7,6 +7,7 @@ import { readFailed } from '@/lib/loadState';
 import { formatNumber, NO_VALUE } from '../../shared/metrics';
 import { formatRange, humanize } from '@/lib/utils';
 import type { UsageBucket, UsageDistribution } from '../../shared/api/platform';
+import { withSudo } from '@/components/SudoDialog';
 
 
 const ms = (v: number | null) => (v == null ? NO_VALUE : v >= 60_000 ? `${Math.round(v / 60_000)} min` : `${Math.round(v / 1000)} s`);
@@ -45,7 +46,9 @@ const Row = ({ label: text, value }: { label: string; value: React.ReactNode }) 
 
 export default function UsageConsole() {
   const [days, setDays] = useState('30');
-  const query = useQuery({ queryKey: ['admin-usage', days], queryFn: () => api.platformUsage({ days: Number(days) }), staleTime: 60_000 });
+  // Read under the confirmation the other pages here ask for: once it has run out, the page asks for the password
+  // itself, where a bare read could only say that it is needed.
+  const query = useQuery({ queryKey: ['admin-usage', days], queryFn: () => withSudo(() => api.platformUsage({ days: Number(days) })), staleTime: 60_000, retry: false });
 
   if (query.isPending) return <div className="space-y-3">{[0, 1, 2].map((i) => <Skeleton key={i} className="h-32" />)}</div>;
   if (readFailed(query) || !query.data) return <div className="card"><EmptyState icon={Activity} title="Could not read usage" description={api.errorText(query.error)} action={<Button onClick={() => query.refetch()}>Retry</Button>} /></div>;

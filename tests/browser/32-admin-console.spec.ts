@@ -445,3 +445,19 @@ test('the Unit Managers of a Unit Instance are said not to have loaded, never to
   await expect(dialog.getByText('No Lead Unit Manager or Unit Manager.'), 'said once the read has found none').toBeVisible();
   await expect(dialog.getByText('Could not load')).toHaveCount(0);
 });
+
+test('the Usage page asks for the password once its confirmation has run out, as the other pages here do', async ({ page }) => {
+  await loginAs(page, OPERATOR.username);
+  await openAdmin(page, 'usage', 'Usage');
+  await expect(page.getByLabel('Period')).toBeVisible();
+  const me = await (await page.request.get('/api/me')).json() as { user: { id: string } };
+  expect((await page.request.post(`/api/__test/end-step-up?user=${me.user.id}`)).ok()).toBeTruthy();
+  // Another period is a new read. It said only "Confirm your password to continue.", with Retry and nowhere to confirm.
+  await page.getByLabel('Period').click();
+  await page.getByRole('option', { name: 'Last 7 days' }).click();
+  const sudo = page.getByRole('dialog', { name: 'Confirm it is you' });
+  await expect(sudo).toBeVisible();
+  await confirmSudoIfAsked(page);
+  await expect(page.getByLabel('Period')).toBeVisible();
+  await expect(page.getByText('Could not read usage')).toHaveCount(0);
+});
