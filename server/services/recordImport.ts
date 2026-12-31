@@ -549,7 +549,9 @@ function runImport(ctx: AppContext, user: SessionUser, importId: string, source:
     // What is here already is not coming in, so there is nothing to import it as, also while one of its cells cannot be
     // read: an entry moves from its own page.
     const here = c.sourceId ? recordHere(ctx, c.from, as, c.sourceId, user.id) : null;
-    if (here) base.suggestion = null;
+    // Nor is one that an earlier import brought in, which is looked up below once its cells can be read.
+    const unread = Boolean(correction?.problem || (c.problem && !fixed));
+    if (here || (unread && base.suggestion && c.sourceId && importedBefore(ctx, user.id, as, c))) base.suggestion = null;
     if (correction?.problem) { push('problem', { reason: correction.problem, fieldErrors: correction.fieldErrors, include: false, toggle: false }); continue; }
     if (c.problem && !fixed) { push('problem', { reason: c.problem, fieldErrors: c.fieldErrors, include: false, toggle: false }); continue; }
 

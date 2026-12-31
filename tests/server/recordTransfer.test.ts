@@ -992,6 +992,12 @@ test('a row that is already an activity here is offered as nothing else, and a p
   // Nor is one with a cell that cannot be read: it still names the activity, and is that activity once the cell is right.
   const unread = await review(`Vantage ID,Title,Date,Result\n${id},${title},13/45/2026,Presented by the G-8\n`, 'activities.csv');
   assert.deepEqual(unread.rows.map((r: { outcome: string; suggestion: unknown }) => [r.outcome, r.suggestion]), [['problem', null]]);
+  // Nor is one an earlier import brought in under an ID that is not this account's: it is that activity too.
+  const foreign = (date: string) => `Vantage ID,Title,Date\nfrom-another-account,${title} again,${date}\n`;
+  const brought = await review(foreign('2026-06-04'), 'activities.csv');
+  assert.equal((await commit(token, brought.id, expected(brought))).status, 200);
+  const damaged = await review(foreign('13/45/2026'), 'activities.csv');
+  assert.deepEqual(damaged.rows.map((r: { outcome: string; suggestion: unknown }) => [r.outcome, r.suggestion]), [['problem', null]]);
 
   // A project the person brought in as a task, or has deleted since, is no project here, so what a later export files
   // under it comes in without one instead of being refused.
