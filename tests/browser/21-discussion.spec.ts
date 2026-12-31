@@ -131,16 +131,27 @@ test('someone who signs in with a card is named in a comment by name, and nobody
   await expect(sam.getByText(`Sam Van ${last} · Staff Sergeant`)).toBeVisible();
   await expect(sam.locator('body')).not.toContainText(number);
 
-  // An export made before Vantage left the number out still holds it: what it is an export of is said by name.
+  // An export made before Vantage left the number out still holds it, in its name too: what it is an export of is said by name.
   const own = await (await sam.request.get('/api/me/export?format=json')).json();
   own.profile.username = `edipi-${number}`;
   await sam.goto('/settings?tab=data');
   await sam.getByRole('button', { name: 'Import records', exact: true }).click();
   const imports = sam.getByRole('dialog', { name: 'Import records' });
-  await imports.getByLabel('Choose a file to import').setInputFiles({ name: 'mine.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(own)) });
+  await imports.getByLabel('Choose a file to import').setInputFiles({ name: `vantage-edipi-${number}-2026-11-02.json`, mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(own)) });
   await expect(imports.getByText(/^Vantage export .*exported/)).toContainText(` by Sam Van ${last}`);
   await expect(imports).not.toContainText(number);
+  await expect(imports.getByText('vantage-2026-11-02.json', { exact: true })).toBeVisible();
   await imports.getByRole('button', { name: 'Cancel' }).click();
+
+  // Nor does the list of what they imported say it, or the entry that came in with it.
+  const taken = await sam.request.post('/api/me/imports', { headers: { ...H, 'content-type': 'text/csv', 'x-filename': `vantage-edipi-${number}-activities-2026-11-02.csv` }, data: 'Title,Date\nSynthetic entry from a file,2026-11-01\n' });
+  expect((await sam.request.post(`/api/me/imports/${(await taken.json()).id}/commit`, { headers: H, data: {} })).ok()).toBeTruthy();
+  await sam.goto('/settings?tab=data');
+  await expect(sam.getByText('vantage-activities-2026-11-02.csv', { exact: true })).toBeVisible();
+  await expect(sam.locator('body')).not.toContainText(number);
+  const [entry] = await (await sam.request.get('/api/records/activities')).json() as Array<{ id: string }>;
+  await sam.goto(`/records/${entry.id}`);
+  await expect(sam.getByText(/ from vantage-activities-2026-11-02\.csv$/)).toBeVisible();
 
   // Nor is the number written at the head of the recovery codes they save.
   await sam.route('**/api/me/mfa/totp/start', (route) => route.fulfill({ json: { secret: 'SYNTHETICSECRET', otpauth: '', qr: 'data:image/gif;base64,R0lGODlhAQABAAAAACw=' } }));

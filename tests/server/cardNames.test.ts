@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { enroll, startApp } from './helpers.ts';
+import { withoutCardNumber } from '../../shared/cardUsername.ts';
 
 /** An account made from a card is `edipi-` and the card's number (server/auth/cac.ts): the person's DoD ID. */
 const CARD = { sam: '1234567890', twin: '1234567891', jose: '1234567892' };
@@ -117,4 +118,13 @@ test('a file someone takes of their own records is named for them, not for their
     app.ctx.db.prepare("UPDATE users SET last_name = 'Reyes' WHERE id = ?").run(sam.id);
     assert.deepEqual(await read(sam.token), [], 'nor is their own file somebody else’s once their name has changed');
   } finally { await app.close(); }
+});
+
+test('an export named for a card before that was changed is shown without the card’s number', () => {
+  for (const [name, shown] of [
+    [`vantage-edipi-${CARD.sam}-2026-11-02.json`, 'vantage-2026-11-02.json'],
+    [`vantage-EDIPI-${CARD.sam}-awards-2026-11-02.csv`, 'vantage-awards-2026-11-02.csv'],
+    [`edipi-${CARD.sam}-2026-11-02.zip`, '2026-11-02.zip'],
+    ['vantage-okafor-awards-2026-11-02.csv', 'vantage-okafor-awards-2026-11-02.csv'],
+  ]) assert.equal(withoutCardNumber(name), shown);
 });

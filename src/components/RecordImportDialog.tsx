@@ -12,7 +12,7 @@ import {
 } from '../../shared/recordTransfer';
 import { useRecordImportDialog } from './recordImportDialog/useRecordImportDialog';
 import { formatDate } from '../../shared/metrics';
-import { isCardUsername } from '../../shared/cardUsername';
+import { isCardUsername, withoutCardNumber } from '../../shared/cardUsername';
 
 const OUTCOME: Record<RowOutcome, { label: string; tone: Tone }> = {
   new: { label: 'New', tone: 'good' },
@@ -65,7 +65,7 @@ export default function RecordImportDialog({ open, onOpenChange }: { open: boole
       ) : (
         <div className={cn('space-y-4', busy === 'plan' && 'opacity-70')} aria-busy={busy === 'plan'}>
           <div className="flex flex-wrap items-center gap-2 text-sm">
-            <Badge tone="accent">{review.filename || 'File'}</Badge><span className="text-ink-3">{SOURCE[review.source]}{review.exported?.exported_at ? ` · exported ${formatDate(review.exported.exported_at)}` : ''}{exporter ? ` by ${exporter}` : ''}</span>
+            <Badge tone="accent">{withoutCardNumber(review.filename ?? '') || 'File'}</Badge><span className="text-ink-3">{SOURCE[review.source]}{review.exported?.exported_at ? ` · exported ${formatDate(review.exported.exported_at)}` : ''}{exporter ? ` by ${exporter}` : ''}</span>
             <Button size="xs" variant="ghost" className="ml-auto" onClick={another}>Choose another file</Button>
           </div>
           {review.notes.length > 0 && <ul className="space-y-1 rounded-md border border-info/30 bg-info/5 p-3 text-xs text-ink-2">{review.notes.map((n) => <li key={n} className="flex gap-2"><Info className="mt-0.5 h-3.5 w-3.5 shrink-0 text-info" aria-hidden />{n}</li>)}</ul>}
@@ -93,8 +93,8 @@ export default function RecordImportDialog({ open, onOpenChange }: { open: boole
                   return (
                     <li key={s.name} className="px-3 py-2">
                       <div className="flex flex-wrap items-center gap-2 text-sm">
-                        <span className="min-w-0 flex-1 truncate font-medium text-ink">{s.name}</span><span className="fig text-xs text-ink-3">{s.rows} {s.rows === 1 ? 'row' : 'rows'}</span>
-                        <Select aria-label={`Read ${s.name} as`} className="h-8 w-56 text-xs" value={table} onValueChange={(v) => replan({ ...plan, sheets: { ...plan.sheets, [s.name]: v === 'record_type' ? {} : { ...plan.sheets?.[s.name], table: v as ImportTable | 'skip' | 'profile', mapping: undefined } } })}
+                        <span className="min-w-0 flex-1 truncate font-medium text-ink">{withoutCardNumber(s.name)}</span><span className="fig text-xs text-ink-3">{s.rows} {s.rows === 1 ? 'row' : 'rows'}</span>
+                        <Select aria-label={`Read ${withoutCardNumber(s.name)} as`} className="h-8 w-56 text-xs" value={table} onValueChange={(v) => replan({ ...plan, sheets: { ...plan.sheets, [s.name]: v === 'record_type' ? {} : { ...plan.sheets?.[s.name], table: v as ImportTable | 'skip' | 'profile', mapping: undefined } } })}
                           options={[...(typed ? [{ value: 'record_type', label: 'Each row by its Record Type' }] : []), ...IMPORT_TABLES.map((t) => ({ value: t, label: label(t) })), { value: 'profile', label: 'Profile and readiness' }, { value: 'skip', label: 'Leave this sheet out' }]} />
                         {isImportTable(table) && <Button size="xs" variant="ghost" aria-expanded={mappingOpen === s.name} onClick={() => setMappingOpen(mappingOpen === s.name ? null : s.name)}>Columns</Button>}
                       </div>
@@ -167,8 +167,8 @@ function RowGroup({ table, rows, openRow, setOpenRow, choose, applyRow, restore,
                 <input type="checkbox" className="mt-1" checked={r.include} disabled={!r.toggle || disabled} onChange={(e) => choose(r.ref, { include: e.target.checked })} aria-label={`Import ${r.title || 'this row'}`} />
                 <div className="min-w-0 flex-1">
                   <p className="truncate font-medium text-ink">{r.title || <span className="text-ink-3">Untitled</span>}</p>
-                  <p className="text-xs text-ink-3">{[r.date, r.source, r.as !== r.from ? `read as ${one(r.from)}` : '', r.placement === 'private' ? 'comes in private' : r.placement === 'own_unit' ? 'comes in under your own unit' : '', r.author ? `by ${r.author}` : ''].filter(Boolean).join(' · ')}</p>
-                  {r.reason && <p className={cn('mt-0.5 text-xs', r.outcome === 'problem' ? 'text-bad' : 'text-ink-2')}>{r.reason}</p>}
+                  <p className="text-xs text-ink-3">{[r.date, withoutCardNumber(r.source), r.as !== r.from ? `read as ${one(r.from)}` : '', r.placement === 'private' ? 'comes in private' : r.placement === 'own_unit' ? 'comes in under your own unit' : '', r.author ? `by ${r.author}` : ''].filter(Boolean).join(' · ')}</p>
+                  {r.reason && <p className={cn('mt-0.5 text-xs', r.outcome === 'problem' ? 'text-bad' : 'text-ink-2')}>{withoutCardNumber(r.reason)}</p>}
                   {r.deleted && unrestored[r.ref] && <p role="alert" className="mt-0.5 text-xs text-bad">{unrestored[r.ref]}</p>}
                   {r.duplicateOf && <p className="mt-0.5 text-xs text-ink-3">Yours: {r.duplicateOf.title}</p>}
                   {r.suggestion && r.as === 'activities' && (

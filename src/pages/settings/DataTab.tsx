@@ -16,6 +16,7 @@ import { readFailed } from '@/lib/loadState';
 import { formatStamp } from '@/lib/utils';
 import { DEFAULT_PERIOD, PERIOD_OPTIONS } from '../../../shared/metrics';
 import { TRANSFER_CATEGORIES, categoryOf, type ImportSummary } from '../../../shared/recordTransfer';
+import { withoutCardNumber } from '../../../shared/cardUsername';
 
 export function DataTab() {
   const toast = useToast(); const qc = useQueryClient();
@@ -86,7 +87,7 @@ export function DataTab() {
               const changed = Object.values(i.results?.updated ?? {}).reduce((n, v) => n + v, 0);
               return (
                 <li key={i.id} className="flex flex-wrap items-center gap-2 py-2">
-                  <span className="min-w-0 flex-1"><span className="block truncate text-ink">{i.filename || 'File'}</span><span className="block text-2xs text-ink-3">{formatStamp(i.committed_at || i.created_at)} · {made} added{changed ? `, ${changed} updated` : ''}{i.results?.attachments ? `, ${i.results.attachments} files` : ''}</span></span>
+                  <span className="min-w-0 flex-1"><span className="block truncate text-ink">{withoutCardNumber(i.filename ?? '') || 'File'}</span><span className="block text-2xs text-ink-3">{formatStamp(i.committed_at || i.created_at)} · {made} added{changed ? `, ${changed} updated` : ''}{i.results?.attachments ? `, ${i.results.attachments} files` : ''}</span></span>
                   {i.status === 'undone' ? <Badge>Undone</Badge> : <Button size="xs" variant="ghost" onClick={() => setUndoing(i)}>Undo</Button>}
                 </li>
               );
