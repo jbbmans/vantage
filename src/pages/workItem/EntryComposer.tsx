@@ -3,7 +3,7 @@ import { Check } from 'lucide-react';
 import { Button, Field, Input, NumberInput, Select, Textarea } from '@/components/ui/primitives';
 import { useToast } from '@/components/ui/toast';
 import * as api from '@/lib/api';
-import { useNow } from '@/lib/useAct';
+import { emptied, useNow } from '@/lib/useAct';
 import type { Procedure } from '../../../shared/procedures';
 import { newKey } from './newKey';
 
@@ -19,10 +19,10 @@ export function EntryComposer({ itemId, procedure, onDone }: { itemId: string; p
   const [open, setOpen] = useState(false);
   const [kind, setKind] = useState<string>('finding');
   const [text, setText] = useState('');
-  const typed = useNow(text);
   const [amount, setAmount] = useState('');
   const [field, setField] = useState('other');
   const [system, setSystem] = useState('DAI');
+  const typed = useNow({ text, amount, system });
   const [busy, setBusy] = useState(false);
   const [key, setKey] = useState(newKey);
   const fieldOptions = useMemo(() => [{ value: 'other', label: 'Something else', count: false, money: false }, ...(procedure?.steps.flatMap((s) => (s.fields || []).filter((f) => !f.options)) || []).map((f) => ({ value: f.key, label: f.label, count: Boolean(f.quantity), money: Boolean(f.money) }))], [procedure]);
@@ -45,8 +45,10 @@ export function EntryComposer({ itemId, procedure, onDone }: { itemId: string; p
       await api.recordEntry(itemId, body, key);
       toast.success('Added to the history.');
       setKey(newKey());
-      // Words typed since stay, in the form they are in.
-      if (typed() === text) { setText(''); setAmount(''); setSystem('DAI'); setOpen(false); }
+      // What was typed since stays, in the form it is in, and what was sent does not stay beside it to be sent again.
+      const now = typed();
+      if (now.text === text && now.amount === amount && now.system === system) { setSystem('DAI'); setOpen(false); }
+      setText(emptied(text)); setAmount(emptied(amount));
       onDone();
     } catch (e) {
       // The earlier try was saved and this one differs: show the case as it is, and let the change go as a new entry.

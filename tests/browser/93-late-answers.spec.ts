@@ -1033,6 +1033,26 @@ test('words typed into a form on the page while its answer is on the way stay th
   answer();
   await expect(told(page, 'Added to the history.')).toBeAttached();
   await expect(history.getByLabel('What you found')).toHaveValue('The vendor is closed today.');
+  // A value may go with no words, so the next amount counts as typed since too, and one already sent is not offered again.
+  await history.getByLabel('What you found').fill('');
+  await history.getByRole('button', { name: 'Cancel' }).click();
+  await page.getByRole('button', { name: 'Record a value' }).click();
+  const [figure, words] = [history.getByLabel(/^Amount/), history.getByLabel('What you saw')];
+  const put = history.getByRole('button', { name: 'Add', exact: true });
+  const recorded = async (typing: () => Promise<void>) => {
+    answer = await holdAnswer(page, /\/entries$/);
+    await put.click();
+    await typing();
+    await expect(put).toHaveAttribute('aria-busy', 'true');
+    answer();
+    await expect(put, 'the form is still open').not.toHaveAttribute('aria-busy', 'true');
+  };
+  await figure.fill('100.00');
+  await recorded(() => figure.fill('250.00'));
+  await expect(figure).toHaveValue('250.00');
+  await recorded(() => words.fill('Read again at noon.'));
+  await expect(words).toHaveValue('Read again at noon.');
+  await expect(figure, 'what was sent cannot be recorded twice').toHaveValue('');
 
   // An invitation and a join code, each of which clears for the next.
   await page.goto('/team/invitations');
