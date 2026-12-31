@@ -131,6 +131,47 @@ test('a course runs from its first day to its last, and an award names the perio
   await expect(page.locator('article').filter({ hasText: name }).getByText('01 Jan 26 – 30 Jun 26')).toBeVisible();
 });
 
+test('times that come with the newest copy are shown, Add times puts the cursor in the start time, and an end that Ongoing took comes back', async ({ page }) => {
+  const H = { 'x-vantage-client': '1' };
+  const title = unique('Synthetic timed work ');
+  const made = await page.request.post('/api/records/activities', { headers: H, data: { title, date: '2026-03-02' } });
+  expect(made.ok(), await made.text()).toBeTruthy();
+  const activity = await made.json();
+  await page.goto('/records?period=all');
+  await page.getByLabel('Search records').fill(title);
+  await page.getByRole('link', { name: title }).first().click();
+  await page.getByRole('button', { name: 'Edit' }).click();
+  const edit = page.getByRole('dialog', { name: 'Edit activity' });
+  await expect(edit.getByRole('button', { name: 'Add times' })).toBeVisible();
+  // Times are put on it in another window. Loaded with the newest copy, they are on the form to be read and changed.
+  await edit.getByLabel('Title').fill(`${title}, edited`);
+  const newer = await page.request.put(`/api/records/activities/${activity.id}`, { headers: H, data: { start_time: '08:00', end_time: '16:00', version: activity.version } });
+  expect(newer.ok(), await newer.text()).toBeTruthy();
+  await edit.getByRole('button', { name: 'Save changes' }).click();
+  await page.getByRole('dialog', { name: 'This record changed while you were editing' }).getByRole('button', { name: 'Load the newest copy' }).click();
+  await expect(edit.getByLabel('Start time', { exact: true })).toHaveValue('0800');
+  await expect(edit.getByLabel('End time', { exact: true })).toHaveValue('1600');
+  await edit.getByRole('button', { name: 'Cancel' }).click();
+  await expect(edit).toBeHidden();
+
+  await page.goto('/records?period=all');
+  await page.getByRole('button', { name: 'New activity' }).click();
+  const dialog = page.getByRole('dialog', { name: 'New activity' });
+  await dialog.getByLabel('End date', { exact: true }).fill('2026-03-13');
+  await dialog.getByRole('button', { name: 'Add times' }).focus();
+  await page.keyboard.press('Enter');
+  await expect(dialog.getByLabel('Start time', { exact: true }), 'the button is gone, and the keyboard is where the times go').toBeFocused();
+  await dialog.getByLabel('End time', { exact: true }).fill('1630');
+  // Switched on by a slip and off again, Ongoing gives back the end it took.
+  const ongoing = dialog.getByRole('switch', { name: /Ongoing/ });
+  await ongoing.click();
+  await expect(dialog.getByLabel('End date', { exact: true })).toHaveValue('');
+  await expect(dialog.getByLabel('End time', { exact: true })).toHaveValue('');
+  await ongoing.click();
+  await expect(dialog.getByLabel('End date', { exact: true })).toHaveValue('2026-03-13');
+  await expect(dialog.getByLabel('End time', { exact: true })).toHaveValue('1630');
+});
+
 test('on a phone the dates stack and nothing scrolls sideways', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto('/records?period=all');

@@ -26,7 +26,17 @@ export function timeframeCheck(table: TimeframedTable, row: object): { message: 
 export function TimeframeFields({ table, d, set, errors, extra }: { table: 'activities' | 'trainings'; d: TimeframeDraft; set: (k: keyof TimeframeDraft, v: unknown) => void; errors: Record<string, string>; extra?: React.ReactNode }) {
   const spec: TimeframeSpec = TIMEFRAMES[table];
   const [timed, setTimed] = useState(Boolean(d.start_time || d.end_time));
-  const ongoing = (v: boolean) => { set('ongoing', v); if (v) { set('end_date', ''); set('end_time', ''); } };
+  // Times that arrive later, with the newest copy of a record, are shown as those it opened with are.
+  if (!timed && (d.start_time || d.end_time)) setTimed(true);
+  // "Add times" was pressed here: it goes, and the cursor is in the start time it brought.
+  const [added, setAdded] = useState(false);
+  // The end that Ongoing took, given back when it is switched off again.
+  const [taken, setTaken] = useState<{ end_date: string; end_time: string } | null>(null);
+  const ongoing = (v: boolean) => {
+    set('ongoing', v);
+    if (v) { setTaken({ end_date: d.end_date, end_time: d.end_time }); set('end_date', ''); set('end_time', ''); }
+    else if (taken && !d.end_date && !d.end_time) { set('end_date', taken.end_date); set('end_time', taken.end_time); }
+  };
   return (
     <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
       <Field label={spec.labels.start} error={errors.date}><Input type="date" value={d.date} onChange={onText(set, 'date')} /></Field>
@@ -35,7 +45,7 @@ export function TimeframeFields({ table, d, set, errors, extra }: { table: 'acti
       </Field>
       {timed && (
         <>
-          <Field label="Start time" hint="24-hour" error={errors.start_time}><Input inputMode="numeric" maxLength={5} placeholder="0800" value={d.start_time} onChange={onText(set, 'start_time')} /></Field>
+          <Field label="Start time" hint="24-hour" error={errors.start_time}><Input inputMode="numeric" maxLength={5} placeholder="0800" autoFocus={added} value={d.start_time} onChange={onText(set, 'start_time')} /></Field>
           <Field label="End time" hint="24-hour" error={errors.end_time}><Input inputMode="numeric" maxLength={5} placeholder="1630" value={d.ongoing ? '' : d.end_time} disabled={d.ongoing} onChange={onText(set, 'end_time')} /></Field>
         </>
       )}
@@ -43,7 +53,7 @@ export function TimeframeFields({ table, d, set, errors, extra }: { table: 'acti
       <div className="min-w-0 self-end">
         <Switch checked={d.ongoing} onChange={ongoing} label="Ongoing" description="Begun and not finished: it counts in every period until it ends." />
         {errors.ongoing && <p className="text-xs text-bad" role="alert">{errors.ongoing}</p>}
-        {!timed && <button type="button" className="text-xs text-accent hover:underline" onClick={() => setTimed(true)}>Add times</button>}
+        {!timed && <button type="button" className="text-xs text-accent hover:underline" onClick={() => { setTimed(true); setAdded(true); }}>Add times</button>}
       </div>
     </div>
   );
