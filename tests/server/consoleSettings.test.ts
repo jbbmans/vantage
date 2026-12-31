@@ -637,3 +637,51 @@ test('an announcement from an earlier build is carried into the table with no en
     assert.equal('announcement' in meta(), false);
   } finally { write(saved); }
 });
+
+test('an edit says what its author read, so words or a time someone changed since are never replaced unseen', async () => {
+  const first = 'Travel vouchers are due to the G-8 by 1200 Thursday';
+  const corrected = 'Travel vouchers are due to the G-8 by 1200 Wednesday';
+  const posted = await post(manager.token, '/api/orgs/G8/announcements', { message: first });
+  assert.equal(posted.status, 201, JSON.stringify(posted.body));
+  const opened = posted.body.announcement as { id: string; message: string; startsAt: string; endsAt: string | null };
+  const path = `/api/orgs/G8/announcements/${opened.id}`;
+  const now = async () => ((await get(manager.token, '/api/orgs/G8/announcements')).body.announcements as Array<{ id: string; message: string; endsAt: string | null }>).find((a) => a.id === opened.id)!;
+
+  // Two people have the form open. One corrects the words.
+  assert.equal((await patch(op.token, path, { message: corrected, was: { message: opened.message } })).status, 200);
+  // The other moves only the end. The words are not theirs to send, and the correction stays.
+  const end = ahead(3 * HOUR);
+  const moved = await patch(manager.token, path, { endsAt: end, was: { endsAt: opened.endsAt } });
+  assert.equal(moved.status, 200, JSON.stringify(moved.body));
+  assert.equal(moved.body.announcement.message, corrected);
+  assert.equal(Date.parse(moved.body.announcement.endsAt), Date.parse(end));
+
+  // Changing the words over a correction never read is refused: it says which part moved and what it holds now.
+  const refused = await patch(manager.token, path, { message: `${first}, at the latest`, was: { message: opened.message } });
+  assert.equal(refused.status, 409, JSON.stringify(refused.body));
+  assert.equal(refused.body.code, 'announcement_changed');
+  assert.deepEqual(refused.body.fields, ['message']);
+  assert.equal(refused.body.current.message, corrected);
+  assert.match(refused.body.error, /changed since you opened it/);
+  assert.equal((await now()).message, corrected, 'nothing was replaced');
+  // Sent again over what it holds now, replacing it is their choice.
+  assert.equal((await patch(manager.token, path, { message: `${corrected}, at the latest`, was: { message: corrected } })).status, 200);
+
+  // A time is held the same way, and a time left alone is never compared.
+  const later = ahead(5 * HOUR);
+  const lateEnd = await patch(op.token, path, { endsAt: later, was: { endsAt: opened.endsAt } });
+  assert.equal(lateEnd.status, 409, JSON.stringify(lateEnd.body));
+  assert.deepEqual(lateEnd.body.fields, ['endsAt']);
+  assert.equal(Date.parse(lateEnd.body.current.endsAt), Date.parse(end));
+  assert.equal(Date.parse((await now()).endsAt!), Date.parse(end));
+  assert.equal((await patch(op.token, path, { endsAt: later, was: { endsAt: end, message: 'words nobody compared, since none are sent' } })).status, 200);
+
+  // The service's announcements are edited the same way; an edit that says nothing of what was read is taken as before.
+  const service = (await post(op.token, '/api/platform/announcements', { message: 'The help desk closes at 1600 Friday' })).body.announcement as { id: string; message: string };
+  assert.equal((await patch(op.token, `/api/platform/announcements/${service.id}`, { message: 'The help desk closes at 1500 Friday' })).status, 200);
+  const held = await patch(admin.token, `/api/platform/announcements/${service.id}`, { message: 'The help desk closes at 1600 Friday, as posted', was: { message: service.message } });
+  assert.equal(held.status, 409, JSON.stringify(held.body));
+  assert.equal(held.body.current.message, 'The help desk closes at 1500 Friday');
+  assert.equal((await post(op.token, `/api/platform/announcements/${service.id}/withdraw`)).status, 200);
+  assert.equal((await post(manager.token, `${path}/withdraw`)).status, 200);
+});

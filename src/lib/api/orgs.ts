@@ -16,7 +16,7 @@ import type { SettingDraft, SettingDrafts, SettingHistoryPage, SettingRestored, 
 import type { ActivityFeed, InstanceDay, Trend, TrendDays } from '../../../shared/trends';
 import { api, enc, homeRead, qs, request } from './client.ts';
 import { historyQuery } from './common.ts';
-import type { AnnouncementBody, SettingHistoryFilter } from './common';
+import type { AnnouncementBody, AnnouncementEdit, SettingHistoryFilter } from './common';
 import type { PlatformAuditFilter } from './platform';
 import type { BrandChoices } from '../../../shared/branding';
 
@@ -99,7 +99,7 @@ export const orgDiscardDrafts = (orgId: string, seen: string, setting?: string) 
 export const orgPublishDrafts = (orgId: string, seen: string) => api.post<SettingsPublished>(orgPath(orgId, '/settings/drafts/publish'), { seen });
 export const orgAnnouncements = (orgId: string) => api.get<AnnouncementsResponse>(orgPath(orgId, '/announcements'));
 export const orgPostAnnouncement = (orgId: string, body: AnnouncementBody) => api.post<AnnouncementAnswer>(orgPath(orgId, '/announcements'), body);
-export const orgEditAnnouncement = (orgId: string, id: string, body: Partial<AnnouncementBody>) => api.patch<AnnouncementAnswer>(orgPath(orgId, `/announcements/${enc(id)}`), body);
+export const orgEditAnnouncement = (orgId: string, id: string, body: AnnouncementEdit) => api.patch<AnnouncementAnswer>(orgPath(orgId, `/announcements/${enc(id)}`), body);
 export const orgWithdrawAnnouncement = (orgId: string, id: string) => api.post<AnnouncementAnswer>(orgPath(orgId, `/announcements/${enc(id)}/withdraw`));
 export const orgConfigurationExportUrl = (orgId: string) => `/api${orgPath(orgId, '/configuration/export')}`;
 export const orgImportConfiguration = (orgId: string, file: unknown, apply: boolean) => api.post<ConfigurationImport>(orgPath(orgId, `/configuration/import${apply ? '?apply=1' : ''}`), file);

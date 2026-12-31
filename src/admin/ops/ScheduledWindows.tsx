@@ -21,7 +21,8 @@ const WINDOW_STATE: Record<ScheduledMaintenanceState, { label: string; tone: Ton
 type WindowDraft = { reason: string; message: string; startsAt: string; endsAt: string };
 const draftOf = (w?: ScheduledMaintenance | null): WindowDraft => ({ reason: w?.reason ?? '', message: w?.message ?? '', startsAt: toLocalInput(w?.startsAt), endsAt: toLocalInput(w?.endsAt) });
 
-type WindowBody = { reason: string; message: string | null; startsAt?: string; endsAt?: string };
+/** What a form sends: a new window whole, a change only the parts that were changed. */
+type WindowBody = { reason?: string; message?: string | null; startsAt?: string; endsAt?: string };
 function WindowForm({ initial, limits, submitLabel, onSubmit, onCancel }: { initial?: ScheduledMaintenance; limits: MaintenanceReport['scheduleLimits']; submitLabel: string; onSubmit: (body: WindowBody) => Promise<void>; onCancel?: () => void }) {
   const [draft, setDraft] = useState<WindowDraft>(() => draftOf(initial));
   const [errors, setErrors] = useState<Record<string, string>>({});
@@ -34,9 +35,15 @@ function WindowForm({ initial, limits, submitLabel, onSubmit, onCancel }: { init
   const submit = async () => {
     setBusy(true); setErrors({}); setProblem(null);
     try {
-      // A time left as it was is not sent again: in the hour a clock repeats, the typed time could read as the other one.
+      // A part left as it was is not sent again: the reason and the notice, so what someone corrected since the form
+      // opened stays; a time, since in the hour a clock repeats the typed time could read as the other one.
       const kept = (typed: string, was: string | undefined) => (initial && was !== undefined && typed === toLocalInput(was) ? undefined : fromLocalInput(typed) ?? '');
-      await onSubmit({ reason: draft.reason.trim(), message: draft.message.trim() || null, startsAt: kept(draft.startsAt, initial?.startsAt), endsAt: kept(draft.endsAt, initial?.endsAt) });
+      const reason = draft.reason.trim();
+      const message = draft.message.trim() || null;
+      await onSubmit({
+        reason: initial && reason === initial.reason ? undefined : reason, message: initial && message === (initial.message ?? null) ? undefined : message,
+        startsAt: kept(draft.startsAt, initial?.startsAt), endsAt: kept(draft.endsAt, initial?.endsAt),
+      });
       // Ready for the next one, and what has been typed of it while this one was on its way stays.
       if (!initial) setDraft((now) => ({ reason: emptied(draft.reason)(now.reason), message: emptied(draft.message)(now.message), startsAt: emptied(draft.startsAt)(now.startsAt), endsAt: emptied(draft.endsAt)(now.endsAt) }));
     } catch (e) {
@@ -124,7 +131,7 @@ export function ScheduledWindows({ report, allowed, refresh }: { report: Mainten
         {allowed ? (
           <div className="mt-4 border-t border-line pt-4">
             <h3 className="mb-2 text-sm font-semibold text-ink">Schedule maintenance</h3>
-            <WindowForm limits={report.scheduleLimits} submitLabel="Schedule" onSubmit={async (body) => { await withSudo(() => api.platformScheduleMaintenance({ ...body, startsAt: body.startsAt ?? '', endsAt: body.endsAt ?? '' })); toast.success('Scheduled. Everyone is told from now on.'); after(); }} />
+            <WindowForm limits={report.scheduleLimits} submitLabel="Schedule" onSubmit={async (body) => { await withSudo(() => api.platformScheduleMaintenance({ reason: body.reason ?? '', message: body.message, startsAt: body.startsAt ?? '', endsAt: body.endsAt ?? '' })); toast.success('Scheduled. Everyone is told from now on.'); after(); }} />
           </div>
         ) : <p className="mt-3 text-sm text-ink-2">Scheduling maintenance takes Controlled maintenance, which Vantage Administrators hold.</p>}
         {past.length > 0 && (

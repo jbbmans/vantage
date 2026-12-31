@@ -371,6 +371,56 @@ test('a Unit Instance announcement reaches its members and nobody else, and goes
   }
 });
 
+test('an announcement edited while its form is open keeps the other person’s correction, and words both changed are shown before they are replaced', async ({ page }) => {
+  test.setTimeout(90_000);
+  await loginAs(page, OPERATOR.username);
+  const first = unique('Travel vouchers are due by 1200 Thursday ');
+  const corrected = first.replace('Thursday', 'Wednesday');
+  const posted: string[] = [];
+  const showing = (text: string) => page.locator('[data-announcement="showing"]').filter({ hasText: text });
+  try {
+    const made = await page.request.post('/api/orgs/G8/announcements', { headers: H, data: { message: first } });
+    expect(made.ok(), await made.text()).toBeTruthy();
+    const id = (await made.json()).announcement.id as string;
+    posted.push(id);
+    const theirs = async (message: string) => expect((await page.request.patch(`/api/orgs/G8/announcements/${id}`, { headers: H, data: { message } })).ok(), message).toBeTruthy();
+    const held = async () => ((await (await page.request.get('/api/orgs/G8/announcements', { headers: H })).json()).announcements as Array<{ id: string; message: string }>).find((a) => a.id === id)?.message;
+    await open(page, '/console/G8/announcements', 'Announcements');
+    const dialog = page.getByRole('dialog', { name: 'Edit the announcement' });
+
+    // The form is open when someone else corrects the words. This person moves only the end.
+    await showing(first).getByRole('button', { name: /^Edit the announcement/ }).click();
+    await theirs(corrected);
+    const end = await page.evaluate(() => {
+      const d = new Date(Date.now() + 3 * 3_600_000);
+      const two = (n: number) => String(n).padStart(2, '0');
+      return `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}T${two(d.getHours())}:${two(d.getMinutes())}`;
+    });
+    await dialog.getByLabel('Ends').fill(end);
+    await dialog.getByRole('button', { name: 'Save' }).click();
+    await confirmSudoIfAsked(page);
+    await toast(page, 'Announcement changed.');
+    await expect(showing(corrected), 'the correction stays').toBeVisible();
+    await expect(showing(first)).toHaveCount(0);
+
+    // Both change the words: the second is shown what they read now before replacing them.
+    await showing(corrected).getByRole('button', { name: /^Edit the announcement/ }).click();
+    const again = corrected.replace('1200', '1100');
+    await theirs(again);
+    await dialog.getByLabel('Message').fill(`${corrected}, sharp`);
+    await dialog.getByRole('button', { name: 'Save' }).click();
+    await confirmSudoIfAsked(page);
+    await expect(dialog.getByRole('alert')).toContainText(`Its words now read: “${again}”.`);
+    await expect(dialog.getByLabel('Message'), 'what was typed stays').toHaveValue(`${corrected}, sharp`);
+    expect(await held(), 'nothing was replaced').toBe(again);
+    await dialog.getByRole('button', { name: 'Save' }).click();
+    await toast(page, 'Announcement changed.');
+    await expect(showing(`${corrected}, sharp`)).toBeVisible();
+  } finally {
+    await withdrawAll(page.request, '/api/orgs/G8/announcements', posted);
+  }
+});
+
 test('maintenance scheduled ahead is told on the sign-in page with its planned end, and goes when cancelled', async ({ page }) => {
   await loginAs(page, OPERATOR.username);
   const message = unique('Vantage is moving to a new host ');
@@ -422,6 +472,41 @@ test.afterAll(async ({ request }) => {
   const ours = (left.announcements ?? []).filter((a: { message: string; state: string }) => /^(The roster feed|Drill weekend)/.test(a.message) && (a.state === 'showing' || a.state === 'scheduled'));
   await withdrawAll(request, '/api/platform/announcements', ours.map((a: { id: string }) => a.id));
   await request.post('/api/auth/logout', { headers: H });
+});
+
+test('a maintenance window’s planned end moved while its form is open keeps the notice someone else corrected since', async ({ page }) => {
+  await loginAs(page, OPERATOR.username);
+  const message = unique('Vantage closes for the move on Thursday ');
+  const corrected = message.replace('Thursday', 'Wednesday');
+  const reason = `Moving the database to the new host, asked for in ${unique('ticket-')}`;
+  let id: string | null = null;
+  try {
+    const made = await page.request.post('/api/platform/maintenance/schedule', { headers: H, data: { reason, message, startsAt: new Date(Date.now() + 26 * 3_600_000).toISOString(), endsAt: new Date(Date.now() + 28 * 3_600_000).toISOString() } });
+    expect(made.ok(), await made.text()).toBeTruthy();
+    id = (await made.json()).scheduled.id;
+    await open(page, '/admin/maintenance', 'Maintenance');
+    await page.locator('[data-window="scheduled"]').filter({ hasText: message }).getByRole('button', { name: /^Change the maintenance/ }).click();
+    const dialog = page.getByRole('dialog', { name: 'Change scheduled maintenance' });
+    await expect(dialog.getByLabel('What everyone is told')).toHaveValue(message);
+    // Someone else corrects what everyone is told, and why, while this form is open.
+    const theirs = await page.request.patch(`/api/platform/maintenance/schedule/${id}`, { headers: H, data: { message: corrected, reason: `${reason}, a day earlier` } });
+    expect(theirs.ok(), await theirs.text()).toBeTruthy();
+    const end = await page.evaluate(() => {
+      const d = new Date(Date.now() + 29 * 3_600_000);
+      const two = (n: number) => String(n).padStart(2, '0');
+      return `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}T${two(d.getHours())}:${two(d.getMinutes())}`;
+    });
+    await dialog.getByLabel('Planned end').fill(end);
+    await dialog.getByRole('button', { name: 'Save' }).click();
+    await confirmSudoIfAsked(page);
+    await toast(page, 'Changed. Everyone is told the new times.');
+    const row = page.locator('[data-window="scheduled"]').filter({ hasText: corrected });
+    await expect(row, 'their notice stays').toBeVisible();
+    await expect(row, 'and their reason').toContainText('a day earlier');
+    await expect(page.locator('[data-window="scheduled"]').filter({ hasText: message })).toHaveCount(0);
+  } finally {
+    if (id) await page.request.post(`/api/platform/maintenance/schedule/${id}/cancel`, { headers: H, data: { note: 'A test window' } });
+  }
 });
 
 test('scheduled maintenance cancelled or moved late leaves alone the one opened since, and starts it with an empty note', async ({ page }) => {

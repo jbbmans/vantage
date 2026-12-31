@@ -429,7 +429,9 @@ export const limitChangeSchema = z.object({
 export const limitApprovalSchema = z.object({ value: z.number().int().min(0).max(Number.MAX_SAFE_INTEGER).nullable(), reason: z.string().max(600) });
 export const approvalNoteSchema = z.object({ note: z.string().trim().max(300).optional() });
 export const announcementSchema = z.object({ message: z.string().max(2000), startsAt: isoInput.nullish(), endsAt: isoInput.nullish() });
-export const announcementEditSchema = z.object({ message: z.string().max(2000).optional(), startsAt: isoInput.nullish(), endsAt: isoInput.nullish() });
+const announcementParts = { message: z.string().max(2000).optional(), startsAt: isoInput.nullish(), endsAt: isoInput.nullish() };
+/** An edit sends the parts it changes and, in `was`, what its author read of each: a part someone changed since is not replaced unseen. */
+export const announcementEditSchema = z.object({ ...announcementParts, was: z.object(announcementParts).optional() });
 export const scheduledMaintenanceSchema = z.object({ reason: z.string().max(600), message: z.string().max(600).nullish(), startsAt: isoInput, endsAt: isoInput });
 export const scheduledMaintenanceEditSchema = z.object({ reason: z.string().max(600).optional(), message: z.string().max(600).nullish(), startsAt: isoInput.optional(), endsAt: isoInput.optional() });
 export const settingHistoryQuery = z.object({

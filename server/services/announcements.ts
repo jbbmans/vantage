@@ -25,7 +25,23 @@ interface Row {
   created_name?: string | null; updated_name?: string | null; withdrawn_name?: string | null;
 }
 
-export interface AnnouncementInput { message?: string; startsAt?: string | null; endsAt?: string | null }
+export interface AnnouncementInput {
+  message?: string; startsAt?: string | null; endsAt?: string | null;
+  /** What the author of an edit read of each part they change. */
+  was?: { message?: string; startsAt?: string | null; endsAt?: string | null };
+}
+
+const PARTS = { message: 'words', startsAt: 'start', endsAt: 'end' } as const;
+type Part = keyof typeof PARTS;
+const sameTime = (a: string | null | undefined, b: string | null) => (a == null || b == null ? (a ?? null) === b : Date.parse(a) === Date.parse(b));
+
+/** The parts an edit changes that no longer hold what its author read: someone changed them since the form was opened. */
+function movedSince(input: AnnouncementInput, holds: { message: string; startsAt: string; endsAt: string | null }): Part[] {
+  const was = input.was;
+  if (!was) return [];
+  return (Object.keys(PARTS) as Part[]).filter((part) => input[part] !== undefined && was[part] !== undefined
+    && !(part === 'message' ? was.message === holds.message : sameTime(was[part], holds[part])));
+}
 
 const DAY = 86_400_000;
 
@@ -130,12 +146,22 @@ export function postAnnouncement(ctx: AppContext, actor: SessionUser, orgId: str
   return view(load(ctx, orgId, id), now());
 }
 
-/** Changes the words or times of one that shows or waits to. One that has started keeps its start. */
+/**
+ * Changes the words or times of one that shows or waits to. One that has started keeps its start. An edit that says what
+ * its author read (`was`) is refused when a part it changes was changed since, with what the announcement holds now.
+ */
 export function editAnnouncement(ctx: AppContext, actor: SessionUser, orgId: string | null, id: string, input: AnnouncementInput, ip?: string | null): Announcement {
   const row = load(ctx, orgId, id);
   const at = now();
   const state = stateOf(row, at);
   if (state === 'withdrawn' || state === 'ended') throw conflict(`That announcement has ${state === 'withdrawn' ? 'been withdrawn' : 'ended'}. Post a new one.`, 'announcement_closed');
+  const moved = movedSince(input, shape(row));
+  if (moved.length) {
+    const parts = moved.map((part) => PARTS[part]);
+    const list = parts.length === 1 ? parts[0] : `${parts.slice(0, -1).join(', ')} and ${parts[parts.length - 1]}`;
+    throw conflict(`This announcement’s ${list} changed since you opened it${row.updated_name ? `, by ${row.updated_name}` : ''}. Read what it holds now, then save again to replace it with yours.`,
+      'announcement_changed', { fields: moved, current: view(row, at) });
+  }
   const started = state === 'showing';
   if (started && input.startsAt !== undefined && input.startsAt !== null && Date.parse(input.startsAt) !== Date.parse(row.starts_at)) {
     throw new HttpError(400, 'It is already showing, so its start stays. Change the words or the end, or withdraw it.', 'already_showing', { fieldErrors: { startsAt: 'Already showing.' } });

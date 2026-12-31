@@ -23,7 +23,7 @@ export interface AnnouncementSource {
   key: readonly unknown[];
   list: () => Promise<api.AnnouncementsResponse>;
   post: (body: api.AnnouncementBody) => Promise<unknown>;
-  edit: (id: string, body: Partial<api.AnnouncementBody>) => Promise<unknown>;
+  edit: (id: string, body: api.AnnouncementEdit) => Promise<unknown>;
   withdraw: (id: string) => Promise<unknown>;
   history: HistorySource;
 }
@@ -41,13 +41,25 @@ export const toLocalInput = (iso: string | null | undefined) => {
 };
 export const fromLocalInput = (value: string) => (value ? new Date(value).toISOString() : null);
 
+/** What an announcement holds now, for someone whose edit was refused because it changed while their form was open. */
+function nowHolds(fields: string[], current: Announcement): string {
+  const said = [
+    fields.includes('message') ? `Its words now read: “${current.message}”.` : '',
+    fields.includes('startsAt') ? `It now starts ${formatStamp(current.startsAt)}.` : '',
+    fields.includes('endsAt') ? (current.endsAt ? `It now ends ${formatStamp(current.endsAt)}.` : 'It now shows until withdrawn.') : '',
+  ].filter(Boolean).join(' ');
+  return `${said} Yours is still in the form: save again to replace it, or cancel.`;
+}
+
 function AnnouncementForm({ initial, submitLabel, onSubmit, onDone, onCancel }: {
-  initial?: Announcement; submitLabel: string; onSubmit: (body: api.AnnouncementBody) => Promise<void>;
+  initial?: Announcement; submitLabel: string; onSubmit: (body: api.AnnouncementBody & api.AnnouncementEdit) => Promise<void>;
   /** It was taken, and this form is still the one on screen. */
   onDone?: () => void; onCancel?: () => void;
 }) {
   const toast = useToast();
-  const startFixed = initial?.state === 'showing';
+  // The announcement as this person last read it: as the form opened, then as a refusal says it is now.
+  const [base, setBase] = useState(initial);
+  const startFixed = base?.state === 'showing';
   const [message, setMessage] = useState(initial?.message ?? '');
   const [starts, setStarts] = useState(initial ? toLocalInput(initial.startsAt) : '');
   const [ends, setEnds] = useState(toLocalInput(initial?.endsAt));
@@ -62,17 +74,32 @@ function AnnouncementForm({ initial, submitLabel, onSubmit, onDone, onCancel }: 
   const submit = () => during(async (here) => {
     setErrors({}); setProblem(null);
     try {
-      // A time left as it was is not sent again: in the hour a clock repeats, the typed time could read as the other one.
-      const same = (typed: string, was: string | null | undefined) => Boolean(initial) && typed === toLocalInput(was);
+      // A part left as it was is not sent again: the words, so a correction someone made since stays; a time, since in
+      // the hour a clock repeats the typed time could read as the other one. What was read of each part sent goes with it.
+      const same = (typed: string, was: string | null | undefined) => Boolean(base) && typed === toLocalInput(was);
+      const sent = { message: !base || message !== base.message, startsAt: !(startFixed || same(starts, base?.startsAt)), endsAt: !same(ends, base?.endsAt) };
       await onSubmit({
         message,
-        ...(startFixed || same(starts, initial?.startsAt) ? {} : { startsAt: fromLocalInput(starts) }),
-        ...(same(ends, initial?.endsAt) ? {} : { endsAt: fromLocalInput(ends) }),
+        ...(sent.startsAt ? { startsAt: fromLocalInput(starts) } : {}),
+        ...(sent.endsAt ? { endsAt: fromLocalInput(ends) } : {}),
+        ...(base ? { message: sent.message ? message : undefined, was: { ...(sent.message ? { message: base.message } : {}), ...(sent.startsAt ? { startsAt: base.startsAt } : {}), ...(sent.endsAt ? { endsAt: base.endsAt } : {}) } } : {}),
       });
       if (!initial) { setMessage(emptied(message)); setStarts(emptied(starts)); setEnds(emptied(ends)); }
       if (here()) onDone?.();
     } catch (e) {
       if (!here()) { toast.error(api.errorText(e)); return; }
+      if (base && e instanceof api.ApiError && e.code === 'announcement_changed' && e.extra.current) {
+        // Someone changed a part this form changes. What they made of it is said, and the parts this person left alone
+        // follow it, so saving again replaces only what this person chose to.
+        const current = e.extra.current as Announcement;
+        if (message === base.message) setMessage(current.message);
+        if (starts === toLocalInput(base.startsAt)) setStarts(toLocalInput(current.startsAt));
+        if (ends === toLocalInput(base.endsAt)) setEnds(toLocalInput(current.endsAt));
+        setBase(current);
+        const text = `${api.errorText(e)} ${nowHolds(Array.isArray(e.extra.fields) ? e.extra.fields as string[] : [], current)}`;
+        setProblem(text); refuse(text);
+        return;
+      }
       const fieldErrors = e instanceof api.ApiError ? e.fieldErrors || {} : {};
       setErrors(fieldErrors); setProblem(Object.keys(fieldErrors).length ? null : api.errorText(e)); refuse(api.errorText(e));
     }
@@ -138,11 +165,11 @@ export function AnnouncementsConsole({ source, canEdit, audience, readOnly }: { 
   const closed = q.data.announcements.filter((a) => a.state === 'ended' || a.state === 'withdrawn');
   const full = open.length >= q.data.most;
   const post = async (body: api.AnnouncementBody) => {
-    await withSudo(() => source.post(body));
+    await withSudo(() => source.post({ message: body.message, startsAt: body.startsAt, endsAt: body.endsAt }));
     toast.success(body.startsAt && Date.parse(body.startsAt) > Date.now() ? 'Scheduled. It appears on its own at the start.' : 'Posted. It shows now.');
     void refresh();
   };
-  const edit = async (body: api.AnnouncementBody) => {
+  const edit = async (body: api.AnnouncementEdit) => {
     if (!editing) return;
     await withSudo(() => source.edit(editing.id, body));
     toast.success('Announcement changed.'); void refresh();

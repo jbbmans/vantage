@@ -20,7 +20,7 @@ import type { DemoAccess, DemoActivity, DemoInstance, DemoInstances, DemoPeopleA
 import type { ActivityFeed, InstanceDay, ServiceDay, Trend, TrendDays } from '../../../shared/trends';
 import { api, enc, homeRead, qs, request } from './client.ts';
 import { historyQuery } from './common.ts';
-import type { AnnouncementBody, SettingHistoryFilter } from './common';
+import type { AnnouncementBody, AnnouncementEdit, SettingHistoryFilter } from './common';
 
 /** The Limits page's rows, requests and answer (ADR-0053), under the names the pages know them by. */
 export type { LimitApproval as LimitApprovalRow, LimitRow, LimitsView as LimitsResponse } from '../../../shared/api/platform';
@@ -75,7 +75,7 @@ export const platformAnswerLimit = (id: string, approve: boolean, note?: string)
 export const platformCancelLimit = (id: string) => api.post<LimitApprovalAnswer>(`/platform/limit-approvals/${enc(id)}/cancel`);
 export const platformAnnouncements = () => api.get<AnnouncementsResponse>('/platform/announcements');
 export const platformPostAnnouncement = (body: AnnouncementBody) => api.post<AnnouncementAnswer>('/platform/announcements', body);
-export const platformEditAnnouncement = (id: string, body: Partial<AnnouncementBody>) => api.patch<AnnouncementAnswer>(`/platform/announcements/${enc(id)}`, body);
+export const platformEditAnnouncement = (id: string, body: AnnouncementEdit) => api.patch<AnnouncementAnswer>(`/platform/announcements/${enc(id)}`, body);
 export const platformWithdrawAnnouncement = (id: string) => api.post<AnnouncementAnswer>(`/platform/announcements/${enc(id)}/withdraw`);
 export const platformScheduleMaintenance = (body: { reason: string; message?: string | null; startsAt: string; endsAt: string }) => api.post<ScheduledAnswer>('/platform/maintenance/schedule', body);
 export const platformRescheduleMaintenance = (id: string, body: { reason?: string; message?: string | null; startsAt?: string; endsAt?: string }) => api.patch<ScheduledAnswer>(`/platform/maintenance/schedule/${enc(id)}`, body);
