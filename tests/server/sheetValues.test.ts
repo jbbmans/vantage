@@ -228,5 +228,6 @@ test('a last row that begins with Total and holds the sum of the rows above it i
   kept(['Total UMT', '3605.14'], ['DOC-4', '1.00']);
   const few = (...more: string[][]) => normalizeRows([lines[0], ...more], plan({ Document: 'reference', Amount: 'amount' })).rows.length;
   assert.equal(few(['DOC-1', '100.00'], ['Total Wine Co', '100.00']), 2, 'one amount above it is no sum');
+  assert.equal(few(['DOC-1', '100.00'], ['DOC-2', '0.00'], ['Total Wine Co', '100.00']), 3, 'and a zero beside it adds nothing to make one');
   assert.equal(few(['DOC-1', '100.00'], ['DOC-2', '-100.00'], ['Total UMT', '0.00']), 3, 'nor is nothing');
 });

@@ -403,7 +403,7 @@ export function normalizeRows(rows: string[][], plan: ImportPlan): { rows: Norma
   let last = rows.length - 1;
   while (last > headerIndex && blank(rows[last])) last -= 1;
   const amountIndex = plan.amount_column ? columnOf(plan.amount_column) : headers.map((h) => plan.mapping[h]).lastIndexOf('amount');
-  /** The amounts of the rows so far, in cents, whether or not each row is brought in: the sheet's total adds them all. */
+  /** The amounts of the rows so far, in cents, brought in or not: the sheet's total adds them all. A zero adds nothing, so it is no part of a sum. */
   const above: number[] = [];
 
   for (let r = headerIndex + 1; r <= last; r += 1) {
@@ -418,7 +418,7 @@ export function normalizeRows(rows: string[][], plan: ImportPlan): { rows: Norma
     const addsUp = r === last && keyParts.some(beginsAsTotal) && above.length >= 2 && Boolean(cents) && cents === above.reduce((sum, c) => sum + c, 0);
     // A sheet's own total is not one of its lines: brought in, it would be a case nobody can work and a figure counted twice.
     if (addsUp || keyParts.some(isTotalsLabel)) { rejections.push({ source_row: sourceRow, value: keyParts.join(' / '), reason: 'This row is the sheet’s total, not one of its lines, so it is not imported.' }); continue; }
-    if (cents != null) above.push(cents);
+    if (cents) above.push(cents);
     if (keyParts.some((p) => !p)) { rejections.push({ source_row: sourceRow, reason: 'This row has no value in its key column, so nothing identifies it.' }); continue; }
     const damaged = keyParts.map(damagedIdentifier).find(Boolean);
     if (damaged) {
