@@ -356,11 +356,22 @@ test('a pause halfway through the year keeps the digits typed, and the fields st
   await expect(page).toHaveURL(new RegExp(`from=${FROM}&to=2026-03-20`));
 
   // Back, Forward or a link: days the picker did not hand on itself are the ones to show.
-  await page.evaluate(() => {
-    window.history.pushState(null, '', '/record/activities?period=custom&from=2026-02-02&to=2026-03-20');
+  const follow = (day: string) => page.evaluate((d) => {
+    window.history.pushState(null, '', `/record/activities?period=custom&from=${d}&to=2026-03-20`);
     window.dispatchEvent(new PopStateEvent('popstate'));
+  }, day);
+  await follow('2026-02-02');
+  await expect(from).toHaveValue('2026-02-02');
+
+  // Changed and changed back before the page took the first change, that day is still followed when a link asks for it.
+  await from.evaluate((field: HTMLInputElement) => {
+    const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!;
+    for (const day of ['2026-02-09', '2026-02-02']) { set.call(field, day); field.dispatchEvent(new Event('input', { bubbles: true })); }
   });
   await expect(from).toHaveValue('2026-02-02');
+  await expect(page).toHaveURL(/from=2026-02-02&to=2026-03-20/);
+  await follow('2026-02-09');
+  await expect(from).toHaveValue('2026-02-09');
 });
 
 test('a press on what stands below the dates lands, though leaving a wrong range moves the page', async ({ page }) => {

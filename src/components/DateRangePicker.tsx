@@ -78,7 +78,9 @@ export default function DateRangePicker<P extends string = PeriodChoice>({
     setDraft(next);
     setTyping(true);
     if (!everyEdit && rangeProblems(next.from, next.to, { required: true })) return;
-    handedOn.current.push(`${next.from} ${next.to}`);
+    // Back on the days the page still shows, none handed on since will come: a later link to one of them is followed.
+    if (next.from === value.from && next.to === value.to) handedOn.current = [];
+    else handedOn.current.push(`${next.from} ${next.to}`);
     onChange({ period: CUSTOM_PERIOD, ...next });
   };
   const options = [
