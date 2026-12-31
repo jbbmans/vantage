@@ -140,7 +140,8 @@ const HOLD_PEOPLE = 20;
 /**
  * The people an organization may hold, by name, its members first and whoever has left marked so. Whoever places holds
  * need not hold the member list, so this says only what choosing takes: an id, a rank and a name, never an EDIPI, an
- * address or a sign-in state.
+ * address or a sign-in state. Where two people found share a rank and name, each comes with their unit here too: a hold on
+ * the wrong one keeps the wrong records and lets the right ones go.
  * The name is matched here rather than in the statement, so either database reads it alike (ADR-0069).
  */
 export function holdPeople(ctx: AppContext, orgId: string, q: string): HoldPeople {
@@ -148,7 +149,13 @@ export function holdPeople(ctx: AppContext, orgId: string, q: string): HoldPeopl
   const everyone = ctx.db.prepare(`SELECT u.id, rk.abbr AS rank, u.first_name, u.middle_initial, u.last_name, CASE WHEN u.id ${MEMBER_OF} THEN 0 ELSE 1 END AS gone FROM users u LEFT JOIN ranks rk ON rk.id = u.rank_id
      WHERE u.id ${HOLDABLE_IN} ORDER BY gone, lower(u.last_name), lower(u.first_name), u.id`).all(orgId, orgId) as Array<{ id: string; rank: string | null; first_name: string; middle_initial: string | null; last_name: string; gone: number }>;
   const found = q.trim() && !words.length ? [] : everyone.filter((m) => holdsWords(`${m.first_name} ${m.middle_initial ?? ''} ${m.last_name}`, words));
-  return { people: found.slice(0, HOLD_PEOPLE).map((m) => ({ id: m.id, rank: m.rank, name: `${m.first_name} ${m.last_name}`, ...(m.gone ? { left: true as const } : {}) })), more: found.length > HOLD_PEOPLE };
+  const called = (m: (typeof everyone)[number]) => `${m.rank ?? ''} ${m.first_name} ${m.last_name}`.toLowerCase();
+  const times = new Map<string, number>();
+  for (const m of found) times.set(called(m), (times.get(called(m)) ?? 0) + 1);
+  const serves = ctx.db.prepare('SELECT COALESCE(un.short_name, un.name) AS unit FROM unit_members um JOIN units un ON un.id = um.unit_id WHERE um.user_id = ? AND un.org_id = ? ORDER BY um.is_primary DESC, um.joined_at, um.unit_id LIMIT 1');
+  const served = ctx.db.prepare('SELECT COALESCE(un.short_name, un.name) AS unit FROM unit_membership_periods p JOIN units un ON un.id = p.unit_id WHERE p.user_id = ? AND un.org_id = ? ORDER BY p.ended_at DESC, p.is_primary DESC, p.id DESC LIMIT 1');
+  const unitOf = (m: (typeof everyone)[number]) => (times.get(called(m))! > 1 ? ((m.gone ? served : serves).get(m.id, orgId) as { unit: string } | undefined)?.unit : undefined);
+  return { people: found.slice(0, HOLD_PEOPLE).map((m) => { const unit = unitOf(m); return { id: m.id, rank: m.rank, name: `${m.first_name} ${m.last_name}`, ...(m.gone ? { left: true as const } : {}), ...(unit ? { unit } : {}) }; }), more: found.length > HOLD_PEOPLE };
 }
 
 export function placeHold(ctx: AppContext, orgId: string | null, input: { scope: LegalHold['scope']; subject_id?: string | null; record_type?: string | null; reason: string }, actorId: string): LegalHold {

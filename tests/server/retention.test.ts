@@ -575,6 +575,22 @@ test('a Unit Instance can hold somebody who has left it, whose shared records it
     app.ctx.db.prepare("UPDATE activities SET visibility = 'unit'").run();
     assert.deepEqual(await open(), [[everywhere.id, null]]);
 
+    // Two people of one rank and name are told apart by the unit each serves in here, and one who has left by their last.
+    // Nobody else's unit is sent: whoever places holds need not hold the member list.
+    for (const unit of ['Budget', 'Travel']) {
+      const cell = await app.call('POST', '/api/org/units', { token: op.token, body: { name: `${unit} Cell`, short_name: unit, parent_id: 'G8' } });
+      assert.equal(cell.status, 201, JSON.stringify(cell.body));
+      app.ctx.db.prepare("INSERT INTO users (id, username, password_hash, first_name, last_name, rank_id, active, created_at, updated_at) VALUES (?, ?, 'x', 'Casey', 'Reed', 'Sgt', 1, '2026-01-01', '2026-01-01')").run(unit, unit.toLowerCase());
+      addMember(app.ctx, unit, cell.body.id, { primary: true });
+    }
+    const units = async (q: string) => (await people(q)).map((p: { name: string; unit?: string; left?: true }) => [p.name, p.unit, p.left]);
+    assert.deepEqual(await units('reed'), [['Casey Reed', 'Budget', undefined], ['Casey Reed', 'Travel', undefined]]);
+    removeMember(app.ctx, 'Travel', (app.ctx.db.prepare("SELECT unit_id FROM unit_members WHERE user_id = 'Travel'").get() as { unit_id: string }).unit_id, op.id);
+    assert.deepEqual(await units('reed'), [['Casey Reed', 'Budget', undefined], ['Casey Reed', 'Travel', true]]);
+    assert.equal((await units('')).filter(([, unit]: unknown[]) => unit).length, 2);
+    app.ctx.db.prepare("UPDATE users SET rank_id = 'Cpl' WHERE id = 'Travel'").run();
+    assert.deepEqual((await units('reed')).map(([, unit]: unknown[]) => unit), [undefined, undefined], 'another rank tells them apart');
+
     // A name that many people have: twenty are offered, and the form is told when there are more.
     const at = new Date().toISOString();
     const search = async (n: number) => {

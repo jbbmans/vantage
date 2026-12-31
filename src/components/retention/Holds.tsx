@@ -28,7 +28,7 @@ export function LegalHolds({ orgId, holds, holdableTypes, refresh }: { orgId: st
     key: ['org', orgId, 'hold-people'],
     load: async (q) => {
       const found = await withSudo(() => api.orgHoldPeople(orgId, q));
-      return { people: found.people.map((p) => ({ id: p.id, username: '', name: `${p.rank ? `${p.rank} ` : ''}${p.name}${p.left ? ' (has left)' : ''}`, rank: p.rank })), more: found.more };
+      return { people: found.people.map((p) => ({ id: p.id, username: '', name: `${p.rank ? `${p.rank} ` : ''}${p.name}${p.unit ? `, ${p.unit}` : ''}${p.left ? ' (has left)' : ''}`, rank: p.rank })), more: found.more };
     },
     none: 'Nobody by that name has served in this Unit Instance.',
   }), [orgId]);

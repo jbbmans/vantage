@@ -195,6 +195,14 @@ test('a refused hold or schedule keeps its form open with what was typed, and sa
   await expect(place, 'a hold says why it is placed').toBeDisabled();
   const reason = `IG inquiry ${unique('')}`;
   await form.getByLabel('Reason').fill(reason);
+  // Two people of one rank and name are told apart by their unit, in the list and once chosen.
+  await page.route('**/holds/people?*', (route) => route.fulfill({ json: { people: [{ id: 'one', rank: 'Sgt', name: 'Casey Reed', unit: 'Budget' }, { id: 'two', rank: 'Sgt', name: 'Casey Reed', left: true, unit: 'Travel' }], more: false } }));
+  await form.getByRole('combobox', { name: 'Covers' }).click();
+  await page.getByRole('option', { name: 'One person' }).click();
+  await form.getByRole('combobox', { name: 'Person' }).fill('reed');
+  await expect(form.getByRole('option')).toHaveText([/Sgt Casey Reed, Budget$/, /Sgt Casey Reed, Travel \(has left\)$/]);
+  await form.getByRole('option', { name: 'Budget' }).click();
+  await expect(form.getByText('Sgt Casey Reed, Budget')).toBeVisible();
   await form.getByRole('combobox', { name: 'Covers' }).click();
   await page.getByRole('option', { name: 'One kind of record' }).click();
   await expect(place, 'and which kind of record it covers').toBeDisabled();
