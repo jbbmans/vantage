@@ -1,4 +1,5 @@
 import { clearDrafts } from '../drafts.ts';
+import { newKey } from '../newKey.ts';
 import { clearRecentVisits } from '../recent.ts';
 
 /**
@@ -86,6 +87,7 @@ export function markSignedOut() {
   reader = null;
   followsOtherTabs = false;
   consentAccepted = false;
+  unheard.clear();
   clearDrafts();
   clearRecentVisits();
   try { document.cookie = 'vantage_signed_in=; Max-Age=0; path=/'; } catch {}
@@ -151,6 +153,7 @@ const sessionOver = (payload: Record<string, unknown> = {}) => new ApiError((pay
 /** Takes this tab from the person it was showing: their unsaved text goes, and the page starts again from nothing. */
 function handOver() {
   handedOver = true;
+  unheard.clear();
   // This tab's own store and no more: the marker and what the browser keeps for every tab are the new person's.
   try { window.sessionStorage.clear(); } catch { /* private mode: nothing was kept */ }
   // Nothing of the last person's stays in view while the page loads.
@@ -199,11 +202,42 @@ function refusal(status: number, payload: Record<string, unknown> | null = null,
   return new ApiError((payload?.error as string) || fallback, status, payload || {});
 }
 
+/**
+ * The names of requests that ended with no answer, by where each went and what it said. The server may have done what
+ * one asked, so the same request sent again goes under the same name, and what it made the first time is answered with
+ * rather than made twice (ADR-0026). An answer, a refusal too, ends it: said once more, it is a new request.
+ */
+const unheard = new Map<string, string>();
+const UNHEARD_KEPT = 20;
+/** What signs a person in, or changes how they do: a password or a code is in these, and is not kept here. */
+const SIGN_IN = /^\/(auth\/|me\/(password|mfa|passkeys)\b)/;
+
+async function named<T>(path: string, body: unknown, init: RequestInit): Promise<T> {
+  const what = `${path}\n${JSON.stringify(body)}`;
+  const name = unheard.get(what) ?? newKey();
+  const asker = reader;
+  try {
+    const answer = await send<T>('POST', path, body, { ...init, headers: { ...(init.headers as Record<string, string> | undefined), 'idempotency-key': name } });
+    unheard.delete(what);
+    return answer;
+  } catch (error) {
+    if (!(error instanceof ApiError)) throw error;
+    unheard.delete(what);
+    // What the last person was sending is not kept for the next one.
+    if ((error.status === 0 || (error.status >= 502 && error.status <= 504)) && reader === asker && !handedOver) unheard.set(what, name);
+    if (unheard.size > UNHEARD_KEPT) unheard.delete(unheard.keys().next().value!);
+    throw error;
+  }
+}
+
 /** A tab left in view is told nothing, so a sign-in it has not seen is asked about before anything is sent under it. */
 export async function request<T = unknown>(method: string, path: string, body?: unknown, init: RequestInit = {}): Promise<T> {
   if (handedOver) throw sessionOver();
   if (signedInAnew()) await sameReader();
-  return send<T>(method, path, body, init);
+  const own = (init.headers as Record<string, string> | undefined)?.['idempotency-key'];
+  // A caller that names its own request keeps its name.
+  const names = method === 'POST' && body !== undefined && !(body instanceof Blob || body instanceof ArrayBuffer) && !own && !SIGN_IN.test(path);
+  return names ? named<T>(path, body, init) : send<T>(method, path, body, init);
 }
 
 async function send<T>(method: string, path: string, body?: unknown, init: RequestInit = {}): Promise<T> {
@@ -228,7 +262,8 @@ async function send<T>(method: string, path: string, body?: unknown, init: Reque
     throw sessionOver(payload || {});
   }
   noteDeadline(res.headers);
-  const text = await res.text();
+  // The connection can go while the answer is on its way: what was asked may be done, and nothing says so.
+  const text = await res.text().catch((error: unknown) => { throw init.signal?.aborted ? error : refusal(0); });
   let payload: any = null;
   if (text) {
     try { payload = JSON.parse(text); }

@@ -1088,3 +1088,18 @@ test('an internal note begun while another is on its way does not turn into a re
   await expect(page.getByRole('textbox', { name: 'Internal note' })).toHaveValue('Ask whoever sent it.');
   await expect(page.getByRole('switch', { name: /Internal note/ })).toBeChecked();
 });
+
+test('a task saved with its answer lost, and saved again, is in the list once', async ({ page }) => {
+  await registerAs(page, unique('lostsave'));
+  await page.goto('/work/tasks');
+  await page.route('**/api/records/tasks', async (route) => { await route.fetch(); await route.abort('connectionreset'); }, { times: 1 });
+  await page.getByRole('button', { name: 'New task' }).first().click();
+  const form = page.getByRole('dialog', { name: 'New task' });
+  await form.getByLabel('Title').fill('Certify the travel vouchers');
+  await form.getByRole('button', { name: 'Add task' }).click();
+  await expect(page.getByRole('alert').filter({ hasText: 'Cannot reach the Vantage server.' })).toBeVisible();
+  await form.getByRole('button', { name: 'Add task' }).click();
+  await expect(form).toHaveCount(0);
+  await expect(page.locator('main').getByText('Certify the travel vouchers')).toHaveCount(1);
+  expect(await (await page.request.get('/api/records/tasks', { headers: H })).json()).toHaveLength(1);
+});

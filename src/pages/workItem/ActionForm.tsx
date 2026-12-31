@@ -10,7 +10,7 @@ import { todayIso } from '@/lib/utils';
 import { formatCents, parseMoney } from '../../../shared/money';
 import { ACTION_LIMITS, actionNoteProblem } from '../../../shared/api/work';
 import type { WorkItemView } from '../../../shared/caseView';
-import { newKey } from './newKey';
+import { newKey } from '@/lib/newKey';
 
 export function ActionForm({ itemId, item, canResolve, onDone }: { canResolve: boolean; itemId: string; item: WorkItemView; onDone: () => void }) {
   const toast = useToast();

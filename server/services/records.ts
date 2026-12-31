@@ -50,7 +50,7 @@ export function checkTimeframe(table: string, row: Record<string, unknown>, pref
 const changesTimeframe = (table: RecordTable, row: Record<string, unknown>, data: Record<string, unknown>) =>
   isTimeframed(table) && [...timeframeColumns(table), ...(table === 'trainings' ? ['status'] : [])].some((c) => data[c] !== undefined && data[c] !== row[c]);
 import { parse } from '../lib/http.ts';
-import { newId, now } from '../lib/ids.ts';
+import { idFor, newId, now } from '../lib/ids.ts';
 import { todayOf } from '../lib/zone.ts';
 import { record } from './telemetry.ts';
 import { audit, privateEntry } from './audit.ts';
@@ -441,9 +441,10 @@ function changedFields(spec: TableSpec, row: Record<string, unknown>, data: Reco
  * How an import creates a record (ADR-0019): `importId` names it in the trail and leaves the record out of entry-quality
  * telemetry, which measures what people type, and out of the per-record capacity count, which the import makes once for
  * all it adds; `fingerprint` keeps an activity drawn from a financial case marked as one; `review` is the import's dry
- * run, rolled back, which writes no trail.
+ * run, rolled back, which writes no trail. `name` is what the request was sent under: sent again after a lost answer, it
+ * is answered with the record it made (ADR-0026).
  */
-export interface CreateOptions { importId?: string; fingerprint?: string; review?: boolean; /** Sent from a saved draft (ADR-0030). */ fromDraft?: boolean }
+export interface CreateOptions { importId?: string; fingerprint?: string; review?: boolean; /** Sent from a saved draft (ADR-0030). */ fromDraft?: boolean; name?: string | null }
 
 /**
  * The note an assignment carries (ADR-0031), read from the body before its record's schema, which does not hold it. Only a
@@ -460,10 +461,38 @@ function assignmentNoteOf(table: RecordTable, body: unknown): string | null {
 
 const noAssignmentForNote = () => badRequest('A note goes with assigning this to someone else.', { fieldErrors: { assignment_note: 'Choose someone to assign it to first.' } });
 
+/**
+ * What a request sent again already made, for whoever may still read it. A record made and never changed since holds
+ * what its request said, so one that says otherwise is another request under a used name. A counseling's form keeps its
+ * name while its words are corrected, so there other words are never taken for the ones saved, whatever came after.
+ */
+function madeBefore<T extends RecordTable>(ctx: AppContext, user: SessionUser, table: T, id: string, data: Record<string, unknown>, reqKey: object): RecordRows[T] | null {
+  const row = getRecord(ctx, table, id, { includeDeleted: true });
+  if (!row) return null;
+  if (row.deleted_at) throw conflict('This was saved the first time and has been deleted or moved since, so nothing was added.');
+  readableRecord(ctx, user, table, id, reqKey);
+  const spec = TABLES[table];
+  const said: Record<string, unknown> = { ...data };
+  // What createRecord settles itself, whatever was asked, is no difference: a duty's conditions and that it is shared, and
+  // who a private task is for.
+  if (table === 'duties') { delete said.conditions; delete said.visibility; }
+  if (spec.assignee && row.visibility !== 'unit' && !row.assignee_id) delete said.assignee_id;
+  const differs = (field: string) => said[field] !== undefined && JSON.stringify(said[field] ?? (spec.json.includes(field) ? [] : null)) !== JSON.stringify(row[field] ?? null);
+  const own = row.user_id === user.id;
+  const other = spec.fields.some(differs) || (own ? differs('visibility') || (Boolean(said.unit_id) && differs('unit_id')) : false)
+    || (said.user_id ?? user.id) !== row.user_id || (table === 'counselings' && !own && (said.stage ?? 'final') !== row.stage);
+  if (other && (row.version === 1 || table === 'counselings')) throw conflict('The first try was saved and is in the list. This one differs from it. Save again only if you mean to add another.', 'idempotency_conflict');
+  return readBack(ctx, table, id, user.id);
+}
+
 export function createRecord<T extends RecordTable>(ctx: AppContext, user: SessionUser, table: T, body: unknown, reqKey: object, ip?: string, opts: CreateOptions = {}): RecordRows[T] {
   const spec = TABLES[table];
   const assignmentNote = assignmentNoteOf(table, body);
   const data = parse(RECORD_SCHEMAS[table] as never, body) as Record<string, unknown>;
+  // Looked for before anything that would refuse a second one: the first is there.
+  const id = idFor(user.id, table, opts.name);
+  const before = opts.name ? madeBefore(ctx, user, table, id, data, reqKey) : null;
+  if (before) return before;
   checkValueType(ctx, table, data);
   checkTimeframe(table, data, '', todayOf(ctx, user));
   const capacity = opts.importId ? null : capacityProblem(ctx, user.id);
@@ -511,7 +540,6 @@ export function createRecord<T extends RecordTable>(ctx: AppContext, user: Sessi
   // What of a course the catalogs verify, from what the training holds (ADR-0029).
   const course = table === 'trainings' ? courseColumns(ctx, data) : null;
 
-  const id = newId();
   const cols = ['id', 'user_id', 'unit_id', 'visibility', 'created_at', 'updated_at'];
   const createdAt = now();
   const vals: unknown[] = [id, ownerId, unitId, visibility, createdAt, createdAt];

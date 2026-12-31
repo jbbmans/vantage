@@ -1,5 +1,5 @@
 import { REPORT_LIMITS, type SavedSection as Section } from '../../../shared/api/misc';
-import { newKey } from '../workItem/newKey';
+import { newKey } from '@/lib/newKey';
 
 /** A section on screen. Its key, which is never saved, tells it from the others when one above it is added or removed. */
 export type EditedSection = Section & { key: string };

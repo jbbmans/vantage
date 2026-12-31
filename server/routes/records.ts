@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import express from 'express';
-import { wrap, clientIp, parse } from '../lib/http.ts';
+import { wrap, clientIp, parse, requestName } from '../lib/http.ts';
 import { HttpError, badRequest, conflict, forbidden, notFound, unauthorized } from '../lib/errors.ts';
 import { requireAuth } from '../auth/middleware.ts';
 import { sessionStands } from '../auth/sessions.ts';
@@ -162,7 +162,7 @@ recordsRouter.post('/:table', wrap((req, res) => {
   const table = tableParam(req);
   // A form saved as a draft is sent here like any other, and its draft goes with it, in the same transaction (ADR-0030).
   const draftId = draftParam(req.query);
-  if (!draftId) return void res.status(201).json(createRecord(req.ctx, req.user, table, req.body, req, clientIp(req)));
+  if (!draftId) return void res.status(201).json(createRecord(req.ctx, req.user, table, req.body, req, clientIp(req), { name: requestName(req) }));
   const kind = kindOfTable(table);
   if (!kind) throw badRequest('A draft of this kind of record is not kept.');
   // Only an award is drafted about someone else: a leader's recommendation names its Marine as the record's owner.

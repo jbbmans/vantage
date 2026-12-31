@@ -129,6 +129,31 @@ test('tasks and goals: assignment requires shared unit; assignee sees the task',
   assert.equal(g.body.visibility, 'private');
 });
 
+test('a task or an activity sent again under the same name is the one already made, at its limit too', async () => {
+  const send = (table: string, name: string, body: Record<string, unknown>) => app.call('POST', `/api/records/${table}`, { token: nguyen.token, headers: { 'idempotency-key': name }, body });
+  const count = (table: string, title: string) => (app.ctx.db.prepare(`SELECT COUNT(*) AS n FROM ${table} WHERE title = ?`).get(title) as { n: number }).n;
+  const task = { title: 'Certify the travel vouchers', due_date: '2026-10-02', visibility: 'unit', assignee_id: rivera.id };
+  const first = await send('tasks', 'lost-1', task);
+  assert.equal(first.status, 201, JSON.stringify(first.body));
+  assert.equal((await send('tasks', 'lost-1', { ...task, title: 'Certify the vouchers' })).body.code, 'idempotency_conflict');
+  // Moved on by the Marine it was given to: the same request is answered with the task as it stands now.
+  assert.equal((await app.call('PUT', `/api/records/tasks/${first.body.id}`, { token: rivera.token, body: { status: 'completed', version: first.body.version } })).status, 200);
+  const limit = app.ctx.config.limits.maxRecordsPerUser;
+  app.ctx.config.limits.maxRecordsPerUser = 0;
+  const again = await send('tasks', 'lost-1', task);
+  app.ctx.config.limits.maxRecordsPerUser = limit;
+  assert.equal(again.status, 201, JSON.stringify(again.body));
+  assert.deepEqual([again.body.id, again.body.status], [first.body.id, 'completed']);
+  assert.equal(count('tasks', task.title), 1);
+  assert.notEqual((await send('tasks', 'lost-2', task)).body.id, first.body.id);
+  // An activity is caught by its likeness under any other name, and is the same request under its own.
+  const entry = { title: 'Certified the vouchers again', date: '2026-09-04', evidence_links: [{ url: 'https://example.mil/voucher', label: 'Voucher' }] };
+  const logged = await send('activities', 'lost-3', entry);
+  assert.equal((await send('activities', 'lost-3', entry)).body.id, logged.body.id);
+  assert.equal((await send('activities', 'lost-4', entry)).body.code, 'duplicate');
+  assert.equal(count('activities', entry.title), 1);
+});
+
 test('projects and trainings and awards follow the same policy', async () => {
   assert.equal((await app.call('POST', '/api/records/projects', { token: rivera.token, body: { name: 'Audit prep', visibility: 'unit' } })).status, 403);
   const p = await app.call('POST', '/api/records/projects', { token: nguyen.token, body: { name: 'Audit prep', visibility: 'unit' } });

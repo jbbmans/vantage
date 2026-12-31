@@ -5,7 +5,7 @@ import { useToast } from '@/components/ui/toast';
 import * as api from '@/lib/api';
 import { emptied, useNow } from '@/lib/useAct';
 import type { Procedure } from '../../../shared/procedures';
-import { newKey } from './newKey';
+import { newKey } from '@/lib/newKey';
 
 const FREE_KINDS = [
   { value: 'question', label: 'Question' },

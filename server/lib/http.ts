@@ -124,6 +124,9 @@ export function trustProxySetting(value: boolean | number | string): boolean | s
   return (address: string, hop: number) => hop < hops && privateAddress(address);
 }
 
+/** The name a request was sent under, which it keeps when it is sent again after no answer (ADR-0026), if it has one. */
+export const requestName = (req: Request): string | null => req.get('idempotency-key')?.slice(0, 120) || null;
+
 export function clientIp(req: Request): string {
   const peer = String(req.ip || req.socket?.remoteAddress || '');
   if (req.ctx?.config.clientIp === 'cloudflare' && fromCloudflare(peer)) {

@@ -11,7 +11,7 @@ import {
 } from '../../../shared/procedures';
 import { responsibilityName } from '../../../shared/fmra';
 import type { CaseView } from '../../../shared/caseView';
-import { newKey } from './newKey';
+import { newKey } from '@/lib/newKey';
 import { GateNotice, actionStepForm, calculationForm, researchForm, resolutionForm, type StepEntry } from './stepForms';
 
 function StepHelp({ step, pathsLeftOut }: { step: ProcedureStep; pathsLeftOut: boolean }) {

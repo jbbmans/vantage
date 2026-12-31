@@ -18,6 +18,16 @@ Store pending WebAuthn challenges in an additive `passkey_challenges` table, int
 
 Consume reset/invitation/second-factor/email-change links in an immediate transaction with a conditional update, so one token has one consumer. A scheduled job uses a process-local running flag and counts skipped overlapping ticks; this is not a distributed lease.
 
+Added 2026-12-31: creating a record is recognized when it is sent again, too. A browser that got no answer (the line
+dropped, or the host's page while the service restarts) sends the same words again under the same `idempotency-key`, and
+the id of the record is worked out from that name, the person and the kind of record. The record is therefore its own
+proof: nothing new is stored, and there is no migration. A repeat is answered with the record as it stands, for a person
+who may still read it, with no second row, audit entry or notice. One deleted since is refused, and so are other words
+under a used name (`idempotency_conflict`) while the record is as it was made; for a counseling, whose form keeps its
+name while its words are corrected, whatever came after. The browser holds the last 20 unanswered names in memory and
+forgets them at sign-out. A request with no name makes a new record each time, as before. A failure the server answers
+with is not a lost answer: what it tried is undone and the next press is a new request.
+
 ## Consequences and limits
 
 - One service process per SQLite deployment remains the supported topology. Rate limits, scheduling and some health state remain process-local. Persistent passkey challenges alone do not establish clustered operation.

@@ -14,7 +14,7 @@ import { parseMoney } from '../../../shared/money';
 import type { CaseEventView, CaseIntegrity, EventBody } from '../../../shared/caseView';
 import { NO_VALUE } from '../../../shared/metrics';
 import { IntegrityBadge } from './IntegrityBadge';
-import { newKey } from './newKey';
+import { newKey } from '@/lib/newKey';
 
 const QUIET = new Set(['created', 'procedure_applied']);
 

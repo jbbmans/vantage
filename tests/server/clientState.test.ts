@@ -9,12 +9,52 @@ interface ClientModule {
   downloadFile: (url: string, fallbackName: string) => Promise<string>;
 }
 const { api, ApiError, downloadFile, listWorkItems, sessionExpiresAt } = await import(new URL('../../src/lib/api.ts', import.meta.url).href) as ClientModule;
+const { markSignedOut } = await import(new URL('../../src/lib/api/client.ts', import.meta.url).href) as { markSignedOut: () => void };
 const { storedTheme } = await import(new URL('../../src/lib/theme.ts', import.meta.url).href) as { storedTheme: () => string };
 
 test('an unreadable successful response is refused instead of masquerading as a saved null result', async () => {
   const fetch = mock.method(globalThis, 'fetch', async () => new Response('<html>proxy page</html>', { status: 200 }));
   try {
     await assert.rejects(api.post('/synthetic', {}), (error) => error instanceof ApiError && error.status === 502 && error.code === 'invalid_response');
+  } finally { fetch.mock.restore(); }
+});
+
+test('what is sent again after no answer goes under the same name, and after an answer or a sign-out under a new one', async () => {
+  const names: Array<string | null> = [];
+  const answers: Array<() => Response | Promise<Response>> = [];
+  const gone = () => { throw new TypeError('Failed to fetch'); };
+  const cut = () => new Response(new ReadableStream({ start(stream) { stream.error(new TypeError('network error')); } }), { status: 201 });
+  const fetch = mock.method(globalThis, 'fetch', async (_url: string, init: RequestInit) => { names.push(new Headers(init.headers).get('idempotency-key')); return answers.shift()!(); });
+  const send = async (answer: () => Response | Promise<Response>, body: unknown = { title: 'A' }, path = '/records/tasks') => {
+    answers.push(answer);
+    const error = await api.post(path, body).then(() => null, (e: unknown) => e as InstanceType<typeof ApiError>);
+    return { name: names.at(-1), status: error?.status ?? 'answered' };
+  };
+  try {
+    const first = await send(gone);
+    assert.ok(first.name);
+    assert.equal(first.status, 0);
+    assert.notEqual((await send(gone, { title: 'B' })).name, first.name, 'another request has a name of its own');
+    // Each is an end with no answer, so the name stands: the host's page, an answer nobody can read, one cut off half way.
+    for (const [answer, status] of [[() => new Response('<html>', { status: 503 }), 503], [() => new Response('<html>', { status: 200 }), 502], [cut, 0], [() => Response.json({}), 'answered']] as const) {
+      assert.deepEqual(await send(answer), { name: first.name, status });
+    }
+    const later = await send(gone);
+    assert.notEqual(later.name, first.name, 'answered once, the same words are a new request');
+    assert.equal((await send(() => Response.json({ error: 'No.' }, { status: 400 }))).name, later.name);
+    const refused = await send(gone);
+    assert.notEqual(refused.name, later.name, 'a refusal is an answer');
+    markSignedOut();
+    assert.notEqual((await send(gone)).name, refused.name, 'the next person has none of the last one’s');
+    // The oldest are let go of.
+    const oldest = await send(gone, { n: 0 });
+    for (let n = 1; n <= 20; n += 1) await send(gone, { n });
+    assert.notEqual((await send(gone, { n: 0 })).name, oldest.name);
+    // A password is never kept.
+    for (const path of ['/auth/login', '/me/password']) assert.equal((await send(gone, { password: 'x' }, path)).name, null);
+    answers.push(() => Response.json({}));
+    await api.get('/records/tasks');
+    assert.equal(names.at(-1), null);
   } finally { fetch.mock.restore(); }
 });
 

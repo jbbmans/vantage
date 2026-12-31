@@ -378,6 +378,52 @@ test('finalizing stamps who and when, keeps the particulars as they stood, and t
   } finally { app.ctx.db.prepare("UPDATE users SET rank_id = 'Cpl' WHERE id = ?").run(diaz.id); }
 });
 
+test('a counseling sent again after its answer was lost is the one already made, and never a second', async () => {
+  const send = (name: string, body: Record<string, unknown> = {}, token = lopez.token) => app.call('POST', '/api/records/counselings', {
+    token, headers: { 'idempotency-key': name },
+    body: { user_id: diaz.id, type: 'monthly', date: day(-2), summary: 'Went over the open obligations.', visibility: 'unit', unit_id: 'G8', stage: 'final', ...body },
+  });
+  const rows = () => (app.ctx.db.prepare("SELECT COUNT(*) AS n FROM counselings WHERE summary LIKE 'Went over the%'").get() as { n: number }).n;
+  const seq = lastSeq();
+  const first = await send('press-one');
+  assert.equal(first.status, 201, JSON.stringify(first.body));
+  const again = await send('press-one');
+  assert.equal(again.status, 201, JSON.stringify(again.body));
+  assert.deepEqual(again.body, first.body);
+  assert.equal(rows(), 1);
+  const made = () => auditSince(seq).filter((e) => e.action === 'create' && e.entity_id === first.body.id).length;
+  assert.equal(made(), 1);
+  assert.equal(noticesFor(diaz.id, first.body.id).length, 1);
+
+  // The same name with other words, or for another step, is refused: the first try was saved, and says something else.
+  for (const other of [{ summary: 'Went over the open obligations and the travel claims.' }, { stage: 'draft' }, { user_id: kim.id }]) {
+    const changed = await send('press-one', other);
+    assert.equal(changed.status, 409, JSON.stringify(other));
+    assert.equal(changed.body.code, 'idempotency_conflict');
+  }
+  // Acknowledged meanwhile, it is still the one that was sent, and other words are still not it.
+  assert.equal((await post(diaz.token, `/api/records/counselings/${first.body.id}/acknowledge`, { version: first.body.version })).status, 200);
+  assert.equal((await send('press-one')).body.id, first.body.id);
+  assert.equal((await send('press-one', { summary: 'Went over the travel claims.' })).status, 409);
+  assert.equal(rows(), 1);
+  assert.equal(made(), 1);
+
+  const second = await send('press-two');
+  assert.notEqual(second.body.id, first.body.id, 'a second one that is meant is made');
+  const theirs = await send('press-one', {}, reyes.token);
+  assert.equal(theirs.status, 201, JSON.stringify(theirs.body));
+  assert.notEqual(theirs.body.id, first.body.id, 'a name is one person’s own');
+  assert.equal(rows(), 3);
+
+  // Deleted since: it is not brought back, and no other is made under its name.
+  const draft = await send('press-three', { stage: 'draft' });
+  assert.equal((await del(lopez.token, `/api/records/counselings/${draft.body.id}`)).status, 200);
+  assert.equal((await send('press-three', { stage: 'draft' })).status, 409);
+  assert.equal(rows(), 4);
+  // Sent with no name, each is a record of its own, as before.
+  assert.notEqual((await written()).id, (await written()).id);
+});
+
 test('the Marine acknowledges the text they read, once; the counselor is told', async () => {
   const final = await finalize(await written());
   const path = `/api/records/counselings/${final.id}`;
