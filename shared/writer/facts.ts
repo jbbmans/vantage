@@ -112,12 +112,24 @@ const UNTITLED_VERB: Record<string, string> = { reconciled: 'Reconciled', obliga
 const FIRST_PERSON_LEFT = new RegExp(String.raw`${FIRST_MINE}|\b(?:me|my|we|our|us|myself)\b|${NOT_AFTER_NUMBERED}${FIRST_I}(?!-)`);
 const firstPersonLeft = (text: string) => FIRST_PERSON_LEFT.test(text);
 
-/** What a Marine says of their own work after "I": "the class I taught", "the course I then ran". "Phase I of the move" goes on otherwise. */
-const saidOfOneself = (word = '') => {
+/** Verbs that name a thing as well, so "the Class I account" and "the Level I inspection" go on from their number. */
+const THINGS_TOO = new Set([...Object.keys(NOMINAL_OPENERS), 'account', 'budget', 'design', 'issue', 'load', 'research', 'score']);
+/** And those that do after the number of a step or a grade: "the Phase I lead" is a job, where "the section I lead" is the Marine's. */
+const WORK_TOO = new Set(['close', 'draft', 'drive', 'file', 'lead', 'process', 'repair', 'run', 'schedule', 'support', 'track', 'work']);
+const ONES_OWN = new Set(['Section', 'Class', 'Course', 'Block', 'Book', 'Part']);
+/**
+ * What a Marine says of their own work after "I": "the class I taught", "the section I lead", "the course I then ran".
+ * "Phase I of the move" goes on otherwise.
+ */
+const saidOfOneself = (numbered: string, word = '') => {
   const w = word.toLowerCase().replace(/[^a-z]/g, '');
-  return VERB_FORMS.get(w)?.form === 'past' || (/^[a-z]{3,}ed$/.test(w) && !NOT_VERBS.has(w)) || /^(?:was|am|had|have|did|could|would|will|can|also|then|[a-z]+ly)$/.test(w);
+  const form = VERB_FORMS.get(w)?.form;
+  return form === 'past' || (form === 'base' && !THINGS_TOO.has(w) && (ONES_OWN.has(numbered) || !WORK_TOO.has(w))) || (/^[a-z]{3,}ed$/.test(w) && !NOT_VERBS.has(w))
+    || /^(?:was|am|had|have|did|do|could|would|will|can|may|must|should|need|want|belong|use|own|also|then|now|still|[a-z]+ly)$/.test(w);
 };
 const NUMERAL = /^[IVX]+(?:-[A-Z])?$/;
+/** The capital a second sentence opened with, once it is joined to the first. A name with its number, "Phase II", keeps its own. */
+const OPENS_AFTER_JOIN = new RegExp(String.raw`;\s+(?!(?:${NUMBERED.join('|')})\s+[IVX]+\b)([A-Z][a-z])`, 'g');
 
 /**
  * Text as a Marine typed it, made fit to read: shouting capitals set in sentence case (acronyms kept), a second
@@ -135,16 +147,19 @@ export function tidy(text: string, opts: { numerals?: boolean } = {}): { text: s
       if (ACRONYMS.has(bare) || /\d/.test(bare) || NUMERAL.test(bare)) return w;
       if (plural) return w.replace(bare, `${bare.slice(0, -1)}s`);
       const low = w.toLowerCase();
-      const capital = low.charAt(0).toUpperCase() + low.slice(1);
-      // "PHASE I OF THE MOVE" is "Phase I", a name with its number. "THE CLASS I TAUGHT" is the Marine speaking.
-      const number = (words[i + 1] ?? '').replace(/[^A-Za-z-]/g, '');
-      const numbered = NUMBERED.includes(capital) && NUMERAL.test(number) && !(number === 'I' && saidOfOneself(words[i + 2]));
+      const capital = low.replace(/[a-z]/, (c) => c.toUpperCase());
+      // "PHASE I OF THE MOVE" is "Phase I", a name with its number, and so are "(PHASE I)" and "PHASE I, THEN". "THE CLASS
+      // I TAUGHT" is the Marine speaking.
+      const next = words[i + 1] ?? '';
+      const number = next.replace(/[^A-Za-z-]/g, '');
+      const name = capital.replace(/^[^A-Za-z]+/, '');
+      const numbered = NUMBERED.includes(name) && NUMERAL.test(number) && !(next === 'I' && saidOfOneself(name, words[i + 2]));
       return i === 0 || numbered ? capital : low;
     }).join(' ').replace(/\b([IVX]+) marine expeditionary (force|brigade|unit)\b/g, (_m, n: string, of: string) => `${n} Marine Expeditionary ${of.charAt(0).toUpperCase()}${of.slice(1)}`);
   }
   // "Built the tracker. Also trained the section on it." is one accomplishment told twice; it reads as one sentence. So
   // is "Zero returned. CO was pleased." A title's abbreviation ("Lt. Col.") is not the end of a sentence.
-  out = out.replace(/(?<!\b(?:Lt|Col|Capt|Maj|Gen|Sgt|Cpl|Pvt|Mr|Mrs|Ms|Dr|St|No|Vol|Jr|Sr|Co|Bn|vs|etc))([a-z0-9)])\.\s+(?=[A-Z])/g, (_m, c: string) => `${c}; `).replace(/;\s+([A-Z][a-z])/g, (_m, w: string) => `; ${w.toLowerCase()}`);
+  out = out.replace(/(?<!\b(?:Lt|Col|Capt|Maj|Gen|Sgt|Cpl|Pvt|Mr|Mrs|Ms|Dr|St|No|Vol|Jr|Sr|Co|Bn|vs|etc))([a-z0-9)])\.\s+(?=[A-Z])/g, (_m, c: string) => `${c}; `).replace(OPENS_AFTER_JOIN, (_m, w: string) => `; ${w.toLowerCase()}`);
   if (opts.numerals) {
     // "twenty-five" is one number, 25; its "five" is not a number of its own.
     out = out.replace(/\b(twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety)-(one|two|three|four|five|six|seven|eight|nine)\b(?=\s+[A-Za-z])/gi, (_m, tens: string, ones: string) => String(NUMBER_WORDS[tens.toLowerCase()] + (ones.toLowerCase() === 'one' ? 1 : NUMBER_WORDS[ones.toLowerCase()])));

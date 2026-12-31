@@ -396,12 +396,18 @@ test('typing as it comes: capitals, a second sentence, symbols, number words, th
     ['BRIEFED THE I MARINE EXPEDITIONARY FORCE STAFF', 'Briefed the I Marine Expeditionary Force staff'],
     ['DELIVERED THE REPORT TO I MHG', 'Delivered the report to I MHG'],
     ['PASSED THE LEVEL I INSPECTION', 'Passed the Level I inspection'],
+    ['COMPLETED THE MIGRATION (PHASE I) ON TIME', 'Completed the migration (Phase I) on time'],
+    ['COMPLETED PHASE I, TRAINED 12 MARINES', 'Completed Phase I, trained 12 Marines'],
+    ['CLOSED THE MOVE. PHASE I DONE EARLY', 'Closed the move; Phase I done early'],
+    ['BALANCED THE CLASS I ACCOUNT', 'Balanced the Class I account'],
+    ['BRIEFED THE PHASE I LEAD', 'Briefed the Phase I lead'],
   ]) {
     const draft = heldFor(title);
     assert.deepEqual([draft.held.map((h) => h.reason), draft.text.includes(`-${written}`)], [[], true], `${title}: ${draft.text}`);
     assert.ok(!reviewEdit(`-${written}.`, { sentences: [], facts: [], limit: 1000 }, configFor('jepes')).findings.some((f) => f.id === 'first'), `${written}: not taken for first person when it is edited`);
   }
-  for (const title of ['CLEARED THE BACKLOG AND THE CO SAID I MET THE DEADLINE', 'IMPROVED THE CLASS I TAUGHT', 'REWROTE THE COURSE I THEN RAN FOR 12 MARINES', 'UPDATED THE SECTION I PERSONALLY MANAGED']) {
+  for (const title of ['CLEARED THE BACKLOG AND THE CO SAID I MET THE DEADLINE', 'IMPROVED THE CLASS I TAUGHT', 'REWROTE THE COURSE I THEN RAN FOR 12 MARINES', 'UPDATED THE SECTION I PERSONALLY MANAGED',
+    'TRAINED THE SECTION I LEAD ON DTS', 'IMPROVED THE CLASS I TEACH', 'UPDATED THE COURSE I RUN', 'REORGANIZED THE PHASE I MANAGE', 'TRAINED THE SECTION I BELONG TO']) {
     assert.match(heldFor(title).held[0]?.reason ?? '', /^Still says “I” or “me”/, `${title}: the Marine speaking is still held`);
   }
   assert.equal(tidy('Built the tracker. Also trained the section on it.').text, 'Built the tracker; also trained the section on it.');
