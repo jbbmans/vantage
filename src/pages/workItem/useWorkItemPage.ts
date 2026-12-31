@@ -26,7 +26,7 @@ export function useAskedHere(id: string, me: string | undefined, wanted: boolean
   const [since] = useState(() => new Date(Date.now() - RECENTLY_CLOSED_DAYS * 86_400_000).toISOString());
   const leftOut = cut && (own.data?.comments ?? []).some((c) => isRequestKind(c.kind) && (c.state === 'open'
     ? c.addressee_id === me || c.author_id === me
-    : c.state === 'answered' && c.author_id === me && (c.closed_at ?? '') > since));
+    : c.state !== 'withdrawn' && c.state !== 'closed' && c.author_id === me && (c.closed_at ?? '') > since));
   const here = wanted && (listed || leftOut);
   if (here && seenOn !== id) setSeenOn(id);
   return here || seenOn === id;

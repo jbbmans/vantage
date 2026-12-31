@@ -804,6 +804,47 @@ test('the short view shows the note a document was handed over with, and a quest
   await context.close();
 });
 
+test('whoever asked for a review finds what came back on the document, with a hundred requests of their own still open', async ({ page, browser }) => {
+  const context = await browser.newContext();
+  const reviewer = await context.newPage();
+  await registerAs(reviewer, unique('reviewer'));
+  await joinUnit(page.request, reviewer.request);
+  const { user } = await (await reviewer.request.get('/api/me')).json();
+  const sent = async (by: Page, path: string, data: Record<string, unknown>) => {
+    const res = await by.request.post(`/api/work/items${path}`, { headers: H, data });
+    expect(res.ok(), `${path}: ${await res.text()}`).toBeTruthy();
+    return res.json();
+  };
+  // The open ones are listed first, so a hundred of them, the most the list holds, leave every answered one out.
+  const others = Array.from({ length: 100 }, (_, i) => ({ id: `synthetic-${i}`, kind: 'review_request', state: 'open', record_table: 'work_items', record_id: `synthetic-${i}` }));
+  await page.route('**/api/me/requests', (route) => route.fulfill({ json: { asked_of_you: [], you_asked: others } }));
+  const discussion = page.getByRole('heading', { name: 'Discussion', exact: true });
+  const reviewed = async (end: 'answer' | 'withdraw', by: Page, data: Record<string, unknown>) => {
+    const { id } = await sent(page, '', { unit_id: 'G8', title: 'Synthetic case to look over', reference: unique('LOOK-') });
+    const request = await sent(page, `/${id}/requests`, { kind: 'review_request', addressee_id: user.id, body: 'Check the award total, please.' });
+    await sent(by, `/${id}/requests/${request.id}/${end}`, data);
+    const read = page.waitForResponse((r) => r.url().includes(`/api/work/items/${id}/comments`));
+    // Every visit in this test is a short one, whatever the fixtures chose before it.
+    await page.evaluate(() => sessionStorage.removeItem('document-view-cleared'));
+    await page.goto(`/work/items/${id}`);
+    await expect(page.getByRole('heading', { level: 1, name: 'Synthetic case to look over' })).toBeVisible();
+    await expect(page.getByRole('switch', { name: /Extended view/ })).not.toBeChecked();
+    expect((await read).ok()).toBeTruthy();
+  };
+
+  await reviewed('answer', reviewer, { outcome: 'needs_changes', body: 'The total is from the wrong mod.' });
+  await expect(discussion).toBeVisible();
+  await expect(page.getByText('The total is from the wrong mod.')).toBeVisible();
+  await reviewed('answer', reviewer, { outcome: 'looks_right' });
+  await expect(discussion).toBeVisible();
+  await expect(page.getByText('Looks right', { exact: true })).toBeVisible();
+  // One they took back has nothing left to say, and the page stays short.
+  await reviewed('withdraw', page, {});
+  await expect(page.getByRole('button', { name: 'Show the history, diagnosis and discussion' })).toBeVisible();
+  await expect(discussion).toHaveCount(0);
+  await context.close();
+});
+
 /** A feeder reject held by whoever is signed in on the page, every step recorded, so what is left is for someone to check it. */
 async function readyToCheck(page: Page) {
   const made = await page.request.post('/api/work/items', { headers: H, data: { unit_id: 'G8', title: 'Synthetic reject to close', reference: unique('ASK-') } });
