@@ -65,7 +65,7 @@ export default function RecordImportDialog({ open, onOpenChange }: { open: boole
       ) : (
         <div className={cn('space-y-4', busy === 'plan' && 'opacity-70')} aria-busy={busy === 'plan'}>
           <div className="flex flex-wrap items-center gap-2 text-sm">
-            <Badge tone="accent">{withoutCardNumber(review.filename ?? '') || 'File'}</Badge><span className="text-ink-3">{SOURCE[review.source]}{review.exported?.exported_at ? ` · exported ${formatDate(review.exported.exported_at)}` : ''}{exporter ? ` by ${exporter}` : ''}</span>
+            <Badge tone="accent" className="min-w-0 max-w-full [overflow-wrap:anywhere]">{withoutCardNumber(review.filename ?? '') || 'File'}</Badge><span className="text-ink-3">{SOURCE[review.source]}{review.exported?.exported_at ? ` · exported ${formatDate(review.exported.exported_at)}` : ''}{exporter ? ` by ${exporter}` : ''}</span>
             <Button size="xs" variant="ghost" className="ml-auto" onClick={another}>Choose another file</Button>
           </div>
           {review.notes.length > 0 && <ul className="space-y-1 rounded-md border border-info/30 bg-info/5 p-3 text-xs text-ink-2">{review.notes.map((n) => <li key={n} className="flex gap-2"><Info className="mt-0.5 h-3.5 w-3.5 shrink-0 text-info" aria-hidden />{n}</li>)}</ul>}
@@ -133,7 +133,7 @@ export default function RecordImportDialog({ open, onOpenChange }: { open: boole
           {review.attachments.problems.length > 0 && (
             <section aria-labelledby="ri-files" className="rounded-md border border-warn/40 bg-warn/5 p-3 text-sm">
               <h3 id="ri-files" className="flex items-center gap-2 font-medium text-ink"><AlertTriangle className="h-4 w-4 text-warn" aria-hidden />{review.attachments.problems.length === 1 ? 'One file stays out' : `${review.attachments.problems.length} files stay out`}</h3>
-              <ScrollRegion label="Files that stay out, and why" axis="y" className="mt-1 max-h-32 overflow-y-auto"><ul className="list-disc space-y-0.5 pl-5 text-xs text-ink-2">{review.attachments.problems.slice(0, 50).map((p, i) => <li key={`${p.name}-${i}`}>{p.name}: {p.reason}</li>)}</ul></ScrollRegion>
+              <ScrollRegion label="Files that stay out, and why" axis="y" className="mt-1 max-h-32 overflow-y-auto"><ul className="list-disc space-y-0.5 pl-5 text-xs text-ink-2">{review.attachments.problems.slice(0, 50).map((p, i) => <li key={`${p.name}-${i}`} className="break-words">{p.name}: {p.reason}</li>)}</ul></ScrollRegion>
               {review.attachments.problems.length > 50 && <p className="mt-1 text-xs text-ink-3">…and {review.attachments.problems.length - 50} more</p>}
             </section>
           )}
@@ -167,8 +167,8 @@ function RowGroup({ table, rows, openRow, setOpenRow, choose, applyRow, restore,
                 <input type="checkbox" className="mt-1" checked={r.include} disabled={!r.toggle || disabled} onChange={(e) => choose(r.ref, { include: e.target.checked })} aria-label={`Import ${r.title || 'this row'}`} />
                 <div className="min-w-0 flex-1">
                   <p className="truncate font-medium text-ink">{r.title || <span className="text-ink-3">Untitled</span>}</p>
-                  <p className="text-xs text-ink-3">{[r.date, withoutCardNumber(r.source), r.as !== r.from ? `read as ${one(r.from)}` : '', r.placement === 'private' ? 'comes in private' : r.placement === 'own_unit' ? 'comes in under your own unit' : '', r.author ? `by ${r.author}` : ''].filter(Boolean).join(' · ')}</p>
-                  {r.reason && <p className={cn('mt-0.5 text-xs', r.outcome === 'problem' ? 'text-bad' : 'text-ink-2')}>{withoutCardNumber(r.reason)}</p>}
+                  <p className="break-words text-xs text-ink-3">{[r.date, withoutCardNumber(r.source), r.as !== r.from ? `read as ${one(r.from)}` : '', r.placement === 'private' ? 'comes in private' : r.placement === 'own_unit' ? 'comes in under your own unit' : '', r.author ? `by ${r.author}` : ''].filter(Boolean).join(' · ')}</p>
+                  {r.reason && <p className={cn('mt-0.5 break-words text-xs', r.outcome === 'problem' ? 'text-bad' : 'text-ink-2')}>{withoutCardNumber(r.reason)}</p>}
                   {r.deleted && unrestored[r.ref] && <p role="alert" className="mt-0.5 text-xs text-bad">{unrestored[r.ref]}</p>}
                   {r.duplicateOf && <p className="mt-0.5 text-xs text-ink-3">Yours: {r.duplicateOf.title}</p>}
                   {r.suggestion && r.as === 'activities' && (

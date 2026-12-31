@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs';
-import { test, expect, type Page, type Route } from '@playwright/test';
+import { test, expect, type Locator, type Page, type Route } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
 import { ensureSetup, confirmSudoIfAsked, holdAnswer, registerAs, unique } from './fixtures';
 import { writeWorkbook } from '../../server/lib/workbook.ts';
@@ -358,6 +358,35 @@ test('on a phone the import review fits and reads cleanly', async ({ page }) => 
   expect(await axe(page), 'the review on a phone').toEqual([]);
   await dialog.getByRole('button', { name: 'Cancel import' }).click();
   await expect(dialog).toBeHidden();
+});
+
+test('on a phone a long file name breaks on the review, on the entry it brought in and where a report cites that', async ({ page }) => {
+  await registerAs(page, unique('longname'));
+  await page.setViewportSize({ width: 390, height: 844 });
+  const name = `FY26_Q3_reconciliation_log_${'final_'.repeat(12)}v2.csv`;
+  const csv = 'Title,Date\nCounted the open documents,2026-05-04\n';
+  const fits = async (line: Locator, what: string) => {
+    await expect(line).toBeVisible();
+    expect(await line.evaluate((el) => el.scrollWidth - el.clientWidth), `${what} is cut off`).toBeLessThanOrEqual(1);
+    const box = (await line.boundingBox())!;
+    expect(box.x + box.width, `${what} runs past the screen`).toBeLessThanOrEqual(390);
+  };
+  await page.goto('/settings?tab=data&import=1');
+  const dialog = page.getByRole('dialog', { name: 'Import records' });
+  await dialog.getByLabel('Choose a file to import').setInputFiles({ name, mimeType: 'text/csv', buffer: Buffer.from(csv) });
+  await fits(dialog.getByText(name, { exact: true }).first(), 'the file on the review');
+  await dialog.getByRole('button', { name: 'Import 1 record' }).click();
+  await expect(dialog.getByRole('heading', { name: 'Imported.' })).toBeVisible();
+
+  const [entry] = await list(page, 'activities');
+  await page.goto(`/records/${entry.id}`);
+  await fits(page.getByText(new RegExp(`^Created .* from ${name}$`)), 'where the entry came from');
+  const draft = await (await page.request.post('/api/studio/reports', { headers: H, data: { title: 'Brought in', period_start: '2026-04-01', period_end: '2026-06-30' } })).json();
+  const cited = await page.request.post(`/api/studio/reports/${draft.id}/revisions`, { headers: H, data: { sections: [{ heading: 'Mission', body: 'Counted.', source_ids: [] }], sources: [{ table: 'activities', id: entry.id, version: entry.version }] } });
+  expect(cited.ok(), await cited.text()).toBeTruthy();
+  await page.goto(`/reports?open=${draft.id}`);
+  await page.getByRole('button', { name: 'Counted the open documents', exact: true }).click();
+  await fits(page.getByRole('dialog', { name: 'Counted the open documents' }).getByText(new RegExp(`^Updated .* from ${name}$`)), 'where the cited entry came from');
 });
 
 test('the files an import leaves out can be read to the end from the keyboard, and the list says how many more there are', async ({ page }) => {

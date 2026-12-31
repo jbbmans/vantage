@@ -31,7 +31,7 @@ export function Dialog({ open, onOpenChange, title, description, children, foote
           <header className="flex items-start justify-between gap-4 px-5 pb-2 pt-4">
             <div className="min-w-0">
               <DialogPrimitive.Title id={titleId} className="text-lg font-semibold tracking-[-0.015em] text-ink">{title}</DialogPrimitive.Title>
-              {description && <DialogPrimitive.Description className="mt-1 text-sm leading-relaxed text-ink-3">{description}</DialogPrimitive.Description>}
+              {description && <DialogPrimitive.Description className="mt-1 break-words text-sm leading-relaxed text-ink-3">{description}</DialogPrimitive.Description>}
             </div>
             <DialogPrimitive.Close className="-mr-1.5 -mt-0.5 rounded-lg p-1.5 text-ink-3 transition-colors hover:bg-surface-2 hover:text-ink" aria-label="Close"><X className="h-4 w-4" /></DialogPrimitive.Close>
           </header>

@@ -17,7 +17,7 @@ export function FileStep({ postable, unitId, setUnitId, fileInput, busy, pick, i
       )}
       {/* Back here with a file already read: the same file can be read again for whoever is now chosen, with no second trip to the folder. */}
       {source && !busy && (
-        <p className="text-sm text-ink-2">
+        <p className="break-words text-sm text-ink-2">
           <span className="font-medium text-ink">{source.filename}</span> is already here.{' '}
           <button type="button" className="link" onClick={again}>Read it again</button> for whoever is chosen above, or choose another file.
         </p>

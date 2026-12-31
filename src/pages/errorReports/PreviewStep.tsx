@@ -57,5 +57,5 @@ export function PreviewStep({ preview, asOf, busy, closed, toggleClosed }: Pick<
 }
 
 const Blocker = ({ children }: { children: React.ReactNode }) => (
-  <p className="flex items-start gap-2 rounded-md border border-bad/40 bg-bad/5 px-3 py-2 text-sm text-ink" role="alert"><AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-bad" aria-hidden />{children}</p>
+  <p className="flex items-start gap-2 rounded-md border border-bad/40 bg-bad/5 px-3 py-2 text-sm text-ink [overflow-wrap:anywhere]" role="alert"><AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-bad" aria-hidden />{children}</p>
 );

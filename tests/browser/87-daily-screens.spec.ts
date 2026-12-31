@@ -552,13 +552,16 @@ test('a sixty-character document number with no space in it wraps on a phone, on
 
   // An imported row keeps every cell as it came, and a short heading beside a long value keeps its words whole.
   const dialog = await openImport(page);
-  await page.getByLabel('Spreadsheet to import').setInputFiles(asFile('wide.csv', ['Document,Description,Due,Amount', `${tag}-1${reference},Synthetic wide row,2026-12-30,412.50`].join('\n')));
+  await page.getByLabel('Spreadsheet to import').setInputFiles(asFile(`wide_${reference}.csv`, ['Document,Description,Due,Amount', `${tag}-1${reference},Synthetic wide row,2026-12-30,412.50`].join('\n')));
   await dialog.getByRole('button', { name: 'Import 1 row' }).click();
   await expect(dialog.getByRole('heading', { name: 'Imported' })).toBeVisible();
   const found = await (await page.request.get(`/api/work/items?q=${tag}-1`)).json();
   await page.goto(`/work/items/${found.items[0].id}`);
   await page.getByText('Everything the source said').click();
-  const cells = page.getByRole('complementary', { name: 'About this work' }).locator('dl > div');
+  const aside = page.getByRole('complementary', { name: 'About this work' });
+  const from = aside.locator('p').filter({ hasText: 'The original file is kept unchanged.' });
+  await within(from, aside, 'the name of the file it came from');
+  const cells = aside.locator('dl > div');
   const cell = cells.filter({ hasText: reference });
   await within(cell.locator('dd'), cell, 'the number in what the source said');
   expect((await cell.locator('dt').boundingBox())!.height, 'the heading stays on one line').toBeLessThan(24);

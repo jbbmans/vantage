@@ -14,7 +14,7 @@ export function SheetStep({ inspection, source, layout, errorOf, sheet, headers,
   return (
       <div className="space-y-4">
         <ScanNotice source={source} />
-        {layout ? <p className="text-sm text-ink-2">Set up as the report of {day(layout.from.as_of)} ({layout.from.filename}) was. Change anything that differs.</p> : null}
+        {layout ? <p className="break-words text-sm text-ink-2">Set up as the report of {day(layout.from.as_of)} ({layout.from.filename}) was. Change anything that differs.</p> : null}
         {inspection.notes.length > 0 && (
           <ul className="space-y-1 rounded-md border border-line bg-surface-2 p-3 text-xs text-ink-2">
             {inspection.notes.map((n) => <li key={n} className="flex items-start gap-2"><AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-warn" aria-hidden />{n}</li>)}

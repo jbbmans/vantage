@@ -59,7 +59,7 @@ export function CaseAside({ procedure, progress, activeKey, c, setFocusStep, lif
 
       {extended && source && (
         <Panel title="Where this came from">
-          <p className="flex items-start gap-2.5 text-sm text-ink-2"><FileSpreadsheet className="mt-0.5 h-4 w-4 shrink-0 text-ink-3" aria-hidden /><span><span className="font-medium text-ink">{source.filename}</span>, row {item.source_row}. The original file is kept unchanged.</span></p>
+          <p className="flex items-start gap-2.5 text-sm text-ink-2"><FileSpreadsheet className="mt-0.5 h-4 w-4 shrink-0 text-ink-3" aria-hidden /><span className="min-w-0 break-words"><span className="font-medium text-ink">{source.filename}</span>, row {item.source_row}. The original file is kept unchanged.</span></p>
           {Object.keys(item.data || {}).length > 0 && (
             <details className="mt-3 rounded-xl ring-1 ring-inset ring-line">
               <summary className="cursor-pointer px-3 py-2 text-sm font-medium text-ink">Everything the source said</summary>

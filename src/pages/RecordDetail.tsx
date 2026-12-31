@@ -138,7 +138,7 @@ export default function RecordDetail() {
               ['Notes', a.notes ? <span className="whitespace-pre-wrap">{a.notes}</span> : null],
             ]} />
             {(a.evidence_links || []).length > 0 && <div className="mt-4"><p className="eyebrow mb-1.5">Evidence</p><ul className="space-y-1">{a.evidence_links.map((l, i) => <li key={i} className="text-sm">{l.url ? <a href={l.url} target="_blank" rel="noopener noreferrer" className="link inline-flex items-center gap-1">{l.label || l.url}<ExternalLink className="h-3 w-3" /></a> : <span className="text-ink-2">{l.label}</span>}</li>)}</ul></div>}
-            <p className="mt-4 text-2xs text-ink-3">Created {formatStamp(a.created_at)} · updated {formatStamp(a.updated_at)} · version {a.version}{importedWords(a.imported)}</p>
+            <p className="mt-4 break-words text-2xs text-ink-3">Created {formatStamp(a.created_at)} · updated {formatStamp(a.updated_at)} · version {a.version}{importedWords(a.imported)}</p>
           </Panel>
 
           {identity?.instance.aiEnabled && mine && (

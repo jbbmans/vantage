@@ -197,7 +197,7 @@ function Message({ message }: { message: api.ThreadMessage }) {
         {message.blocked_remote_images ? <span className="flex items-center gap-1"><ImageOff className="h-3 w-3" />Images from elsewhere were not loaded.</span> : null}
         {message.blocked_active_content ? <span className="flex items-center gap-1 text-warn"><ShieldAlert className="h-3 w-3" />Something that could run was removed.</span> : null}
         {attachments.map((a, i) => (
-          <span key={i} className="flex items-center gap-1"><Paperclip className="h-3 w-3" />{a.filename || 'Attachment'}</span>
+          <span key={i} className="flex min-w-0 items-center gap-1 [overflow-wrap:anywhere]"><Paperclip className="h-3 w-3 shrink-0" />{a.filename || 'Attachment'}</span>
         ))}
       </div>
     </li>
