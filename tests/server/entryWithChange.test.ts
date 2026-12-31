@@ -120,10 +120,12 @@ test('a database that takes no writes in somebody’s hour gets nobody the same 
     await app.setupOperator();
     const at = new Date(Math.floor(Date.now() / 3_600_000) * 3_600_000 + 60_000);
     const clock = localClock(zoneOf(app.ctx, null), at);
-    for (const name of ['firstinline', 'secondinline']) {
+    const reader = async (name: string) => {
       const { id } = await app.register(name, { email: `${name}@example.mil` });
       app.ctx.db.prepare('UPDATE users SET prefs = ? WHERE id = ?').run(JSON.stringify({ digest: { enabled: true, weekday: clock.weekday, hour: clock.hour } }), id);
-    }
+      return id;
+    };
+    for (const name of ['firstinline', 'secondinline']) await reader(name);
     const sentTo = () => app.ctx.mailer.outbox.filter((m) => m.kind === 'digest').map((m) => m.to).sort();
 
     // What says that a digest went cannot be written, so none goes.
@@ -139,6 +141,15 @@ test('a database that takes no writes in somebody’s hour gets nobody the same 
     await assert.rejects(runDigestTick(app.ctx, at), /synthetic write failure/);
     await runDigestTick(app.ctx, new Date(at.getTime() + 15 * 60_000));
     assert.deepEqual(sentTo(), ['firstinline@example.mil', 'secondinline@example.mil'], 'one each');
+    app.ctx.db.exec('DROP TRIGGER refuse_mail');
+
+    // The log would take a failure and not that it went: the mail is neither called failed nor sent again.
+    const third = await reader('thirdinline');
+    app.ctx.db.exec("CREATE TEMP TRIGGER refuse_sent BEFORE INSERT ON email_log WHEN NEW.status = 'sent' BEGIN SELECT RAISE(ABORT, 'synthetic write failure'); END");
+    await assert.rejects(runDigestTick(app.ctx, at), /synthetic write failure/);
+    await runDigestTick(app.ctx, new Date(at.getTime() + 15 * 60_000));
+    assert.deepEqual(sentTo(), ['firstinline@example.mil', 'secondinline@example.mil', 'thirdinline@example.mil'], 'one each');
+    assert.equal((app.ctx.db.prepare("SELECT COUNT(*) AS n FROM email_log WHERE user_id = ? AND status = 'failed'").get(third) as { n: number }).n, 0);
   } finally { await app.close(); }
 });
 

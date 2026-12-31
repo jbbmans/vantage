@@ -352,11 +352,9 @@ export function createMailer(config: AppConfig, db: Db, onRefused?: (refused: Ma
       if (filesRefused) { log(mail, 'failed', filesRefused); return { ok: false, permanent: true, error: filesRefused }; }
       // The provider gets the address the check read: the local part as written, the domain in its ASCII form.
       const outgoing = { ...mail, to: recipientAddress(mail.to) ?? mail.to };
+      let result: Awaited<ReturnType<typeof transport>>;
       try {
-        const result = await transport(outgoing);
-        if (result && result.queued) return result;
-        log(mail, 'sent');
-        return { ok: true };
+        result = await transport(outgoing);
       } catch (error) {
         const message = error instanceof Error ? error.message : String(error);
         log(mail, 'failed', message);
@@ -368,6 +366,10 @@ export function createMailer(config: AppConfig, db: Db, onRefused?: (refused: Ma
         const recipient = e.recipient ?? (permanent && e.command === 'RCPT TO');
         return { ok: false, error: message, permanent, recipient };
       }
+      if (result && result.queued) return result;
+      // It went, so nobody is told that it did not: a row refused once is tried again, and refused twice it throws.
+      try { log(mail, 'sent'); } catch { log(mail, 'sent'); }
+      return { ok: true };
     },
   };
 }
