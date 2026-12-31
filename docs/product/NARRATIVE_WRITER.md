@@ -202,7 +202,8 @@ the entries the figure comes from (`ledgerOf`). The studio shows the list beside
   end of a range of counts ("from 1200 to 300", "from 1200 to 1000 documents", "between 1200 and 300"). The hour of a
   time of day is not hours counted ("at 1600 hours", "0800 to 1600 hours"); "by 1200 hours" may be either, and is read
   as a figure. A number names a thing only on the line of the word before it, with no sentence ending between them:
-  after "Closed the lot." the "3" of "3 audits passed" is a figure, and "Bldg. 601" and "Dec. 11" are names.
+  after "Closed the lot." the "3" of "3 audits passed" is a figure, and "Bldg. 601" and "Dec. 11" are names. Both ends
+  of "22->3" are figures.
 - **It is supported** when an entry states it (its quantity, its dollars, its people, or a figure in its own words);
   when the writer wrote it in a sentence of its own, which names the entries it added up; when entries of one kind add
   up to it (the same unit, or the same kind of dollars: all of them, one area's, or one verb's); or when it is one of

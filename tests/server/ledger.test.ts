@@ -240,3 +240,16 @@ test('a number that opens a sentence or a line is a figure, whatever word came b
   // A name with its number still counts nothing, with the full stop of an abbreviation or without one.
   assert.deepEqual(said('See para. 3 and encl. 2 in Bldg. 601, Rm. 204, on Dec. 11 and June 14; MOS 3451, FY 26, line 14, page 3, step 2, # 7.'), []);
 });
+
+test('both ends of "22->3" are figures, and a hyphen alone still joins a word or a score', () => {
+  const read = (text: string) => figuresIn(text).map((f) => f.text);
+  // "22->3" is how the evaluation text prints "22\u21923".
+  assert.deepEqual(read('cut late vouchers from 22->3 a week'), ['22', '3']);
+  assert.deepEqual(read('the 14-day report, 22-3 on the range'), []);
+  // The whole way: an arrow typed in an entry, and its first figure changed by hand in the evaluation text.
+  const entry = { id: 'a', title: 'Trained 6 Marines on DTS', eval_area: 'Leadership', quantity: 6, unit_label: 'Marines', result: 'cut late vouchers from 22\u21923 a week', date: '2026-11-21' };
+  const w = composeNarrative([entry] as never, { limit: 1000, spellOut: false });
+  const lines = (text: string) => ledgerOf(text, w.facts, [...w.sentences, ...w.left]).lines.map((l) => `${l.text}: ${l.how}`);
+  assert.deepEqual(lines(w.text), ['6: entry', '22: entry', '3: entry']);
+  assert.deepEqual(lines(w.text.replace('22->3', '99->3')), ['6: entry', '99: none', '3: entry']);
+});
