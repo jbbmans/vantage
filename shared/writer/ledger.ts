@@ -1,6 +1,7 @@
 import type { CaseWork, Sentence } from './compose.ts';
 import { unitIdentity, type Fact } from './facts.ts';
 import { NAMED_BY_NUMBER } from './lexicon.ts';
+import { LEADING_MARKER } from './edited.ts';
 
 /**
  * The ledger of figures (docs/product/REDESIGN_PLAN.md, part 3): every figure a text states, each with the entries it
@@ -38,17 +39,28 @@ const ONES: Record<string, number> = { one: 1, two: 2, three: 3, four: 4, five: 
 const TEENS: Record<string, number> = { ten: 10, eleven: 11, twelve: 12, thirteen: 13, fourteen: 14, fifteen: 15, sixteen: 16, seventeen: 17, eighteen: 18, nineteen: 19 };
 const TENS: Record<string, number> = { twenty: 20, thirty: 30, forty: 40, fifty: 50, sixty: 60, seventy: 70, eighty: 80, ninety: 90 };
 // A number in words counts something only when a word follows it: "thirty ULOs", not "one-on-one" or "two-way".
+// From one hundred up a number in words is not read at all: "two hundred", "two hundred and five", "one thousand twenty".
+const LARGE = '(?:hundred|thousand|million|billion)';
+const LARGE_AFTER = new RegExp(`^\\s+${LARGE}\\b`, 'i');
+const LARGE_BEFORE = new RegExp(`\\b${LARGE}(?:\\s+and)?\\s+$`, 'i');
 const WORDS = new RegExp(`\\b(?:(${Object.keys(TENS).join('|')})(?:[- ](${Object.keys(ONES).join('|')}))?|(${Object.keys(ONES).slice(1).join('|')}|${Object.keys(TEENS).join('|')}))(?=\\s+[A-Za-z])`, 'gi');
 /** A number after one of these names something (a year, an MOS, a room, an order, a day of the month): it is not a count. */
 const NAMED = new RegExp(`(?:\\b(?:${NAMED_BY_NUMBER}|${MONTH})\\.?\\s*|#\\s*)$`, 'i');
 const DATE_AFTER = new RegExp(`^\\s*${MONTH}\\b`, 'i');
 const CLOCK = /^(?:[01]\d|2[0-3])[0-5]\d$/;
-const TIME_BEFORE = /(?:\b(?:at|by|from|until|till|before|after|between|through|thru)\s+|\b\d{1,2}:?\d{2}\s+(?:and|to)\s+)$/i;
+// The second time of a pair follows a first that is itself a time of day: "0800 to 1600", "08:30 and 1600", not "300 to 1200".
+const TIME_BEFORE = /(?:\b(?:at|by|from|until|till|before|after|between|through|thru)\s+|\b(?:[01]\d|2[0-3]):?[0-5]\d\s+(?:and|to)\s+)$/i;
+/** Words that end in "s" and are no plural noun, as the writer's own reading of an outcome has them (lexicon.ts). */
+const NOT_PLURAL = '(?:as|is|was|has|its|this|thus|plus|us|his|yes|does|unless|always|perhaps|whereas|besides|towards|afterwards|sometimes|status|bonus|focus|basis)';
+// A plural noun straight after a number is the thing it counts: "2000 rounds", "1200 documents".
+const COUNTED = new RegExp(`^\\s+(?!${NOT_PLURAL}\\b)[a-z]*[a-rt-z]s\\b`, 'i');
+// A range whose other end is no time of day is a range of counts: "from 1200 to 300".
+const TO_A_COUNT = /^\s+(?:to|and)\s+(?!(?:[01]\d|2[0-3]):?[0-5]\d\b)\d/i;
 
 const numberOf = (int: string, frac?: string) => Number(int.replace(/,/g, '') + (frac || ''));
 const half = (frac?: string) => 0.5 * 10 ** -(frac ? frac.length - 1 : 0);
 
-/** Every figure a text states: dollars, percentages and counts. Dates, years, times, codes and references are not figures. */
+/** Every figure a text states: dollars, percentages and counts. Dates, years, times, codes, references and list numbers are not figures. */
 export function figuresIn(text: string): Figure[] {
   const out: Figure[] = [];
   const taken: Array<[number, number]> = [];
@@ -66,16 +78,23 @@ export function figuresIn(text: string): Figure[] {
     const at = m.index;
     const end = at + m[0].length;
     if (taken.some(([a, b]) => at < b && end > a)) continue;
+    // The number of a list item ("1.", "2)", "(3)") opens its line and counts nothing; "14 ULOs reconciled" has no marker.
+    const line = text.lastIndexOf('\n', at - 1) + 1;
+    if (at < line + (LEADING_MARKER.exec(text.slice(line, end + 2))?.[0].length ?? 0)) continue;
     // A time or a code ("0800"), a year, a name ("MOS 3451", "FY 26", "Dec 11") or a day before its month ("11 DEC").
     if (m[1].length > 1 && m[1].startsWith('0')) continue;
-    if (!m[2] && /^(?:19|20)\d\d$/.test(m[1])) continue;
+    const after = text.slice(end, end + 32);
+    // A year or a time is skipped only where it counts nothing: "in 2026", not "2000 rounds".
+    const counts = COUNTED.test(after);
+    if (!m[2] && /^(?:19|20)\d\d$/.test(m[1]) && !counts) continue;
     const before = text.slice(Math.max(0, at - 24), at);
-    if (NAMED.test(before) || DATE_AFTER.test(text.slice(end, end + 12))) continue;
+    if (NAMED.test(before) || DATE_AFTER.test(after)) continue;
     // A time of day written as four digits: "by 1600", "0800 to 1600".
-    if (!m[2] && CLOCK.test(m[1]) && TIME_BEFORE.test(before)) continue;
+    if (!m[2] && CLOCK.test(m[1]) && TIME_BEFORE.test(before) && !counts && !TO_A_COUNT.test(after)) continue;
     out.push({ text: m[0], at, kind: 'count', value: numberOf(m[1], m[2]), slack: m[2] ? half(m[2]) : 0 });
   }
   for (const m of text.matchAll(WORDS)) {
+    if (LARGE_AFTER.test(text.slice(m.index + m[0].length, m.index + m[0].length + 12)) || LARGE_BEFORE.test(text.slice(Math.max(0, m.index - 16), m.index))) continue;
     const value = m[1] ? TENS[m[1].toLowerCase()] + (m[2] ? ONES[m[2].toLowerCase()] : 0) : (ONES[m[3].toLowerCase()] ?? TEENS[m[3].toLowerCase()]);
     out.push({ text: m[0], at: m.index, kind: 'count', value, slack: 0 });
   }

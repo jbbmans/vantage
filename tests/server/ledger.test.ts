@@ -80,3 +80,50 @@ test('a rounded figure is held to its own rounding, and entries of one kind may 
   assert.deepEqual([all.how, all.sources.sort(), all.of], ['total', ['a', 'b', 'c'], 'ULOs across 3 entries']);
   assert.deepEqual(ledger('Worked 63 ULOs across SABRS and DAI.').unsupported.map((l) => l.text), ['63']);
 });
+
+test('a list number is no figure, and a figure that opens a line without a marker stays one', () => {
+  const entries = [
+    { id: 'a', title: 'Reconciled 14 ULOs in DAI', eval_area: 'MOS / Mission Accomplishment', quantity: 14, unit_label: 'ULOs', result: 'cleared the aged backlog', date: '2026-11-20' },
+    { id: 'b', title: 'Trained 2 Marines on DTS', eval_area: 'Leadership', quantity: 2, unit_label: 'Marines', date: '2026-11-21' },
+    { id: 'c', title: 'Processed 9 MIPRs for the G-8', eval_area: 'MOS / Mission Accomplishment', quantity: 9, unit_label: 'MIPRs', date: '2026-11-23' },
+  ];
+  const w = composeNarrative(entries as never, { limit: 1000, spellOut: false });
+  const figures = w.sentences.flatMap((s) => figuresIn(s.text).map((f) => f.text));
+  assert.deepEqual([...figures].sort(), ['14', '2', '9']);
+  // The writer's own sentences with nothing changed but a number before each: "1. ", "1) " and "(1) ".
+  for (const mark of [(n: number) => `${n}. `, (n: number) => `${n}) `, (n: number) => `(${n}) `, (n: number) => `  ${n}.\t`]) {
+    const numbered = w.sentences.map((s, i) => `${mark(i + 1)}${s.text}`).join('\n');
+    const traced = ledgerOf(numbered, w.facts, [...w.sentences, ...w.left]);
+    assert.deepEqual(traced.lines.map((l) => l.text), figures, numbered);
+    assert.deepEqual(traced.unsupported, [], numbered);
+  }
+  assert.deepEqual(said('1. Reconciled 14 ULOs.\n2. Trained 2 Marines.\n10) Closed 3 audits.'), [['14', 'count', 14], ['2', 'count', 2], ['3', 'count', 3]]);
+  // No marker: the number counts what follows it, at the start of a line as anywhere else.
+  assert.deepEqual(said('14 ULOs reconciled in DAI.\n2 Marines trained.'), [['14', 'count', 14], ['2', 'count', 2]]);
+  assert.deepEqual(said('Closed every audit.\n3 audits passed.'), [['3', 'count', 3]]);
+});
+
+test('a number in words from one hundred up is left unchecked, whole', () => {
+  assert.deepEqual(said('Reconciled two hundred ULOs in SABRS.'), []);
+  assert.deepEqual(said('Obligated five thousand dollars and reconciled 200 ULOs.'), [['200', 'count', 200]]);
+  assert.deepEqual(said('Counted two hundred and five rifles, one thousand twenty rounds and twenty-five hundred targets.'), []);
+  // Under one hundred a number in words is still read.
+  assert.deepEqual(said('Trained twenty-five Marines and five hundred more by video.'), [['twenty-five', 'count', 25]]);
+  const record = composeNarrative([{ id: 'x', title: 'Reconciled 200 ULOs', eval_area: 'MOS / Mission Accomplishment', quantity: 200, unit_label: 'ULOs', date: '2026-11-20' }] as never, { limit: 1000, spellOut: false });
+  assert.deepEqual(ledgerOf('Reconciled two hundred ULOs in SABRS.', record.facts, [...record.sentences, ...record.left]).unsupported, []);
+});
+
+test('a count that could be a year or a time of day is checked when it counts something', () => {
+  const record = composeNarrative([{ id: 'x', title: 'Fired 1,800 rounds at the range', eval_area: 'MOS / Mission Accomplishment', quantity: 1800, unit_label: 'rounds', date: '2026-11-20' }] as never, { limit: 1000, spellOut: false });
+  const refused = (text: string) => ledgerOf(text, record.facts, [...record.sentences, ...record.left]).unsupported.map((l) => l.text);
+  assert.deepEqual(refused('Issued 2000 rounds at the range.'), ['2000']);
+  assert.deepEqual(refused('Issued 2050 rounds at the range.'), ['2050']);
+  assert.deepEqual(refused('Reduced the queue by 1200 documents.'), ['1200']);
+  assert.deepEqual(refused('Cut the backlog from 1200 to 300 vouchers.'), ['1200', '300']);
+  assert.deepEqual(refused('Cut the backlog from 300 to 1200 vouchers.'), ['300', '1200']);
+  assert.deepEqual(refused('Issued 2,000 rounds at the range.'), ['2,000']);
+  assert.deepEqual(refused('Issued 1800 rounds at the range.'), [], 'the record’s own count, typed without its comma');
+  // A year and a time of day name when, and stay out.
+  assert.deepEqual(said('In 2026 and through 2027, formed at 0730, secured by 1600 and stood duty from 1200 to 1600, then from 1200 until relieved.'), []);
+  assert.deepEqual(said('Since 2024 the section has closed every audit; the 2026 plan was approved by 1500.'), []);
+});

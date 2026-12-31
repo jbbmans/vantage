@@ -53,7 +53,8 @@ Written on 2026-12-15 against the redesign at the head of the close-out._
 - **AI drafting of alternatives is not offered.** Where a deployment turns AI on, whether it may draft evaluation text
   is still open; with AI off, the writer is whole. _Owner's decision (the plan's open question 2)._
 - **What the ledger does not check:** that the thing counted is the same thing (a typed "5 Marines" passes on an entry's
-  "5 courses", which is why the list shows the entry), numbers written in words from one hundred up, and a total of
+  "5 courses", which is why the list shows the entry), numbers written in words from one hundred up, a count that
+  could be a year, typed without a comma and with no plural noun straight after it ("reduced by 2000"), and a total of
   part of a group typed by hand, which is named so the author can confirm it. _By design._
 - **JEPES sets no length,** so the writer keeps the input to 1,000 characters. The order's per-attribute descriptors
   were not available as text, so the writer neither quotes nor paraphrases them. _By design._

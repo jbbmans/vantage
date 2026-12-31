@@ -195,7 +195,10 @@ returns the list as `entries` (`entriesOf` in `shared/writer/compose.ts`), in th
 the entries the figure comes from (`ledgerOf`). The studio shows the list beside the text.
 
 - **A figure** is a dollar amount, a percentage or a count, in digits or in words up to ninety-nine. Dates, years,
-  times of day, codes ("MOS 3451", "FY26", "S-4", a document number) and references are not figures.
+  times of day, codes ("MOS 3451", "FY26", "S-4", a document number) and references are not figures, and neither is
+  the number of a list item at the start of a line ("1.", "2)", "(3)"). A number that could be a year or a time of day
+  is a figure where it counts something: a plural noun follows it ("2000 rounds", "by 1200 documents"), or it is one
+  end of a range of counts ("from 1200 to 300").
 - **It is supported** when an entry states it (its quantity, its dollars, its people, or a figure in its own words);
   when the writer wrote it in a sentence of its own, which names the entries it added up; when entries of one kind add
   up to it (the same unit, or the same kind of dollars: all of them, one area's, or one verb's); or when it is one of
@@ -206,8 +209,10 @@ the entries the figure comes from (`ledgerOf`). The studio shows the list beside
   with each figure named) until the request carries the author's word that the figures are theirs (`own_figures=1`).
   The studio asks, naming them. The writer's own text is never refused: every figure in it is traced.
 - **What it does not check:** that the thing counted is the same thing (a typed "5 Marines" passes on an entry's
-  "5 courses", which is why the list shows the entry), numbers in words from one hundred up, and a total of part of a
-  group typed by hand, which is named so the author can confirm it.
+  "5 courses", which is why the list shows the entry), numbers in words from one hundred up ("two hundred", "two
+  hundred and five" are left alone, whole), a count that could be a year, typed without a comma and with no plural noun
+  straight after it ("reduced by 2000"), and a total of part of a group typed by hand, which is named so the author can
+  confirm it.
 - **Tests:** `tests/server/ledger.test.ts`, with 240 texts from seeded records in both formats and densities in which
   the writer states no figure the ledger cannot trace, and over 99 in 100 trace to the entries without the writer's
   own word for what it added up.
