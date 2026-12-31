@@ -109,6 +109,9 @@ test('a number in words from one hundred up is left unchecked, whole', () => {
   assert.deepEqual(said('Counted two hundred and five rifles, one thousand twenty rounds and twenty-five hundred targets.'), []);
   // Under one hundred a number in words is still read.
   assert.deepEqual(said('Trained twenty-five Marines and five hundred more by video.'), [['twenty-five', 'count', 25]]);
+  // A scale word after digits ends a figure in digits: the number in words after it is one of its own.
+  assert.deepEqual(said('Managed $3 million and twelve Marines.'), [['$3 million', 'money', 3_000_000], ['twelve', 'count', 12]]);
+  assert.deepEqual(said('Returned $1.5 million and trained thirty Marines; obligated $5 thousand and twelve MIPRs.').map((f) => f[0]), ['$1.5 million', 'thirty', '$5 thousand', 'twelve']);
   const record = composeNarrative([{ id: 'x', title: 'Reconciled 200 ULOs', eval_area: 'MOS / Mission Accomplishment', quantity: 200, unit_label: 'ULOs', date: '2026-11-20' }] as never, { limit: 1000, spellOut: false });
   assert.deepEqual(ledgerOf('Reconciled two hundred ULOs in SABRS.', record.facts, [...record.sentences, ...record.left]).unsupported, []);
 });

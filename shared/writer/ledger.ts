@@ -43,7 +43,8 @@ const TENS: Record<string, number> = { twenty: 20, thirty: 30, forty: 40, fifty:
 // From one hundred up a number in words is not read at all: "two hundred", "two hundred and five", "one thousand twenty".
 const LARGE = '(?:hundred|thousand|million|billion)';
 const LARGE_AFTER = new RegExp(`^\\s+${LARGE}\\b`, 'i');
-const LARGE_BEFORE = new RegExp(`\\b${LARGE}(?:\\s+and)?\\s+$`, 'i');
+// After digits the scale word ends a figure in digits ("$3 million and twelve Marines"): what follows is read.
+const LARGE_BEFORE = new RegExp(`(?<![\\d.]\\s?)\\b${LARGE}(?:\\s+and)?\\s+$`, 'i');
 const WORDS = new RegExp(`\\b(?:(${Object.keys(TENS).join('|')})(?:[- ](${Object.keys(ONES).join('|')}))?|(${Object.keys(ONES).slice(1).join('|')}|${Object.keys(TEENS).join('|')}))(?=\\s+[A-Za-z])`, 'gi');
 /** A number after one of these names something (a year, an MOS, a room, an order, a day of the month): it is not a count. */
 const NAMED = new RegExp(`(?:\\b(?:${NAMED_BY_NUMBER}|${MONTH})\\.?\\s*|#\\s*)$`, 'i');
@@ -95,7 +96,7 @@ export function figuresIn(text: string): Figure[] {
     out.push({ text: m[0], at, kind: 'count', value: numberOf(m[1], m[2]), slack: m[2] ? half(m[2]) : 0 });
   }
   for (const m of text.matchAll(WORDS)) {
-    if (LARGE_AFTER.test(text.slice(m.index + m[0].length, m.index + m[0].length + 12)) || LARGE_BEFORE.test(text.slice(Math.max(0, m.index - 16), m.index))) continue;
+    if (LARGE_AFTER.test(text.slice(m.index + m[0].length, m.index + m[0].length + 12)) || LARGE_BEFORE.test(text.slice(Math.max(0, m.index - 24), m.index))) continue;
     const value = m[1] ? TENS[m[1].toLowerCase()] + (m[2] ? ONES[m[2].toLowerCase()] : 0) : (ONES[m[3].toLowerCase()] ?? TEENS[m[3].toLowerCase()]);
     out.push({ text: m[0], at: m.index, kind: 'count', value, slack: 0 });
   }
