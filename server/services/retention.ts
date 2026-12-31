@@ -111,6 +111,9 @@ const named = (hold: LegalHold, found: unknown): OrgHold => {
   return { ...hold, subject_name: person ? `${person.rank ? `${person.rank} ` : ''}${person.name}` : null };
 };
 
+/** Whom a hold is on. One stored on a record type may still carry the person chosen before its form was changed. */
+const heldPerson = (hold: LegalHold) => (hold.scope === 'user' ? hold.subject_id : null);
+
 /**
  * The open holds that bind an organization, its own over one person with their rank and name, whether or not they have
  * left since. A platform-wide hold can cover somebody who serves elsewhere: it names only a member, since who else is
@@ -119,7 +122,7 @@ const named = (hold: LegalHold, found: unknown): OrgHold => {
 export function namedHolds(ctx: AppContext, orgId: string): OrgHold[] {
   const ours = ctx.db.prepare(`${NAME_OF} AND u.id ${HOLDABLE_IN}`);
   const member = ctx.db.prepare(`${NAME_OF} AND u.id ${MEMBER_OF}`);
-  return openHolds(ctx, orgId).map((h) => named(h, h.subject_id ? (h.org_id ? ours : member).get(h.subject_id, orgId) : null));
+  return openHolds(ctx, orgId).map((h) => { const who = heldPerson(h); return named(h, who ? (h.org_id ? ours : member).get(who, orgId) : null); });
 }
 
 /**
@@ -128,7 +131,7 @@ export function namedHolds(ctx: AppContext, orgId: string): OrgHold[] {
  */
 export function serviceHolds(ctx: AppContext): OrgHold[] {
   const anyone = ctx.db.prepare(NAME_OF);
-  return openHolds(ctx).filter((h) => !h.org_id).map((h) => named(h, h.subject_id ? anyone.get(h.subject_id) : null));
+  return openHolds(ctx).filter((h) => !h.org_id).map((h) => { const who = heldPerson(h); return named(h, who ? anyone.get(who) : null); });
 }
 
 /** The most people one search for a hold answers with. */
@@ -173,7 +176,7 @@ export function releaseHold(ctx: AppContext, orgId: string | null, id: string, a
   const hold = ctx.db.prepare('SELECT * FROM legal_holds WHERE id = ? AND released_at IS NULL AND org_id IS ?').get(id, orgId) as LegalHold | undefined;
   if (!hold) throw badRequest('No open hold with that id.');
   ctx.db.prepare('UPDATE legal_holds SET released_by = ?, released_at = ? WHERE id = ?').run(actorId, now(), id);
-  audit(ctx, { actor_id: actorId, action: 'legal_hold_released', category: orgId ? undefined : 'enterprise', entity: 'legal_holds', entity_id: id, subject_id: hold.subject_id, org_id: orgId, detail: hold.reason.slice(0, 200) });
+  audit(ctx, { actor_id: actorId, action: 'legal_hold_released', category: orgId ? undefined : 'enterprise', entity: 'legal_holds', entity_id: id, subject_id: heldPerson(hold), org_id: orgId, detail: hold.reason.slice(0, 200) });
 }
 
 export function runDisposition(ctx: AppContext, opts: { orgId: string; dryRun: boolean; actorId: string | null; at?: Date }): { lines: DispositionLine[]; blocked: string | null } {
