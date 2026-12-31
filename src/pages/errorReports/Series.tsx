@@ -174,7 +174,7 @@ export function Series({ unitId, typeId, overview, onBack, onFile, search, setQu
       <ul className="space-y-1 text-xs text-ink-3">{r.notes.map((n) => <li key={n}>{n}</li>)}</ul>
 
       {drill ? <DrillDialog ask={drill} q={{ ...q, snapshot: r.after.id, against: r.before?.id }} onClose={() => setDrill(null)} /> : null}
-      {withdrawing ? <WithdrawDialog report={withdrawing} code={r.type.code} onClose={() => setWithdrawing(null)} onDone={(id) => withdrawn.current(id)} /> : null}
+      {withdrawing ? <WithdrawDialog report={withdrawing} code={r.type.code} onClose={(id) => setWithdrawing((now) => (now?.id === id ? null : now))} onDone={(id) => withdrawn.current(id)} /> : null}
     </div>
   );
 }

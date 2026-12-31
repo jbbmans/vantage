@@ -1,6 +1,6 @@
 import { test, expect, type Page } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
-import { ensureSetup, confirmSudoIfAsked, instanceDay, joinUnit, loginAs, registerAs, unique, OPERATOR } from './fixtures';
+import { ensureSetup, confirmSudoIfAsked, holdAnswer, instanceDay, joinUnit, loginAs, registerAs, unique, OPERATOR } from './fixtures';
 
 /**
  * Financial error reports (ADR-0021). A leader files a ULO report from a CSV, says which column identifies an
@@ -299,11 +299,16 @@ test('an NCO of G8 files for a team beneath it, which they do not belong to, and
   await nco.getByRole('button', { name: `Withdraw the report of ${shown(day(1))}` }).click();
   const withdraw = nco.getByRole('dialog', { name: `Withdraw the report of ${shown(day(1))}?` });
   await withdraw.getByRole('textbox', { name: 'Why' }).fill('Filed for the wrong team');
+  // The unit's own list of reports is read again behind the series, and is the slower of the two here.
+  const listed = await holdAnswer(nco, /\/api\/error-reports\?unit_id=/, { method: 'GET' });
   await withdraw.getByRole('button', { name: 'Withdraw it' }).click();
   await toast(nco, `Withdrew the ULO report of ${shown(day(1))}.`);
   await expect(nco.getByText('Every ULO report filed for this unit was withdrawn, so nothing is compared. Each is kept, with why.')).toBeVisible();
   await expect(nco.getByText('Filed for the wrong team')).toBeVisible();
   await expect(nco.getByRole('button', { name: 'File a report' })).toBeVisible();
+  const list = nco.waitForResponse((r) => /\/api\/error-reports\?unit_id=/.test(r.url()));
+  listed();
+  await list;
   expect(await axe(nco), 'a series withdrawn in full').toEqual([]);
   await nco.setViewportSize({ width: 390, height: 844 });
   const region = nco.getByRole('region', { name: 'Every report filed' });
@@ -314,6 +319,16 @@ test('an NCO of G8 files for a team beneath it, which they do not belong to, and
   await nco.keyboard.press('ArrowRight');
   await expect.poll(() => region.evaluate((el) => el.scrollLeft)).toBeGreaterThan(0);
   await noSidewaysScroll(nco, 'a series withdrawn in full at 390px');
+  await nco.setViewportSize({ width: 1280, height: 800 });
+
+  // The next report filed brings the comparison back, and not the question about the one withdrawn before it.
+  const columns = await fileReport(nco, `ULO ${short} next.csv`, THIS_WEEK, day(0), 'File a report');
+  await columns.getByRole('button', { name: 'Preview' }).click();
+  await nco.getByRole('dialog', { name: 'Here is what will be filed' }).getByRole('button', { name: /^File \d+ rows$/ }).click();
+  await expect(nco.locator('main').getByText(`The report of ${shown(day(0))}`, { exact: true })).toBeAttached();
+  await expect(nco.getByRole('dialog', { name: /^Withdraw the report of / })).toHaveCount(0);
+  await done.getByRole('button', { name: 'Open the comparison' }).click();
+  await expect(nco.getByRole('heading', { level: 2, name: `The report of ${shown(day(0))}` })).toBeVisible();
   await context.close();
 });
 
