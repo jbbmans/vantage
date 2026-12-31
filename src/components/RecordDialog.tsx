@@ -37,7 +37,10 @@ export interface DraftOptions<T> {
   onChange?: () => void;
 }
 
-export default function RecordDialog<T extends Record<string, any>>({ store, open, onOpenChange, initial, title, noun, fields, size = 'md', validate, onSaved, actions, note, fromCurrent, formDraft }: {
+/** The form can be longer than its window, and what is said below it is said to somebody at its buttons. */
+const intoView = (el: HTMLElement | null) => el?.scrollIntoView({ block: 'nearest' });
+
+export default function RecordDialog<T extends Record<string, any>>({ store, open, onOpenChange, initial, title, noun, fields, size = 'md', validate, onSaved, actions, note, fromCurrent, formDraft, savedOnce }: {
   store: Store; open: boolean; onOpenChange: (o: boolean) => void; initial: T | null; title: string; noun: string; size?: 'sm' | 'md' | 'lg';
   fields: (draft: T, set: (k: keyof T & string, v: unknown) => void, errors: Record<string, string>) => React.ReactNode;
   /** What stops the save, in words, or with the fields it is about (a timeframe out of order marks its end date). */
@@ -49,11 +52,16 @@ export default function RecordDialog<T extends Record<string, any>>({ store, ope
   /** The newest copy of the record, after a conflict, as this form edits it (null columns as empty fields). It is given the server's row. */
   fromCurrent?: (current: never) => Partial<T>;
   formDraft?: DraftOptions<T>;
+  /**
+   * What is added cannot be taken away again, so every try of one opening is one request: changed after its answer was
+   * lost, it is not a second record, and the form says that the first is saved.
+   */
+  savedOnce?: boolean;
 }) {
-  const dialog = useRecordDialog({ store, open, onOpenChange, initial, noun, validate, onSaved, actions, formDraft });
+  const dialog = useRecordDialog({ store, open, onOpenChange, initial, noun, validate, onSaved, actions, formDraft, savedOnce });
   if (!dialog) return null;
   const {
-    toast, draft, setDraft, errors, setErrors, form, conflict, setConflict, saving, savedRef, resumed, lost, setLost, leaving, setLeaving, discarding, setDiscarding,
+    toast, draft, setDraft, errors, setErrors, form, conflict, setConflict, saving, savedRef, resumed, lost, setLost, once, leaving, setLeaving, discarding, setDiscarding,
     setBaseline, pending, drafting, dirty, close, saveDraft, discardDraft, save, startOver, leave,
   } = dialog;
   const set = (k: keyof T & string, v: unknown) => { setDraft((d) => (d ? { ...d, [k]: v } : d)); setErrors((e) => { if (!e[k]) return e; const n = { ...e }; delete n[k]; return n; }); };
@@ -100,6 +108,7 @@ export default function RecordDialog<T extends Record<string, any>>({ store, ope
         {drafting && resumed && !lost && <ResumedNote blocked={formDraft?.saved?.blocked} />}
         {lost && <LostDraft lost={lost} busy={busy} addLabel={`Add it as a new ${noun.toLowerCase()}`} onAddNew={() => { startOver(); save(); }} onSaveNew={() => { startOver(); saveDraft(); }} onLoadNewer={loadNewer} onKeepMine={keepMine} />}
         <form ref={form} className="space-y-3" onSubmit={(e) => { e.preventDefault(); save(); }}>{fields(draft, set, errors)}<button type="submit" className="hidden" aria-hidden /></form>
+        {once.said && <p ref={intoView} role="alert" className="mt-3 rounded-md border border-bad/30 bg-bad/5 px-3 py-2 text-sm text-bad">{once.said}</p>}
       </Dialog>
       <ConflictDialog conflict={conflict} onClose={() => setConflict(null)} onOverwrite={() => { const v = conflict.version; setConflict(null); save(v, pending.current); }} onReload={loadNewest} />
       <LeaveDialog open={leaving} resumed={resumed} noun={noun.toLowerCase()} saving={saving === 'draft'} existing={Boolean(draft.id)} canSave={drafting && !blocked} onStay={() => setLeaving(false)} onSave={saveDraft}

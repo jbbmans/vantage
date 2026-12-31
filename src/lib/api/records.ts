@@ -14,7 +14,9 @@ export const getRecord = <S extends Store>(store: S, id: string) => api.get<Reco
 /** A form sent from its saved draft names it, and the version its sender read, so its route removes it (ADR-0030). */
 export type DraftRef = { id: string; version: number };
 export const fromDraft = (d?: DraftRef | null) => (d ? `?draft=${encodeURIComponent(d.id)}&draft_version=${d.version}` : '');
-export const createRecord = <S extends Store>(store: S, data: unknown, draft?: DraftRef | null) => api.post<RecordRows[S]>(`/records/${store}${fromDraft(draft)}`, data);
+/** `name` is the one its form sends every try under, where the form keeps one (ADR-0026); otherwise the same words sent again are known for it. */
+export const createRecord = <S extends Store>(store: S, data: unknown, draft?: DraftRef | null, name?: string) =>
+  request<RecordRows[S]>('POST', `/records/${store}${fromDraft(draft)}`, data ?? {}, name ? { headers: { 'idempotency-key': name } } : {});
 /** An entry that waited on this device. Sent in the background, it never keeps an idle session alive. */
 export const sendQueuedActivity = (data: unknown, background: boolean) => request<RecordRows['activities']>('POST', '/records/activities', data, background ? { headers: { 'x-vantage-background': '1' } } : {});
 export const updateRecord = <S extends Store>(store: S, id: string, patch: unknown) => api.put<RecordRows[S]>(`/records/${store}/${encodeURIComponent(id)}`, patch);

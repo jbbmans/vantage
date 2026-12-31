@@ -5,6 +5,7 @@ import { captureTimer } from '@/lib/telemetry';
 import { useRefusal } from '@/components/ui/primitives';
 import { useToast } from '@/components/ui/toast';
 import { usePending } from '@/lib/useAct';
+import { newKey } from '@/lib/newKey';
 import * as api from '@/lib/api';
 import { errorText, type DraftRef, type Store } from '@/lib/api';
 import { invalidateDomains, invalidateRecords, keys, useCreateRecord, useUpdateRecord } from '@/lib/queries';
@@ -14,11 +15,32 @@ import type { DraftOptions, SaveAction } from '@/components/RecordDialog';
 /** A form's values as a draft keeps them: everything but the record's own id and version. */
 const payloadOf = (d: Record<string, unknown>) => Object.fromEntries(Object.entries(d).filter(([k, v]) => k !== 'id' && k !== 'version' && v !== undefined));
 
+/** What is added cannot be taken away again (RecordDialog's `savedOnce`): every try of one opening goes under one name. */
+function useOneRequest(on: boolean | undefined, store: Store) {
+  const qc = useQueryClient();
+  const name = useRef('');
+  const [said, setSaid] = useState<string | null>(null);
+  return {
+    said,
+    opened: () => { name.current = newKey(); setSaid(null); },
+    sending: () => setSaid(null),
+    name: () => (on ? name.current : undefined),
+    /** An earlier try was saved, or saved and removed since: the list shows which, and the next press is a request of its own. */
+    savedBefore: (err: unknown) => {
+      if (!on || !(err instanceof api.ApiError) || err.status !== 409) return false;
+      name.current = newKey();
+      invalidateRecords(qc, store);
+      setSaid(errorText(err));
+      return true;
+    },
+  };
+}
+
 export function useRecordDialog<T extends Record<string, unknown> & { id?: string; unit_id?: string | null }>({
-  store, open, onOpenChange, initial, noun, validate, onSaved, actions, formDraft,
+  store, open, onOpenChange, initial, noun, validate, onSaved, actions, formDraft, savedOnce,
 }: {
   store: Store; open: boolean; onOpenChange: (o: boolean) => void; initial: T | null; noun: string;
-  validate?: SaveAction<T>['check']; onSaved?: (saved: unknown) => void; actions?: Array<SaveAction<T>>; formDraft?: DraftOptions<T>;
+  validate?: SaveAction<T>['check']; onSaved?: (saved: unknown) => void; actions?: Array<SaveAction<T>>; formDraft?: DraftOptions<T>; savedOnce?: boolean;
 }) {
   const toast = useToast();
   const navigate = useNavigate();
@@ -32,6 +54,7 @@ export function useRecordDialog<T extends Record<string, unknown> & { id?: strin
   const refuse = useRefusal(form, toast.error);
   const refused = (message: string, fieldErrors: Record<string, string> | null | undefined) => { setErrors(fieldErrors || {}); refuse(message); };
   const [conflict, setConflict] = useState<any>(null);
+  const once = useOneRequest(savedOnce, store);
   const [saving, setSaving] = useState<string | null>(null);
   // The saved draft this form came from, and the version of it last read: kept beside the form, never in it, so a record
   // conflict can never mistake it for the record's own id.
@@ -50,7 +73,7 @@ export function useRecordDialog<T extends Record<string, unknown> & { id?: strin
   useEffect(() => {
     // Closed, the form holds no saved draft: one discarded late finds nothing of its own here.
     if (!open) { savedRef.current = null; return; }
-    setDraft(initial); setErrors({}); setConflict(null); setLost(null); setLeaving(false);
+    setDraft(initial); setErrors({}); setConflict(null); setLost(null); setLeaving(false); once.opened();
     setBaseline(JSON.stringify(initial));
     // Seeded once per opening: a page reading its lists again never puts the form back to what was saved.
     const saved = formDraft?.saved;
@@ -137,7 +160,7 @@ export function useRecordDialog<T extends Record<string, unknown> & { id?: strin
       else refused(problem.message, problem.fieldErrors);
       return;
     }
-    setSaving(action?.label ?? 'save');
+    setSaving(action?.label ?? 'save'); once.sending();
     pending.current = action;
     // A form opened from a saved draft is sent with it, so the draft is removed as the record is made, or neither happens.
     const fromSaved = !draft.id && drafting ? savedRef.current : null;
@@ -148,8 +171,8 @@ export function useRecordDialog<T extends Record<string, unknown> & { id?: strin
       if (fromSaved && formDraft?.subjectId && savedUnit.current) body.unit_id = savedUnit.current;
       let saved = draft.id
         ? await update.mutateAsync({ id: draft.id, patch: { ...body, version: versionOverride ?? draft.version } })
-        : fromSaved
-          ? await api.createRecord(store, body, fromSaved).then((r) => { invalidateRecords(qc, store); return r; })
+        : fromSaved || savedOnce
+          ? await api.createRecord(store, body, fromSaved, once.name()).then((r) => { invalidateRecords(qc, store); return r; })
           : await create.mutateAsync(body);
       if (fromSaved) { savedRef.current = null; draftsChanged(fromSaved.id); formDraft?.onChange?.(); }
       if (action?.then) {
@@ -170,6 +193,7 @@ export function useRecordDialog<T extends Record<string, unknown> & { id?: strin
     } catch (err: any) {
       const l = fromSaved ? lostFrom(err) : null;
       if (l) setLost(l);
+      else if (!draft.id && once.savedBefore(err)) return;
       else if (err?.status === 409 && err?.code === 'stale' && err?.extra?.current) setConflict(err.extra.current);
       else {
         capture.current?.abandoned('save_failed');
@@ -183,7 +207,7 @@ export function useRecordDialog<T extends Record<string, unknown> & { id?: strin
   const leave = () => { capture.current?.abandoned('typed_then_left'); capture.current = null; close(); };
 
   return {
-    toast, draft, setDraft, errors, setErrors, form, conflict, setConflict, saving, savedRef, resumed, lost, setLost, leaving, setLeaving, discarding, setDiscarding,
+    toast, draft, setDraft, errors, setErrors, form, conflict, setConflict, saving, savedRef, resumed, lost, setLost, once, leaving, setLeaving, discarding, setDiscarding,
     setBaseline, pending, drafting, dirty, close, saveDraft, discardDraft, save, startOver, leave,
   };
 }

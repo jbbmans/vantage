@@ -217,6 +217,30 @@ test('a counselor drafts, shares, finalizes and amends a counseling; its Marine 
   await lead.context.close();
 });
 
+test('a counseling finalized with its answer lost, then changed and finalized again, is said to be saved already', async ({ page, browser }) => {
+  const lead = await leader(browser);
+  const id = await marine(page, lead.page);
+  await lead.page.goto(`/team/${id}?tab=counseling`);
+  await lead.page.route('**/api/records/counselings', async (route) => { await route.fetch(); await route.abort('connectionreset'); }, { times: 1 });
+  await lead.page.getByRole('button', { name: 'New counseling' }).first().click();
+  const form = lead.page.getByRole('dialog', { name: /New counseling for Marine/ });
+  const finalize = form.getByRole('button', { name: 'Finalize' });
+  await form.getByLabel('Summary').fill('Went over the open obligations.');
+  await finalize.click();
+  await expect(lead.page.getByRole('alert').filter({ hasText: 'Cannot reach the Vantage server.' })).toBeVisible();
+  await form.getByLabel('Summary').fill('Went over the open obligations and the travel claims.');
+  await finalize.click();
+  await expect(form.getByRole('alert')).toContainText('The first try was saved and is in the list.');
+  const list = lead.page.locator('article').filter({ hasText: 'Went over the open obligations' });
+  await expect(list, 'the list behind the form holds it').toHaveCount(1);
+  await expect(list).toContainText('Went over the open obligations.');
+  // Somebody who does mean a second one presses once more.
+  await finalize.click();
+  await toast(lead.page, 'Finalized. The Marine is asked to acknowledge it.');
+  await expect(list).toHaveCount(2);
+  await lead.context.close();
+});
+
 test('an amendment asks before its words are lost, and an untouched one closes at once', async ({ page, browser }) => {
   test.setTimeout(90_000);
   const lead = await leader(browser);
