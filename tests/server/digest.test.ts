@@ -1,9 +1,10 @@
 import { test, after, before } from 'node:test';
 import assert from 'node:assert/strict';
-import { startApp, type TestApp, today } from './helpers.ts';
+import { startApp, enroll, type TestApp, today } from './helpers.ts';
 import { runDigestTick, localClock } from '../../server/services/digest.ts';
 import { upsertMaradmins } from '../../server/services/maradmins.ts';
 import { zonedDay } from '../../server/lib/clock.ts';
+import { setOrgModules } from '../../server/services/modules.ts';
 
 let app: TestApp;
 let op: { token: string; id: string; unitId: string };
@@ -59,6 +60,32 @@ test('a goal closing soon says where it stands, a number to bring down among the
     `Turnover binder closes ${in5} (not done yet)`,
     `Recover expired funds closes ${in5} ($500 of $250.0K)`,
   ]) assert.ok(text.includes(line), `${line}\n---\n${text}`);
+});
+
+test('a module the reader’s Unit Instance leaves out is not in their digest, and one with no Unit Instance follows the service', async () => {
+  const in5 = zonedDay(app.ctx.config.timezone, 5);
+  const [marine, alone] = [await app.register('counseled'), await app.register('nounit')];
+  await enroll(app, op.token, 'G8', marine.id);
+  for (const { token } of [op, alone]) {
+    const goal = await app.call('POST', '/api/records/goals', { token, body: { title: 'Clear the list', status: 'active', visibility: 'private', period_start: today(), period_end: in5, direction: 'completion', target_value: 1 } });
+    assert.equal(goal.status, 201, JSON.stringify(goal.body));
+  }
+  const told = await app.call('POST', '/api/records/counselings', { token: op.token, body: { user_id: marine.id, type: 'quarterly', date: today(), summary: 'Went over the quarter.', follow_up_date: in5, visibility: 'unit', unit_id: 'G8' } });
+  assert.equal(told.status, 201, JSON.stringify(told.body));
+  app.ctx.db.prepare("UPDATE counselings SET stage = 'final' WHERE id = ?").run(told.body.id);
+  const listed = async (token: string) => {
+    const { text } = (await app.call('GET', '/api/me/digest/preview', { token })).body as { text: string };
+    return ['Goals closing soon', 'Counseling follow-ups'].filter((h) => text.toLowerCase().includes(h.toLowerCase()));
+  };
+  try {
+    assert.deepEqual(await listed(op.token), ['Goals closing soon', 'Counseling follow-ups']);
+    setOrgModules(app.ctx, op, 'G8', { goals: false });
+    assert.deepEqual(await listed(op.token), ['Counseling follow-ups']);
+    setOrgModules(app.ctx, op, 'G8', { goals: true, counseling: false });
+    app.ctx.runtime.modulesOff = ['goals'];
+    assert.deepEqual(await listed(op.token), ['Goals closing soon'], 'the Unit Instance’s own choice comes before the service’s');
+    assert.deepEqual(await listed(alone.token), []);
+  } finally { app.ctx.runtime.modulesOff = []; setOrgModules(app.ctx, op, 'G8', {}); }
 });
 
 test('the week ends on the reader’s own today, in the preview, the one they send themselves and the weekly run alike', async (t) => {

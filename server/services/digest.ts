@@ -11,8 +11,10 @@ import { hasOutcome } from '../../shared/outcome.ts';
 import { now } from '../lib/ids.ts';
 import { zoneOf } from '../lib/zone.ts';
 import { periodClause } from './timeframes.ts';
-import { scopeFor } from '../authz/scope.ts';
+import { orgOfUnit, scopeFor } from '../authz/scope.ts';
 import { waitingOnYou } from './comments.ts';
+import { orgModules } from './modules.ts';
+import { modulesOffFor } from '../../shared/modules.ts';
 import { unreadCount } from './notifications.ts';
 import { maradminDigest } from './maradmins.ts';
 
@@ -74,6 +76,10 @@ export function composeDigest(ctx: AppContext, user: DigestUser, at = new Date()
   const scope = scopeFor(ctx, { id: user.id });
   const waiting = waitingOnYou(ctx, user, scope);
   const unread = unreadCount(ctx, user, scope);
+  // What the reader's own Unit Instance leaves out, as the menu and Today read it: the digest reminds nobody of a page
+  // that says it is not offered (ADR-0079).
+  const homeOrg = scope.primaryUnitId ? orgOfUnit(ctx, scope.primaryUnitId) : null;
+  const off = modulesOffFor(homeOrg ? orgModules(ctx, homeOrg) : null, ctx.runtime.modulesOff);
 
   const sections: Array<{ heading: string; lines: string[] }> = [];
   if (waiting.count || unread) {
@@ -89,8 +95,8 @@ export function composeDigest(ctx: AppContext, user: DigestUser, at = new Date()
     ...acts.slice(0, 3).map((a) => a.title),
   ] });
   if (overdue.length || dueSoon.length) sections.push({ heading: 'Tasks', lines: [...overdue.map((t) => `Overdue: ${t.title} (due ${t.due_date})`), ...dueSoon.map((t) => `Due ${t.due_date}: ${t.title}`)] });
-  if (goals.length) sections.push({ heading: 'Goals closing soon', lines: goals.map((g) => `${g.title} closes ${g.period_end}${standing(g)}`) });
-  if (followUps.length) sections.push({ heading: 'Counseling follow-ups', lines: followUps.map((f) => `${f.first_name} ${f.last_name} on ${f.follow_up_date}`) });
+  if (goals.length && !off.includes('goals')) sections.push({ heading: 'Goals closing soon', lines: goals.map((g) => `${g.title} closes ${g.period_end}${standing(g)}`) });
+  if (followUps.length && !off.includes('counseling')) sections.push({ heading: 'Counseling follow-ups', lines: followUps.map((f) => `${f.first_name} ${f.last_name} on ${f.follow_up_date}`) });
   if (maradmins.dates.length) sections.push({ heading: 'Dates in MARADMINs you saved', lines: maradmins.dates });
   if (maradmins.named.length) sections.push({ heading: 'MARADMINs that name you', lines: maradmins.named });
   if (maradmins.rest.length) sections.push({ heading: maradmins.named.length ? 'Other new MARADMINs' : 'New MARADMINs', lines: maradmins.rest });

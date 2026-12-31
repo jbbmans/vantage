@@ -34,6 +34,8 @@ steps, returned duty, goals closing, readiness fields, drafts not finished; the 
 them). Its pages, opened by address, say it is not offered and that nothing in it was deleted (`ModuleGate`), and load
 none of its code. The one exception is an address that names a record, as search, a notice, the Drafts page or a shared
 link gives it: that record, thread or saved form opens over the same card, and only its code is loaded.
+(Amended 2026-12-31: the weekly digest, the one reminder made on the server, leaves out goals closing soon and
+counseling follow-ups in the same way.)
 
 **What a switch is not.** It is not access control, and it deletes nothing. The server answers a module's reads and
 writes as before, for whoever its permissions allow: a Marine's awards and counselings stay on the record, in the
