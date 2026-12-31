@@ -34,7 +34,7 @@ import { rowsToCsv, ACTIVITY_CSV_COLUMNS, activityToCsvRow } from '../../shared/
 import { hydrate } from '../services/records.ts';
 import { periodClause } from '../services/timeframes.ts';
 import { runAiWorkflow, aiStatus, AiError, assertAiInputStillAllowed } from '../services/ai.ts';
-import { listMaradmins, maradminDetail, syncMaradmins, maradminSyncState } from '../services/maradmins.ts';
+import { listMaradmins, maradminDetail, readKeptAgain, syncMaradmins, maradminSyncState } from '../services/maradmins.ts';
 import { audit, auditListedRecords } from '../services/audit.ts';
 import { notifyStaff, recordLink } from '../services/notifications.ts';
 import { now } from '../lib/ids.ts';
@@ -448,6 +448,8 @@ miscRouter.get('/maradmins', wrap(async (req, res) => {
     if (!cached || req.query.wait === '1') { try { await syncMaradmins(ctx); } catch (e) { syncError = (e as Error).message; } }
     else syncMaradmins(ctx).catch((e: Error) => console.warn('MARADMIN feed refresh failed; the saved list is shown:', e.message));
   }
+  // The list is served from what is kept, with the feed on or off: what is kept is read by today's rules first.
+  readKeptAgain(ctx);
   const rows = listMaradmins(ctx, req.user);
   res.json({ rows, sync: { ...maradminSyncState(ctx), error: syncError } } satisfies MaradminList);
 }));

@@ -1,8 +1,9 @@
 import { test, after, before } from 'node:test';
 import assert from 'node:assert/strict';
 import { startApp, type TestApp } from './helpers.ts';
-import { fillMessageText, readMaradminFeed, upsertMaradmins, type MaradminRecord } from '../../server/services/maradmins.ts';
+import { fillMessageText, readMaradminFeed, upsertMaradmins, READING_EDITION, type MaradminRecord } from '../../server/services/maradmins.ts';
 import { composeDigest } from '../../server/services/digest.ts';
+import { notify } from '../../server/services/notifications.ts';
 
 // Messages written for these tests in the form MARADMINs take; every office, number and address in them is invented.
 const message = (number: string, subject: string, remarks: string) =>
@@ -47,7 +48,7 @@ test('a message a later one cancels is marked with what cancelled it, and whoeve
   assert.equal(stored('300/26')?.cancelled_by, null);
   assert.equal(stored('026/26'), undefined, 'the notice is not a message');
   upsertMaradmins(app.ctx, records, notices);
-  const told = app.ctx.db.prepare("SELECT title, message FROM notifications WHERE user_id = ? AND dedupe_key = 'maradmin-cancelled:128/25'").all(op.id) as Array<{ title: string; message: string }>;
+  const told = app.ctx.db.prepare('SELECT title, message FROM notifications WHERE user_id = ? AND dedupe_key = ?').all(op.id, `maradmin-cancelled:128/25:${READING_EDITION}`) as Array<{ title: string; message: string }>;
   assert.deepEqual(told, [{ title: 'MARADMIN 128/25, which you saved, is cancelled', message: 'Cancelled by MARADMIN 612/26.' }]);
 });
 
@@ -251,6 +252,60 @@ test('a cancelled mark the rules no longer support is withdrawn when messages ar
   assert.equal(stored('731/25')?.cancelled_at, null);
   assert.equal(stored('732/25')?.cancelled_by, 'MARADMIN 730/26', 'the one it does cancel stays marked');
   assert.equal(stored('733/25')?.cancelled_by, 'cancellation notice 031/26', 'a notice’s mark is no reading of a kept message, and stays');
-  const told = app.ctx.db.prepare("SELECT title, message FROM notifications WHERE user_id = ? AND dedupe_key = 'maradmin-standing:731/25'").all(op.id) as Array<{ title: string; message: string }>;
-  assert.deepEqual(told, [{ title: 'MARADMIN 731/25, which you saved, is not cancelled', message: 'Vantage had read MARADMIN 730/26 as cancelling it. It does not: the message stands.' }]);
+  const told = app.ctx.db.prepare('SELECT title, message FROM notifications WHERE user_id = ? AND dedupe_key = ?').all(op.id, `maradmin-standing:731/25:${READING_EDITION}`) as Array<{ title: string; message: string }>;
+  assert.deepEqual(told, [{ title: 'MARADMIN 731/25, which you saved, is no longer marked cancelled', message: 'Vantage had read MARADMIN 730/26 as cancelling it, and no longer reads it so.' }]);
+});
+
+test('a withdrawn mark stays where another kept message cancels the same message, and a cancellation after a withdrawal is told', async () => {
+  upsertMaradmins(app.ctx, [
+    held('750/26', 'EXAMPLE POLICY TWO', '1. Purpose. Per MARADMIN 751/25, MARADMIN 752/25 is hereby cancelled.'),
+    held('755/26', 'EXAMPLE POLICY THREE', '1. Purpose. Per MARADMIN 753/25, MARADMIN 752/25 is hereby cancelled.'),
+    held('760/26', 'EXAMPLE POLICY FOUR', '1. Purpose. This MARADMIN cancels MARADMIN 751/25.'),
+    titleOnly('751/25', 'GUIDANCE TWO MESSAGES NAME'), titleOnly('752/25', 'OLD GUIDANCE TWO'), titleOnly('753/25', 'GUIDANCE ONLY CITED'),
+  ]);
+  // As an earlier edition left them: each cited message marked by the message that only cited it, and its saver told so.
+  const falsely = app.ctx.db.prepare("UPDATE maradmins SET cancelled_by = ?, cancelled_at = '2026-12-01T00:00:00.000Z' WHERE number = ?");
+  falsely.run('MARADMIN 750/26', '751/25');
+  falsely.run('MARADMIN 755/26', '753/25');
+  for (const n of ['751-25', '753-25']) assert.equal((await app.call('PUT', `/api/maradmins/maradmin-${n}/state`, { token: op.token, body: { saved: true } })).status, 200);
+  for (const [n, by] of [['751/25', '750/26'], ['753/25', '755/26']]) {
+    notify(app.ctx, op.id, { kind: 'maradmin', title: `MARADMIN ${n}, which you saved, is cancelled`, message: `Cancelled by MARADMIN ${by}.`, dedupeKey: `maradmin-cancelled:${n}` });
+  }
+  app.ctx.db.prepare("DELETE FROM meta WHERE key = 'maradmin_reading'").run();
+  const told = () => (app.ctx.db.prepare("SELECT title, message FROM notifications WHERE user_id = ? AND kind = 'maradmin'").all(op.id) as Array<{ title: string; message: string }>)
+    .filter((r) => /75[13]\/25, which you saved/.test(r.title)).map((r) => `${r.title}. ${r.message}`).sort();
+
+  upsertMaradmins(app.ctx, [titleOnly('711/26', 'UNRELATED MESSAGE TWO')]);
+  assert.equal(stored('751/25')?.cancelled_by, 'MARADMIN 760/26', 'still cancelled, now by the message that does cancel it');
+  assert.equal(stored('753/25')?.cancelled_by, null);
+  assert.deepEqual(told(), [
+    'MARADMIN 751/25, which you saved, is cancelled. Cancelled by MARADMIN 750/26.',
+    'MARADMIN 753/25, which you saved, is cancelled. Cancelled by MARADMIN 755/26.',
+    'MARADMIN 753/25, which you saved, is no longer marked cancelled. Vantage had read MARADMIN 755/26 as cancelling it, and no longer reads it so.',
+  ], 'nobody is told that a message stands while another message cancels it');
+
+  // A message that does cancel it arrives later: what was said before does not stand in the way of saying this.
+  upsertMaradmins(app.ctx, [held('770/27', 'EXAMPLE POLICY FIVE', '1. Purpose. This MARADMIN cancels MARADMIN 753/25.')]);
+  assert.equal(stored('753/25')?.cancelled_by, 'MARADMIN 770/27');
+  assert.ok(told().includes('MARADMIN 753/25, which you saved, is cancelled. Cancelled by MARADMIN 770/27.'), told().join(' | '));
+});
+
+test('a notice that cancels several messages is a notice and no message, though its title is plural and its description one line', () => {
+  const { records, notices } = readMaradminFeed(`<rss><channel>${item({ title: 'CANCELLATION OF MARADMINS 431/25 AND 432/25', link: 'https://www.marines.mil/m/c45', description: 'MARADMIN 045/27' })}</channel></rss>`);
+  assert.deepEqual(records, []);
+  assert.deepEqual(notices.map((n) => [n.number, n.cancels]), [['045/27', ['431/25', '432/25']]]);
+});
+
+test('kept messages are read again when the rules change though no feed is read: the list is served from what is kept', async () => {
+  upsertMaradmins(app.ctx, [
+    held('780/26', 'EXAMPLE POLICY SIX', '1. Purpose. Per MARADMIN 781/25, MARADMIN 782/25 is hereby cancelled.'),
+    titleOnly('781/25', 'GUIDANCE CITED ONCE'), titleOnly('782/25', 'OLD GUIDANCE THREE'),
+  ]);
+  app.ctx.db.prepare("UPDATE maradmins SET cancelled_by = 'MARADMIN 780/26', cancelled_at = '2026-12-01T00:00:00.000Z' WHERE number = '781/25'").run();
+  app.ctx.db.prepare("DELETE FROM meta WHERE key = 'maradmin_reading'").run();
+  assert.equal(app.ctx.runtime.maradminsEnabled, false, 'the feed is off in this test');
+  const list = await app.call('GET', '/api/maradmins', { token: op.token });
+  assert.equal(list.status, 200);
+  assert.equal(list.body.rows.find((r: { number: string }) => r.number === '781/25').cancelled_by, null);
+  assert.equal(list.body.rows.find((r: { number: string }) => r.number === '782/25').cancelled_by, 'MARADMIN 780/26');
 });

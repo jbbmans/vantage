@@ -88,7 +88,7 @@ export interface MaradminRecord {
 /** A cancellation notice: numbered in a series of its own, so it is not kept as a message but marks the ones it cancels. */
 export interface CancellationNotice { number: string; cancels: string[]; url: string; published_at: string }
 
-const NOTICE = /^\s*CANCEL+ATION (?:OF|IS ISSUED TO CANCEL) MARADMIN\b/i;
+const NOTICE = /^\s*CANCEL+ATION (?:OF|IS ISSUED TO CANCEL) MARADMINS?\b/i;
 
 /** The feed's messages and its cancellation notices. A message's text is kept when its description carries it. */
 export function readMaradminFeed(xml: string): { records: MaradminRecord[]; notices: CancellationNotice[] } {
@@ -128,34 +128,39 @@ function isFresh(ctx: AppContext) {
 }
 
 /**
- * Marks each message a later one cancels, once, with what cancelled it; whoever saved a message hears it was cancelled,
- * once the cache has been filled before (a first sync tells nobody about the past).
+ * The edition of the reading rules (shared/maradminText.ts) that what is kept of a message was read with. Raise it when a
+ * rule changes what a text reads as: every kept message is then read again, once.
  */
-function markCancelled(ctx: AppContext, cancels: Array<{ target: string; by: string; at: string }>, tell: boolean) {
+export const READING_EDITION = '3';
+
+interface Cancellation { target: string; by: string; at: string }
+
+/**
+ * Marks each message a later one cancels, once, with what cancelled it; whoever saved a message hears it was cancelled,
+ * once the cache has been filled before (a first sync tells nobody about the past). A mark stays until a later edition
+ * of the rules withdraws it (readAgain), so a message is marked once in an edition and its notice is kept once for
+ * that edition: a cancellation that follows a withdrawn mark is told, whatever was said before.
+ */
+function markCancelled(ctx: AppContext, cancels: Cancellation[], tell: boolean) {
   const mark = ctx.db.prepare('UPDATE maradmins SET cancelled_by = ?, cancelled_at = ? WHERE number = ? AND cancelled_by IS NULL');
   const savers = ctx.db.prepare('SELECT s.user_id, m.id FROM maradmin_user_state s JOIN maradmins m ON m.id = s.maradmin_id WHERE m.number = ? AND s.saved_at IS NOT NULL');
   for (const c of cancels) {
     if (!mark.run(c.by, c.at, c.target).changes || !tell) continue;
     for (const s of savers.all(c.target) as Array<{ user_id: string; id: string }>) {
-      notify(ctx, s.user_id, { kind: 'maradmin', title: `MARADMIN ${c.target}, which you saved, is cancelled`, message: `Cancelled by ${c.by}.`, actionUrl: `/maradmins?open=${encodeURIComponent(c.target)}`, dedupeKey: `maradmin-cancelled:${c.target}` });
+      notify(ctx, s.user_id, { kind: 'maradmin', title: `MARADMIN ${c.target}, which you saved, is cancelled`, message: `Cancelled by ${c.by}.`, actionUrl: `/maradmins?open=${encodeURIComponent(c.target)}`, dedupeKey: `maradmin-cancelled:${c.target}:${READING_EDITION}` });
     }
   }
 }
 
 /**
- * The edition of the reading rules (shared/maradminText.ts) that what is kept of a message was read with. Raise it when a
- * rule changes what a text reads as: the next read of the feed then reads every kept message again, once.
- */
-export const READING_EDITION = '3';
-
-/**
  * Reads every kept message again, from the text Vantage holds (its title where it holds no text), when what is kept was
  * read by an earlier edition of the rules. The list and the digest then say what the message's own page says. Only
  * what was read changes; the text stays as it was kept. A cancelled mark that the message named for it no longer
- * supports is withdrawn, and whoever saved the marked message hears that it stands. A notice's mark is no reading of a
- * kept message, and stays.
+ * supports passes to another kept message or a notice that cancels the same message, and nobody is told: it is as
+ * cancelled as it was. Where there is none the mark is withdrawn, and whoever saved the message hears that Vantage no
+ * longer reads it so, which is all Vantage knows of it. A notice's mark is no reading of a kept message, and stays.
  */
-function readAgain(ctx: AppContext, cancels: Array<{ target: string; by: string; at: string }>) {
+function readAgain(ctx: AppContext, cancels: Cancellation[]) {
   if (metaGet(ctx.db, 'maradmin_reading') === READING_EDITION) return;
   const held = ctx.db.prepare('SELECT id, number, title, body, published_at, cancelled_by FROM maradmins').all() as Array<{ id: string; number: string; title: string; body: string | null; published_at: string; cancelled_by: string | null }>;
   const save = ctx.db.prepare('UPDATE maradmins SET summary = ?, facts = ? WHERE id = ?');
@@ -166,17 +171,32 @@ function readAgain(ctx: AppContext, cancels: Array<{ target: string; by: string;
     cancelledBy.set(m.number, reading.cancels);
     for (const target of reading.cancels) if (target !== m.number) cancels.push({ target, by: `MARADMIN ${m.number}`, at: m.published_at });
   }
-  const unmark = ctx.db.prepare('UPDATE maradmins SET cancelled_by = NULL, cancelled_at = NULL WHERE id = ?');
+  const remark = ctx.db.prepare('UPDATE maradmins SET cancelled_by = ?, cancelled_at = ? WHERE id = ?');
   const savers = ctx.db.prepare('SELECT user_id FROM maradmin_user_state WHERE maradmin_id = ? AND saved_at IS NOT NULL');
   for (const m of held) {
     const by = m.cancelled_by?.startsWith('MARADMIN ') ? m.cancelled_by.slice('MARADMIN '.length) : null;
     if (!by || cancelledBy.get(by)?.includes(m.number) !== false) continue;
-    unmark.run(m.id);
+    const other = cancels.find((c) => c.target === m.number && c.by !== m.cancelled_by);
+    remark.run(other?.by ?? null, other?.at ?? null, m.id);
+    if (other) continue;
     for (const s of savers.all(m.id) as Array<{ user_id: string }>) {
-      notify(ctx, s.user_id, { kind: 'maradmin', title: `MARADMIN ${m.number}, which you saved, is not cancelled`, message: `Vantage had read MARADMIN ${by} as cancelling it. It does not: the message stands.`, actionUrl: `/maradmins?open=${encodeURIComponent(m.number)}`, dedupeKey: `maradmin-standing:${m.number}` });
+      notify(ctx, s.user_id, { kind: 'maradmin', title: `MARADMIN ${m.number}, which you saved, is no longer marked cancelled`, message: `Vantage had read MARADMIN ${by} as cancelling it, and no longer reads it so.`, actionUrl: `/maradmins?open=${encodeURIComponent(m.number)}`, dedupeKey: `maradmin-standing:${m.number}:${READING_EDITION}` });
     }
   }
   metaSet(ctx.db, 'maradmin_reading', READING_EDITION);
+}
+
+/**
+ * Reads kept messages again without the feed, when the rules have changed since they were read: the feed may be off or
+ * failing, and the list and the digest are served from what is kept either way. One read of a setting when nothing is due.
+ */
+export function readKeptAgain(ctx: AppContext) {
+  if (metaGet(ctx.db, 'maradmin_reading') === READING_EDITION) return;
+  ctx.db.transaction(() => {
+    const cancels: Cancellation[] = [];
+    readAgain(ctx, cancels);
+    markCancelled(ctx, cancels, metaGet(ctx.db, 'maradmin_initialized') === '1');
+  })();
 }
 
 export function upsertMaradmins(ctx: AppContext, records: MaradminRecord[], notices: CancellationNotice[] = []) {
@@ -194,7 +214,7 @@ export function upsertMaradmins(ctx: AppContext, records: MaradminRecord[], noti
       body_source = CASE WHEN excluded.body IS NULL THEN maradmins.body_source ELSE excluded.body_source END,
       body = COALESCE(excluded.body, maradmins.body)`);
   ctx.db.transaction(() => {
-    const cancels: Array<{ target: string; by: string; at: string }> = [];
+    const cancels: Cancellation[] = [];
     for (const r of records) {
       const reading = readMaradmin(r.title, r.body ?? null);
       upsert.run(r.id, r.number, r.title, r.summary, r.url, JSON.stringify(r.tags), JSON.stringify(r.audience), r.published_at, r.source_hash, fetchedAt,
@@ -272,6 +292,8 @@ async function refresh(ctx: AppContext) {
 }
 
 export async function syncMaradmins(ctx: AppContext, { force = false } = {}) {
+  // Before anything that can end the call early: a feed that is off or failing reads nothing again by itself.
+  readKeptAgain(ctx);
   if (!ctx.runtime.maradminsEnabled) return { disabled: true } as const;
   if (!force && isFresh(ctx)) return { fresh: true, fetchedAt: metaGet(ctx.db, 'maradmin_last_success') } as const;
   if (inFlight) return inFlight;

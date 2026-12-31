@@ -69,11 +69,11 @@ sentence set one, and marked "E-1 through E-5" for an E-1 and an E-5 only. The s
   characters is kept to the last whole word before that and marked "…"; its page says that the text stops before the
   message's end and that nothing further on was read, since a name in a long list may lie past that point.
 - **Kept readings.** What the list and the digest show is read when a message is kept. `READING_EDITION` in
-  `server/services/maradmins.ts` names the rules it was read with; when it changes, the next read of the feed reads
-  every kept message again from the text held, once, in the same transaction. A cancelled mark that the message named
-  for it no longer supports is withdrawn then, and whoever saved the marked message is told that it stands; a mark a
+  `server/services/maradmins.ts` names the rules it was read with; when it changes, every kept message is read again
+  from the text held, once, in one transaction (when and what is said of it: the third edition, below). A mark a
   cancellation notice made is no reading of a kept message, and stays. Text kept by the first edition stays as it was
-  cut: a release line cut at an initial is completed only when the feed or the page carries the message again.
+  cut: a release line cut at an initial is completed only when the feed carries the message's text again, since a
+  page is asked only for a message held without text.
 
 Limits that remain: a sentence the rules cannot place sets no day, where the first edition guessed; a release line
 that ends in a single capital letter is read on to the next full stop; "W-2" beside neither "form" nor words of pay
@@ -99,6 +99,14 @@ the text does not show which message is meant, the third edition marks none of t
   read them.
 - **Days.** A time of day written with stops ends its sentence ("... at 8 a.m. Submit packages by close of
   business.") unless its zone, its day or a word in capitals that ties one on ("ON", "UNTIL") follows.
+- **Kept readings.** Kept messages are read again when the list is asked for or the feed's job runs, with the feed
+  on, off or failing: the list and the digest are served from what is kept either way. A cancelled mark that the
+  message named for it no longer supports passes to another kept message or notice that cancels the same message,
+  and nobody is told, since the message is as cancelled as it was. Where there is none the mark is withdrawn, and
+  whoever saved the message is told that Vantage no longer reads it as cancelled, which is all Vantage knows of it.
+  The notice of a cancellation is kept once for a message in an edition, so a cancellation that follows a withdrawn
+  mark is told. A cancellation notice whose title names several messages ("CANCELLATION OF MARADMINS ...") is a
+  notice and no message.
 
 Limits that remain beside those above: "cancels MARADMIN 128/25, and MARADMIN 200/26, which amplified it, remains in
 effect" still reads both as cancelled; "MARADMIN 128/25, MARADMIN 129/25 and MARADMIN 130/25 is cancelled" reads the
