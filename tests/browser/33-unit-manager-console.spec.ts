@@ -205,9 +205,14 @@ test('a Unit Manager starts the duty list, adds training and changes the claim w
   await expect(save, 'it says it is on its way').toHaveAttribute('aria-busy', 'true');
   await expect(page.getByRole('button', { name: 'Save as draft' }).first()).toBeDisabled();
   await save.click({ force: true });
+  // Before the page has been read again.
+  const read = await holdAnswer(page, /\/api\/orgs\/G8\/configuration$/, { method: 'GET' });
   release();
   await toast(page, 'Saved. The next sweep uses it.');
   expect(sent, 'the second press sends nothing').toBe(1);
+  await expect(hours, 'what was saved, not what stood before it').toHaveValue('48');
+  await expect(save).toBeDisabled();
+  read();
   await page.reload();
   await confirmSudoIfAsked(page);
   await expect(page.getByLabel('A claim lapses after')).toHaveValue('48');

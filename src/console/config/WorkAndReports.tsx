@@ -6,6 +6,7 @@ import * as api from '@/lib/api';
 import { readFailed } from '@/lib/loadState';
 import type { OrgSummary } from '@/lib/tenancy';
 import type { OrgPermission } from '../../../shared/permissions';
+import type { Configuration } from '../../../shared/api/orgs';
 import type { PeriodKey } from '../../../shared/metrics';
 import { useAct, usePending } from '@/lib/useAct';
 import { Failed, orgHistory, useOrgLatest } from '../sections';
@@ -48,8 +49,13 @@ export function WorkAndReports({ org }: { org: OrgSummary }) {
   const shownSecond = second ?? data.settings.work.resolveBySecondPerson;
   const n = Number(shownHours);
   const valid = Number.isInteger(n) && n >= limit.min && n <= limit.max;
-  // Each panel saves its own setting and leaves the other's unsaved change as it is.
-  const save = (body: unknown, label: string, saved: () => void) => act(label, () => api.orgSaveUnitSettings(org.id, body), () => { saved(); qc.invalidateQueries({ queryKey: ['org', org.id] }); refreshHistory(); });
+  // Each panel saves its own setting and leaves the other's unsaved change as it is. The answer is the settings as they
+  // stand now, so the panel shows them at once, not the old value until the page has been read again.
+  const put = async (body: unknown) => {
+    const settings = await api.orgSaveUnitSettings(org.id, body);
+    qc.setQueryData<Configuration>(['org', org.id, 'configuration'], (was) => was && { ...was, settings });
+  };
+  const save = (body: unknown, label: string, saved: () => void) => act(label, () => put(body), () => { saved(); qc.invalidateQueries({ queryKey: ['org', org.id] }); refreshHistory(); });
   // Or holds it as a draft until the drafts are published together (ADR-0075).
   const draft = (setting: string, value: unknown, saved: () => void) => act('Drafted. Publish it from the bar at the top.', () => drafts.put(setting, value), () => { saved(); refreshDrafts(); });
   return (
