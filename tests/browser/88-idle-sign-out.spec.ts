@@ -1,4 +1,4 @@
-import { expect, test, type Browser, type Page, type Request } from '@playwright/test';
+import { expect, test, type Browser, type Page, type Request, type Route } from '@playwright/test';
 import { ensureSetup, loginAs, OPERATOR, PASSWORD, quickLog, registerAs, unique } from './fixtures';
 
 /**
@@ -244,6 +244,34 @@ async function signInElsewhere(page: Page, username: string) {
   expect(signedIn.ok(), await signedIn.text()).toBeTruthy();
 }
 
+/** What each tab has asked the server and has not been answered yet. */
+const unanswered = new WeakMap<Page, Set<Request>>();
+test.beforeEach(({ page }) => {
+  const open = new Set<Request>();
+  unanswered.set(page, open);
+  page.on('request', (r) => { if (new URL(r.url()).pathname.startsWith('/api/')) open.add(r); });
+  page.on('requestfinished', (r) => open.delete(r));
+  page.on('requestfailed', (r) => open.delete(r));
+});
+/**
+ * The browser's session ends and `username` signs in, as in another window: this tab is told nothing. What the tab had
+ * asked is answered first, and what it asks meanwhile waits for the sign-in. A request of its own refused in between
+ * would sign the tab out by itself, and it would stay on the sign-in form: the session ended, which is tested above.
+ */
+async function sessionReplaced(page: Page, username: string) {
+  const open = unanswered.get(page)!;
+  const kept = new Set<Request>();
+  let done = () => {};
+  const replaced = new Promise<void>((resolve) => { done = resolve; });
+  const wait = async (route: Route) => { kept.add(route.request()); await replaced; await route.fallback(); };
+  await page.route('**/api/**', wait);
+  await expect.poll(() => [...open].filter((r) => !kept.has(r)).length, 'the tab’s own requests are answered').toBe(0);
+  await endSession(page);
+  await signInElsewhere(page, username);
+  done();
+  await page.unroute('**/api/**', wait);
+}
+
 /** From here this tab hears nothing from the server, so it is no refused request of its own that signs it out. */
 const noAnswers = (page: Page) => page.route('**/api/**', (route) => route.abort());
 
@@ -299,8 +327,7 @@ test('a tab left open by one person starts on Today for the next person who sign
   // Unsaved text of the first person's, kept in this tab.
   await quickLog(page, 'Half a sentence about a synthetic invoice');
   await expect.poll(() => page.evaluate(() => Object.keys(sessionStorage).filter((k) => k.startsWith('vantage.draft.')).length)).toBe(1);
-  await endSession(page);
-  await signInElsewhere(page, next);
+  await sessionReplaced(page, next);
 
   await comeBack(page);
   await expect(page.getByRole('heading', { name: 'Today', level: 1 })).toBeVisible();
@@ -318,8 +345,7 @@ test('what one person typed in a tab is never saved as the next person’s', asy
   const dialog = await quickLog(page, 'Closed 3 synthetic invoices');
   const save = dialog.getByRole('button', { name: /^(Save|Log)/ }).first();
   await expect(save).toBeEnabled();
-  await endSession(page);
-  await signInElsewhere(page, next);
+  await sessionReplaced(page, next);
 
   // The tab was in view all along, so nothing told it that somebody else had signed in before the entry was sent.
   await save.click();
@@ -334,8 +360,7 @@ test('the same person signing in again elsewhere keeps the page this tab is on a
   const title = 'Reviewed a synthetic contract';
   const username = await onPrivateActivities(page, 'samehand', title);
   const dialog = await quickLog(page, 'Half a sentence about a synthetic order');
-  await endSession(page);
-  await signInElsewhere(page, username);
+  await sessionReplaced(page, username);
   const asked = page.waitForResponse((r) => new URL(r.url()).pathname === '/api/me' && r.request().headers()['x-vantage-background'] === '1');
   await comeBack(page);
   expect((await asked).ok(), 'the tab asks who is signed in, without counting as activity').toBeTruthy();
@@ -350,8 +375,7 @@ test('the Unit Manager console left open in a tab does not stay with the next pe
   await page.goto('/console/people');
   await expect(page.getByRole('navigation', { name: 'Sections' }).first()).toBeVisible();
   await expect(page.getByText(OPERATOR.username, { exact: true }).first()).toBeVisible();
-  await endSession(page);
-  await signInElsewhere(page, next);
+  await sessionReplaced(page, next);
 
   await comeBack(page);
   await expect(page.getByText('This is the Unit Manager console')).toBeVisible();

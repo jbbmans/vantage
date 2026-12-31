@@ -206,6 +206,8 @@ test('demo pages have no serious accessibility violations in either theme', asyn
   await page.goto('/');
   await expect(todayHeading(page)).toBeVisible();
   const item = (await (await page.request.get('/api/work/items?q=SYN-26-P-0047')).json()).items[0].id;
+  // A theme set by hand fades in over a moment, and colours read halfway through are neither theme's.
+  await page.emulateMedia({ reducedMotion: 'reduce' });
   for (const theme of ['light', 'dark']) {
     for (const path of ['/', '/work', `/work/items/${item}`, '/record', '/record/contributions', '/career', '/goals']) {
       await page.goto(path);

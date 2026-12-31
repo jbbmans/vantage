@@ -533,7 +533,8 @@ test('a duty deleted late, or a summary drafted late, leaves alone the duty or t
   const [first, second] = [unique('Late watch A '), unique('Late watch B ')];
   await sent(page, '/api/orgs/G8/duty-types/standard');
   const { types } = await (await page.request.get('/api/record/duty/options')).json() as { types: Array<{ id: string; code: string }> };
-  for (const [i, title] of [first, second].entries()) await sent(page, '/api/records/duties', { duty_type_id: types.find((t) => t.code === 'DNCO')!.id, unit_id: 'G8', title, date: instanceDay(i + 1), start_time: '0800', end_date: instanceDay(i + 1), end_time: '1600', visibility: 'unit' });
+  // At an hour of their own: a duty of one type is recorded once from one start, and other tests record this person's at 0800.
+  for (const [i, title] of [first, second].entries()) await sent(page, '/api/records/duties', { duty_type_id: types.find((t) => t.code === 'DNCO')!.id, unit_id: 'G8', title, date: instanceDay(i + 1), start_time: '0900', end_date: instanceDay(i + 1), end_time: '1700', visibility: 'unit' });
   await page.goto('/record/duty');
   const row = (title: string) => page.getByRole('row').filter({ hasText: title });
   let answer = await holdAnswer(page, /\/records\/duties\/[^/]+$/, { method: 'DELETE' });
