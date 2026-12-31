@@ -5,6 +5,7 @@ import { Dialog } from '@/components/ui/Dialog';
 import { useToast } from '@/components/ui/toast';
 import { cn } from '@/lib/utils';
 import * as api from '@/lib/api';
+import { usePending } from '@/lib/useAct';
 import type { FeedbackCounts, FeedbackVerdict, Statement } from '../../shared/caseDiagnosis';
 import type { FeedbackGiven, FeedbackState } from '../../shared/diagnosisFeedback';
 
@@ -38,23 +39,22 @@ export function FeedbackControls({ itemId, statement, state, onGiven }: { itemId
   const toast = useToast();
   const [asking, setAsking] = useState<'rejected' | 'corrected' | null>(null);
   const [note, setNote] = useState('');
-  const [busy, setBusy] = useState(false);
+  const [during, busy] = usePending(Boolean(asking));
+  // What was typed for the one is no reason or correction for the other, so each starts empty.
+  const open = (verdict: 'rejected' | 'corrected') => { setNote(''); setAsking(verdict); };
   const given = statement.key ? state.mine[statement.key] : undefined;
-  const send = async (verdict: FeedbackVerdict, text: string | null) => {
+  const send = (verdict: FeedbackVerdict, text: string | null) => during(async (here) => {
     if (!statement.key) return;
-    setBusy(true);
     try {
       const r = await api.giveDiagnosisFeedback(itemId, { key: statement.key, verdict, note: text });
       onGiven(r.feedback);
       toast.success('Feedback kept with the document. The next document like this one sees it as a lead.');
-      setAsking(null);
-      setNote('');
+      // A dialog opened since is not this answer's to close.
+      if (here()) setAsking(null);
     } catch (e) {
       toast.error(api.errorText(e));
-    } finally {
-      setBusy(false);
     }
-  };
+  });
   const ask = asking ? ASK[asking] : null;
   const pressed = (v: FeedbackVerdict) => given?.verdict === v;
   return (
@@ -63,9 +63,9 @@ export function FeedbackControls({ itemId, statement, state, onGiven }: { itemId
         <Button variant="ghost" size="icon-xs" aria-label="Accept this recommendation" aria-pressed={pressed('accepted')} disabled={busy}
           className={cn(pressed('accepted') && 'bg-good/10 text-good')} onClick={() => send('accepted', null)}><Check className="h-3.5 w-3.5" /></Button>
         <Button variant="ghost" size="icon-xs" aria-label="Reject this recommendation" aria-pressed={pressed('rejected')} disabled={busy}
-          className={cn(pressed('rejected') && 'bg-bad/10 text-bad')} onClick={() => setAsking('rejected')}><X className="h-3.5 w-3.5" /></Button>
+          className={cn(pressed('rejected') && 'bg-bad/10 text-bad')} onClick={() => open('rejected')}><X className="h-3.5 w-3.5" /></Button>
         <Button variant="ghost" size="icon-xs" aria-label="Correct this recommendation" aria-pressed={pressed('corrected')} disabled={busy}
-          className={cn(pressed('corrected') && 'bg-accent-soft text-accent')} onClick={() => setAsking('corrected')}><PencilLine className="h-3.5 w-3.5" /></Button>
+          className={cn(pressed('corrected') && 'bg-accent-soft text-accent')} onClick={() => open('corrected')}><PencilLine className="h-3.5 w-3.5" /></Button>
       </span>
       {given && <span className="text-2xs text-ink-2">{mineText(given)}</span>}
       <Dialog open={Boolean(asking)} onOpenChange={(o) => { if (!o) setAsking(null); }} size="md" title={ask?.title ?? ''}

@@ -372,10 +372,26 @@ test('a recommendation is accepted, rejected or corrected, the next case sees th
   await dialog.getByRole('button', { name: 'Save' }).click();
   await expect(row(kept.text)).toContainText(`You corrected it to: “${note}”`);
   await expect(row(kept.text).getByRole('button', { name: 'Accept this recommendation' })).toHaveAttribute('aria-pressed', 'false');
+  // What was typed for a dialog that was left is not the next one's, nor does a late answer reach the one opened since.
+  const rejecting = page.getByRole('dialog', { name: 'Reject this recommendation' });
+  const correction = dialog.getByLabel('What it should say');
   await row(ruledOut.text).getByRole('button', { name: 'Reject this recommendation' }).click();
-  dialog = page.getByRole('dialog', { name: 'Reject this recommendation' });
-  await dialog.getByLabel('Why it does not fit').fill('The order was cancelled');
-  await dialog.getByRole('button', { name: 'Save' }).click();
+  await rejecting.getByLabel('Why it does not fit').fill('Not on this one');
+  await rejecting.getByRole('button', { name: 'Cancel' }).click();
+  await row(ruledOut.text).getByRole('button', { name: 'Correct this recommendation' }).click();
+  await expect(correction, 'why it was going to be rejected is no correction').toHaveValue('');
+  await dialog.getByRole('button', { name: 'Cancel' }).click();
+  const answer = await holdAnswer(page, /\/diagnosis-feedback$/);
+  await row(ruledOut.text).getByRole('button', { name: 'Reject this recommendation' }).click();
+  await rejecting.getByLabel('Why it does not fit').fill('The order was cancelled');
+  await rejecting.getByRole('button', { name: 'Save' }).click();
+  await rejecting.getByRole('button', { name: 'Cancel' }).click();
+  await row(ruledOut.text).getByRole('button', { name: 'Correct this recommendation' }).click();
+  await correction.fill('Ask the vendor first');
+  answer();
+  await expect(panel.locator('li').filter({ hasText: 'You rejected this: The order was cancelled' }).first(), 'it is taken in all the same').toBeAttached();
+  await expect(correction).toHaveValue('Ask the vendor first');
+  await dialog.getByRole('button', { name: 'Cancel' }).click();
   await expect(row(ruledOut.text)).toContainText('You rejected this: The order was cancelled');
 
   // The next case like it: the correction is a lead just above inference, never policy, and the counts sit beside the recommendation.
