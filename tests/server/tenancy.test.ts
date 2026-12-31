@@ -232,6 +232,13 @@ test('a role granted until a date ends on that date, and the trail says so', asy
   assert.equal(sweepExpiries(app.ctx).unitRoles, 1);
   assert.equal(has(), undefined);
   assert.ok(app.ctx.db.prepare("SELECT 1 FROM audit_log WHERE action = 'role_expired' AND subject_id = ?").get(rivera.id));
+  // A Unit Instance role ends the same way, and its holder is told which one and where.
+  assert.equal((await post(op.token, '/api/orgs/G8/roles', { user_id: nguyen.id, role: 'records', expires_at: until })).status, 201);
+  app.ctx.db.prepare("UPDATE org_roles SET expires_at = '2000-01-01T00:00:00.000Z' WHERE user_id = ? AND role = 'records'").run(nguyen.id);
+  assert.equal(sweepExpiries(app.ctx).orgRoles, 1);
+  const g8 = (app.ctx.db.prepare("SELECT name FROM organizations WHERE id = 'G8'").get() as { name: string }).name;
+  assert.deepEqual(app.ctx.db.prepare("SELECT title, message, org_id FROM notifications WHERE user_id = ? AND title LIKE 'Your %role % ended'").all(nguyen.id),
+    [{ title: `Your Records Officer role in ${g8} ended`, message: 'It was granted until today.', org_id: 'G8' }]);
 });
 
 test('“why can they?” names every grant behind a person’s authority', async () => {

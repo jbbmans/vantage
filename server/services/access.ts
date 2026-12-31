@@ -4,6 +4,7 @@ import { newId, now } from '../lib/ids.ts';
 import { audit } from './audit.ts';
 import { notify, notifyOrg } from './notifications.ts';
 import { orgOfUnit } from '../authz/scope.ts';
+import { ORG_ROLES, type OrgRole } from '../../shared/permissions.ts';
 import { getOrg, orgSettings } from './organizations.ts';
 import { recordAccess, staffEnding, tellStaffEnded } from './accessEnding.ts';
 import type { AccessGrant } from '../../shared/api/orgs.ts';
@@ -141,6 +142,11 @@ export function sweepExpiries(ctx: AppContext, at = now()) {
   for (const r of orgRoles) {
     ctx.db.prepare('DELETE FROM org_roles WHERE org_id = ? AND user_id = ? AND role = ?').run(r.org_id, r.user_id, r.role);
     audit(ctx, { actor_id: null, action: 'org_role_expired', entity: 'organization', entity_id: r.org_id, org_id: r.org_id, subject_id: r.user_id, detail: r.role });
+    // The console goes with the role, so its holder is told, as the holder of a unit role is.
+    notify(ctx, r.user_id, {
+      kind: 'unit', title: `Your ${ORG_ROLES[r.role as OrgRole]?.label ?? r.role} role in ${getOrg(ctx, r.org_id)?.name ?? 'a Unit Instance'} ended`, message: 'It was granted until today.',
+      actionUrl: '/settings', orgId: r.org_id, dedupeKey: `org-role-expired:${r.org_id}:${r.role}:${r.user_id}:${at.slice(0, 10)}`,
+    });
     result.orgRoles++;
   }
   return result;
