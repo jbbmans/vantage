@@ -46,8 +46,12 @@ const LARGE_AFTER = new RegExp(`^\\s+${LARGE}\\b`, 'i');
 // After digits the scale word ends a figure in digits ("$3 million and twelve Marines"): what follows is read.
 const LARGE_BEFORE = new RegExp(`(?<![\\d.]\\s?)\\b${LARGE}(?:\\s+and)?\\s+$`, 'i');
 const WORDS = new RegExp(`\\b(?:(${Object.keys(TENS).join('|')})(?:[- ](${Object.keys(ONES).join('|')}))?|(${Object.keys(ONES).slice(1).join('|')}|${Object.keys(TEENS).join('|')}))(?=\\s+[A-Za-z])`, 'gi');
-/** A number after one of these names something (a year, an MOS, a room, an order, a day of the month): it is not a count. */
-const NAMED = new RegExp(`(?:\\b(?:${NAMED_BY_NUMBER}|${MONTH})\\.?\\s*|#\\s*)$`, 'i');
+/**
+ * A number after one of these names something (a year, an MOS, a room, an order, a day of the month): it is not a count.
+ * The name stands on the number's own line, and a full stop between them is an abbreviation's ("para. 3", "Dec. 11"):
+ * "Closed the lot. 3 audits passed." ends a sentence and counts audits.
+ */
+const NAMED = new RegExp(`(?:\\b(?:${NAMED_BY_NUMBER}|${MONTH})[^\\S\\n]*|\\b(?:bldg|rm|para|encl|jan|feb|mar|apr|jun|jul|aug|sept?|oct|nov|dec)\\.[^\\S\\n]*|#\\s*)$`, 'i');
 const DATE_AFTER = new RegExp(`^\\s*${MONTH}\\b`, 'i');
 const CLOCK = /^(?:[01]\d|2[0-3])[0-5]\d$/;
 const TIME = '(?:(?:[01]?\\d|2[0-3]):[0-5]\\d|(?:[01]\\d|2[0-3])[0-5]\\d)';

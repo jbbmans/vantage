@@ -231,3 +231,12 @@ test('a total the Marine left out is found when it is typed back in, as the entr
   assert.deepEqual(read('Handled 29 cards.').unsupported.map((l) => l.text), ['29']);
   assert.deepEqual(read('Issued 24 cards.').unsupported.map((l) => l.text), ['24']);
 });
+
+test('a number that opens a sentence or a line is a figure, whatever word came before the break', () => {
+  assert.deepEqual(said('Closed the lot.\n3 audits passed.'), [['3', 'count', 3]]);
+  assert.deepEqual(said('Reviewed every line. 14 errors corrected.'), [['14', 'count', 14]]);
+  assert.deepEqual(said('Briefed the whole group. 12 Marines qualified in June. 9 more followed.'), [['12', 'count', 12], ['9', 'count', 9]]);
+  assert.deepEqual(said('Finished the order\n12 Marines trained.'), [['12', 'count', 12]]);
+  // A name with its number still counts nothing, with the full stop of an abbreviation or without one.
+  assert.deepEqual(said('See para. 3 and encl. 2 in Bldg. 601, Rm. 204, on Dec. 11 and June 14; MOS 3451, FY 26, line 14, page 3, step 2, # 7.'), []);
+});
