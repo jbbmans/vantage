@@ -398,6 +398,10 @@ test('a sheet’s method cell is read only where it names one method, and "non-t
   const read = (cell: string) => methodFromText(cell);
   for (const cell of ['tdy', 'TDY', 'TDY / DTS', 'DTS', 'Defense Travel', 'Travel', 'TAD', 'TAD/TDY', 'Temporary additional duty']) assert.equal(read(cell), 'tdy', cell);
   for (const cell of ['Non-travel', 'Non travel', 'NON-TRAVEL', 'Not travel', 'No travel', 'Nontravel']) assert.equal(read(cell), null, cell);
+  // The same said with a space beside the hyphen, with the dash a spreadsheet puts in its place, or with "not" joined on.
+  for (const cell of ['Non - travel', 'Non- travel', 'Non -travel', 'NON  -  TRAVEL', 'Non\u2013travel', 'Non \u2013 travel', 'Non\u2014travel', 'Non\u2011travel', 'Non: travel', 'Not-travel', 'Not - travel', 'No-travel', 'No \u2013 travel']) assert.equal(read(cell), null, JSON.stringify(cell));
+  // A number after "No." is a document's number and negates nothing.
+  for (const cell of ['Contract No. 12345', 'GPC no. 77']) assert.notEqual(read(cell), null, cell);
   for (const cell of ['GPC', 'Government Purchase Card', 'Government Purchase Card (GPC)', 'Purchase card']) assert.equal(read(cell), 'gpc', cell);
   for (const cell of ['Contract', 'Contracts', 'Contracting', 'RCO contract']) assert.equal(read(cell), 'contract', cell);
   for (const [cell, key] of [['MIPR', 'mipr'], ['Fuel', 'fuel'], ['Fuel farm', 'fuel'], ['ServMart', 'servmart'], ['Serv Mart', 'servmart'], ['Serv-Mart order', 'servmart'], ['GCSS-MC', 'gcss'], ['GCSSMC', 'gcss'], ['GCSS MC requisition', 'gcss']] as const) assert.equal(read(cell), key, cell);

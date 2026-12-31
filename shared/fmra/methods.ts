@@ -338,8 +338,10 @@ const METHOD_WORDS: Array<[MethodKey, RegExp]> = [
   ['tdy', /\b(?:tdy|tad|dts)\b|\btravel\b|\btemporary\s+(?:additional\s+)?duty\b/],
   ['mipr', /\bmipr\b|\bmilitary\s+interdepartmental\b/],
 ];
-// "Non-travel" names what a document is not, and a reimbursable work order is not a method in the reference: neither names one.
-const NOT_A_METHOD = /\bnon[-\s]?\w+|\b(?:not|no)\s+\w+|\brwo\b|\breimbursable\b/;
+// "Non-travel" names what a document is not, and a reimbursable work order is not a method in the reference: neither names
+// one. The same holds however the two words are joined: "Non - travel", "Non- travel", the dash a spreadsheet puts in a
+// hyphen's place, "Not-travel". A full stop after "no" is a document's number ("Contract No. 12345") and negates nothing.
+const NOT_A_METHOD = /\bnon[^a-z0-9]*[a-z0-9]|\b(?:not|no)[\s\u2010-\u2015\u2212-]+\w|\brwo\b|\breimbursable\b/;
 
 /**
  * The purchase method a sheet's cell names ("GCSS-MC", "tdy", "Defense Travel", "TAD", "Government Purchase Card"), or
