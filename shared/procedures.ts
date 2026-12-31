@@ -926,16 +926,19 @@ export function observationCents(amount: unknown): { ok: true; cents: number } |
   return parseMoney(amount);
 }
 
-const SUGGESTIONS: Array<{ key: string; test: RegExp; why: string }> = [
-  { key: 'umt_2way_po_qty', test: /2\s*-?\s*WAY\s+PO\s+MATCH.*open\s+qty.*less\s+than.*DCAS\s+qty/i, why: 'The trigger text is the 2-Way UMT: PO open quantity below DCAS quantity.' },
+/** What names a procedure in a work's words: one pattern, or patterns that stand in this order on one line with anything between. */
+const SUGGESTIONS: Array<{ key: string; test: RegExp | RegExp[]; why: string }> = [
+  { key: 'umt_2way_po_qty', test: [/2\s*-?\s*WAY\s+PO\s+MATCH/i, /open\s+qty/i, /less\s+than/i, /DCAS\s+qty/i], why: 'The trigger text is the 2-Way UMT: PO open quantity below DCAS quantity.' },
   // What is to be done to an obligation comes before the condition it was found in: "de-obligate the UDOU's excess"
   // is a de-obligation, and "clear the UMTs before closeout" is a closeout.
   { key: 'award_closeout', test: /\bclose-?\s?out\b/i, why: 'The text names an award closeout.' },
   { key: 'ulo_deobligation', test: /\bde-?obligat/i, why: 'The text names a de-obligation.' },
   { key: 'partial_liquidation', test: /partial(ly)?\s+(liquidat|paid|payment)/i, why: 'The text names a partly liquidated obligation.' },
   { key: 'umt_four_stage', test: /no matching record|billed\s*am(ou)?n?t\s+is\s+greater|not enough qty received|not in approved status|data elements do not match|unmatched|\bUMT\b|1081/i, why: 'The text names an unmatched-transaction error.' },
-  { key: 'invoice_hold', test: /invoices?\s+on\s+hold|\bhold\b.*invoice|quantity billed exceeds/i, why: 'The text names an invoice hold.' },
-  { key: 'feeder_reject', test: /\breject(ed)?\b|budget journal|costjon|\bLOA\b.*mismatch|BFS error/i, why: 'The text names a feeder-system reject.' },
+  { key: 'invoice_hold', test: /invoices?\s+on\s+hold|quantity billed exceeds/i, why: 'The text names an invoice hold.' },
+  { key: 'invoice_hold', test: [/\bhold\b/i, /invoice/i], why: 'The text names an invoice hold.' },
+  { key: 'feeder_reject', test: /\breject(ed)?\b|budget journal|costjon|BFS error/i, why: 'The text names a feeder-system reject.' },
+  { key: 'feeder_reject', test: [/\bLOA\b/i, /mismatch/i], why: 'The text names a feeder-system reject.' },
   { key: 'interface_error', test: /interface error|alias table|alias not loaded|fuel key|servmart/i, why: 'The text names an interface error on an alias-mapped feed.' },
   { key: 'oto_research', test: /\bOTO\b|outstanding travel/i, why: 'The text names an outstanding travel order.' },
   { key: 'dou_research', test: /\bDOU\b|delivered order,?\s+unpaid/i, why: 'The text names a delivered order, unpaid.' },
@@ -943,10 +946,29 @@ const SUGGESTIONS: Array<{ key: string; test: RegExp; why: string }> = [
   { key: 'ocmt_research', test: /\bOCMT\b|open commitment|outstanding commitment|mipr acknowledg/i, why: 'The text names an open commitment.' },
 ];
 
+/**
+ * Whether the patterns stand in this order on one line. Each is looked for once, after the one before it, so a line is
+ * read in one pass however long it is: a cell an import carries can run to thousands of characters.
+ */
+function inOrder(lines: string[], parts: RegExp[]): boolean {
+  return lines.some((line) => {
+    let from = 0;
+    for (const part of parts) {
+      const next = new RegExp(part.source, 'gi');
+      next.lastIndex = from;
+      const found = next.exec(line);
+      if (!found) return false;
+      from = found.index + found[0].length;
+    }
+    return true;
+  });
+}
+
 export function suggestProcedure(...texts: Array<string | null | undefined>): { key: string; why: string } | null {
   const text = texts.filter(Boolean).join(' \n ');
   if (!text.trim()) return null;
-  for (const s of SUGGESTIONS) if (s.test.test(text)) return { key: s.key, why: s.why };
+  const lines = text.split('\n');
+  for (const s of SUGGESTIONS) if (Array.isArray(s.test) ? inOrder(lines, s.test) : s.test.test(text)) return { key: s.key, why: s.why };
   return null;
 }
 

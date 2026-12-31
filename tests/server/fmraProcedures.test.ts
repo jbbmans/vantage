@@ -398,6 +398,16 @@ test('a procedure is suggested from the work’s own words', async () => {
   assert.equal(suggestProcedure('Invoices on Hold: quantity billed exceeds quantity received')?.key, 'invoice_hold');
   assert.equal(suggestProcedure('Outstanding travel order for TAD to Quantico')?.key, 'oto_research');
   assert.equal(suggestProcedure('Staff a birthday card'), null);
+  // The words of a trigger stand in order on one line, with anything between them; a line that only repeats its
+  // first words is read in one pass, however long a cell an import carries.
+  assert.equal(suggestProcedure('2-Way PO Match failed: the line’s open qty (8) is less than the DCAS qty (9)')?.key, 'umt_2way_po_qty');
+  assert.equal(suggestProcedure('2 WAY PO MATCH open qty', 'less than DCAS qty'), null, 'a trigger is not put together from two cells');
+  assert.equal(suggestProcedure('Budget office placed a hold on this invoice')?.key, 'invoice_hold');
+  assert.equal(suggestProcedure('The LOA on the order shows a mismatch')?.key, 'feeder_reject');
+  const started = performance.now();
+  assert.equal(suggestProcedure('2 WAY PO MATCH open qty less than '.repeat(320)), null);
+  assert.equal(suggestProcedure(`${'hold '.repeat(8000)}${'LOA '.repeat(8000)}`), null);
+  assert.ok(performance.now() - started < 2000, `reading two long cells took ${Math.round(performance.now() - started)} ms`);
   const made = await post(op.token, '/api/work/items', { unit_id: 'G8', title: 'OCMT on a MIPR', reference: 'SYN-SUG-1' });
   const s = await app.call('GET', `/api/work/items/${made.body.id}/suggestion`, { token: op.token });
   assert.equal(s.body.key, 'ocmt_research');
