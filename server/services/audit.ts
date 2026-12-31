@@ -97,6 +97,22 @@ function subjectOf(ctx: AppContext, entry: AuditEntry): string | null {
   return c?.stage === 'draft' ? null : subject;
 }
 
+/** One unit of a two-unit character standing alone, which the database keeps as U+FFFD. */
+const HALF_CHARACTER = /[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/g;
+
+/**
+ * A text as the database keeps it. An entry is sealed over what a later read returns: half a character, from a text cut
+ * inside one or sent that way, is written here as the database would write it, or the entry would never verify again.
+ */
+const asKept = (text: string) => text.replace(HALF_CHARACTER, '\uFFFD');
+
+/** The first `max` units of a text, ending before a character the cut would fall inside. */
+export function firstUnits(text: string, max: number): string {
+  if (text.length <= max) return text;
+  const inside = /[\uD800-\uDBFF]/.test(text.charAt(max - 1)) && /[\uDC00-\uDFFF]/.test(text.charAt(max));
+  return text.slice(0, inside ? max - 1 : max);
+}
+
 export function audit(ctx: AppContext, entry: AuditEntry) {
   const { db, config, chainKey } = ctx;
   const category = categoryFor(ctx, entry);
@@ -104,8 +120,8 @@ export function audit(ctx: AppContext, entry: AuditEntry) {
   // sealed, so one written before keeps what it had.
   const filedUnder = entry.unit_id && !(entry.privateEntry ?? privateEntry(ctx, entry.entity, entry.entity_id)) ? entry.unit_id : null;
   const row = {
-    id: newId(), actor_id: entry.actor_id ?? null, action: entry.action, entity: entry.entity ?? null, entity_id: entry.entity_id ?? null,
-    subject_id: subjectOf(ctx, entry), unit_id: filedUnder, detail: entry.detail ? String(entry.detail).slice(0, 1000) : null,
+    id: newId(), actor_id: entry.actor_id ?? null, action: entry.action, entity: entry.entity ?? null, entity_id: entry.entity_id ? asKept(entry.entity_id) : null,
+    subject_id: subjectOf(ctx, entry), unit_id: filedUnder, detail: entry.detail ? asKept(firstUnits(String(entry.detail), 1000)) : null,
     ip: entry.ip ?? null, at: now(),
     org_id: entry.org_id ?? (entry.unit_id ? ((db.prepare('SELECT org_id FROM units WHERE id = ?').get(entry.unit_id) as { org_id: string | null } | undefined)?.org_id ?? null) : null),
     category,

@@ -93,3 +93,31 @@ test('an instance archive loads into a fresh instance with its own chain, and th
     await fresh.close();
   }
 });
+
+test('an entry whose text is cut inside a character, or holds half of one, is sealed as the database keeps it', async () => {
+  const app = await startApp();
+  try {
+    const op = await app.setupOperator();
+    const last = () => (app.ctx.db.prepare('SELECT detail FROM audit_log ORDER BY rowid DESC LIMIT 1').get() as { detail: string }).detail;
+    // 999 units of words, then one character of two units: the cut at 1,000 would fall inside it.
+    const long = `${'Reason for the hold. '.repeat(60).slice(0, 999)}\u{1F512} and more words after it`;
+    audit(app.ctx, { actor_id: op.id, action: 'edit_configuration', entity: 'platform', detail: long });
+    assert.equal(last(), long.slice(0, 999), 'cut before the character, not through it');
+    assert.equal(verifyAuditChain(app.ctx).ok, true, 'a long text cut at a character');
+
+    // Half a character, as a request body can carry it: sealed as the database keeps it.
+    audit(app.ctx, { actor_id: op.id, action: 'edit_configuration', entity: 'platform', detail: 'Renamed to Help desk \ud83d' });
+    assert.equal(last(), 'Renamed to Help desk \ufffd');
+    assert.equal(verifyAuditChain(app.ctx).ok, true, 'half a character');
+
+    // The first 80 units of an announcement end inside a character: its entry reads cleanly, and the chain holds.
+    const words = 'Drill weekend: the help desk closes at 1600 Friday and opens again Monday 0730. ';
+    const posted = await app.call('POST', '/api/platform/announcements', { token: op.token, headers: H, body: { message: `${words.slice(0, 79)}\u{1F6E0} Bring your CAC.` } });
+    assert.equal(posted.status, 201, JSON.stringify(posted.body));
+    const entry = (app.ctx.db.prepare("SELECT detail FROM audit_log WHERE action = 'announcement_posted'").get() as { detail: string }).detail;
+    assert.ok(entry.startsWith(`"${words.slice(0, 79)}\u2026"`), entry);
+    assertSealed(app, 'an announcement cut inside a character');
+  } finally {
+    await app.close();
+  }
+});

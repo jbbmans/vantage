@@ -6,7 +6,7 @@ import {
   ANNOUNCEMENT_AHEAD_DAYS, ANNOUNCEMENT_LONGEST_DAYS, ANNOUNCEMENT_MAX, ANNOUNCEMENTS_OPEN_MAX, SCHEDULED_MAINTENANCE_MESSAGE,
   type Announcement, type AnnouncementState, type LiveNotice, type LiveNotices,
 } from '../../shared/announcements.ts';
-import { audit } from './audit.ts';
+import { audit, firstUnits } from './audit.ts';
 import { recordChange } from './settingHistory.ts';
 import { upcomingMaintenance } from './maintenanceSchedule.ts';
 
@@ -95,7 +95,7 @@ function validate(input: { message: string; startsAt: string; endsAt: string | n
 }
 
 const describe = (row: { message: string; starts_at: string; ends_at: string | null }) =>
-  `"${row.message.length > 80 ? `${row.message.slice(0, 80)}…` : row.message}", from ${row.starts_at} ${row.ends_at ? `to ${row.ends_at}` : 'until withdrawn'}`;
+  `"${row.message.length > 80 ? `${firstUnits(row.message, 80)}…` : row.message}", from ${row.starts_at} ${row.ends_at ? `to ${row.ends_at}` : 'until withdrawn'}`;
 
 function auditOf(ctx: AppContext, actor: SessionUser, orgId: string | null, step: 'posted' | 'edited' | 'withdrawn', id: string, detail: string, ip?: string | null) {
   const entry = { actor_id: actor.id, entity: 'announcement', entity_id: id, detail: detail.slice(0, 900), ip };
