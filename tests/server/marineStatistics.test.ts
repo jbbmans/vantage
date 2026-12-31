@@ -451,4 +451,6 @@ test('a Marine with one entry reads a sentence about it that is a sentence', asy
   // It read "100%: 1 of 1 entry state an outcome."
   assert.equal(summaryOf(visual(s, 'entries_outcome')), '100%: 1 of 1 entry with an outcome.');
   assert.deepEqual(visual(s, 'entries_outcome').buckets.map((b) => b.label), ['With an outcome', 'Without one']);
+  // The one entry carries an outcome and a quantity: it read "States an outcome is the largest, at 1 of 2".
+  assert.equal(summaryOf(visual(s, 'entries_coverage')), 'States an outcome is the largest, at 1 of 1 entry.');
 });

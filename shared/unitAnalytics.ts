@@ -55,6 +55,9 @@ export interface VisualSpec {
   /** Each bar counts its own people (who signed in that day) and one person can be in several, so the bars are never
    * added up: thirty days of five people are not 150 people. */
   apart?: boolean;
+  /** How many records the bars are counted out of, when one record can be in several of them (which parts an entry
+   * carries). The sentence reads the largest bar against it, never against the bars added up. */
+  whole?: number;
 }
 
 export const ONE_SERIES: VisualSeries = { key: 'all', label: 'All', tone: 'accent' };
@@ -232,6 +235,7 @@ export function summaryOf(v: Visual): string {
     return `${formatFigure(v.value, v.format)} ${span}; the most was ${top.label}, at ${formatFigure(top.value, v.format)}.`;
   }
   const top = largest(v)!;
+  if (v.whole != null) return `${top.label} is the largest, at ${bucketFigure(v, top)} of ${counted(v.whole, v.noun)}.`;
   return `${top.label} is the largest, at ${bucketFigure(v, top)} of ${formatFigure(v.value, v.format)}.`;
 }
 

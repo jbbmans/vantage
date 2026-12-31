@@ -505,3 +505,13 @@ test('people counted once a day are never added up across the days', () => {
   // The two graphs that count people by the day say so.
   assert.deepEqual([...INSTANCE_METRICS, ...SERVICE_METRICS].filter((m) => m.apart).map((m) => m.label), ['Members who signed in', 'People who signed in']);
 });
+
+test('bars that count the same records more than once are read against how many records there are', () => {
+  // Five entries, each carrying several parts, read "States an outcome is the largest, at 5 of 15": the bars added up.
+  const parts = [{ key: 'outcome', label: 'States an outcome', values: [5] }, { key: 'quantity', label: 'Carries a quantity', values: [5] }, { key: 'system', label: 'Names the system', values: [3] }, { key: 'evidence', label: 'Links evidence', values: [2] }];
+  const figure = { id: 'c', question: 'What do the entries carry?', kind: 'bars' as const, format: 'number' as const, noun: 'entry', buckets: parts };
+  assert.equal(summaryOf(visualOf({ ...figure, whole: 5 })), 'States an outcome is the largest, at 5 of 5 entries.');
+  assert.equal(summaryOf(visualOf({ ...figure, whole: 1, buckets: [{ key: 'outcome', label: 'States an outcome', values: [1] }, { key: 'quantity', label: 'Carries a quantity', values: [1] }] })), 'States an outcome is the largest, at 1 of 1 entry.');
+  // Bars that split the records still read against their sum.
+  assert.equal(summaryOf(visualOf({ ...figure, question: 'What kind of work was it?', buckets: [{ key: 'a', label: 'Travel', values: [3] }, { key: 'b', label: 'Other', values: [2] }] })), 'Travel is the largest, at 3 of 5.');
+});

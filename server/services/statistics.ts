@@ -249,7 +249,7 @@ function sectionsOf(a: AnalysisReport, duty: DutyFigures, act: ActivityFigures, 
         buckets: a.byCategory.filter((x) => x.entries).map((x) => ({ key: x.name, label: x.name, hint: `${x.share}% of entries`, values: [x.entries], counts: [x.entries] })),
       }),
       visualOf({
-        id: 'entries_coverage', question: 'What do the entries carry?', kind: 'bars', format: 'number', noun: 'entry', axis: 'Each entry',
+        id: 'entries_coverage', question: 'What do the entries carry?', kind: 'bars', format: 'number', noun: 'entry', axis: 'Each entry', whole: entries,
         note: `Of the ${entries} ${entries === 1 ? 'entry' : 'entries'} in the range, how many carry each part.`,
         buckets: a.coverage.fields.map((x) => ({ key: x.key, label: x.label, hint: entries ? `${x.pct}% of entries` : undefined, values: [x.count], counts: [x.count] })),
       }),
