@@ -207,7 +207,8 @@ function endAccess(ctx: AppContext, orgId: string, userId: string, actorId: stri
   for (const u of units) removeMember(ctx, userId, u.unit_id, actorId, 'removed_from_instance');
   // Whatever role the instance still holds for them goes with the membership.
   ctx.db.prepare('DELETE FROM org_roles WHERE org_id = ? AND user_id = ?').run(orgId, userId);
-  ctx.db.prepare('UPDATE demo_people SET ended_at = ? WHERE org_id = ? AND user_id = ?').run(now(), orgId, userId);
+  // Access that had ended before keeps the day it ended.
+  ctx.db.prepare('UPDATE demo_people SET ended_at = COALESCE(ended_at, ?) WHERE org_id = ? AND user_id = ?').run(now(), orgId, userId);
   invalidateUserSessions(ctx, userId);
 }
 

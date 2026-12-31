@@ -98,8 +98,10 @@ test('adding a person makes an ordinary account with a temporary password, and t
 });
 
 test('the last day of access is the one on the reader’s calendar: the notice by the person’s, the trail by the page it was given from', async () => {
-  // A zone where today's date is not the UTC one, whatever the hour this runs at.
-  const [theirs, device] = new Date().getUTCHours() < 10 ? ['Pacific/Honolulu', 'Pacific/Pago_Pago'] : ['Pacific/Kiritimati', 'Pacific/Apia'];
+  // Two zones a whole day apart at every hour, so neither date can stand in for the other. The person's is the one whose
+  // date is not the UTC one either, whatever the hour this runs at.
+  const zones = ['Pacific/Honolulu', 'Pacific/Kiritimati'];
+  const [theirs, device] = new Date().getUTCHours() < 10 ? zones : zones.reverse();
   const known = await app.register('faraway', { email: 'far.away@example.mil' });
   app.ctx.db.prepare('UPDATE users SET timezone = ? WHERE id = ?').run(theirs, known.id);
   const r = await app.call('POST', `/api/platform/demo-instances/${demo.orgId}/people`, { token: admin.token, headers: { 'x-vantage-zone': device }, body: { people: [person('Far', 'Away', 'far.away@example.mil')], access: 'member', days: 30 } });
@@ -197,11 +199,13 @@ test('access that ends takes the person out of every team of the demonstration, 
 
   // Someone whose access ended while a team still held them is found by the same look, once, and it is on the record.
   intoTeam(al.userId);
-  app.ctx.db.prepare('UPDATE demo_people SET ended_at = ? WHERE user_id = ?').run(new Date(Date.now() + 1000).toISOString(), al.userId);
+  const ended = new Date(Date.now() + 1000).toISOString();
+  app.ctx.db.prepare('UPDATE demo_people SET ended_at = ? WHERE user_id = ?').run(ended, al.userId);
   const entries = count("SELECT COUNT(*) AS n FROM audit_log WHERE action = 'demo_access_expired' AND subject_id = ?", al.userId);
   assert.equal(endExpiredDemoAccess(app.ctx), 1);
   assert.deepEqual(heldIn(demo.orgId, al.userId), [0, 0, 0, 0]);
   assert.equal(count("SELECT COUNT(*) AS n FROM audit_log WHERE action = 'demo_access_expired' AND subject_id = ?", al.userId), entries + 1);
+  assert.equal(count('SELECT COUNT(*) AS n FROM demo_people WHERE user_id = ? AND ended_at = ?', al.userId, ended), 1, 'and it still says when their access ended');
   assert.equal(endExpiredDemoAccess(app.ctx), 0, 'once');
 
   // Someone a Unit Manager of the demonstration seats again after that is theirs to keep.
