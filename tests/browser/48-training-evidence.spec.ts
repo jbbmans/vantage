@@ -539,7 +539,8 @@ test('a size limit under one megabyte is said as it is, on the page and when a f
     await page.goto('/career/training');
     await page.getByRole('row').filter({ hasText: title }).getByRole('button', { name: title }).click();
     const dialog = page.getByRole('dialog', { name: title });
-    // It read "up to 8 MB each" here, and "Files are limited to 0 MB." when the file was refused.
+    // It read "up to 8 MB each" here, and the dialog refused the file with "Files are limited to 8 MB."; where the server
+    // refused it, it said "0 MB".
     await expect(dialog).toContainText('PDF, JPEG, PNG, TXT or CSV, up to 256 KB each');
     await dialog.getByRole('button', { name: 'Add evidence' }).click();
     const form = dialog.getByRole('group', { name: 'Add evidence' });
@@ -549,5 +550,38 @@ test('a size limit under one megabyte is said as it is, on the page and when a f
     await expect(form.getByRole('alert')).toContainText('Files are limited to 256 KB.');
   } finally {
     await page.request.put('/api/platform/limits/attachmentMaxBytes', { headers: H, data: { value: null } });
+  }
+});
+
+test('the same limit reads the same on an activity’s own page and in the Unit Manager console', async ({ page }) => {
+  await loginAs(page, OPERATOR.username);
+  const setLimit = async (value: number | null) => {
+    const res = await page.request.put('/api/platform/limits/attachmentMaxBytes', { headers: H, data: { value } });
+    expect(res.ok(), await res.text()).toBeTruthy();
+  };
+  const made = await page.request.post('/api/records/activities', { headers: H, data: { title: `Inventoried the armory ${unique('k')}`, date: '2026-01-05', visibility: 'private' } });
+  expect(made.ok(), await made.text()).toBeTruthy();
+  const entry = await made.json() as { id: string };
+  const noFiles = page.getByText(/^No files yet\. Attach /);
+  const inConsole = page.locator('dl > div').filter({ has: page.locator('dt', { hasText: /^Attachments$/ }) }).locator('dd');
+  const openSettings = async () => { await page.goto('/console/G8/settings'); await confirmSudoIfAsked(page); };
+  try {
+    // 256 KB read "Max 8 MB each." on the activity and "Up to 0.3 MB" in the console, beside a refusal that said 256 KB.
+    await setLimit(256 * 1024);
+    await page.goto(`/records/${entry.id}`);
+    await expect(noFiles).toContainText('Max 256 KB each.');
+    // The page has no check of its own, so a larger file is refused by the server: it said "Request body is too large."
+    await page.getByLabel('Attach a file').setInputFiles({ name: 'inventory.txt', mimeType: 'text/plain', buffer: Buffer.alloc(300 * 1024, 'a') });
+    await expect(page.getByRole('alert').filter({ hasText: 'Files are limited to 256 KB.' })).toBeVisible();
+    await openSettings();
+    await expect(inConsole).toContainText('Up to 256 KB, ');
+    // One and a half megabytes read "Max 2 MB each." on the activity.
+    await setLimit(1_572_864);
+    await page.goto(`/records/${entry.id}`);
+    await expect(noFiles).toContainText('Max 1.5 MB each.');
+    await openSettings();
+    await expect(inConsole).toContainText('Up to 1.5 MB, ');
+  } finally {
+    await setLimit(null);
   }
 });

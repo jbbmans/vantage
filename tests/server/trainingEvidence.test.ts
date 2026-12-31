@@ -432,6 +432,11 @@ test('a file’s content, type, size and name are checked on the server, and a d
   // The limit is said as it is. One under a megabyte, which a deployment may set, read "Files are limited to 0 MB."
   const over = (maxBytes: number) => { const r = inspectAttachment({ body: Buffer.alloc(maxBytes + 1), filename: 'a.txt', contentType: 'text/plain', allowedTypes: ['text/plain'], maxBytes }); return r.ok ? 'kept' : r.error; };
   assert.deepEqual([256 * 1024, 1_572_864, 10 * 1_048_576].map(over), ['Files are limited to 256 KB.', 'Files are limited to 1.5 MB.', 'Files are limited to 10 MB.']);
+  // Never more than the limit: under a kilobyte, which only the deployment's own setting allows, it read "1 KB".
+  assert.deepEqual([1, 512, 1023, 1024, 1535, 1_048_575, 1_048_576, 1_677_721].map(over), [
+    'Files are limited to 1 byte.', 'Files are limited to 512 bytes.', 'Files are limited to 1023 bytes.', 'Files are limited to 1 KB.', 'Files are limited to 1 KB.',
+    'Files are limited to 1023 KB.', 'Files are limited to 1 MB.', 'Files are limited to 1.5 MB.',
+  ]);
   const kept = inspect('Completed.', 'Certificate%20of%20Completion.txt', 'text/plain');
   assert.equal(kept.ok && kept.filename, 'Certificate%20of%20Completion.txt', 'an import checks a stored name without decoding it again');
   assert.equal(inspect('a,b', 'a.csv', 'text/csv').ok, false, 'a type the service does not allow');
@@ -459,6 +464,8 @@ test('limits, and attachments turned off for the service or withheld from a Unit
     const over = await attach(owner.token, 'trainings', id, { kind: 'certificate', on: small, body: Buffer.concat([Buffer.from('%PDF-1.7\n'), Buffer.alloc(8192, 0x20), Buffer.from('\n%%EOF\n')]) });
     assert.equal(over.status, 413);
     assert.equal(over.body.code, 'too_large');
+    // Refused by its size before anything reads it, and told the limit: it read "Request body is too large."
+    assert.equal(over.body.error, 'Files are limited to 4 KB.');
     // Who may not add a file is told so before the body is read: the same oversized file from someone outside the unit
     // is refused for who they are (403), never measured (413).
     const stranger = await small.register('stranger');

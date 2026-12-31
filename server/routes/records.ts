@@ -10,7 +10,7 @@ import { canEdit, canRead, unfinalized } from '../authz/records.ts';
 import { isRecordTable, listRecords, createRecord, updateRecord, deleteRecord, restoreRecord, readableRecord, importActivities, getRecord, withGoalProgress, withRecorderNames } from '../services/records.ts';
 import { withCourseDetail } from '../services/courses.ts';
 import { inspectAttachment, attachmentDisposition, attachmentContentType, filenameFromHeader } from '../services/attachments.ts';
-import { EVIDENCE_KINDS, EVIDENCE_KIND_LABELS, isAttachable, scanStatusOf, takesEvidenceKind, type AttachmentRow, type AttachmentsResponse, type EvidenceKind, type ScanStatus } from '../../shared/attachments.ts';
+import { EVIDENCE_KINDS, EVIDENCE_KIND_LABELS, fileLimit, isAttachable, scanStatusOf, takesEvidenceKind, type AttachmentRow, type AttachmentsResponse, type EvidenceKind, type ScanStatus } from '../../shared/attachments.ts';
 import { attachmentDetailsSchema } from '../../shared/schemas.ts';
 import { audit, auditListedRecords } from '../services/audit.ts';
 import { MalwareRejected, scanUpload } from '../services/scanner.ts';
@@ -226,8 +226,14 @@ recordsRouter.get('/counselings/:id/worksheet', wrap((req, res) => {
 // whoever may edit it may add one, correct what is said about one, and remove one. Nothing here asks for a permission
 // of its own: a file is exactly as reachable as the record it hangs on. A counseling's files, a signed worksheet among
 // them, are the exception: they are for whoever may take its worksheet out (ADR-0027 §6a).
-const attachmentBody = (req: express.Request, res: express.Response, next: express.NextFunction) =>
-  express.raw({ type: () => true, limit: limitOf(req.ctx, 'attachmentMaxBytes') })(req, res, next);
+// A file over the limit is refused by its size before anything reads it, and is told the limit as a page words it: the
+// parser's own answer named none.
+const attachmentBody = (req: express.Request, res: express.Response, next: express.NextFunction) => {
+  const maxBytes = limitOf(req.ctx, 'attachmentMaxBytes');
+  express.raw({ type: () => true, limit: maxBytes })(req, res, (error?: unknown) => {
+    next((error as { type?: string } | undefined)?.type === 'entity.too.large' ? new HttpError(413, `Files are limited to ${fileLimit(maxBytes)}.`, 'too_large') : error);
+  });
+};
 
 function attachableRecord(req: express.Request, needEdit = false, again = false) {
   const table = tableParam(req);

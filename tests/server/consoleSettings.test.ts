@@ -197,6 +197,11 @@ test('a limit lowered here applies to the next request, keeps its history, and f
   assert.equal((await files()).body.maxBytes, 2 * 1024 * 1024);
   const tooBig = await app.call('POST', `/api/records/activities/${entry.body.id}/attachments`, { token: marine.token, raw: Buffer.alloc(3 * 1024 * 1024, 0x20), headers: { 'content-type': 'application/pdf', 'x-vantage-filename': 'big.pdf' } });
   assert.equal(tooBig.status, 413);
+  assert.deepEqual([tooBig.body.code, tooBig.body.error], ['too_large', 'Files are limited to 2 MB.'], 'the refusal names the limit in force');
+  // A Unit Manager's console is sent the same limit in bytes, and words it as the refusal does.
+  const shown = await get(op.token, '/api/orgs/G8/configuration');
+  assert.equal(shown.status, 200, JSON.stringify(shown.body));
+  assert.equal(shown.body.enterprise.attachments.maxBytes, 2 * 1024 * 1024);
 
   const change = (await get(op.token, '/api/platform/settings/history?setting=limits.attachmentMaxBytes')).body.changes[0];
   assert.deepEqual([change.before, change.after, change.actor, change.label, change.approvedBy], [null, 2 * 1024 * 1024, 'Setadmin Marine', 'Largest attachment', null]);
