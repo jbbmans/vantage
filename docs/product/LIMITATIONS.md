@@ -55,8 +55,9 @@ Written on 2026-12-15 against the redesign at the head of the close-out._
 - **What the ledger does not check:** that the thing counted is the same thing (a typed "5 Marines" passes on an entry's
   "5 courses", which is why the list shows the entry), numbers written in words from one hundred up, a count that
   could be a year, typed without a comma and with no plural noun straight after it ("reduced by 2000"), a range of
-  hours whose two ends both read as times of day ("from 1200 to 1000 hours"), and a total of part of a group typed by
-  hand, which is named so the author can confirm it. _By design._
+  hours whose two ends both read as times of day ("from 1200 to 1000 hours"), a total typed by hand that joins an entry
+  left out to one the text uses, and a total of part of a group typed by hand, which is named so the author can confirm
+  it. _By design._
 - **JEPES sets no length,** so the writer keeps the input to 1,000 characters. The order's per-attribute descriptors
   were not available as text, so the writer neither quotes nor paraphrases them. _By design._
 

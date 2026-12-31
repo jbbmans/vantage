@@ -200,3 +200,34 @@ test('a figure from an entry left out of the text, or held by a rule, is found a
   // Without the entries set aside, as before: nothing the text may use gives them.
   assert.deepEqual(ledgerOf('Volunteered 12 hours. Processed 17 MIPRs.', w.facts, [...w.sentences, ...w.left]).unsupported.map((l) => l.text), ['12', '17']);
 });
+
+test('a total the Marine left out is found when it is typed back in, as the entries left out added up', () => {
+  const M = 'MOS / Mission Accomplishment';
+  const entries = [
+    { id: 'a', title: 'Reconciled 30 ULOs', eval_area: M, quantity: 30, unit_label: 'ULOs', system: 'SABRS', result: 'cleared the aged backlog', date: '2026-11-20' },
+    { id: 'p', title: 'Issued 14 cards', eval_area: M, quantity: 14, unit_label: 'cards', date: '2026-11-21' },
+    { id: 'q', title: 'Issued 9 cards', eval_area: M, quantity: 9, unit_label: 'cards', date: '2026-11-22' },
+    { id: 'r', title: 'Counted 6 cards', eval_area: M, quantity: 6, unit_label: 'cards', date: '2026-11-23' },
+    { id: 'v', title: 'Volunteered at the base food pantry', category: 'Volunteer Service', eval_area: 'Individual Character', quantity: 14, unit_label: 'hours', date: '2026-11-24' },
+    { id: 'w', title: 'Volunteered at the youth center', category: 'Volunteer Service', eval_area: 'Individual Character', quantity: 5, unit_label: 'hours', date: '2026-11-25' },
+  ];
+  const options = { track: 'fitrep', limit: 1232, spellOut: false } as const;
+  const total = composeNarrative(entries as never, options).sentences.find((s) => s.text === 'Issued 23 cards.');
+  assert.ok(total, 'the two issues are one total');
+  // Leaving the total out leaves both its entries out; the count of cards stays in the text.
+  const w = composeNarrative(entries as never, { ...options, exclude: [total.key] });
+  assert.deepEqual(w.setAside.map((x) => [x.fact.sources[0], x.why]), [['p', 'excluded'], ['q', 'excluded'], ['v', 'held'], ['w', 'held']]);
+  assert.doesNotMatch(w.text, /Issued/);
+  const read = (text: string) => ledgerOf(text, w.facts, [...w.sentences, ...w.left], null, w.setAside);
+  const typed = read(`${w.text} Issued 23 cards.`);
+  assert.deepEqual(typed.unsupported, []);
+  const line = typed.lines.at(-1)!;
+  assert.deepEqual([line.text, line.how, [...line.sources].sort(), line.of, line.apart], ['23', 'total', ['p', 'q'], 'cards across 2 entries', 'excluded']);
+  // A figure a left-out entry and a held one both give names the left-out entry alone, as the line says.
+  const one = read('Issued 14 cards.').lines[0];
+  assert.deepEqual([one.how, one.sources, one.apart], ['entry', ['p'], 'excluded']);
+  // Entries a rule holds are added to nothing, and entries left out are not added to those the text uses.
+  assert.deepEqual(read('Volunteered 19 hours.').unsupported.map((l) => l.text), ['19']);
+  assert.deepEqual(read('Handled 29 cards.').unsupported.map((l) => l.text), ['29']);
+  assert.deepEqual(read('Issued 24 cards.').unsupported.map((l) => l.text), ['24']);
+});

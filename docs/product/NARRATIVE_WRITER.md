@@ -208,8 +208,10 @@ the entries the figure comes from (`ledgerOf`). The studio shows the list beside
   the case-history counts.
 - **An entry not in the text.** The ledger reads every entry the writer read, those the Marine left out of the text
   and those a rule holds among them (`setAside`). A figure typed back in that only such an entry states is in the
-  record: the list names the entry and says it was left out or is held, and the PDF does not ask about it. Entries
-  outside the period, or another Marine's, are not read.
+  record: the list names the entry and says it was left out or is held, and the PDF does not ask about it. So is a
+  total the Marine left out: the entries left out are added up among themselves, by the same rule as the text's own,
+  and the list says "Adds up cards across 2 entries left out by you". An entry left out is never added to one the text
+  uses, and an entry a rule holds is added to nothing. Entries outside the period, or another Marine's, are not read.
 - **Whose figure it is.** A figure inside a sentence that stands in the text as the writer wrote it is credited to
   that sentence's entries and no others, whatever else in the record holds the same number: the entry of the sentence
   that states it, or, when none does and its entries add up to it, a total that names them. Only words typed by hand
@@ -223,7 +225,8 @@ the entries the figure comes from (`ledgerOf`). The studio shows the list beside
   "5 courses", which is why the list shows the entry), numbers in words from one hundred up ("two hundred", "two
   hundred and five" are left alone, whole), a count that could be a year, typed without a comma and with no plural noun
   straight after it ("reduced by 2000"), a range of hours whose two ends both read as times of day ("from 1200 to 1000
-  hours"), and a total of part of a group typed by hand, which is named so the author can confirm it.
+  hours"), a total typed by hand that joins an entry left out to one the text uses, and a total of part of a group
+  typed by hand, which is named so the author can confirm it.
 - **Tests:** `tests/server/ledger.test.ts`, with 240 texts from seeded records in both formats and densities in which
   the writer states no figure the ledger cannot trace, and over 99 in 100 trace to the entries without the writer's
   own word for what it added up.

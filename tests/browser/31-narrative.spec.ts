@@ -169,6 +169,35 @@ test('a figure typed back in from an entry the Marine left out is in the record,
   await expect(page.getByRole('status').filter({ hasText: 'not in your record' })).toHaveCount(0);
 });
 
+test('a total left out and typed back in is in the record, and the list says that it adds up entries left out', async ({ page, request }) => {
+  await ensureSetup(request);
+  await registerAs(page, unique('total'));
+  const today = new Date().toISOString().slice(0, 10);
+  for (const data of [
+    { title: 'Reconciled 31 ULOs in DAI', quantity: 31, unit_label: 'ULOs', result: 'all cleared on the next report', eval_area: 'MOS / Mission Accomplishment' },
+    { title: 'Issued 14 cards', quantity: 14, unit_label: 'cards', eval_area: 'MOS / Mission Accomplishment' },
+    { title: 'Issued 9 cards', quantity: 9, unit_label: 'cards', eval_area: 'MOS / Mission Accomplishment' },
+  ]) {
+    const res = await page.request.post('/api/records/activities', { headers: H, data: { ...data, date: today, visibility: 'private' } });
+    expect(res.ok(), await res.text()).toBeTruthy();
+  }
+  await page.goto('/reports/analysis');
+  const narrative = page.getByTestId('narrative');
+  await narrative.getByRole('button', { name: /Issued 23 cards/ }).click();
+  await page.getByTestId('sentence-card').getByRole('button', { name: 'Leave out' }).click();
+  await expect(narrative).not.toContainText('cards');
+  await expect(page.getByRole('list', { name: 'Sources' }).getByRole('listitem').filter({ hasText: 'Issued 14 cards' })).toContainText('Left out by you, with its total');
+
+  await page.getByRole('button', { name: 'Edit text' }).click();
+  await page.getByRole('textbox', { name: 'Narrative text' }).fill('-Reconciled 31 ULOs in DAI and issued 23 cards.');
+  const figure = page.getByRole('list', { name: 'Figures in the text' }).getByRole('listitem').filter({ has: page.getByText('23', { exact: true }) });
+  await expect(figure).toContainText('Adds up cards across 2 entries left out by you: ');
+  await expect(figure).toContainText('Issued 14 cards');
+  await expect(figure).toContainText('Issued 9 cards');
+  await expect(page.getByText('Every figure in your text is in your record.')).toBeVisible();
+  await expect(page.getByRole('status').filter({ hasText: 'not in your record' })).toHaveCount(0);
+});
+
 test('the studio offers different work on the same thing as one statement; the Marine groups it, adds to it, takes a statement out, and puts it back apart', async ({ page, request }) => {
   await ensureSetup(request);
   await registerAs(page, unique('groups'));

@@ -136,6 +136,29 @@ test('a figure typed back in from an entry left out, or held for another block, 
   assert.deepEqual(wrong.body.figures, ['18']);
 });
 
+test('a total left out and typed back in is in the record, and the PDF does not ask about it', async () => {
+  const M = 'MOS / Mission Accomplishment';
+  for (const a of [
+    { title: 'Reconciled 30 ULOs in SABRS', quantity: 30, unit_label: 'ULOs', result: 'cleared the aged backlog', eval_area: M, date: daysAgo(500) },
+    { title: 'Issued 14 cards', quantity: 14, unit_label: 'cards', eval_area: M, date: daysAgo(501) },
+    { title: 'Issued 9 cards', quantity: 9, unit_label: 'cards', eval_area: M, date: daysAgo(502) },
+  ]) assert.equal((await post(avery.token, '/api/records/activities', a)).status, 201);
+  const range = `from=${daysAgo(510)}&to=${daysAgo(490)}`;
+  const total = (await app.call('GET', `/api/reports?${range}`, { token: avery.token })).body.narrative.sentences.find((s: { kind: string }) => s.kind === 'group');
+  assert.match(total.text, /Issued 23 cards/);
+  const left = `${range}&exclude=${encodeURIComponent(keysToParam([total.key]))}`;
+  const n = (await app.call('GET', `/api/reports?${left}`, { token: avery.token })).body.narrative;
+  assert.doesNotMatch(n.text, /cards/, 'the total is left out, and its two entries with it');
+  const pdf = (typed: string) => app.call('GET', `/api/reports/pdf?${left}&narrative=${encodeURIComponent(`${n.text} ${typed}`)}`, { token: avery.token, binary: true });
+  const back = await pdf('Issued 23 cards.');
+  assert.equal(back.status, 200, back.buffer?.toString().slice(0, 300));
+  assert.equal(back.buffer!.subarray(0, 5).toString(), '%PDF-');
+  // A sum the entries left out do not come to is still asked about.
+  const wrong = await app.call('GET', `/api/reports/pdf?${left}&narrative=${encodeURIComponent(`${n.text} Issued 24 cards.`)}`, { token: avery.token });
+  assert.equal(wrong.status, 409);
+  assert.deepEqual(wrong.body.figures, ['24']);
+});
+
 test('a total left out or kept in the studio is left out or kept in the PDF when its unit was typed with a comma', async () => {
   const M = 'MOS / Mission Accomplishment';
   for (const a of [

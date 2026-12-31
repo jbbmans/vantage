@@ -9,7 +9,8 @@ const short = (text: string, max = 64) => (text.length > max ? `${text.slice(0, 
 function from(line: LedgerLine, entry: (id: string) => string | null): string {
   if (line.how === 'casework') return 'From the document histories you worked.';
   const named = line.sources.map(entry).filter((t): t is string => Boolean(t));
-  if (line.how === 'total') return `Adds up ${line.of ?? `${line.sources.length} entries`}${named.length ? `: ${named.slice(0, 2).map((t) => short(t, 40)).join('; ')}${named.length > 2 ? `; and ${named.length - 2} more` : ''}` : ''}.`;
+  // A total of entries left out says so, in the words the list of sources gives them.
+  if (line.how === 'total') return `Adds up ${line.of ?? `${line.sources.length} entries`}${line.apart === 'excluded' ? ' left out by you' : ''}${named.length ? `: ${named.slice(0, 2).map((t) => short(t, 40)).join('; ')}${named.length > 2 ? `; and ${named.length - 2} more` : ''}` : ''}.`;
   // In the record, though not in the text: the words the list of sources gives such an entry.
   if (line.apart) return `From an entry ${line.apart === 'excluded' ? 'left out by you' : 'held by a rule'}${named.length ? `: ${short(named[0])}` : ''}.`;
   return named.length ? `From: ${short(named[0])}${named.length > 1 ? `, and ${named.length - 1} more that ${named.length === 2 ? 'gives' : 'give'} the same figure` : ''}.` : 'From your record.';
