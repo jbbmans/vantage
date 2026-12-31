@@ -345,6 +345,9 @@ export function Maintenance() {
   const [moving, setMoving] = useState(false); const [newEnd, setNewEnd] = useState(''); const [endError, setEndError] = useState<string | null>(null);
   const refreshHistory = useHistoryRefresh();
   const [busy, setBusy] = useState(false);
+  // Each has a wait of its own, and its answer closes or empties only the dialog it was sent from.
+  const [duringEnd, sendingEnd] = usePending(ending);
+  const [duringMove, sendingMove] = usePending(moving);
   if (isPending) return <Skeleton className="h-64" />;
   if (readFailed({ data, error }) || !data) return <Failed error={error} retry={() => refetch()} />;
   const allowed = can('platform.maintenance');
@@ -357,18 +360,19 @@ export function Maintenance() {
       toast.success('Maintenance is on. Only Vantage staff can sign in.'); setDraft({ reason: '', message: '', until: '' }); refresh();
     } catch (e) { toast.error(api.errorText(e)); } finally { setBusy(false); setConfirmStart(false); }
   };
-  const end = async () => {
-    setBusy(true);
-    try { await withSudo(() => api.platformMaintenance({ enabled: false, note: note.trim() || null })); toast.success('Maintenance is off. Vantage is open again.'); setNote(''); setEnding(false); refresh(); }
-    catch (e) { toast.error(api.errorText(e)); } finally { setBusy(false); }
-  };
+  const end = () => duringEnd(async (here) => {
+    try { await withSudo(() => api.platformMaintenance({ enabled: false, note: note.trim() || null })); toast.success('Maintenance is off. Vantage is open again.'); if (here()) setEnding(false); refresh(); }
+    catch (e) { toast.error(api.errorText(e)); }
+  });
   // The work runs late or finishes early: the schedule opens Vantage at the new end instead (ADR-0053).
   const moveEnd = async () => {
     const id = data?.window?.scheduledId;
     if (!id) return;
-    setBusy(true); setEndError(null);
-    try { await withSudo(() => api.platformRescheduleMaintenance(id, { endsAt: fromLocalInput(newEnd) ?? '' })); toast.success('Moved. Vantage opens again at the new end.'); setMoving(false); refresh(); refreshHistory(); void qc.invalidateQueries({ queryKey: [NOTICES_KEY] }); }
-    catch (e) { setEndError(api.errorText(e)); } finally { setBusy(false); }
+    setEndError(null);
+    await duringMove(async (here) => {
+      try { await withSudo(() => api.platformRescheduleMaintenance(id, { endsAt: fromLocalInput(newEnd) ?? '' })); toast.success('Moved. Vantage opens again at the new end.'); if (here()) setMoving(false); refresh(); refreshHistory(); void qc.invalidateQueries({ queryKey: [NOTICES_KEY] }); }
+      catch (e) { if (here()) setEndError(api.errorText(e)); else toast.error(api.errorText(e)); }
+    });
   };
   const w = data.window;
   return (
@@ -384,7 +388,7 @@ export function Maintenance() {
             </dl>
             {allowed && (
               <div className="flex flex-wrap gap-2">
-                <Button variant="primary" onClick={() => setEnding(true)}><Power className="h-4 w-4" />End maintenance</Button>
+                <Button variant="primary" onClick={() => { setNote(''); setEnding(true); }}><Power className="h-4 w-4" />End maintenance</Button>
                 {w?.scheduledId && <Button variant="ghost" onClick={() => { setNewEnd(toLocalInput(w.until)); setEndError(null); setMoving(true); }}><CalendarClock className="h-4 w-4" aria-hidden />Move the planned end</Button>}
               </div>
             )}
@@ -418,11 +422,11 @@ export function Maintenance() {
         body={<><p>People signed in are stopped at their next request, and nobody else can sign in until maintenance ends. Every other Vantage staff member is told.</p><p className="mt-2 text-ink-3">Reason: {draft.reason.trim()}</p></>}
         confirmLabel="Start maintenance" onConfirm={start} />
       <Dialog open={moving} onOpenChange={setMoving} title="Move the planned end?" size="sm"
-        footer={<><Button variant="ghost" onClick={() => setMoving(false)}>Cancel</Button><Button variant="primary" loading={busy} disabled={!newEnd || newEnd === toLocalInput(data.window?.until)} onClick={moveEnd}>Move it</Button></>}>
+        footer={<><Button variant="ghost" onClick={() => setMoving(false)}>Cancel</Button><Button variant="primary" loading={sendingMove} disabled={!newEnd || newEnd === toLocalInput(data.window?.until)} onClick={moveEnd}>Move it</Button></>}>
         <Field label="Opens again" hint={`in your browser’s time zone, within ${Math.round(data.scheduleLimits.longestHours / 24)} days of the start`} error={endError}><Input type="datetime-local" value={newEnd} onChange={(e) => setNewEnd(e.target.value)} /></Field>
       </Dialog>
       <Dialog open={ending} onOpenChange={setEnding} title="End maintenance and open Vantage again?" size="sm"
-        footer={<><Button variant="ghost" onClick={() => setEnding(false)}>Cancel</Button><Button variant="primary" loading={busy} onClick={end}>End maintenance</Button></>}>
+        footer={<><Button variant="ghost" onClick={() => setEnding(false)}>Cancel</Button><Button variant="primary" loading={sendingEnd} onClick={end}>End maintenance</Button></>}>
         <Field label="Note" hint="optional; goes in the audit trail"><Textarea rows={2} value={note} onChange={(e) => setNote(e.target.value)} maxLength={300} placeholder="Restore finished; integrity checks passed" /></Field>
       </Dialog>
     </div>

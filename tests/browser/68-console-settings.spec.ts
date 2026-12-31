@@ -487,3 +487,51 @@ test('a request about a limit answered late leaves alone the one opened since', 
   await expect(largest.getByLabel('New value, in MB')).toHaveValue('2');
   await page.unrouteAll({ behavior: 'ignoreErrors' });
 });
+
+test('maintenance moved or scheduled late leaves alone the dialog opened since, and what is being typed', async ({ page }) => {
+  await loginAs(page, OPERATOR.username);
+  // Maintenance the schedule began is laid over the page's own answer: nothing here closes Vantage or reaches the server.
+  const window = { reason: 'Moving the database to the new host', message: null, until: new Date(Date.now() + 3_600_000).toISOString(), startedAt: new Date().toISOString(), startedBy: 'someone', startedByName: 'Kit Earlier', scheduledId: 'planned' };
+  await page.route('**/api/platform/maintenance', async (route) => {
+    const response = await route.fetch();
+    await route.fulfill({ response, json: { ...await response.json(), maintenance: true, window, notice: 'Vantage is closed for scheduled maintenance.' } });
+  });
+  await open(page, '/admin/maintenance', 'Maintenance');
+  const end = page.getByRole('dialog', { name: 'End maintenance and open Vantage again?' });
+  const note = end.getByLabel('Note');
+  await page.getByRole('button', { name: 'End maintenance' }).click();
+  await note.fill('Left before it was sent');
+  await end.getByRole('button', { name: 'Cancel' }).click();
+
+  const move = page.getByRole('dialog', { name: 'Move the planned end?' });
+  const moved = await holdAnswer(page, /\/api\/platform\/maintenance\/schedule\/planned$/, { method: 'PATCH', answered: (route) => route.fulfill({ status: 409, json: { error: 'It has ended already.' } }) });
+  await page.getByRole('button', { name: 'Move the planned end' }).click();
+  await move.getByLabel('Opens again').fill('2031-01-01T08:00');
+  await move.getByRole('button', { name: 'Move it' }).click();
+  await move.getByRole('button', { name: 'Cancel' }).click();
+  await page.getByRole('button', { name: 'End maintenance' }).click();
+  await expect(note, 'what was typed before it was left is not kept for the next').toHaveValue('');
+  await expect(end.getByRole('button', { name: 'End maintenance' }), 'the move’s wait is not this one’s').not.toHaveAttribute('aria-busy', 'true');
+  await note.fill('The integrity checks passed');
+  moved();
+  await expect(page.locator('[data-toasts] [role="alert"]').filter({ hasText: 'It has ended already.' })).toBeAttached();
+  await expect(note).toHaveValue('The integrity checks passed');
+  await end.getByRole('button', { name: 'Cancel' }).click();
+
+  // The form that schedules another empties only what was sent.
+  const form = page.locator('form').filter({ has: page.getByRole('button', { name: 'Schedule', exact: true }) });
+  const reason = form.getByLabel(/^Reason for closing/);
+  const told = form.getByLabel(/^What everyone is told/);
+  await reason.fill('Moving the database to the new host');
+  await told.fill('Vantage is moving');
+  await form.getByLabel(/^Closes/).fill('2031-02-01T08:00');
+  await form.getByLabel(/^Planned end/).fill('2031-02-01T10:00');
+  const scheduled = await holdAnswer(page, /\/api\/platform\/maintenance\/schedule$/, { answered: (route) => route.fulfill({ json: { scheduled: {} } }) });
+  await form.getByRole('button', { name: 'Schedule' }).click();
+  await reason.fill('Replacing the disk the copies are on');
+  scheduled();
+  await expect(told).toHaveValue('');
+  await expect(form.getByLabel(/^Closes/)).toHaveValue('');
+  await expect(reason).toHaveValue('Replacing the disk the copies are on');
+  await page.unrouteAll({ behavior: 'ignoreErrors' });
+});

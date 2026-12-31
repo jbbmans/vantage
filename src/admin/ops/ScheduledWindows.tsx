@@ -5,7 +5,7 @@ import { Badge, Button, Field, Input, Panel, Textarea, useRefusal, type Tone } f
 import { Dialog } from '@/components/ui/Dialog';
 import { useToast } from '@/components/ui/toast';
 import { withSudo } from '@/components/SudoDialog';
-import { usePending } from '@/lib/useAct';
+import { emptied, usePending } from '@/lib/useAct';
 import * as api from '@/lib/api';
 import { formatStamp } from '@/lib/utils';
 import { platformHistory } from '../sections';
@@ -37,7 +37,8 @@ function WindowForm({ initial, limits, submitLabel, onSubmit, onCancel }: { init
       // A time left as it was is not sent again: in the hour a clock repeats, the typed time could read as the other one.
       const kept = (typed: string, was: string | undefined) => (initial && was !== undefined && typed === toLocalInput(was) ? undefined : fromLocalInput(typed) ?? '');
       await onSubmit({ reason: draft.reason.trim(), message: draft.message.trim() || null, startsAt: kept(draft.startsAt, initial?.startsAt), endsAt: kept(draft.endsAt, initial?.endsAt) });
-      if (!initial) setDraft(draftOf(null));
+      // Ready for the next one, and what has been typed of it while this one was on its way stays.
+      if (!initial) setDraft((now) => ({ reason: emptied(draft.reason)(now.reason), message: emptied(draft.message)(now.message), startsAt: emptied(draft.startsAt)(now.startsAt), endsAt: emptied(draft.endsAt)(now.endsAt) }));
     } catch (e) {
       const fieldErrors = e instanceof api.ApiError ? e.fieldErrors || {} : {};
       setErrors(fieldErrors); setProblem(Object.keys(fieldErrors).length ? null : api.errorText(e)); refuse(api.errorText(e));
