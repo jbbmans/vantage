@@ -13,6 +13,7 @@ import { badRequest, conflict, notFound } from '../lib/errors.ts';
 import { newId, now } from '../lib/ids.ts';
 import { lastDayOf, zoneOf } from '../lib/zone.ts';
 import { AUDIT_ACTION_FAMILIES } from '../../shared/auditCatalog.ts';
+import { isPlainEmail } from '../../shared/emailAddress.ts';
 import {
   DEMO_DEFAULT_DAYS, DEMO_MAX_DAYS, DEMO_MAX_PEOPLE, type DemoAccess, type DemoActivity, type DemoInstance, type DemoInstances, type DemoPeopleAdded, type DemoPerson,
   type DemoPersonInput,
@@ -123,7 +124,6 @@ const rankFor = (ctx: AppContext, value?: string | null) => {
   return row.id;
 };
 
-const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 /**
  * Adds people to a demonstration instance: an account each, made now with a temporary password unless one already has
@@ -139,7 +139,9 @@ export async function addDemoPeople(ctx: AppContext, actor: SessionUser, orgId: 
   const seen = new Set<string>();
   for (const p of people) {
     if (!p.first || !p.last || p.first.length > 60 || p.last.length > 60) throw badRequest('Each person needs a first and a last name.', { fieldErrors: { name: 'Required.' } });
-    if (!EMAIL.test(p.email) || p.email.length > 254) throw badRequest(`“${p.email || 'A blank email'}” is not an email address.`, { fieldErrors: { email: 'An email address.' } });
+    // The rule every address field reads (shared/emailAddress.ts), so an account is never made under an address the
+    // mailer then refuses: one with a comma or a full stop after it, in angle brackets, quoted.
+    if (!isPlainEmail(p.email) || p.email.length > 254) throw badRequest(`“${p.email || 'A blank email'}” is not an email address.`, { fieldErrors: { email: 'An email address.' } });
     if (seen.has(p.email)) throw badRequest(`${p.email} is listed twice.`, { fieldErrors: { email: 'Listed twice.' } });
     seen.add(p.email);
   }
@@ -214,13 +216,15 @@ function endAccess(ctx: AppContext, orgId: string, userId: string, actorId: stri
 
 /** Ends one person's access to a demonstration instance now. Their account stays theirs. */
 export function endDemoAccess(ctx: AppContext, actor: SessionUser, orgId: string, userId: string, ip?: string): DemoInstance {
-  liveInstance(ctx, orgId);
+  const org = liveInstance(ctx, orgId);
   const row = ctx.db.prepare("SELECT 1 FROM demo_people WHERE org_id = ? AND user_id = ? AND kind = 'added' AND ended_at IS NULL").get(orgId, userId);
   if (!row) throw notFound('They are not in this demonstration instance.');
   ctx.db.transaction(() => {
     endAccess(ctx, orgId, userId, actor.id);
     audit(ctx, { actor_id: actor.id, action: 'demo_access_ended', category: 'enterprise', entity: 'user', entity_id: userId, subject_id: userId, org_id: orgId, ip });
   })();
+  // The page that ends it says they are told when they next sign in.
+  notify(ctx, userId, { kind: 'unit', title: `Your access to ${org.name} ended`, message: 'A Vantage Administrator ended it. Your account stays yours.', actionUrl: '/', actorId: actor.id, orgId });
   return viewOf(ctx, orgId);
 }
 
@@ -229,15 +233,20 @@ export function endDemoAccess(ctx: AppContext, actor: SessionUser, orgId: string
  * demonstration still held them is finished here too; a membership begun since then was given to them anew, and stays.
  */
 export function endExpiredDemoAccess(ctx: AppContext, at = now()): number {
-  const due = ctx.db.prepare(`SELECT p.org_id, p.user_id FROM demo_people p WHERE p.kind = 'added' AND (
+  const due = ctx.db.prepare(`SELECT p.org_id, p.user_id, p.ended_at, p.until FROM demo_people p WHERE p.kind = 'added' AND (
         (p.ended_at IS NULL AND p.until IS NOT NULL AND p.until <= ?)
         OR EXISTS (SELECT 1 FROM unit_members um JOIN units u ON u.id = um.unit_id WHERE um.user_id = p.user_id AND u.org_id = p.org_id AND um.joined_at <= p.ended_at))`)
-    .all(at) as Array<{ org_id: string; user_id: string }>;
+    .all(at) as Array<{ org_id: string; user_id: string; ended_at: string | null; until: string | null }>;
   for (const d of due) {
     ctx.db.transaction(() => {
       endAccess(ctx, d.org_id, d.user_id, null);
       audit(ctx, { actor_id: null, action: 'demo_access_expired', category: 'enterprise', entity: 'user', entity_id: d.user_id, subject_id: d.user_id, org_id: d.org_id });
     })();
+    // Access whose date came tells its person once, with the day they were given on being added. Someone only finished
+    // here was told when their access ended.
+    if (d.ended_at || !d.until) continue;
+    const person = ctx.db.prepare('SELECT timezone FROM users WHERE id = ?').get(d.user_id) as { timezone: string | null } | undefined;
+    notify(ctx, d.user_id, { kind: 'unit', title: `Your access to ${getOrg(ctx, d.org_id)?.name ?? 'the demonstration'} ended`, message: `It was given until ${zonedDateOf(zoneOf(ctx, person), d.until)}. Your account stays yours.`, actionUrl: '/', orgId: d.org_id });
   }
   return due.length;
 }

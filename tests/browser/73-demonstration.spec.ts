@@ -187,3 +187,29 @@ test('sign-in details still to hand over follow their people to a fresh copy thi
   await expect(page.getByRole('list', { name: 'Sign-in details' })).toHaveCount(0);
   await page.unrouteAll({ behavior: 'ignoreErrors' });
 });
+
+test('an address mail cannot be sent to is called out on the form, and the person cannot be added under it', async ({ page }) => {
+  await loginAs(page, OPERATOR.username);
+  await page.goto('/admin/demo');
+  await confirmSudoIfAsked(page);
+  const make = page.getByRole('button', { name: 'Make a demonstration instance' });
+  const form = page.getByRole('form', { name: 'Add people to the demonstration' });
+  await expect(make.or(form)).toBeVisible();
+  if (await make.isVisible()) {
+    await make.click();
+    await confirmSudoIfAsked(page);
+  }
+  await form.getByLabel('First name').fill('Jordan');
+  await form.getByLabel('Last name').fill(unique('Sample'));
+  const add = form.getByRole('button', { name: 'Add this person' });
+  const why = form.getByText('Not an email address. Check it for a stray character.');
+  // The browser's own check takes this address and so did the form: an account was made that no mail could be sent to.
+  await form.getByLabel('Email').fill(`${unique('jordan')}%relay@example.mil`);
+  await expect(why).toBeVisible();
+  await expect(add).toBeDisabled();
+  await form.getByLabel('Email').fill(`${unique('jordan.')}@example.mil,`);
+  await expect(why, 'a comma left after it').toBeVisible();
+  await form.getByLabel('Email').fill(`${unique('jordan.')}@example.mil`);
+  await expect(why).toBeHidden();
+  await expect(add).toBeEnabled();
+});

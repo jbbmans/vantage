@@ -13,6 +13,7 @@ import { copyToClipboard, formatStamp, timeAgo } from '@/lib/utils';
 import { DEMO_ACCESS, DEMO_DEFAULT_DAYS, DEMO_MAX_DAYS, DEMO_MAX_PEOPLE, type DemoAccess, type DemoInstance, type DemoPeopleAdded } from '../../shared/demoInstances';
 import { useAdmin } from './useAdmin';
 import { emptied, useAct } from '@/lib/useAct';
+import { isPlainEmail } from '../../shared/emailAddress';
 
 /**
  * Demonstration instances (ADR-0076): a Unit Instance of invented people, work and records, and the people a Vantage
@@ -149,7 +150,10 @@ function leftToAdd(now: Row[], sent: Row[]): Row[] {
   });
   return left.length ? left : [emptyRow(now[0]?.id)];
 }
-const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+/** An address typed to its end, by its shape: only then is one mail cannot be sent to called out beside the field. */
+const WHOLE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+/** The rule the server and the mailer read (shared/emailAddress.ts), so the form offers nothing they then refuse. */
+const sendable = (typed: string) => isPlainEmail(typed.trim().toLowerCase());
 
 function AddPeople({ orgId, onAdded }: { orgId: string; onAdded: (r: DemoPeopleAdded) => void }) {
   const act = useAct();
@@ -159,7 +163,7 @@ function AddPeople({ orgId, onAdded }: { orgId: string; onAdded: (r: DemoPeopleA
   const [busy, setBusy] = useState(false);
   const n = Number(days);
   const daysOk = Number.isInteger(n) && n >= 1 && n <= DEMO_MAX_DAYS;
-  const ready = daysOk && rows.every((r) => r.first.trim() && r.last.trim() && EMAIL.test(r.email.trim()));
+  const ready = daysOk && rows.every((r) => r.first.trim() && r.last.trim() && sendable(r.email));
   const set = (i: number, patch: Partial<Row>) => setRows((rs) => rs.map((r, j) => (j === i ? { ...r, ...patch } : r)));
   const submit = async () => {
     setBusy(true);
@@ -179,7 +183,7 @@ function AddPeople({ orgId, onAdded }: { orgId: string; onAdded: (r: DemoPeopleA
             <Field label="Rank" hint="optional"><Input value={r.rank} onChange={(e) => set(i, { rank: e.target.value })} maxLength={20} placeholder="Capt" /></Field>
             <Field label="First name"><Input value={r.first} onChange={(e) => set(i, { first: e.target.value })} maxLength={60} autoComplete="off" /></Field>
             <Field label="Last name"><Input value={r.last} onChange={(e) => set(i, { last: e.target.value })} maxLength={60} autoComplete="off" /></Field>
-            <Field label="Email"><Input type="email" value={r.email} onChange={(e) => set(i, { email: e.target.value })} maxLength={254} autoComplete="off" /></Field>
+            <Field label="Email" error={WHOLE.test(r.email.trim()) && !sendable(r.email) ? 'Not an email address. Check it for a stray character.' : null}><Input type="email" value={r.email} onChange={(e) => set(i, { email: e.target.value })} maxLength={254} autoComplete="off" /></Field>
             {rows.length > 1 && <Button type="button" variant="ghost" size="sm" className="self-end" aria-label={`Remove person ${i + 1}`} onClick={() => setRows((rs) => rs.filter((_, j) => j !== i))}><X className="h-4 w-4" aria-hidden /></Button>}
           </fieldset>
         ))}

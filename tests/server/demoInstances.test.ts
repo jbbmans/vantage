@@ -269,3 +269,42 @@ test('a fresh copy starts again from the invented data with the same people, and
   assert.equal(lastAudit('demo_instance_refreshed')!.org_id, demo.orgId);
   demo = fresh;
 });
+
+test('someone whose access is ended is told so, as the page that ends it says they are', async () => {
+  const r = await addPeople(admin.token, demo.orgId, { people: [person('Lee', 'Marsh', 'lee.marsh@example.mil')], access: 'member' });
+  assert.equal(r.status, 201, JSON.stringify(r.body));
+  const [lee] = (r.body as DemoPeopleAdded).added;
+  assert.equal((await del(admin.token, `/api/platform/demo-instances/${demo.orgId}/people/${lee.userId}`)).status, 200);
+  // The page says "They leave the demonstration now and are told when they next sign in." Nothing was written for them.
+  const told = app.ctx.db.prepare("SELECT kind, title, message, org_id FROM notifications WHERE user_id = ? AND title LIKE 'Your access to %'").all(lee.userId) as Array<{ kind: string; title: string; message: string | null; org_id: string | null }>;
+  assert.deepEqual(told.map((n) => [n.kind, n.org_id]), [['unit', demo.orgId]]);
+  assert.match(told[0].title, /^Your access to .+ ended$/);
+  assert.match(told[0].message ?? '', /A Vantage Administrator ended it\. Your account stays yours\./);
+});
+
+test('an address mail cannot be sent to is refused when people are added, as every other address field refuses it', async () => {
+  // Each of these passed the form's own pattern, made an account under it, and then no mail could reach it.
+  for (const email of ['jordan.sample@example.mil,', 'jordan.sample@example.mil.', '<jordan.sample@example.mil>', 'jordan.sample@example.mil;', '"jordan"@example.mil', 'jordan.sample@exa_mple.mil']) {
+    const res = await addPeople(admin.token, demo.orgId, { people: [person('Jordan', 'Sample', email)], access: 'member' });
+    assert.equal(res.status, 400, `${email}: ${JSON.stringify(res.body)}`);
+  }
+  assert.equal(count("SELECT COUNT(*) AS n FROM users WHERE first_name = 'Jordan' AND last_name = 'Sample'"), 0, 'and no account is made under one');
+  const plain = await addPeople(admin.token, demo.orgId, { people: [person('Jordan', 'Sample', ' Jordan.Sample@Example.mil ')], access: 'member' });
+  assert.equal(plain.status, 201, JSON.stringify(plain.body));
+  assert.equal(count("SELECT COUNT(*) AS n FROM users WHERE email = 'jordan.sample@example.mil'"), 1, 'a plain address is taken as before, trimmed and in lower case');
+});
+
+test('access that runs out on its date tells its person once, with the day it was given until on their calendar', async () => {
+  const r = await addPeople(admin.token, demo.orgId, { people: [person('Noor', 'Dated', 'noor.dated@example.mil')], access: 'member', days: 3 });
+  assert.equal(r.status, 201, JSON.stringify(r.body));
+  const [noor] = (r.body as DemoPeopleAdded).added;
+  app.ctx.db.prepare('UPDATE users SET timezone = ? WHERE id = ?').run('Pacific/Honolulu', noor.userId);
+  const until = new Date(Date.now() - 1000).toISOString();
+  app.ctx.db.prepare('UPDATE demo_people SET until = ? WHERE user_id = ?').run(until, noor.userId);
+  const told = () => app.ctx.db.prepare("SELECT kind, title, message, org_id FROM notifications WHERE user_id = ? AND title LIKE 'Your access to %'").all(noor.userId) as Array<{ kind: string; title: string; message: string | null; org_id: string | null }>;
+  assert.equal(endExpiredDemoAccess(app.ctx), 1);
+  // Their next sign-in showed no demonstration, and nothing said why.
+  assert.deepEqual(told().map((n) => [n.kind, n.org_id, n.message]), [['unit', demo.orgId, `It was given until ${zonedDateOf('Pacific/Honolulu', until)}. Your account stays yours.`]]);
+  assert.equal(endExpiredDemoAccess(app.ctx), 0);
+  assert.equal(told().length, 1, 'once');
+});
