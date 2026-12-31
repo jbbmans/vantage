@@ -926,9 +926,11 @@ export function observationCents(amount: unknown): { ok: true; cents: number } |
   return parseMoney(amount);
 }
 
-/** What names a procedure in a work's words: one pattern, or patterns that stand in this order on one line with anything between. */
+/** What names a procedure in a work's words: one pattern, or patterns that stand in this order in one cell with anything between. */
 const SUGGESTIONS: Array<{ key: string; test: RegExp | RegExp[]; why: string }> = [
-  { key: 'umt_2way_po_qty', test: [/2\s*-?\s*WAY\s+PO\s+MATCH/i, /open\s+qty/i, /less\s+than/i, /DCAS\s+qty/i], why: 'The trigger text is the 2-Way UMT: PO open quantity below DCAS quantity.' },
+  // The hyphen and the spaces after it are one optional group: two runs of spaces with only an optional hyphen between
+  // them would be tried at every split of a long run.
+  { key: 'umt_2way_po_qty', test: [/2\s*(?:-\s*)?WAY\s+PO\s+MATCH/i, /open\s+qty/i, /less\s+than/i, /DCAS\s+qty/i], why: 'The trigger text is the 2-Way UMT: PO open quantity below DCAS quantity.' },
   // What is to be done to an obligation comes before the condition it was found in: "de-obligate the UDOU's excess"
   // is a de-obligation, and "clear the UMTs before closeout" is a closeout.
   { key: 'award_closeout', test: /\bclose-?\s?out\b/i, why: 'The text names an award closeout.' },
@@ -947,11 +949,12 @@ const SUGGESTIONS: Array<{ key: string; test: RegExp | RegExp[]; why: string }> 
 ];
 
 /**
- * Whether the patterns stand in this order on one line. Each is looked for once, after the one before it, so a line is
- * read in one pass however long it is: a cell an import carries can run to thousands of characters.
+ * Whether the patterns stand in this order in one cell. Each is looked for once, after the one before it, and none
+ * holds two runs of spaces side by side, so a cell is read in a pass or two however long it is: one that an import
+ * carries can run to thousands of characters.
  */
-function inOrder(lines: string[], parts: RegExp[]): boolean {
-  return lines.some((line) => {
+function inOrder(cells: string[], parts: RegExp[]): boolean {
+  return cells.some((line) => {
     let from = 0;
     for (const part of parts) {
       const next = new RegExp(part.source, 'gi');
@@ -965,10 +968,13 @@ function inOrder(lines: string[], parts: RegExp[]): boolean {
 }
 
 export function suggestProcedure(...texts: Array<string | null | undefined>): { key: string; why: string } | null {
-  const text = texts.filter(Boolean).join(' \n ');
+  const given = texts.filter((t): t is string => Boolean(t));
+  const text = given.join(' \n ');
   if (!text.trim()) return null;
-  const lines = text.split('\n');
-  for (const s of SUGGESTIONS) if (Array.isArray(s.test) ? inOrder(lines, s.test) : s.test.test(text)) return { key: s.key, why: s.why };
+  // A trigger's words stand in one cell, never put together from two. A line break inside a cell is a space there, as
+  // a sheet wraps its text.
+  const cells = given.map((t) => t.replace(/[\r\n]+/g, ' '));
+  for (const s of SUGGESTIONS) if (Array.isArray(s.test) ? inOrder(cells, s.test) : s.test.test(text)) return { key: s.key, why: s.why };
   return null;
 }
 

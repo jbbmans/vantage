@@ -429,7 +429,16 @@ test('a procedure is suggested from the work’s own words', async () => {
   const started = performance.now();
   assert.equal(suggestProcedure('2 WAY PO MATCH open qty less than '.repeat(320)), null);
   assert.equal(suggestProcedure(`${'hold '.repeat(8000)}${'LOA '.repeat(8000)}`), null);
-  assert.ok(performance.now() - started < 2000, `reading two long cells took ${Math.round(performance.now() - started)} ms`);
+  // A "2" before a long run of spaces took the square of its length: 40,000 spaces held the server two seconds.
+  assert.equal(suggestProcedure(`2${' '.repeat(200_000)}x`), null);
+  assert.equal(suggestProcedure(`2${' '.repeat(100_000)}-${' '.repeat(100_000)}x`), null);
+  assert.equal(suggestProcedure(`${' \n'.repeat(100_000)}2 way`), null);
+  assert.ok(performance.now() - started < 2000, `reading the long cells took ${Math.round(performance.now() - started)} ms`);
+  // The hyphen stands wherever it did, and a line break inside one cell reads as a space, as a sheet wraps its text.
+  for (const start of ['2WAY', '2-WAY', '2 - WAY', '2- way', '2 -Way', '2   WAY']) assert.equal(suggestProcedure(`${start} PO MATCH open qty 8 is less than the DCAS qty 9`)?.key, 'umt_2way_po_qty', start);
+  assert.equal(suggestProcedure('2WAY PO MATCH PO open Qty 8 is less\nthan the DCAS qty 9')?.key, 'umt_2way_po_qty');
+  assert.equal(suggestProcedure('2WAY PO MATCH PO open Qty 8 is less\r\nthan the DCAS\nqty 9')?.key, 'umt_2way_po_qty');
+  assert.equal(suggestProcedure('Budget office placed a hold\non this invoice')?.key, 'invoice_hold');
   const made = await post(op.token, '/api/work/items', { unit_id: 'G8', title: 'OCMT on a MIPR', reference: 'SYN-SUG-1' });
   const s = await app.call('GET', `/api/work/items/${made.body.id}/suggestion`, { token: op.token });
   assert.equal(s.body.key, 'ocmt_research');
