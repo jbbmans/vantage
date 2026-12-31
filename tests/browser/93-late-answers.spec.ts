@@ -687,6 +687,42 @@ test('a change to several Marines, a responsibility, or a draft let go, answered
   await expect(form).toHaveCount(0);
 });
 
+test('a Marine’s profile refused, or saved, late leaves alone the form opened since', async ({ page, browser }) => {
+  await loginAs(page, OPERATOR.username);
+  const last = unique('Later');
+  const { id, context } = await marine(page, browser, last);
+  await context.close();
+  await page.goto(`/team/${id}`);
+  const edit = page.getByRole('button', { name: 'Edit profile' });
+  const form = page.getByRole('dialog', { name: `Edit ${last}'s profile` });
+  const mos = form.getByLabel('MOS');
+  const save = form.getByRole('button', { name: 'Save', exact: true });
+
+  let answer = await holdAnswer(page, /\/team\/[^/]+\/profile$/, { method: 'PUT', answered: (route) => route.fulfill({ status: 400, json: { error: 'Check the first name.', fieldErrors: { first_name: 'Refused in the first.' } } }) });
+  await edit.click();
+  await save.click();
+  await expect(save, 'a second press sends nothing').toHaveAttribute('aria-busy', 'true');
+  await form.getByRole('button', { name: 'Cancel' }).click();
+  await edit.click();
+  await mos.fill('3451');
+  await expect(save, 'the first one’s wait is not this one’s').not.toHaveAttribute('aria-busy', 'true');
+  answer();
+  await said(page, 'alert', 'Refused in the first.');
+  await expect(form.getByRole('alert'), 'nor its refusal').toHaveCount(0);
+  await expect(form.getByLabel('First name')).not.toHaveAttribute('aria-invalid', 'true');
+  await expect(mos).toHaveValue('3451');
+
+  answer = await holdAnswer(page, /\/team\/[^/]+\/profile$/, { method: 'PUT' });
+  await save.click();
+  await form.getByRole('button', { name: 'Cancel' }).click();
+  await edit.click();
+  await form.getByLabel('First name').fill('Words of the second');
+  answer();
+  await said(page, 'status', 'Profile updated.');
+  await expect(page.locator('main').getByText(/MOS 3451/).first(), 'the page holds what was saved').toBeAttached();
+  await expect(form.getByLabel('First name')).toHaveValue('Words of the second');
+});
+
 test('a hold refused, or a schedule saved, late is said in a message and leaves alone the form opened since', async ({ page }) => {
   await loginAs(page, OPERATOR.username);
   await page.goto('/console/G8/retention');
