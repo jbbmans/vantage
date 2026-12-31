@@ -1,6 +1,6 @@
 import { test, expect, request as playwrightRequest, type Page } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
-import { ensureSetup, joinUnit, loginAs, logout, registerAs, unique, OPERATOR, PASSWORD } from './fixtures';
+import { ensureSetup, holdAnswer, joinUnit, loginAs, logout, registerAs, unique, OPERATOR, PASSWORD } from './fixtures';
 
 const H = { 'x-vantage-client': '1' };
 const today = () => new Date().toISOString().slice(0, 10);
@@ -317,6 +317,41 @@ test('a report nobody has edited here shows the newest revision when it is read 
   await returnToTab(page);
   await expect(text).toHaveValue('Written there last.');
   await expect(suggestion).toHaveCount(0);
+});
+
+test('what is drafted for a section stays with that section when one above it is removed', async ({ page }) => {
+  const report = await savedReport(page, 'Sections check');
+  await page.route('**/api/me', async (route) => {
+    const res = await route.fetch();
+    const me = await res.json();
+    await route.fulfill({ response: res, json: { ...me, instance: { ...me.instance, aiEnabled: true } } });
+  });
+  await page.route('**/api/ai/status', (route) => route.fulfill({ json: { available: true, models: ['synthetic-model'], default_model: 'synthetic-model' } }));
+  let drafts = 0;
+  const drafted = (n: number) => `Synthetic wording ${n}.`;
+  await page.route('**/api/ai/assist', (route) => { drafts += 1; return route.fulfill({ json: { output: { draft: drafted(drafts) }, model: 'synthetic-model', usage: { total_tokens: 12 } } }); });
+  await page.goto(`/reports?open=${report.id}`);
+  await expect(page.getByLabel('Mission accomplishment text')).toHaveValue('Written first.');
+  for (const [n, name] of [[2, 'Leadership'], [3, 'Individual character']] as const) {
+    await page.getByRole('button', { name: 'Add a section' }).click();
+    await page.getByLabel(`Section ${n} heading`).fill(name);
+  }
+  const section = (name: string) => page.locator('section').filter({ has: page.getByLabel(`${name} text`) });
+  const ask = (name: string) => section(name).getByRole('button', { name: 'Draft from the cited records' }).click();
+
+  await ask('Leadership');
+  await expect(section('Leadership').getByText(drafted(1))).toBeVisible();
+  // Another is on its way when the section above both is removed.
+  const answer = await holdAnswer(page, /\/api\/ai\/assist$/, { answered: (route) => route.fulfill({ json: { output: { draft: drafted(2) }, model: 'synthetic-model', usage: { total_tokens: 12 } } }) });
+  await ask('Individual character');
+  await page.getByRole('button', { name: 'Remove Mission accomplishment' }).click();
+  await expect(page.getByLabel('Section 1 heading'), 'the section that takes its place has the focus').toBeFocused();
+  answer();
+  await expect(section('Individual character').getByText(drafted(2))).toBeVisible();
+  await expect(section('Leadership').getByText(drafted(1))).toBeVisible();
+  await section('Leadership').getByRole('button', { name: 'Use this text' }).click();
+  await expect(page.getByLabel('Leadership text')).toHaveValue(drafted(1));
+  await expect(page.getByLabel('Individual character text')).toHaveValue('');
 });
 
 test('moving through the browser history from one open report to another shows the other one, not the first one\'s text', async ({ page }) => {

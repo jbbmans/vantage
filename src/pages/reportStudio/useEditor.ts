@@ -8,11 +8,11 @@ import { emptied } from '@/lib/useAct';
 import { formatDollarsExact, formatNumber } from '../../../shared/metrics';
 import { valueTypeLabel } from '../../../shared/constants';
 import type { SavedSection as Section, SourceSnapshot, StaleSource } from '../../../shared/api/misc';
-import { BLANK_SECTIONS, sectionTooLong } from './sections';
+import { BLANK_SECTIONS, edited, sectionTooLong, type EditedSection } from './sections';
 
 /** What the author can change, as one string, so a report nobody has edited is told from one somebody has. */
 const written = (title: string, sections: Section[], cited: Iterable<string>, versions: Record<string, number>) =>
-  JSON.stringify([title, sections, [...cited].sort().map((id) => [id, versions[id]])]);
+  JSON.stringify([title, sections.map((s) => [s.heading, s.body, s.source_ids]), [...cited].sort().map((id) => [id, versions[id]])]);
 
 export function useEditor(id: string) {
   const { data: identity } = useIdentity();
@@ -21,7 +21,7 @@ export function useEditor(id: string) {
   const toast = useToast();
   const qc = useQueryClient();
   const query = useReportDraft(id);
-  const [sections, setSections] = useState<Section[]>(BLANK_SECTIONS);
+  const [sections, setSections] = useState<EditedSection[]>(() => edited(BLANK_SECTIONS));
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [title, setTitle] = useState('');
   const [note, setNote] = useState('');
@@ -44,8 +44,8 @@ export function useEditor(id: string) {
   // so a record moved outside the period, deleted or closed to the author keeps its kind, its line and its Remove button.
   const [kept, setKept] = useState<Record<string, SourceSnapshot>>({});
 
-  // What was drafted for a section, under it, until it is used or dismissed, or a newer revision takes the section's place.
-  const [sectionAi, setSectionAi] = useState<Record<number, { output: Record<string, unknown>; meta: { model: string; tokens: number } }>>({});
+  // What was drafted for a section, by its key, until it is used or dismissed, or a newer revision takes the section's place.
+  const [sectionAi, setSectionAi] = useState<Record<string, { output: Record<string, unknown>; meta: { model: string; tokens: number } }>>({});
 
   useEffect(() => {
     if (!query.data) return;
@@ -56,7 +56,7 @@ export function useEditor(id: string) {
     const snapshots = latest?.source_snapshots ?? [];
     const nextVersions = Object.fromEntries(snapshots.map((s) => [s.id, s.version]));
     setTitle(read.title);
-    setSections(nextSections);
+    setSections(edited(nextSections));
     setSectionAi({});
     setSelected(new Set(snapshots.map((s) => s.id)));
     setVersions(nextVersions);
