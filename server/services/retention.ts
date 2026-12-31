@@ -122,7 +122,10 @@ export function namedHolds(ctx: AppContext, orgId: string): OrgHold[] {
   return openHolds(ctx, orgId).map((h) => named(h, h.subject_id ? (h.org_id ? ours : member).get(h.subject_id, orgId) : null));
 }
 
-/** The open holds over the whole service, each over one person with their rank and name: whoever places these chooses from every account. */
+/**
+ * The open holds over the whole service, each over one person with their rank and name: whoever places these chooses
+ * from every account.
+ */
 export function serviceHolds(ctx: AppContext): OrgHold[] {
   const anyone = ctx.db.prepare(NAME_OF);
   return openHolds(ctx).filter((h) => !h.org_id).map((h) => named(h, h.subject_id ? anyone.get(h.subject_id) : null));
@@ -132,8 +135,9 @@ export function serviceHolds(ctx: AppContext): OrgHold[] {
 const HOLD_PEOPLE = 20;
 
 /**
- * The people an organization may hold, by name, its members first and whoever has left marked so. Whoever places holds need not hold the member
- * list, so this says only what choosing takes: an id, a rank and a name, never an EDIPI, an address or a sign-in state.
+ * The people an organization may hold, by name, its members first and whoever has left marked so. Whoever places holds
+ * need not hold the member list, so this says only what choosing takes: an id, a rank and a name, never an EDIPI, an
+ * address or a sign-in state.
  * The name is matched here rather than in the statement, so either database reads it alike (ADR-0069).
  */
 export function holdPeople(ctx: AppContext, orgId: string, q: string): HoldPeople {
@@ -272,8 +276,8 @@ export function runDisposition(ctx: AppContext, opts: { orgId: string; dryRun: b
           const ids = (ctx.db.prepare(`SELECT id FROM ${table} WHERE ${due}`).all(...params) as Array<{ id: string }>).map((r) => r.id);
           acted = ctx.db.prepare(`UPDATE ${table} SET ${columns.map((c) => `${c} = ?`).join(', ')}, updated_at = ? WHERE ${due}`)
             .run(...columns.map(() => REDACTED), stamp, ...params).changes;
-          // What an anonymized entry said before it was moved is in its lineage: that goes too, and the move with it (ADR-0015);
-          // so does what an import says about it, and what it said before an import changed it (ADR-0019).
+          // What an anonymized entry said before it was moved is in its lineage: that goes too, and the move with it
+          // (ADR-0015); so does what an import says about it, and what it said before an import changed it (ADR-0019).
           destroyLineage(ctx, table, ids, holds);
           forgetImportSnapshots(ctx, table, ids);
           silence(ids);

@@ -185,7 +185,8 @@ const onFeedHost = (ctx: AppContext, url: string) => {
 /**
  * Where the feed carried no text, the newest messages' own pages are read for it, when the deployment allows that
  * second kind of outbound request (VANTAGE_MARADMIN_FETCH_PAGES, ADR-0068). A page that holds no message is not asked
- * again for a week; one that could not be read is due again in about an hour. One page at a time, a few a sync.
+ * again for a week; one that could not be read is due again an hour later, at the
+ * first read of the feed after that. One page at a time, a few a sync.
  */
 export async function fillMessageText(ctx: AppContext, fetcher: typeof fetch = fetch) {
   const cfg = ctx.config.maradmins;
@@ -217,7 +218,7 @@ export async function fillMessageText(ctx: AppContext, fetcher: typeof fetch = f
       filled += 1;
     } catch (e) { checked.run(dueInAnHour(), m.id); failed.push(`${m.number}: ${(e as Error).message}`); }
   }
-  if (failed.length) console.warn(`${plural(failed.length, 'MARADMIN page')} could not be read; asked for again in about an hour. The first was ${failed[0]}`);
+  if (failed.length) console.warn(`${plural(failed.length, 'MARADMIN page')} could not be read; asked for again at the first read of the feed an hour or more from now. The first was ${failed[0]}`);
   return filled;
 }
 

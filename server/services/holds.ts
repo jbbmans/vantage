@@ -28,7 +28,8 @@ export function heldUsersClause(holds: HoldState, column = 'user_id'): { sql: st
 
 /**
  * What each kind of record says about who wrote it, beside the Marine it is on: a column of its own, or a history kept
- * beside it. Every other kind is written by its owner alone.
+ * beside it. Every other kind says only whose it is. A leader who manages the unit's records may correct a shared one,
+ * but only the audit trail names them, so a hold on that leader does not keep it.
  */
 const AUTHORS: Record<string, { columns: string[]; histories: Array<{ table: string; record: string; by: string }> }> = {
   counselings: { columns: ['counselor_id'], histories: [{ table: 'counseling_revisions', record: 'counseling_id', by: 'amended_by' }] },
