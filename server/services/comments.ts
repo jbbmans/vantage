@@ -6,7 +6,7 @@ import { canRead, dutyReviewAuthority, unfinalized, type RecordRow } from '../au
 import { badRequest, conflict, forbidden, notFound, tooMany } from '../lib/errors.ts';
 import { parse } from '../lib/http.ts';
 import { newId, now } from '../lib/ids.ts';
-import { chosenUsername, holdsName, isCardUsername, namesOf, plainRunTogether, runTogether, runTogetherSql, withoutCardNumbers } from '../lib/people.ts';
+import { chosenUsername, holdsName, isCardUsername, nameKey, nameKeySql, namesOf, plainRunTogether, runTogether, withoutCardNumbers } from '../lib/people.ts';
 import { limiters } from '../auth/limiter.ts';
 import { audit } from './audit.ts';
 import { holdState } from './holds.ts';
@@ -162,29 +162,30 @@ const TAGGED = /^(.+)\.([0-9a-f]{4})$/;
  * and last name run together, tagged when that alone would not name them.
  */
 function mentionWords(ctx: AppContext, host: Host, isPrivate: boolean, people: readonly Candidate[]): Map<string, string> {
-  const wanted = [...new Set(people.filter((p) => isCardUsername(p.username)).map((p) => runTogether(p).toLowerCase()))];
+  const wanted = [...new Set(people.filter((p) => isCardUsername(p.username)).map(nameKey))];
   const marks = wanted.map(() => '?').join(',');
-  const sharing = wanted.length ? pool(ctx, host, isPrivate, `lower(u.username) IN (${marks}) OR ${runTogetherSql('u')} IN (${marks})`, [...wanted, ...wanted], 200) : [];
+  const sharing = wanted.length ? pool(ctx, host, isPrivate, `lower(u.username) IN (${marks}) OR ${nameKeySql('u')} IN (${marks})`, [...wanted, ...wanted], 200) : [];
   return new Map(people.map((p) => {
     if (!isCardUsername(p.username)) return [p.id, p.username];
     const name = runTogether(p);
-    const alone = plainRunTogether(p) === name && sharing.every((o) => o.id === p.id || (o.username.toLowerCase() !== name.toLowerCase() && runTogether(o).toLowerCase() !== name.toLowerCase()));
+    const alone = plainRunTogether(p) === name && sharing.every((o) => o.id === p.id || (o.username.toLowerCase() !== nameKey(p) && nameKey(o) !== nameKey(p)));
     return [p.id, alone ? name : `${plainRunTogether(p)}.${p.id.slice(0, 4)}`];
   }));
 }
 
 /**
  * Who a message names: `@username` exactly, or a run-together first and last name (tagged, where the picker tagged it)
- * when exactly one such person may be named on this record. Everyone else named is "not told", without saying why, and a
- * card's number typed after an @ is told of nobody. A private message, one said before a counseling was final, names only
- * its two parties, even when it is edited once the counseling is final. `already` is whom an edited message named before.
+ * when exactly one such person may be named on this record, two whose names differ by an accent being two. Everyone else
+ * named is "not told", without saying why, and a card's number typed after an @ is told of nobody. A private message,
+ * one said before a counseling was final, names only its two parties, even when it is edited once the counseling is
+ * final. `already` is whom an edited message named before.
  */
 function resolveMentions(ctx: AppContext, host: Host, author: SessionUser, body: string, isPrivate: boolean, already: ReadonlySet<string> = new Set()): Told & { ids: string[] } {
   const names = mentionNames(body);
   if (names.length > MENTION_MAX) throw badRequest(`Name at most ${MENTION_MAX} people in one message.`, { fieldErrors: { body: `At most ${MENTION_MAX} @names.` } });
   if (!names.length) return { ids: [], told: [], not_told: [] };
   const tags = names.flatMap((n) => TAGGED.exec(n)?.[2] ?? []);
-  const wanted: Array<[column: string, values: readonly string[]]> = [['lower(u.username)', names], [runTogetherSql('u'), names], ['substr(u.id, 1, 4)', tags], ['u.id', [...already]]];
+  const wanted: Array<[column: string, values: readonly string[]]> = [['lower(u.username)', names], [nameKeySql('u'), names], ['substr(u.id, 1, 4)', tags], ['u.id', [...already]]];
   const asked = wanted.filter(([, values]) => values.length);
   const found = pool(ctx, host, isPrivate, asked.map(([column, values]) => `${column} IN (${values.map(() => '?').join(',')})`).join(' OR '), asked.flatMap(([, values]) => values), 200);
   const only = (people: Candidate[]) => (people.length === 1 ? people[0] : undefined);
@@ -195,7 +196,7 @@ function resolveMentions(ctx: AppContext, host: Host, author: SessionUser, body:
     const plainly = (people: Candidate[], written: string) => people.filter((u) => plainRunTogether(u).toLowerCase() === written);
     const tagged = TAGGED.exec(name);
     const person = found.find((u) => u.username.toLowerCase() === name && !isCardUsername(name))
-      ?? only(found.filter((u) => runTogether(u).toLowerCase() === name))
+      ?? only(found.filter((u) => nameKey(u) === name))
       ?? only(plainly(found.filter((u) => already.has(u.id)), name))
       ?? (tagged && only(plainly(found.filter((u) => u.id.startsWith(tagged[2])), tagged[1])));
     if (person?.id === author.id) continue;

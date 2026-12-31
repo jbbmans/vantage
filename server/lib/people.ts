@@ -1,7 +1,7 @@
 import type { AppContext } from '../context.ts';
 import { RANKS } from '../db/ranks.ts';
 import { isCardUsername } from '../../shared/cardUsername.ts';
-import { searchWords } from '../../shared/nameSearch.ts';
+import { plainName, searchWords } from '../../shared/nameSearch.ts';
 
 export { isCardUsername };
 
@@ -26,10 +26,14 @@ export const chosenUsername = (p: string) => `CASE WHEN ${p}.username GLOB 'edip
 type Named = { first_name: string; last_name: string };
 /** A first and last name run together, as it is written after an @: no space, full stop or apostrophe. */
 export const runTogether = (u: Named) => `${u.first_name}${u.last_name}`.replace(/[\s.'’]/g, '');
-/** The same as SQL over a users alias, in lower case. */
-export const runTogetherSql = (p: string) => `lower(replace(replace(replace(replace(${p}.first_name || ${p}.last_name, ' ', ''), '.', ''), '''', ''), '’', ''))`;
-/** As much of it as can follow an @, which takes plain letters, digits and dashes: accents are left off. */
-export const plainRunTogether = (u: Named) => runTogether(u).normalize('NFD').replace(/[^A-Za-z0-9_-]/g, '').slice(0, 50) || 'Marine';
+/** A name as it is compared with another, or with what was typed after an @: run together, by the one rule for names (plainName). */
+export const nameKey = (u: Named) => plainName(`${u.first_name}${u.last_name}`).replace(/[\s.']/g, '');
+/** The same as SQL over a users alias. */
+export const nameKeySql = (p: string) => `replace(replace(replace(fold(${p}.first_name || ${p}.last_name, 'name'), ' ', ''), '.', ''), '''', '')`;
+/** A letter without its accent, by the same rule, in the case it was written in. */
+const plainLetter = (c: string) => { const plain = plainName(c); return c === c.toLowerCase() ? plain : plain.charAt(0).toUpperCase() + plain.slice(1); };
+/** As much of a name run together as can follow an @, which takes plain letters, digits and dashes: accents are left off. */
+export const plainRunTogether = (u: Named) => [...runTogether(u).normalize('NFC')].map(plainLetter).join('').replace(/[^A-Za-z0-9_-]/g, '').slice(0, 50) || 'Marine';
 
 /** What a file of somebody's records is named for: their username, or their name where that is a card's number. */
 export const nameForFile = (u: Named & { username: string }) => (isCardUsername(u.username) ? plainRunTogether(u) : u.username);

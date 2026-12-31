@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { enroll, startApp } from './helpers.ts';
+import { plainRunTogether } from '../../server/lib/people.ts';
 import { withoutCardNumber } from '../../shared/cardUsername.ts';
 
 /** An account made from a card is `edipi-` and the card's number (server/auth/cac.ts): the person's DoD ID. */
@@ -86,6 +87,36 @@ test('someone who signs in with a card is named to the people they work with by 
     };
     assert.deepEqual(Object.entries(seen).filter(([, body]) => NUMBER.test(JSON.stringify(body))).map(([where]) => where), []);
     for (const [where, body] of Object.entries(seen)) assert.match(JSON.stringify(body), /Van ?Dyke/, `${where} still names them`);
+  } finally { await app.close(); }
+});
+
+test('a name written by hand without its accents names the one person it can mean, and nobody where it can mean two', async () => {
+  const app = await startApp();
+  try {
+    const op = await app.setupOperator();
+    const jose = await app.register('jmunoz', { first_name: 'José', last_name: 'Muñoz', rank_id: 'Cpl' });
+    const mate = await app.register('pmate', { first_name: 'Pat', last_name: 'O’Brien', rank_id: 'LCpl' });
+    for (const { id } of [jose, mate]) await enroll(app, op.token, 'G8', id);
+    const task = await app.call('POST', '/api/records/tasks', { token: op.token, body: { title: 'Synthetic task', visibility: 'unit', unit_id: 'G8', assignee_id: jose.id } });
+    const on = `/api/records/tasks/${task.body.id}`;
+    const says = async (body: string) => {
+      const r = await app.call('POST', `${on}/comments`, { token: mate.token, body: { body } });
+      return [(r.body.told as Array<{ id: string }>).map((t) => t.id), r.body.not_told];
+    };
+    assert.deepEqual(await says('@JoseMunoz please look.'), [[jose.id], []]);
+
+    // Someone else’s name is the same without the accents: the name alone now names neither, and what tells them apart does.
+    const twin = await app.register('jtwo', { first_name: 'Jose', last_name: 'Munoz', rank_id: 'Cpl' });
+    await enroll(app, op.token, 'G8', twin.id);
+    app.ctx.db.prepare('UPDATE users SET username = ?, edipi = ? WHERE id = ?').run(`edipi-${CARD.twin}`, CARD.twin, twin.id);
+    assert.deepEqual(await says('@JoseMunoz please look.'), [[], ['@josemunoz']]);
+    assert.deepEqual(await says('@jmunoz please look.'), [[jose.id], []]);
+    const offered = (await app.call('GET', `${on}/people?q=munoz`, { token: mate.token })).body.people as Array<{ id: string; username: string }>;
+    const word = offered.find((p) => p.id === twin.id)!.username;
+    assert.match(word, /^JoseMunoz\.[0-9a-f]{4}$/, 'the picker says which of the two');
+    assert.deepEqual(await says(`@${word} please look.`), [[twin.id], []]);
+    // A letter that is not an accented one is written as it is looked for.
+    assert.equal(plainRunTogether({ first_name: 'Łukasz', last_name: 'Kovač' }), 'LukaszKovac');
   } finally { await app.close(); }
 });
 
