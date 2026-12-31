@@ -1,7 +1,9 @@
 /**
  * What CI decides on a push to main: whether the pull request's own browser run already tested the files now on main.
  * Render releases main once its checks pass, so a wrong "yes" would release code no browser test has seen. The step's
- * script is taken from the workflow and run as it stands there, with a stand-in for `gh` that answers from a table.
+ * script is taken from the workflow and run as it stands there, with a stand-in for `gh` that answers from a table, so
+ * this test needs bash on PATH, as the hosted runner has. The proof compares the files of the pull request's last
+ * commit with main's, so it holds only while that run tests those very files: the last test here keeps it so.
  */
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
@@ -53,4 +55,14 @@ test('main skips the browser tests only when the pull request passed them on the
     'main held another change, which this pull request never ran against');
   assert.equal(decide({ head: 'head', passed: 0, trees: same }), 'proven=false', 'no run passed on the pull request');
   assert.equal(decide({}), 'proven=false', 'a push with no pull request');
+});
+
+test('a pull request’s browser run tests the files of its own last commit, the ones the proof compares with main', () => {
+  // With no ref, a pull request's run tests its merge into main as main then stood, while the run is recorded on the
+  // pull request's last commit: a branch that lacked a change later reverted on main would then count as proven on
+  // files no run had tested.
+  const job = WORKFLOW.slice(WORKFLOW.indexOf('\n  browser:\n'));
+  const checkout = /\n( +)- uses: actions\/checkout@[^\n]*\n((?:\1 {2}.*\n)*)/.exec(job);
+  assert.ok(checkout, 'the browser job checks the repository out');
+  assert.match(checkout[2], /^ +with:\n +ref: \$\{\{ github\.event\.pull_request\.head\.sha \|\| github\.sha \}\}\n$/);
 });

@@ -127,7 +127,11 @@ jobs:
     # The suite runs about 40 minutes on a hosted runner, one worker at a time.
     timeout-minutes: 60
     steps:
+      # On a pull request, the files of its last commit and not its merge into main as main then stood: the
+      # browser-proven job compares those files with main's, so a branch that lacked something on main runs again there.
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: 22
