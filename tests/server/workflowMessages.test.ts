@@ -823,6 +823,32 @@ test('leaving Verification required for a working stage is a return for correcti
   assert.equal(noticesAbout(mills.id, 'work_returned', c.id).length, 1, 'nobody is told of their own return');
 });
 
+test('whoever holds a document hears that a review found something wrong with it, though somebody else asked', async () => {
+  const c = await unitCase();
+  const base = `/api/work/items/${c.id}`;
+  assert.equal((await post(nunez.token, `${base}/claim`)).status, 200);
+  const first = await asked(nunez.token, base, 'review_request', sato.id, 'Check the award total.');
+  const second = await asked(nunez.token, base, 'review_request', leaver.id, 'Check it too.');
+  const moved = await post(nunez.token, `${base}/handoff`, { to_user_id: mills.id, note: 'Yours now.', version: item(c.id).version });
+  assert.equal(moved.status, 200, JSON.stringify(moved.body));
+
+  assert.equal((await answer(leaver.token, base, second.id, { outcome: 'looks_right' })).status, 200);
+  assert.equal(noticesAbout(mills.id, 'request_answered', c.id).length, 0, 'one that looks right asks nothing of its holder');
+  assert.equal((await answer(sato.token, base, first.id, { outcome: 'needs_changes', body: 'Mod P00004 is missing.' })).status, 200);
+  const [held, ...more] = noticesAbout(mills.id, 'request_answered', c.id);
+  assert.equal(more.length, 0);
+  const theirs = noticesAbout(nunez.id, 'request_answered', c.id);
+  assert.equal(theirs.length, 2, 'whoever asked hears both answers');
+  assert.match(held?.title ?? '', /reviewed it: needs changes$/);
+  assert.deepEqual([held.title, held.action_url], [theirs[1].title, theirs[1].action_url]);
+  assert.ok(!JSON.stringify(held).includes('P00004'), 'the note stays on the record');
+
+  // Its holder asks for the next one, and hears the answer once.
+  const third = await asked(mills.token, base, 'review_request', sato.id, 'And now?');
+  assert.equal((await answer(sato.token, base, third.id, { outcome: 'needs_changes', body: 'Nearly.' })).status, 200);
+  assert.equal(noticesAbout(mills.id, 'request_answered', c.id).length, 2);
+});
+
 // Assignment notes
 
 test('an assignment carries a note, kept on the record for its assignee, and a note goes only with an assignment', async () => {

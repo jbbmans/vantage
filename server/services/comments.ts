@@ -532,10 +532,14 @@ export function answerRequest(ctx: AppContext, user: SessionUser, scope: Scope, 
     }
     retractNotice(ctx, user.id, requestNoticeKey(requestId));
     const said = state === 'answered' ? 'answered your question' : state === 'looks_right' ? 'reviewed it: looks right' : 'reviewed it: needs changes';
-    notify(ctx, request.author_id, {
+    const tell = (id: string, dedupeKey: string) => notify(ctx, id, {
       kind: 'request_answered', title: `${whoActs(user)} ${said}`, actionUrl: recordLink(host.table, host.id),
-      entity: host.table, entityId: host.id, actorId: user.id, orgId: host.orgId, dedupeKey: `request-answered:${requestId}`,
+      entity: host.table, entityId: host.id, actorId: user.id, orgId: host.orgId, dedupeKey,
     });
+    tell(request.author_id, `request-answered:${requestId}`);
+    // A document may have changed hands since it was asked: whoever holds it now is the one who puts it right.
+    const holder = host.item?.claimed_by;
+    if (state === 'needs_changes' && holder && holder !== request.author_id && !request.private) tell(holder, `request-answered:${requestId}:holder`);
     audit(ctx, { actor_id: user.id, action: 'request_closed', entity: host.table, entity_id: host.id, subject_id: host.ownerId, unit_id: host.unitId, detail: `comment ${requestId}: ${state}${answerId ? `, answer ${answerId}` : ''}`, ip });
   })();
   return { request: getComment(ctx, requestId)!, answer: answerId ? getComment(ctx, answerId) : null };
