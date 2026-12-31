@@ -1,6 +1,6 @@
 import type { TimelineItem } from '../../shared/recordKinds';
 import { RECORD_KINDS } from '../../shared/recordKindTable';
-import { humanize } from '@/lib/utils';
+import { awardTypeName, humanize } from '@/lib/utils';
 
 /** A kind of timeline entry: what one of them is called, and what several are. */
 export interface TimelineKind { key: string; one: string; many: string }
@@ -39,7 +39,7 @@ export function timelineKind(key: string): TimelineKind {
 export function describeTimelineItem(item: TimelineItem): { title: string; detail: string | null } {
   if (item.table === 'counselings') return { title: `${humanize(item.title)} counseling`, detail: item.detail ? `by ${item.detail}` : null };
   if (item.table === 'awards') {
-    const type = item.detail === 'loa' ? 'Letter of appreciation' : item.detail ? humanize(item.detail) : null;
+    const type = item.detail ? awardTypeName(item.detail) : null;
     return { title: item.title, detail: type && type.toLowerCase() !== item.title.trim().toLowerCase() ? type : null };
   }
   // Duty is named by its title, else its type; the type goes beneath a title that is not it.

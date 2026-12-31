@@ -338,6 +338,8 @@ test('whoever reads a unit’s shared records opens a Marine’s training eviden
   const tag = unique('s');
   const shared = await train(page, `Sergeants Course ${tag}`);
   await train(page, `Private course ${tag}`, { visibility: 'private', unit_id: null });
+  const letter = await page.request.post('/api/records/awards', { headers: H, data: { name: `Letter from the CO ${tag}`, type: 'loa', status: 'presented', date: '2026-05-01', visibility: 'unit', unit_id: 'G8' } });
+  expect(letter.ok(), await letter.text()).toBeTruthy();
   const up = await page.request.post(`/api/records/trainings/${shared.id}/attachments`, {
     headers: { ...H, 'content-type': 'application/pdf', 'x-vantage-filename': encodeURIComponent('sergeants-course.pdf'), 'x-vantage-evidence-kind': 'certificate', 'x-vantage-description': encodeURIComponent('Completion certificate') },
     data: pdf('sergeants course'),
@@ -363,6 +365,8 @@ test('whoever reads a unit’s shared records opens a Marine’s training eviden
   const listed = readerPage.getByRole('listitem').filter({ hasText: `Sergeants Course ${tag}` });
   await expect(listed).toContainText('Evidence: 1 file');
   await expect(readerPage.getByText(`Private course ${tag}`)).toHaveCount(0);
+  // A shared award says its type in words, as the Marine's own pages do: a letter of appreciation read "Loa" here.
+  await expect(readerPage.getByRole('listitem').filter({ hasText: `Letter from the CO ${tag}` })).toContainText('· Letter of appreciation');
   await listed.getByRole('button', { name: `Sergeants Course ${tag}` }).click();
   const read = readerPage.getByRole('dialog', { name: `Sergeants Course ${tag}` });
   await expect(read.getByRole('heading', { name: 'Evidence' })).toBeVisible();

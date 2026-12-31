@@ -8,7 +8,7 @@ import { useMetrics, useMoveRecord, useUndoMove } from '@/lib/queries';
 import * as api from '@/lib/api';
 import { AWARD_NAMES, AWARD_STATUS, AWARD_TYPES, TRAINING_STATUS, TRAINING_TYPES, categoryNames } from '../../shared/constants';
 import { LINEAGE_LABELS, MOVABLE_LABELS, MOVABLE_TABLES, kindText, movedFields, recordKindOf, type LineageTable, type MovableTable } from '../../shared/recordKinds';
-import { humanize } from '@/lib/utils';
+import { awardTypeName, humanize } from '@/lib/utils';
 
 export interface MovedEntry { table: LineageTable; id: string }
 
@@ -132,7 +132,7 @@ function MoveForm({ store, row, suggested, open, onOpenChange, onMoved, onUndone
           {to === 'awards' && <>
             <Field label="Award" required error={errors.name}><><Input list={`${uid}-award-names`} value={d.name} onChange={text('name')} /><datalist id={`${uid}-award-names`}>{AWARD_NAMES.map((n) => <option key={n} value={n} />)}</datalist></></Field>
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-              <Field label="Type" error={errors.type}><Select value={d.type} onValueChange={(v) => set('type', v)} options={AWARD_TYPES.map((t) => ({ value: t, label: t === 'loa' ? 'Letter of Appreciation' : humanize(t) }))} /></Field>
+              <Field label="Type" error={errors.type}><Select value={d.type} onValueChange={(v) => set('type', v)} options={AWARD_TYPES.map((t) => ({ value: t, label: awardTypeName(t) }))} /></Field>
               <Field label="Status" error={errors.status}><Select value={d.status} onValueChange={(v) => set('status', v)} options={AWARD_STATUS.map((t) => ({ value: t, label: humanize(t) }))} /></Field>
               <Field label="Date" error={errors.date}><Input type="date" value={d.date} onChange={text('date')} /></Field>
             </div>

@@ -447,7 +447,7 @@ test('Contributions says how many documents it shows, and Show more brings the r
 test('the Profile’s recent record words each entry as the Timeline does, never by a stored code', async ({ page }) => {
   await signUp(page, 'recents');
   await make(page, 'counselings', { summary: 'Notes from my semi-annual counseling', date: '2026-12-01', type: 'semi_annual', counselor_name: 'SSgt Reyes' });
-  await make(page, 'awards', { name: 'Recognition', date: '2026-11-20', type: 'loa', status: 'presented' });
+  const loa = await make(page, 'awards', { name: 'Recognition', date: '2026-11-20', type: 'loa', status: 'presented' });
   await make(page, 'awards', { name: 'Meritorious Mast', date: '2026-11-10', type: 'meritorious_mast', status: 'presented' });
   await make(page, 'trainings', { title: 'Corporals Course', date: '2026-10-15', type: 'pme', hours: 40, provider: 'Marine Corps University', status: 'completed' });
   await make(page, 'goals', { title: 'Close fifty files', metric: 'manual', target_value: 50, status: 'achieved', period_end: '2026-10-01' });
@@ -478,4 +478,10 @@ test('the Profile’s recent record words each entry as the Timeline does, never
   expect(onProfile['Meritorious Mast']).toBe('Recognition');
   expect(onProfile['Corporals Course']).toBe('PME · Marine Corps University');
   expect(onProfile['Close fifty files']).toMatch(/^Goal reached\b/);
+  // The award's own view, where the Profile's link lands, and its card on the Awards page say its type in the same
+  // words. The view read "Loa", and the card "Letter of Appreciation".
+  await page.goto(`/career/awards?open=${loa.id}`);
+  const view = page.getByRole('dialog', { name: 'Recognition' });
+  await expect(view.locator('dl > div').filter({ has: page.locator('dt', { hasText: /^Type$/ }) }).locator('dd')).toHaveText('Letter of appreciation');
+  await expect(page.locator('main')).toContainText('Letter of appreciation ·');
 });

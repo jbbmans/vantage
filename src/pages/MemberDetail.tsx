@@ -21,7 +21,7 @@ import * as api from '@/lib/api';
 import { isWithdrawn, readFailed } from '@/lib/loadState';
 import { DEFAULT_PERIOD, formatDollars, formatNumber } from '../../shared/metrics';
 import { trackMeta, mapAreaToTrack } from '../../shared/evaluationTracks';
-import { humanize, fullName } from '@/lib/utils';
+import { awardTypeName, humanize, fullName } from '@/lib/utils';
 import { PageFailure, QueryFailure } from '@/components/QueryFailure';
 import { PersonnelPanel } from '@/components/PersonnelRecord';
 import MarineStatisticsView from '@/components/MarineStatistics';
@@ -173,7 +173,7 @@ export default function MemberDetail() {
 
       {tab === 'career' && (
         <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-          <Panel title="Awards" subtitle={records.counts.awards > records.awards.length ? `The newest ${records.awards.length} of ${records.counts.awards}` : undefined} padded={false}>{!records.awards.length ? <EmptyState title="No shared awards" /> : <ul>{records.awards.map((a) => <li key={a.id} className="row flex items-center justify-between gap-2 px-4 py-2.5 text-sm"><span><span className="block text-ink">{a.name}</span><span className="block text-xs text-ink-3"><TimeframeText table="awards" row={a} /> · {humanize(a.type)}</span></span><StatusBadge value={a.status} /></li>)}</ul>}</Panel>
+          <Panel title="Awards" subtitle={records.counts.awards > records.awards.length ? `The newest ${records.awards.length} of ${records.counts.awards}` : undefined} padded={false}>{!records.awards.length ? <EmptyState title="No shared awards" /> : <ul>{records.awards.map((a) => <li key={a.id} className="row flex items-center justify-between gap-2 px-4 py-2.5 text-sm"><span><span className="block text-ink">{a.name}</span><span className="block text-xs text-ink-3"><TimeframeText table="awards" row={a} /> · {awardTypeName(a.type)}</span></span><StatusBadge value={a.status} /></li>)}</ul>}</Panel>
           <Panel title="Training" subtitle={records.counts.trainings > records.trainings.length ? `The newest ${records.trainings.length} of ${records.counts.trainings}` : undefined} padded={false}>{!records.trainings.length ? <EmptyState title="No shared training" /> : <ul>{records.trainings.map((t) => <li key={t.id} className="row flex items-center justify-between gap-2 px-4 py-2.5 text-sm"><span className="min-w-0">{t.evidence_count != null ? <button type="button" className="block text-left font-medium text-ink hover:underline" onClick={() => setTrainingView(t)} data-tutorial="member-training-open">{t.title}</button> : <span className="block text-ink">{t.title}</span>}<span className="block text-xs text-ink-3"><TimeframeText table="trainings" row={t} /> · {t.type === 'pme' ? 'PME' : humanize(t.type)}{t.course_code ? <> · <CourseCodeText row={t} /></> : null}{t.provider ? ` · ${t.provider}` : ''}</span></span><span className="shrink-0 text-right text-xs text-ink-3"><span className="fig block">{t.hours ? `${t.hours} h` : ''}</span>{t.evidence_count != null && <span className="block">Evidence: {evidenceCount(t.evidence_count)}</span>}</span></li>)}</ul>}</Panel>
         </div>
       )}

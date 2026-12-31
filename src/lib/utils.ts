@@ -32,6 +32,8 @@ export const fullName = (p?: { first_name?: string | null; last_name?: string | 
 /** Rank and last name, as a list or a sentence names someone. */
 export const shortName = (p: { rank_abbr?: string | null; last_name: string }) => `${p.rank_abbr || ''} ${p.last_name}`.trim();
 export const humanize = (s?: string | null) => String(s || '').replace(/_/g, ' ').replace(/^./, (c) => c.toUpperCase());
+/** An award's type in words, the same wherever a type is shown: "loa" is a stored code, never a word. */
+export const awardTypeName = (type?: string | null) => (type === 'loa' ? 'Letter of appreciation' : humanize(type));
 export const timeAgo = (iso?: string | null) => {
   if (!iso) return '';
   const diff = Date.now() - new Date(iso).getTime();
