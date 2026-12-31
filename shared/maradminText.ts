@@ -29,9 +29,14 @@ export interface MaradminReading {
 
 const MONTHS: Record<string, number> = { JAN: 1, FEB: 2, MAR: 3, APR: 4, MAY: 5, JUN: 6, JUL: 7, AUG: 8, SEP: 9, OCT: 10, NOV: 11, DEC: 12 };
 const MONTH = '(JAN(?:UARY)?|FEB(?:RUARY)?|MAR(?:CH)?|APR(?:IL)?|MAY|JUNE?|JULY?|AUG(?:UST)?|SEP(?:T(?:EMBER)?)?|OCT(?:OBER)?|NOV(?:EMBER)?|DEC(?:EMBER)?)';
-// "6 June 2025", "06 JUN 25", "6 Jun. 2025", and "June 6, 2025".
-const DAY_MONTH_YEAR = new RegExp(`\\b(\\d{1,2})\\s+${MONTH}\\.?,?\\s+(\\d{4}|\\d{2})\\b`, 'gi');
+const SHORT_MONTH = '(JAN|FEB|MAR|APR|MAY|JUN|JUL|AUG|SEP|OCT|NOV|DEC)';
+// "6 June 2025", "06 JUN 25", "6 Jun. 2025", and "June 6, 2025". The decimals of a number are no day ("MCO 1610.7 May 2020").
+const DAY_MONTH_YEAR = new RegExp(`(?<!\\d[.,])\\b(\\d{1,2})\\s+${MONTH}\\.?,?\\s+(\\d{4}|\\d{2})\\b`, 'gi');
 const MONTH_DAY_YEAR = new RegExp(`\\b${MONTH}\\.?\\s+(\\d{1,2}),?\\s+(\\d{4})\\b`, 'gi');
+// As messages also write a day: "15FEB27", within a date-time group ("152359Z FEB 27"), and as eight digits ("20270215").
+const GLUED = new RegExp(`\\b(\\d{1,2})${SHORT_MONTH}(\\d{4}|\\d{2})\\b`, 'gi');
+const DATE_TIME_GROUP = new RegExp(`\\b(\\d{2})\\d{4}[A-Z]\\s+${SHORT_MONTH}\\s+(\\d{4}|\\d{2})\\b`, 'gi');
+const EIGHT_DIGITS = /\b(20\d{2})(0[1-9]|1[0-2])(0[1-9]|[12]\d|3[01])\b/g;
 
 const iso = (y: number, m: number, d: number) => {
   const year = y < 100 ? 2000 + y : y;
@@ -40,27 +45,148 @@ const iso = (y: number, m: number, d: number) => {
   return `${year}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
 };
 
-/** Every calendar day a sentence names, in the order it names them. */
-export function daysIn(sentence: string): string[] {
-  const found: Array<{ at: number; day: string }> = [];
-  for (const m of sentence.matchAll(DAY_MONTH_YEAR)) {
-    const day = iso(Number(m[3]), MONTHS[m[2].slice(0, 3).toUpperCase()], Number(m[1]));
-    if (day) found.push({ at: m.index ?? 0, day });
+interface DayAt { at: number; end: number; day: string }
+
+/** Every calendar day a sentence names, with where it stands, in the order the sentence names them. */
+function daysAt(sentence: string): DayAt[] {
+  const found: DayAt[] = [];
+  const add = (m: RegExpMatchArray, day: number, month: string, year: number) => {
+    // In lower case "may" is the verb ("assigned to 1 may 25 percent of the time").
+    if (month === 'may') return;
+    const read = iso(year, MONTHS[month.slice(0, 3).toUpperCase()], day);
+    if (read) found.push({ at: m.index ?? 0, end: (m.index ?? 0) + m[0].length, day: read });
+  };
+  for (const m of sentence.matchAll(DAY_MONTH_YEAR)) add(m, Number(m[1]), m[2], Number(m[3]));
+  for (const m of sentence.matchAll(MONTH_DAY_YEAR)) add(m, Number(m[2]), m[1], Number(m[3]));
+  for (const m of sentence.matchAll(GLUED)) add(m, Number(m[1]), m[2], Number(m[3]));
+  for (const m of sentence.matchAll(DATE_TIME_GROUP)) add(m, Number(m[1]), m[2], Number(m[3]));
+  for (const m of sentence.matchAll(EIGHT_DIGITS)) {
+    const read = iso(Number(m[1]), Number(m[2]), Number(m[3]));
+    if (read) found.push({ at: m.index ?? 0, end: (m.index ?? 0) + m[0].length, day: read });
   }
-  for (const m of sentence.matchAll(MONTH_DAY_YEAR)) {
-    const day = iso(Number(m[3]), MONTHS[m[1].slice(0, 3).toUpperCase()], Number(m[2]));
-    if (day) found.push({ at: m.index ?? 0, day });
-  }
-  return found.sort((a, b) => a.at - b.at).map((f) => f.day);
+  // One stretch of text is one day: the first form to read it keeps it.
+  const kept: DayAt[] = [];
+  for (const f of found.sort((a, b) => a.at - b.at)) if (!kept.length || f.at >= kept[kept.length - 1].end) kept.push(f);
+  return kept;
 }
 
-const DEADLINE = /\b(?:no later than|NLT|deadline|due (?:by|on|no later than|NLT)|must be (?:submitted|received|completed|postmarked)|submit(?:ted)? (?:by|no later than|NLT)|closes? (?:on|at)|close of business)\b/i;
+/** Every calendar day a sentence names, in the order it names them. */
+export const daysIn = (sentence: string): string[] => daysAt(sentence).map((f) => f.day);
+
+const DEADLINE = /\b(?:not? later than|NLT|deadline|due (?:by|on|no later than|NLT)|must be (?:submitted|received|completed|postmarked)|submit(?:ted)? (?:by|no later than|NLT)|closes? (?:on|at)|close of business|COB|on or before)\b/i;
+// "by 15 January 2027": the word directly before a day sets a deadline too.
+const BY_THE_DAY = /\bby\s+(?:the\s+)?$/i;
 const EFFECTIVE = /\beffective(?: date)?\b/i;
 const ENDS = /\b(?:(?:is|will be) cancell?ed|cancell?ation date|expires? (?:on|at)?|remains? in effect until|self[- ]cancel)/i;
 
-/** The message split into sentences, so a day is read with the words around it and no others. */
+const BREAK = /(?<=[.;])\s+(?=[A-Z0-9(])|\s(?=\d{1,2}\.[a-z]?\.?\s)/g;
+const DAY_AND_MONTH_BEFORE = new RegExp(`\\b\\d{1,2}\\s+${MONTH}\\.?,?$`, 'i');
+const SHORT_MONTH_BEFORE = new RegExp(`\\b(?:${SHORT_MONTH}|SEPT)\\.$`, 'i');
+const INITIALS_BEFORE = /(?:\b[A-Za-z]\.){2,}$/;
+
+/**
+ * The message split into sentences, so a day is read with the words around it and no others. A full stop inside a day is
+ * no sentence end: the year that ends a sentence ("NLT 15 Feb 27. Late requests ..."), a shortened month ("6 Jun. 2027",
+ * "Dec. 1, 2026"), nor are letters written with full stops ("11:59 p.m. EST on", "U.S. Eastern Time"). A number after a
+ * day and month is that day's year unless it is the next paragraph's own number.
+ */
 function sentences(text: string): string[] {
-  return text.split(/(?<=[.;])\s+(?=[A-Z0-9(])|\s(?=\d{1,2}\.[a-z]?\.?\s)/).map((s) => s.trim()).filter(Boolean);
+  const paragraphs = new Set<number>();
+  let next = 1;
+  for (const m of text.matchAll(/(?:^|\s)(\d{1,2})\.(?=\s+\S)/g)) {
+    if (Number(m[1]) !== next) continue;
+    paragraphs.add((m.index ?? 0) + m[0].length - m[1].length - 1);
+    next += 1;
+  }
+  const out: string[] = [];
+  let from = 0;
+  for (const m of text.matchAll(BREAK)) {
+    const at = m.index ?? 0;
+    const after = at + m[0].length;
+    const before = text.slice(Math.max(from, at - 40), at);
+    const rest = text.slice(after, after + 40);
+    const year = DAY_AND_MONTH_BEFORE.test(before) && /^(?:\d{4}|\d{2})\b/.test(rest) && !paragraphs.has(after);
+    const monthDay = SHORT_MONTH_BEFORE.test(before) && /^\d{1,2},?\s+\d{4}\b/.test(rest);
+    const initials = INITIALS_BEFORE.test(before) && !paragraphs.has(after);
+    if (year || monthDay || initials) continue;
+    out.push(text.slice(from, at));
+    from = after;
+  }
+  out.push(text.slice(from));
+  return out.map((s) => s.trim()).filter(Boolean);
+}
+
+const CUES: Array<[MaradminDateKind, RegExp]> = [['deadline', DEADLINE], ['ends', ENDS], ['effective', EFFECTIVE]];
+const every = (cue: RegExp) => new RegExp(cue.source, 'gi');
+
+/**
+ * The kind the words before a day set, and where the first word of that kind stands. The word nearest the day governs,
+ * except that an end outranks an effective date ("is cancelled effective 1 October 2026").
+ */
+function cueBefore(words: string): { kind: MaradminDateKind; at: number } | null {
+  const all: Array<{ kind: MaradminDateKind; at: number; end: number }> = [];
+  for (const [kind, cue] of CUES) for (const m of words.matchAll(every(cue))) all.push({ kind, at: m.index ?? 0, end: (m.index ?? 0) + m[0].length });
+  const by = BY_THE_DAY.exec(words);
+  if (by) all.push({ kind: 'deadline', at: by.index, end: words.length });
+  if (!all.length) return null;
+  const nearest = all.reduce((a, b) => (b.end > a.end ? b : a));
+  const kind = nearest.kind === 'effective' && all.some((c) => c.kind === 'ends') ? 'ends' : nearest.kind;
+  return { kind, at: Math.min(...all.filter((c) => c.kind === kind).map((c) => c.at)) };
+}
+
+/** The first such word after a day, within its own clause. */
+function cueAfter(words: string): MaradminDateKind | null {
+  const clause = words.split(';')[0];
+  let first: { kind: MaradminDateKind; at: number } | null = null;
+  for (const [kind, cue] of CUES) {
+    const at = clause.search(cue);
+    if (at >= 0 && (!first || at < first.at)) first = { kind, at };
+  }
+  return first?.kind ?? null;
+}
+
+// A day that directly follows a comma or a joining word continues the day before it; "through" and its like close a span.
+const JOINED = /(?:,|\b(?:and|or)\b)\s*$/i;
+const SPAN_END = /(?:\b(?:through|thru|until|to)\b|[-\u2013])\s*$/i;
+const SPAN_START = /\b(?:between|from)\s*$/i;
+
+// "15 November 2026 is the deadline": words that name what a day is, directly after it, are that day's and no other's.
+const NAMED_AFTER = /^\s*(?:is|are|was|will be|shall be)\s+(?:the|a|an)\s+(?:\w+\s+){0,2}?(deadline|due date|suspense date|effective date|cancell?ation date|expiration date)\b/i;
+const kindNamed = (words: string): MaradminDateKind => (/effective/i.test(words) ? 'effective' : /cancel|expir/i.test(words) ? 'ends' : 'deadline');
+
+/**
+ * The kind each day of a sentence sets, read from the words that govern that day: those that name it directly after it
+ * ("is the deadline"); failing those, the words between the day before it and itself; failing those, the day before it
+ * where a comma or a joining word joins the two; failing that, the first such word after it that the next day does not
+ * take. So "the board convenes on 12 January; packages are due NLT 1 December" sets one deadline, and the days that
+ * say who is eligible set nothing.
+ */
+function kindsOf(sentence: string, found: DayAt[]): Array<MaradminDateKind | null> {
+  const named = found.map((f, i) => NAMED_AFTER.exec(sentence.slice(f.end, found[i + 1]?.at ?? sentence.length)));
+  const lead = found.map((f, i) => {
+    const words = sentence.slice(i ? found[i - 1].end : 0, f.at);
+    const taken = i ? named[i - 1]?.[0].length ?? 0 : 0;
+    return taken ? `${' '.repeat(taken)}${words.slice(taken)}` : words;
+  });
+  const before = lead.map((words) => cueBefore(words));
+  const governed: Array<MaradminDateKind | null> = [];
+  found.forEach((f, i) => {
+    const own = named[i];
+    if (own) { governed.push(kindNamed(own[1])); return; }
+    const mine = before[i];
+    if (mine) { governed.push(mine.kind); return; }
+    if (i && (JOINED.test(lead[i]) || SPAN_END.test(lead[i]))) {
+      const last = governed[i - 1];
+      governed.push(last === 'effective' && SPAN_END.test(lead[i]) ? 'ends' : last);
+      return;
+    }
+    const next = before[i + 1];
+    const upTo = next ? found[i].end + next.at : found[i + 1]?.at ?? sentence.length;
+    governed.push(cueAfter(sentence.slice(f.end, upTo)));
+  });
+  // A window ("submitted between 1 Nov and 15 Nov") closes on its last day: the day it opens is no deadline.
+  return governed.map((kind, i) => (kind === 'deadline' && SPAN_START.test(lead[i]) && i + 1 < found.length && !before[i + 1]
+    && (JOINED.test(lead[i + 1]) || SPAN_END.test(lead[i + 1])) ? null : kind));
 }
 
 /** Days a deadline, an effective date or an end is set for, each with its sentence; soonest first, each day once per kind. */
@@ -68,14 +194,17 @@ export function datesIn(text: string): MaradminDate[] {
   const out: MaradminDate[] = [];
   const seen = new Set<string>();
   for (const sentence of sentences(text)) {
-    const kind: MaradminDateKind | null = DEADLINE.test(sentence) ? 'deadline' : ENDS.test(sentence) ? 'ends' : EFFECTIVE.test(sentence) ? 'effective' : null;
-    if (!kind) continue;
-    for (const date of daysIn(sentence)) {
-      const key = `${kind}:${date}`;
-      if (seen.has(key)) continue;
+    const found = daysAt(sentence);
+    if (!found.length) continue;
+    const kinds = kindsOf(sentence, found);
+    found.forEach((f, i) => {
+      const kind = kinds[i];
+      if (!kind) return;
+      const key = `${kind}:${f.day}`;
+      if (seen.has(key)) return;
       seen.add(key);
-      out.push({ kind, date, text: sentence.length > 240 ? `${sentence.slice(0, 237).trimEnd()}…` : sentence });
-    }
+      out.push({ kind, date: f.day, text: sentence.length > 240 ? `${sentence.slice(0, 237).trimEnd()}…` : sentence });
+    });
   }
   return out.sort((a, b) => a.date.localeCompare(b.date));
 }
@@ -83,7 +212,7 @@ export function datesIn(text: string): MaradminDate[] {
 // Longest first, and each match is blanked once read, so "Staff Sergeant" is not read again as "Sergeant".
 const GRADE_WORDS: Array<[RegExp, string[]]> = [
   [/\bMASTER GUNNERY SERGEANTS?\b|\bMGYSGTS?\b/gi, ['E9']],
-  [/\bSERGEANTS? MAJOR\b|\bSGTMAJS?\b/gi, ['E9']],
+  [/\bSERGEANTS? MAJOR\b|\bSGT\s?MAJS?\b/gi, ['E9']],
   [/\bFIRST SERGEANTS?\b|\b1STSGTS?\b/gi, ['E8']],
   [/\bMASTER SERGEANTS?\b|\bMSGTS?\b/gi, ['E8']],
   [/\bGUNNERY SERGEANTS?\b|\bGYSGTS?\b/gi, ['E7']],
@@ -101,27 +230,57 @@ const GRADE_WORDS: Array<[RegExp, string[]]> = [
   [/\bLIEUTENANT COLONELS?\b|\bLTCOLS?\b/gi, ['O5']],
   [/\bSECOND LIEUTENANTS?\b|\b2NDLTS?\b/gi, ['O1']],
   [/\bFIRST LIEUTENANTS?\b|\b1STLTS?\b/gi, ['O2']],
+  [/\bLIEUTENANTS\b/gi, ['O1', 'O2']],
   [/\bCOMPANY GRADE OFFICERS?\b/gi, ['O1', 'O2', 'O3']],
   [/\bFIELD GRADE OFFICERS?\b/gi, ['O4', 'O5', 'O6']],
   [/\bCAPTAINS?\b|\bCAPTS?\b/gi, ['O3']],
   [/\bMAJORS\b|\bMAJ\b/gi, ['O4']],
   [/\bCOLONELS?\b/gi, ['O6']],
-  [/\b([EOW])-([1-9])\b/gi, []],
+  [/\b([EOW])-?([1-9])\b/gi, []],
 ];
 const GRADE_ORDER = ['E1', 'E2', 'E3', 'E4', 'E5', 'E6', 'E7', 'E8', 'E9', 'W1', 'W2', 'W3', 'W4', 'W5', 'O1', 'O2', 'O3', 'O4', 'O5', 'O6'];
+// A wage statement is no warrant officer: "Form W-2", "W-2 statements", and a W-2 or W-4 where the words around it are of pay and tax.
+const TAX_FORM = /\bFORMS?\s+W-?\d[A-Z]?\b|\bW-?\d[A-Z]?\s+(?:FORMS?|STATEMENTS?)\b/gi;
+const W2 = /\bW-?[24][CS]?\b/gi;
+const OF_PAY = /\b(?:TAX(?:ES)?|WAGES?|IRS|MYPAY|WITHHOLDING)\b/i;
 
-/** The pay grades a message names, by rank, by plural, by grade (E-5) or by kind (NCOs), lowest first. */
+/**
+ * The pay grades a message names, by rank, by plural, by grade (E-5, E5) or by kind (NCOs), lowest first. A span names
+ * every grade in it: "E-1 through E-5", "Corporals through Staff Sergeants", "Sergeants and below", "E6 and above".
+ */
 export function gradesIn(text: string): string[] {
-  let rest = ` ${text} `;
-  const found = new Set<string>();
+  const whole = ` ${text} `.replace(TAX_FORM, (m) => ' '.repeat(m.length))
+    .replace(W2, (m, at: number, all: string) => (OF_PAY.test(all.slice(Math.max(0, at - 60), at + m.length + 60)) ? ' '.repeat(m.length) : m));
+  let rest = whole;
+  const named: Array<{ at: number; end: number; grades: string[] }> = [];
   for (const [pattern, grades] of GRADE_WORDS) {
-    rest = rest.replace(pattern, (match: string, a?: string, b?: string) => {
-      if (grades.length) grades.forEach((g) => found.add(g));
-      else if (/^CWO/i.test(match) && a) found.add(`W${a}`);
-      else if (a && b) found.add(`${a.toUpperCase()}${b}`);
+    rest = rest.replace(pattern, (match: string, ...more: unknown[]) => {
+      const [a, b] = more as Array<string | undefined>;
+      const at = more.find((v) => typeof v === 'number') as number;
+      const read = grades.length ? grades : /^CWO/i.test(match) && a ? [`W${a}`] : typeof a === 'string' && typeof b === 'string' ? [`${a.toUpperCase()}${b}`] : [];
+      if (read.length) named.push({ at, end: at + match.length, grades: read });
       return ' '.repeat(match.length);
     });
   }
+  named.sort((x, y) => x.at - y.at);
+  const found = new Set<string>();
+  const place = (g: string) => GRADE_ORDER.indexOf(g);
+  const span = (from: number, to: number) => { for (let i = from; i <= to; i += 1) if (GRADE_ORDER[i][0] === GRADE_ORDER[from][0]) found.add(GRADE_ORDER[i]); };
+  named.forEach((n, i) => {
+    const places = n.grades.map(place).filter((at) => at >= 0);
+    n.grades.forEach((g) => found.add(g));
+    if (!places.length) return;
+    const [low, high] = [Math.min(...places), Math.max(...places)];
+    const kind = GRADE_ORDER[low][0];
+    const beyond = /^\s+(?:and|or)\s+(below|junior|lower|above|senior|higher)\b/i.exec(whole.slice(n.end))?.[1].toLowerCase();
+    if (beyond) {
+      if (/below|junior|lower/.test(beyond)) span(GRADE_ORDER.findIndex((g) => g[0] === kind), high);
+      else span(low, GRADE_ORDER.length - 1);
+    }
+    const to = named[i + 1];
+    const upTo = to ? to.grades.map(place).filter((at) => at >= 0) : [];
+    if (to && upTo.length && /^\s*(?:through|thru|to|[-\u2013])\s*$/i.test(whole.slice(n.end, to.at)) && GRADE_ORDER[Math.max(...upTo)][0] === kind) span(low, Math.max(...upTo));
+  });
   return GRADE_ORDER.filter((g) => found.has(g));
 }
 
@@ -129,7 +288,8 @@ export function gradesIn(text: string): string[] {
 export function mosIn(text: string): string[] {
   const found = new Set<string>();
   const lists = /\b(?:[PBAFN]?MOS\(S\)|[PBAFN]?MOS(?:S|'S)?\b|MILITARY OCCUPATIONAL SPECIALT(?:Y|IES)\b)[\s:(]*((?:\d{4}[A-Z]?\)?(?:(?:\s*(?:[,/&-]|\bAND\b|\bOR\b|\bTHROUGH\b))+\s*|\s+)?)+)/gi;
-  for (const m of text.matchAll(lists)) for (const code of m[1].matchAll(/\b(\d{4})[A-Z]?\b/g)) found.add(code[1]);
+  // No occupational field begins with 20: such a number after a list is a year ("PMOS 3451 2027 BOARD").
+  for (const m of text.matchAll(lists)) for (const code of m[1].matchAll(/\b(\d{4})[A-Z]?\b/g)) if (!code[1].startsWith('20')) found.add(code[1]);
   return [...found].sort();
 }
 
@@ -141,15 +301,26 @@ const COMPONENTS: Array<[RegExp, string]> = [
   [/\bINDIVIDUAL READY RESERVE\b|\bIRR\b/i, 'Individual Ready Reserve'],
 ];
 
-/** MARADMIN numbers a passage names, as 123/25. */
-export const maradminsIn = (text: string) => [...new Set([...text.matchAll(/\bMARADMINS?\s+(?:NO\.?\s*)?(\d{3})[/-](\d{2})\b/gi)].map((m) => `${m[1]}/${m[2]}`))];
+// What joins the items of a list: a comma, "and", "&", or a comma and then one of those. Written so that it reads a
+// stretch of text one way only: a long list is then read in one pass.
+const JOIN = String.raw`\s*(?:,\s*(?:(?:AND\b|&)\s*)?|(?:\bAND\b|&)\s*)`;
+// Numbers listed one after another: "128/25, 129/25, and 130/25", "128/25 AND MARADMIN 129/25".
+const ONE_NUMBER = String.raw`(?:NO\.?\s*)?\d{3}[/-]\d{2}(?![/-]?\d|[A-Z])`;
+const NUMBER_LIST = `(${ONE_NUMBER}(?:${JOIN}(?:MARADMINS?\\s+)?${ONE_NUMBER})*)`;
+const numbersOf = (list: string) => [...list.matchAll(/(\d{3})[/-](\d{2})/g)].map((m) => `${m[1]}/${m[2]}`);
+
+/** MARADMIN numbers a passage names, as 123/25: the one after the word, and those listed with it. */
+export const maradminsIn = (text: string) => [...new Set([...text.matchAll(new RegExp(`\\bMARADMINS?\\s+${NUMBER_LIST}`, 'gi'))].flatMap((m) => numbersOf(m[1])))];
+
+// A set ends at "//". The two slashes of a web address ("HTTPS://") end nothing.
+const END_MARK = /(?<!:)\/\//;
 
 const between = (text: string, open: RegExp) => {
   const m = open.exec(text);
   if (!m) return null;
   const from = m.index + m[0].length;
-  const end = text.indexOf('//', from);
-  return text.slice(from, end < 0 ? undefined : end).trim();
+  const end = text.slice(from).search(END_MARK);
+  return text.slice(from, end < 0 ? undefined : from + end).trim();
 };
 
 function refsIn(header: string): MaradminReading['refs'] {
@@ -187,26 +358,58 @@ function purposeOf(paragraphs: MaradminReading['paragraphs']): string | null {
   return said.length > 400 ? `${said.slice(0, 397).trimEnd()}…` : said;
 }
 
-const NUMBER = /(\d{3})[/-](\d{2})/g;
-const numbersIn = (text: string) => [...text.matchAll(NUMBER)].map((m) => `${m[1]}/${m[2]}`);
+// After a list, a verb makes its last message the subject of what follows: "cancels MARADMIN 128/25 and MARADMIN 200/26 remains in effect".
+const NEW_CLAUSE = /^\s+(?:REMAINS?|IS|ARE|WILL|SHALL|STAYS?|CONTINUES?|WAS|WERE|HAS|HAVE|DOES|APPLIES|APPLY|PROVIDES?)\b/i;
+// Before a list, a word that cites: "Per MARADMIN 200/26, MARADMIN 128/25 is hereby cancelled".
+const CITED = /\b(?:PER|IAW|WITH|SEE|TO|BY|IN|UNDER|FROM)\s+$/i;
+const NEXT_NAMED = /,\s*MARADMINS?\s+/i;
 
 /**
  * The MARADMINs a message's text says it cancels. Only a plain statement counts, since a message marked cancelled may
- * be set aside by its reader: "cancels (supersedes, rescinds) MARADMIN 128/25", "MARADMIN 128/25 is hereby cancelled",
- * or "cancels reference (a)" where that reference is one MARADMIN. A MARADMIN merely mentioned in the same sentence is
- * not one it cancels.
+ * be set aside by its reader: "cancels (supersedes, rescinds) MARADMIN 128/25", every message of a list ("MARADMINs
+ * 128/25, 129/25, and 130/25"), "MARADMIN 128/25 is hereby cancelled", or "cancels reference (a)" where that reference
+ * is one MARADMIN. A MARADMIN merely mentioned in the same sentence is not one it cancels: not the one a new clause
+ * begins with, and not the one a sentence cites before it names what is cancelled.
  */
 function cancelledIn(remarks: string, refs: MaradminReading['refs']): string[] {
   const found: string[] = [];
-  const list = '((?:(?:NO\\.?\\s*)?\\d{3}[/-]\\d{2}(?:\\s*(?:,|AND|&)\\s*(?:MARADMINS?\\s+)?)?)+)';
-  for (const m of remarks.matchAll(new RegExp(`\\b(?:CANCELS|SUPERSEDES|RESCINDS)\\s+(?:AND\\s+(?:CANCELS|SUPERSEDES|REPLACES)\\s+)?MARADMINS?\\s+${list}`, 'gi'))) found.push(...numbersIn(m[1]));
-  for (const m of remarks.matchAll(new RegExp(`\\bMARADMINS?\\s+${list}\\s*(?:IS|ARE)\\s+(?:HEREBY\\s+)?(?:CANCELL?ED|SUPERSEDED|RESCINDED)\\b`, 'gi'))) found.push(...numbersIn(m[1]));
-  for (const m of remarks.matchAll(/\b(?:CANCELS|SUPERSEDES|RESCINDS)\s+REF(?:ERENCE)?S?\s+\(?([A-Z])\)?(?![A-Z])/gi)) {
-    const ref = refs.find((r) => r.id === m[1].toUpperCase());
-    if (ref?.maradmins.length === 1) found.push(ref.maradmins[0]);
+  for (const m of remarks.matchAll(new RegExp(`\\b(?:CANCELS|SUPERSEDES|RESCINDS)\\s+(?:AND\\s+(?:CANCELS|SUPERSEDES|REPLACES)\\s+)?MARADMINS?\\s+${NUMBER_LIST}`, 'gi'))) {
+    const numbers = numbersOf(m[1]);
+    const subjectOfNext = numbers.length > 1 && NEW_CLAUSE.test(remarks.slice((m.index ?? 0) + m[0].length));
+    found.push(...(subjectOfNext ? numbers.slice(0, -1) : numbers));
+  }
+  for (const m of remarks.matchAll(new RegExp(`\\bMARADMINS?\\s+${NUMBER_LIST}\\s*(?:IS|ARE)\\s+(?:HEREBY\\s+)?(?:CANCELL?ED|SUPERSEDED|RESCINDED)\\b`, 'gi'))) {
+    const cited = CITED.test(remarks.slice(Math.max(0, (m.index ?? 0) - 12), m.index)) ? NEXT_NAMED.exec(m[1]) : null;
+    found.push(...numbersOf(cited ? m[1].slice(cited.index) : m[1]));
+  }
+  // "cancels reference (a)", "references (a) and (b)", "REFS A AND B": each letter written as the first is, so a word after "and" is none.
+  const letters = new RegExp(String.raw`\b(?:CANCELS|SUPERSEDES|RESCINDS)\s+REF(?:ERENCE)?S?\s+(?:(\([A-Z]\)(?:${JOIN}\([A-Z]\))*)|([A-Z](?![A-Z])(?:${JOIN}[A-Z](?=\s*(?:[.,;]|AND\b|&|$)))*))`, 'gi');
+  for (const m of remarks.matchAll(letters)) {
+    for (const letter of (m[1] ?? m[2]).matchAll(m[1] ? /\(([A-Z])\)/gi : /\b([A-Z])\b(?!\w)/gi)) {
+      if (!m[1] && /^(?:AND)$/i.test(letter[1])) continue;
+      const ref = refs.find((r) => r.id === letter[1].toUpperCase());
+      if (ref?.maradmins.length === 1) found.push(ref.maradmins[0]);
+    }
   }
   return found;
 }
+
+const RELEASED = /\bRELEASE AUTHORIZED BY\b/i;
+// The rest of that line: an initial's full stop ("Jordan Q.") and a title's ("Lt.") do not end it, and its end mark does.
+const RELEASE_LINE = /(?:[^.\n/]|\/(?!\/)|(?<=\b[A-Z])\.(?=\s)|(?<=\b(?:Gen|GEN|Lt|LT|Col|COL|Maj|MAJ|Brig|BRIG|Sgt|SGT|Capt|CAPT|Mr|MR|Ms|MS|Dr|DR|Jr|JR|Sr|SR))\.(?=\s)){0,240}\.?(?:\s*\/\/)?/y;
+
+/** The line that releases a message: where it starts and ends in the text, and who it names. */
+function releaseIn(text: string): { at: number; end: number; by: string } | null {
+  const m = RELEASED.exec(text);
+  if (!m) return null;
+  RELEASE_LINE.lastIndex = m.index + m[0].length;
+  const line = RELEASE_LINE.exec(text)?.[0] ?? '';
+  return { at: m.index, end: m.index + m[0].length + line.length, by: line.replace(/\.?\s*(?:\/\/)?$/, '').trim() };
+}
+
+/** A point of contact named in a sentence is not whom the message names: from the words that say so to that sentence's end. */
+const CONTACT = /\b(?:POINTS? OF CONTACT|POCS?)\b(?:[^.;]|(?<=\b[A-Z])\.)*/gi;
+const CONTACT_PARAGRAPH = /^(?:POINTS? OF CONTACT|POCS?)\s*[.:]/i;
 
 /** Reads a message: its title and, when Vantage holds it, its text. A message with no text is read from its title alone. */
 export function readMaradmin(title: string, body: string | null): MaradminReading {
@@ -219,21 +422,25 @@ export function readMaradmin(title: string, body: string | null): MaradminReadin
   const words = `${title} ${subject ?? ''} ${remarks}`;
   const refs = refsIn(header);
   const cancelsByTitle = /\bCANCEL+ATION OF\b|\bCANCEL+ATION IS ISSUED TO CANCEL\b/i.test(title) ? maradminsIn(title) : [];
-  const releasedBy = remarks.match(/\bRELEASE AUTHORIZED BY\s+([^.\n/]+)/i)?.[1]?.trim() || null;
+  const release = releaseIn(remarks);
+  // Whom the message names is read without its contacts and without the officer who released it.
+  const named = paragraphs.reduce((kept, p) => (CONTACT_PARAGRAPH.test(p.text) ? kept.replace(p.text, () => ' ') : kept), remarks);
+  const released = releaseIn(named);
+  const naming = (released ? `${named.slice(0, released.at)} ${named.slice(released.end)}` : named).replace(CONTACT, (m) => ' '.repeat(m.length));
   return {
     subject,
     purpose: purposeOf(paragraphs),
     refs,
-    poc: [...header.matchAll(/\bPOC\/([\s\S]*?)\/\//gi)].map((m) => m[1].replace(/\s*\/\s*/g, ' · ').replace(/\s+/g, ' ').trim()).filter(Boolean),
+    poc: [...header.matchAll(/\bPOC\/([\s\S]*?)(?<!:)\/\//gi)].map((m) => m[1].replace(/\s*\/\s*/g, ' · ').replace(/\s+/g, ' ').trim()).filter(Boolean),
     paragraphs,
     cancels: [...new Set([...cancelsByTitle, ...cancelledIn(remarks, refs)])],
     changes: [...new Set([...`${title} ${subject ?? ''}`.matchAll(/\bCHANGE\s+\d+\s+TO\s+(?:THE\s+)?MARADMIN\s+(\d{3})[/-](\d{2})/gi)].map((m) => `${m[1]}/${m[2]}`))],
     dates: datesIn(remarks),
-    grades: gradesIn(words),
+    grades: gradesIn(`${title} ${subject ?? ''} ${naming}`),
     mos: mosIn(words),
     components: COMPONENTS.filter(([p]) => p.test(words)).map(([, label]) => label),
     allMarines: /\bALL MARINES\b|\bALL COMMANDS\b|\bTHE TOTAL FORCE\b/i.test(words),
-    releasedBy,
+    releasedBy: release?.by || null,
   };
 }
 
@@ -244,11 +451,15 @@ export function readMaradmin(title: string, body: string | null): MaradminReadin
 export function messageTextIn(text: string): string | null {
   const start = text.search(/\b[RPOZ]\s?\d{6}Z\b|\bMSGID\/|\bSUBJ\//i);
   if (start < 0 || !/\bGENTEXT\/|\bRMKS\//i.test(text.slice(start))) return null;
-  const released = /\bRELEASE AUTHORIZED BY[^.\n]*\.?(?:\s*\/\/)?/i.exec(text.slice(start));
-  const end = released ? start + released.index + released[0].length : text.length;
+  const released = releaseIn(text.slice(start));
+  const end = released ? start + released.end : text.length;
   const body = text.slice(start, end).replace(/\s+/g, ' ').trim();
-  return body.length > 60_000 ? body.slice(0, 60_000) : body;
+  // A message longer than is kept ends on a whole word and says that it is cut.
+  return body.length > 60_000 ? `${body.slice(0, 59_998).replace(/\s+\S*$/, '')} …` : body;
 }
+
+/** Whether a kept text is the start of a longer message: it ends with the mark of the cut, or, kept by an earlier edition, stands at the limit. */
+export const keptInPart = (body: string | null): boolean => body != null && (body.length >= 60_000 || body.endsWith(' …'));
 
 /** Why a message is about a reader: it names their pay grade, or their MOS. Empty when it names neither. */
 export function namesReader(reading: Pick<MaradminReading, 'grades' | 'mos'>, reader: { grade: string | null; mos: string | null }): Array<'grade' | 'mos'> {
