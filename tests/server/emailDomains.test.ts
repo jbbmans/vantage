@@ -327,3 +327,21 @@ test('a provider’s own error stays in the mail log; the person asking is told 
     assert.equal(logged.n, 4, 'the mail log keeps each reason');
   } finally { await broken.close(); }
 });
+
+test('the Email page is told when mail leaves only through the enterprise relay, so it advises no setting the start refuses', async () => {
+  // On MCEN the start refuses VANTAGE_EMAIL_PROVIDER=direct, and the Email page told an administrator to set it.
+  assert.match(startError({ ...MCEN, VANTAGE_EMAIL_ALLOWED_DOMAINS: 'usmc.mil', VANTAGE_EMAIL_PROVIDER: 'direct', SMTP_URL: '', VANTAGE_EMAIL_FROM: 'Vantage <no-reply@example.mil>' }) ?? '', /mail leaves through the enterprise relay\. Use smtp with SMTP_URL, or none\./);
+  const mcen = await startApp({ VANTAGE_DEPLOYMENT_PROFILE: 'mcen', VANTAGE_SELF_REGISTRATION: '' });
+  try {
+    const setup = await mcen.call('POST', '/api/auth/setup', { headers: { 'x-vantage-consent': '1' }, body: { username: 'bolger', password: 'cobalt-orbit-velvet-anchor-927', first_name: 'Evan', last_name: 'Bolger', rank_id: 'Cpl', unit_name: 'G-8 Comptroller', unit_short_name: 'G8' } });
+    assert.ok(setup.body.token, JSON.stringify(setup.body));
+    const email = await mcen.call('GET', '/api/platform/email', { token: setup.body.token });
+    assert.equal(email.status, 200, JSON.stringify(email.body));
+    assert.equal(email.body.relayOnly, true);
+  } finally { await mcen.close(); }
+  const elsewhere = await startApp();
+  try {
+    const op = await elsewhere.setupOperator();
+    assert.equal((await elsewhere.call('GET', '/api/platform/email', { token: op.token })).body.relayOnly, false);
+  } finally { await elsewhere.close(); }
+});

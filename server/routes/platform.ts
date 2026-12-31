@@ -525,6 +525,8 @@ function emailSetup(ctx: AppContext): EmailSetup {
     queue: { waiting: queue.n, oldest: queue.oldest },
     // Who mail may go to (ADR-0048): null when every domain is allowed.
     allowedDomains: ctx.mailer.allowedDomains,
+    // The page advises only what this deployment's start accepts (mcenRefusals in server/config.ts).
+    relayOnly: ctx.config.deployment.profile === 'mcen',
     recent: ctx.db.prepare('SELECT to_address, kind, status, error, created_at FROM email_log ORDER BY created_at DESC LIMIT 15').all() as EmailLogRow[],
   };
 }

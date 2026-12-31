@@ -414,6 +414,8 @@ export interface EmailSetup {
   queue: { waiting: number; oldest: string | null };
   /** VANTAGE_EMAIL_ALLOWED_DOMAINS as the server read it; null when it is not set and every domain is allowed. */
   allowedDomains: readonly string[] | null;
+  /** True where mail leaves only through the enterprise relay (the MCEN profile): the start refuses direct and resend there. */
+  relayOnly: boolean;
   recent: EmailLogRow[];
 }
 /** The setup with the published records read and the path checked. */

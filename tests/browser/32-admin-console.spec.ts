@@ -461,3 +461,19 @@ test('the Usage page asks for the password once its confirmation has run out, as
   await expect(page.getByLabel('Period')).toBeVisible();
   await expect(page.getByText('Could not read usage')).toHaveCount(0);
 });
+
+test('the Email page names the settings the start accepts where mail leaves only through the enterprise relay', async ({ page }) => {
+  await loginAs(page, OPERATOR.username);
+  // The test server is not on MCEN: the read is answered as an MCEN deployment with email off answers it.
+  await page.route('**/api/platform/email', async (route) => {
+    const answer = await route.fetch();
+    await route.fulfill({ response: answer, json: { ...(await answer.json()), provider: 'none', relayOnly: true } });
+  });
+  await openAdmin(page, 'email', 'Email');
+  await expect(page.getByRole('heading', { name: 'Send through the enterprise relay' })).toBeVisible();
+  await expect(page.getByText('VANTAGE_EMAIL_PROVIDER=smtp')).toBeVisible();
+  await expect(page.getByText('VANTAGE_EMAIL_ALLOWED_DOMAINS')).toBeVisible();
+  // It told an administrator to set a provider that an MCEN start refuses.
+  await expect(page.getByText('VANTAGE_EMAIL_PROVIDER=direct')).toHaveCount(0);
+  await expect(page.getByRole('heading', { name: 'Send from your own domain' })).toHaveCount(0);
+});

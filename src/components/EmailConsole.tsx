@@ -28,6 +28,21 @@ const STATUS: Record<string, { label: string; tone: 'good' | 'bad' | 'warn' | 'n
 };
 
 /** Sending from the deployment's own domain, with no email service: what to publish, and whether it is working. */
+/** Email is off where mail leaves only through the enterprise relay: what to set, which is not what delivering its own mail takes. */
+function RelayOff() {
+  return (
+    <Panel title="Send through the enterprise relay" subtitle="Email is off">
+      <div className="space-y-3 text-sm leading-relaxed text-ink-2">
+        <p>On MCEN, mail leaves through the enterprise relay, to the domains the enterprise names. Vantage does not deliver its own mail here.</p>
+        <ol className="list-decimal space-y-1 pl-5">
+          <li>On the host, set <code className="cite">VANTAGE_EMAIL_PROVIDER=smtp</code>, <code className="cite">SMTP_URL</code> to the relay’s address and <code className="cite">VANTAGE_EMAIL_ALLOWED_DOMAINS</code> to the domains mail may go to, then restart Vantage.</li>
+          <li>Come back to this tab and send a test.</li>
+        </ol>
+      </div>
+    </Panel>
+  );
+}
+
 export default function EmailConsole() {
   const toast = useToast();
   const qc = useQueryClient();
@@ -95,6 +110,9 @@ export default function EmailConsole() {
       </ul>
     </Panel>
   );
+
+  // On MCEN the start refuses any way but the relay: the page names the settings that start accepts.
+  if (view.relayOnly) return <div className="space-y-4">{view.provider === 'none' ? <RelayOff /> : testPanel}</div>;
 
   if (!direct) {
     return (
