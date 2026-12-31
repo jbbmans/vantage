@@ -80,6 +80,16 @@ const shown = (v: number | null | undefined): v is number => v !== null && v !==
 /** A figure the report does not show is not a zero, so the text says it is not shown. */
 const amt = (v: number | null | undefined) => (shown(v) ? formatCents(v) : 'not shown');
 
+/**
+ * Why figures that hold a credit are not compared, in the words the case page and the diagnosis share. Every credit is
+ * named, since each alone stops the comparison. `name` words a label inside a sentence.
+ */
+export function creditsSay(credits: ReadonlyArray<{ label: string; cents: number }>, name: (label: string) => string = (l) => l) {
+  const list = (xs: string[]) => (xs.length <= 1 ? xs.join('') : `${xs.slice(0, -1).join(', ')} and ${xs[xs.length - 1]}`);
+  const are = `${list(credits.map((c) => name(c.label)))} ${credits.length === 1 ? 'is a credit' : 'are credits'}`;
+  return { are, why: `${are} (${list(credits.map((c) => formatCents(c.cents)))}). The reference compares what is posted in each phase, so nothing is worked out from these figures.` };
+}
+
 export function diagnose(input: BalanceInput): DiagnosisResult {
   const { commitment: c, obligation: o, delivered: d, paid: p } = input;
   const figures = [c, o, d, p];

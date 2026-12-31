@@ -19,7 +19,7 @@
 import { formatCents, toCents } from './money.ts';
 import { zonedNow } from './wallClock.ts';
 import { readSheetAmount, showsNoFigure } from './sheetValues.ts';
-import { diagnose, type Diagnosis as BalanceReading } from './fmra/diagnose.ts';
+import { creditsSay, diagnose, type Diagnosis as BalanceReading } from './fmra/diagnose.ts';
 import {
   NORMAL_CONDITIONS, UMT, UMT_ERRORS, UMT_INSUFFICIENT_FUNDS, INVOICE_HOLDS, FEEDER_REJECTS, INTERFACE_ERRORS, ROUTES, ERROR_CLASSES,
   UMT_COMPLETION, RESEARCH_SEQUENCE, ABNORMAL, REPORT_NOTES, type NormalKey, type Route,
@@ -303,8 +303,8 @@ interface Reading {
   figures: Partial<Record<FigureKey, Figure>>;
   method: { key: MethodKey; from: string } | null;
   balance: BalanceReading | null;
-  /** A figure on the case that is a credit. The reference compares what is posted in each phase, so nothing is worked out beside one. */
-  credit: Figure | null;
+  /** The figures on the case that are credits. The reference compares what is posted in each phase, so nothing is worked out beside one. */
+  credits: Array<Figure & { cents: number }>;
   label: LabelMatch | null;
   lead: { issue: IssueKey; why: string } | null;
   issue: IssueKey | null;
@@ -374,10 +374,12 @@ function readCell(value: string): { cents: number | null; unread: string | null 
   return parsed.ok ? { cents: toCents(parsed.amount), unread: null } : { cents: null, unread: raw.slice(0, 40) };
 }
 
-/** What is said of a figure nobody has: the sheet showed none, or it showed something that could not be read. */
 /** What figures that show no condition say: each phase covered by the next, or nothing posted in any. Empty when they show one. */
 const quiet = (b: BalanceReading) => (b.complete ? 'nothing open' : b.findings.length || b.anomalies.length ? '' : 'nothing posted');
+/** What figures that show a condition show, as a list: each normal condition by its short name, each figure out of order in words. */
+const shownBy = (b: BalanceReading) => listText(b.findings.map((f) => f.abbr).concat(b.anomalies.map((a) => lower(a.title))));
 
+/** What is said of a figure nobody has: the sheet showed none, or it showed something that could not be read. */
 const noFigure = (label: string, unread: string | null, where: 'report' | 'sheet') => (unread
   ? { text: `${label}: could not be read from the sheet.`, why: `The cell holds “${unread}”, and a figure is never guessed.` }
   : { text: `${label}: not shown on the ${where}.`, why: 'A dash or a blank is not a zero.' });
@@ -417,7 +419,7 @@ function read(input: DiagnosisInput): Reading {
     delivered: figures.delivered?.cents ?? null, paid: figures.paid?.cents ?? null,
   }) : null;
   const balance = reading && reading.ok ? reading : null;
-  const credit = balance ? null : LIFECYCLE.map((f) => figures[f.key]).find((fig) => fig?.shown && fig.cents! < 0) ?? null;
+  const credits = balance ? [] : LIFECYCLE.flatMap((f) => { const fig = figures[f.key]; return fig?.shown && fig.cents != null && fig.cents < 0 ? [{ ...fig, cents: fig.cents }] : []; });
 
   const feederEvent = latestObservation(events, 'feeder_system');
   const feeder = feederEvent?.body.value_text === 'dts' || feederEvent?.body.value_text === 'gcss' ? feederEvent.body.value_text as 'dts' | 'gcss' : null;
@@ -451,7 +453,7 @@ function read(input: DiagnosisInput): Reading {
 
   const guidance = (input.guidance || []).filter((g) => (g.issue === 'any' || (how !== 'words' && g.issue === issue)) && (!g.effective_on || g.effective_on.slice(0, 10) <= input.today));
 
-  return { input, events, applied, appliedEvent, wordPick, trusted, plan, steps, figures, method, balance, credit, label, lead, issue, how, feeder, causeStep, cause, options, guidance };
+  return { input, events, applied, appliedEvent, wordPick, trusted, plan, steps, figures, method, balance, credits, label, lead, issue, how, feeder, causeStep, cause, options, guidance };
 }
 
 function matchLabel(input: DiagnosisInput, events: CaseEvent[], appliedIssue: IssueKey | null, feeder: 'dts' | 'gcss' | null): LabelMatch | null {
@@ -584,7 +586,7 @@ export function diagnoseCase(input: DiagnosisInput): CaseDiagnosis {
       missing.push(unknown(said.text, said.why));
     }
     if (!r.label) missing.push(unknown('The exact error text from the report.', 'An exact error label narrows the research. Copy it as the report words it.'));
-    if (r.credit) missing.push(unknown('How the phases compare.', `${r.credit.label} is a credit (${formatCents(r.credit.cents!)}). The reference compares what is posted in each phase, so nothing is worked out from these figures.`, { evidence: r.credit.evidence }));
+    if (r.credits.length) missing.push(unknown('How the phases compare.', creditsSay(r.credits).why, { evidence: r.credits.flatMap((c) => c.evidence) }));
     else if (!r.balance) missing.push(unknown('The lifecycle figures: commitment, obligation, delivered and paid.', 'For one document, line and scope.'));
   }
   addGuidance(r, 'missing_information', missing);
@@ -1049,7 +1051,7 @@ function issueSection(r: Reading, out: Statement[]) {
   if (appliedIssue) {
     const conflicts: string[] = [];
     if (r.label && family(r.label.issue) !== family(appliedIssue)) conflicts.push(`the report’s error text names a ${issueType(r.label.issue)!.short} error`);
-    if (isNormal(appliedIssue) && r.balance && !r.balance.findings.some((f) => f.condition === appliedIssue)) conflicts.push(`the figures show ${quiet(r.balance) || listText(r.balance.findings.map((f) => f.abbr).concat(r.balance.anomalies.map((a) => lower(a.title))))}`);
+    if (isNormal(appliedIssue) && r.balance && !r.balance.findings.some((f) => f.condition === appliedIssue)) conflicts.push(`the figures show ${quiet(r.balance) || shownBy(r.balance)}`);
     if (conflicts.length) out.push(decide('Confirm the issue type.', `The document follows the ${issueType(appliedIssue)!.short} procedure, but ${listText(conflicts)}.`));
     else if (r.wordPick && !r.trusted) {
       if (r.lead?.issue === appliedIssue) out.push(rec(`It may be this: ${lower(issueType(appliedIssue)!.label)}. ${r.lead.why}`, basisOf('vantage_inference', null), { detail: 'Read from the words on the document only. Confirm it against the report before relying on it.' }));
@@ -1062,9 +1064,11 @@ function issueSection(r: Reading, out: Statement[]) {
     const info = issueType(r.issue)!;
     if (!closed) out.push(decide(`Apply a procedure: “${PROCEDURES[info.procedure]?.title || info.label}”, or the one that fits.`, 'Applying it confirms the issue type and lets Vantage track each step.'));
   } else {
-    const figuresSay = r.credit ? `the figures are not compared: ${r.credit.label} is a credit`
+    // Figures out of order may include one that has a procedure: the row takes none where the first of them has none, so
+    // the sentence says what they show and denies nothing of any.
+    const figuresSay = r.credits.length ? `the figures are not compared: ${creditsSay(r.credits).are}`
       : !r.balance ? 'no lifecycle figures are recorded'
-        : `the figures show ${quiet(r.balance) || 'no condition the reference has a procedure for'}`;
+        : `the figures show ${quiet(r.balance) || `${shownBy(r.balance)}, which points to no single issue type`}`;
     out.push(unknown('The issue type.', `Nothing on the document names an error the reference knows, and ${figuresSay}.`));
     if (!closed) out.push(decide('Decide what kind of issue this is, and apply the procedure that fits.'));
   }
@@ -1168,7 +1172,7 @@ function calculationsSection(r: Reading, out: Statement[], plan: Procedure | nul
       }
       if (excluded) continue;
       if (step.formula === 'lifecycle_residual') {
-        if (r.credit) out.push(unknown(`${step.title}: not worked out, because ${lower(r.credit.label)} is a credit.`));
+        if (r.credits.length) out.push(unknown(`${step.title}: not worked out, because ${creditsSay(r.credits, lower).are}.`));
         else if (!r.balance) out.push(unknown(`${step.title}: needs the four lifecycle figures.`));
         continue;
       }

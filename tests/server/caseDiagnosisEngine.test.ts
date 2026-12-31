@@ -707,3 +707,33 @@ test('with a zone that does not exist, a stamp is dated by its own day whatever 
     }
   } finally { if (before === undefined) delete process.env.TZ; else process.env.TZ = before; }
 });
+
+test('figures out of order in two ways deny no procedure, and every figure that is a credit is named', () => {
+  const sheetOf = (c: string, o: string, d: string, p: string): DiagnosisInput => ({
+    item: item({ title: 'Balance row', reference: 'OB-9', filename: 'balances.csv', source_row: 9 }),
+    sheet: [{ field: 'commitment', column: 'Commitment', value: c }, { field: 'obligation', column: 'Obligation', value: o }, { field: 'delivered', column: 'Delivered', value: d }, { field: 'paid', column: 'Paid', value: p }],
+    events: [], procedure: null, today: '2026-11-02',
+  });
+  const issueUnknown = (d: CaseDiagnosis) => section(d, 'issue_type').find((s) => s.label === 'unknown' && s.text === 'The issue type.')?.detail;
+
+  // Obligation above commitment has no procedure of its own; paid above the obligation has one. The row is given neither,
+  // and the sentence that says so denies nothing about either.
+  const both = diagnoseCase(sheetOf('100.00', '150.00', '150.00', '200.00'));
+  assert.equal(both.issue.key, null);
+  assert.ok(section(both, 'issue_type').some((s) => s.text === 'The figures show obligation exceeds commitment and paid exceeds the obligation.'), texts(section(both, 'issue_type')));
+  assert.equal(issueUnknown(both), 'Nothing on the document names an error the reference knows, and the figures show obligation exceeds commitment and paid exceeds the obligation, which points to no single issue type.');
+  // One figure out of order that has no procedure reads the same way.
+  assert.equal(issueUnknown(diagnoseCase(sheetOf('100.00', '150.00', '150.00', '150.00'))), 'Nothing on the document names an error the reference knows, and the figures show obligation exceeds commitment, which points to no single issue type.');
+
+  // Two credits: both are named, wherever a credit is spoken of.
+  const credits = diagnoseCase(sheetOf('100.00', '100.00', '-20.00', '-50.00'));
+  assert.equal(issueUnknown(credits), 'Nothing on the document names an error the reference knows, and the figures are not compared: Delivered and Paid are credits.');
+  assert.ok(section(credits, 'missing_information').some((s) => s.label === 'unknown' && s.text === 'How the phases compare.'
+    && s.detail === 'Delivered and Paid are credits (\u2212$20.00 and \u2212$50.00). The reference compares what is posted in each phase, so nothing is worked out from these figures.'), texts(section(credits, 'missing_information')));
+  const seen = (field: string, amount_cents: number) => ev('observation', { field, source: 'user', amount_cents });
+  const applied = diagnoseCase({
+    item: item(), procedure: PROCEDURES.udou_research, today: '2026-11-02',
+    events: [ev('procedure_applied', { procedure: 'udou_research', version: PROCEDURES.udou_research.version }), seen('commitment_amount', 10000), seen('obligation_amount', 10000), seen('delivered_amount', -2000), seen('paid_amount', -5000)],
+  });
+  assert.ok(all(applied).some((s) => /: not worked out, because delivered and paid are credits\.$/.test(s.text)), all(applied).filter((s) => /not worked out/.test(s.text)).map((s) => s.text).join(' | ') || 'no such line');
+});

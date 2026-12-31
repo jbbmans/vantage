@@ -16,8 +16,11 @@ export default function LifecycleBars({ figures, travel = false, compact = false
   const values = ROWS.map((r) => figures[r.key]);
   const max = Math.max(1, ...values.map((v) => v ?? 0));
   const pct = (v: number) => `${Math.max(0, Math.min(100, (v / max) * 100))}%`;
+  // The reference compares what is posted in each phase, so beside a credit no gap is worked out or named.
+  const credit = values.some((v) => v != null && v < 0);
   // What each row still owes the row above it, and what that gap is called.
   const gapOf = (i: number): { cents: number; label: string } | null => {
+    if (credit) return null;
     const v = values[i] ?? 0;
     if (travel) {
       if (i !== 3 || values[1] == null) return null;
@@ -35,6 +38,7 @@ export default function LifecycleBars({ figures, travel = false, compact = false
   // measured from is not shown, and none only when there is nothing open.
   const openText = (i: number) => {
     if (quiz) return 'Hidden until you answer';
+    if (credit) return 'Not worked out (a figure is a credit)';
     const g = gapOf(i);
     if (g) return `${g.label} ${formatCents(g.cents)}`;
     const from = travel ? (i === 3 ? 1 : -1) : i - 1;

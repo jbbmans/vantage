@@ -460,3 +460,21 @@ test('a recommendation is accepted, rejected or corrected, the next case sees th
   await noSidewaysScroll(page, 'a document with feedback at 390px');
   expect(errors).toEqual([]);
 });
+
+test('the figures panel says why it reads nothing when figures on the case are credits, in the diagnosis’s words', async ({ page }) => {
+  await loginAs(page, OPERATOR.username);
+  const id = await udouCase(page.request, unique('CR').toUpperCase());
+  await ok(await page.request.post(`/api/work/items/${id}/claim`, { headers: H, data: {} }));
+  for (const [field, amount] of [['commitment_amount', '100.00'], ['obligation_amount', '100.00'], ['delivered_amount', '-20.00'], ['paid_amount', '-50.00']]) {
+    await ok(await page.request.post(`/api/work/items/${id}/entries`, { headers: H, data: { kind: 'observation', field, amount, system: 'DAI' } }));
+  }
+  await page.goto(`/work/items/${id}`);
+  const said = 'Delivered and Paid are credits (\u2212$20.00 and \u2212$50.00). The reference compares what is posted in each phase, so nothing is worked out from these figures.';
+  const panel = page.locator('section[aria-label="What the figures show"]');
+  await expect(panel).toContainText(said);
+  // The bars beside the sentence name no open amount worked out from a credit.
+  await expect(panel).not.toContainText('DOU');
+  await expect(panel.getByRole('figure')).toContainText('Not worked out (a figure is a credit)');
+  // The diagnosis beside it names the same two figures.
+  await expect(page.locator('#diagnosis')).toContainText('not worked out, because delivered and paid are credits.');
+});

@@ -4,9 +4,10 @@ import { Badge, Panel } from '@/components/ui/primitives';
 import LifecycleBars from '@/components/fmra/LifecycleBars';
 import { useModulesOff } from '@/lib/useNav';
 import type { CaseEvent } from '../../../shared/procedures';
-import { diagnose, METHODS, type MethodKey } from '../../../shared/fmra';
+import { creditsSay, diagnose, METHODS, type MethodKey } from '../../../shared/fmra';
 
 const LIFECYCLE_FIELDS = ['commitment_amount', 'obligation_amount', 'delivered_amount', 'paid_amount'] as const;
+const LIFECYCLE_LABELS = ['Commitment', 'Obligation', 'Delivered', 'Paid'] as const;
 
 /** What stands recorded for a field, oldest first: a value corrected since is left out, and the history keeps it. */
 function standingOf(events: CaseEvent[]) {
@@ -28,6 +29,10 @@ export function BalanceReading({ events }: { events: CaseEvent[] }) {
   const { recorded, cents, method, complete } = lifecycleFigures(events);
   if (!recorded.some(Boolean)) return null;
   const d = diagnose({ method, commitment: cents[0], obligation: cents[1], delivered: cents[2], paid: cents[3] });
+  // The reference reads no figures that hold a credit, and none where no amount is shown: the panel says which, the
+  // credits in the words the diagnosis uses.
+  const credits = cents.flatMap((c, i) => (c !== null && c < 0 ? [{ label: LIFECYCLE_LABELS[i], cents: c }] : []));
+  const unread = d.ok ? null : credits.length ? creditsSay(credits).why : 'None of the figures recorded shows an amount, so nothing is compared.';
   return (
     <section className="card p-5" aria-label="What the figures show">
       <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
@@ -38,6 +43,7 @@ export function BalanceReading({ events }: { events: CaseEvent[] }) {
         </span>
       </div>
       <LifecycleBars figures={{ commitment: cents[0], obligation: cents[1], delivered: cents[2], paid: cents[3] }} travel={method === 'tdy'} />
+      {unread && <p className="mt-4 text-sm leading-relaxed text-ink-2">{unread}</p>}
       {d.ok && (
         <>
           <p className="mt-4 text-sm leading-relaxed text-ink-2">{d.meaning}</p>
