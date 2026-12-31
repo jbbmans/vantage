@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import * as M from '../../shared/metrics.ts';
 import { rateOf, summaryOf, visualOf } from '../../shared/unitAnalytics.ts';
 import { shareOf } from '../../shared/share.ts';
+import { INSTANCE_METRICS, SERVICE_METRICS } from '../../shared/trends.ts';
 import * as B from '../../shared/bullets.ts';
 import * as N from '../../shared/narrative.ts';
 import * as Q from '../../shared/quickLog.ts';
@@ -491,4 +492,16 @@ test('money keeps its unit and its sign as it is rounded', () => {
   assert.deepEqual([-999_999.5, -18_600].map((n) => M.formatDollars(n)), ['-$1.00M', '-$18.6K']);
   // A figure that rounds to nothing carries no sign: what adding credits and debits leaves behind read "-$0.00".
   assert.deepEqual([M.formatDollars(-0.4), M.formatDollarsExact(-0.004), M.formatDollarsExact(-0.1 - 0.2 + 0.3), M.formatDollarsExact(-0.006), M.formatDollars(-0.6)], ['$0', '$0.00', '$0.00', '-$0.01', '-$1']);
+});
+
+test('people counted once a day are never added up across the days', () => {
+  // A unit of six members, four or five signing in a day, read "118 from 2 Dec to 31 Dec": member-days, said as members.
+  const bars = [{ key: 'a', label: '29 Dec', values: [5] }, { key: 'b', label: '30 Dec', values: [3] }, { key: 'c', label: '31 Dec', values: [4] }];
+  const figure = { id: 't', kind: 'columns' as const, format: 'number' as const, noun: 'count', buckets: bars };
+  assert.equal(summaryOf(visualOf({ ...figure, question: 'How many members signed in each day?', apart: true })), 'The most was 29 Dec, at 5, from 29 Dec to 31 Dec.');
+  assert.equal(summaryOf(visualOf({ ...figure, question: 'How many members signed in each day?', apart: true, buckets: bars.slice(0, 1) })), 'The most was 29 Dec, at 5.');
+  // What happened on each day still adds up.
+  assert.equal(summaryOf(visualOf({ ...figure, question: 'How many entries did the audit trail gain each day?' })), '12 from 29 Dec to 31 Dec; the most was 29 Dec, at 5.');
+  // The two graphs that count people by the day say so.
+  assert.deepEqual([...INSTANCE_METRICS, ...SERVICE_METRICS].filter((m) => m.apart).map((m) => m.label), ['Members who signed in', 'People who signed in']);
 });

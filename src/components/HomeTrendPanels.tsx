@@ -62,7 +62,7 @@ export function TrendTile({ scopes, metricsFor, queryKey, read }: {
     const drawn = (v: number) => (unit === 'KB' ? Math.round(v / KB) : unit === 'MB' ? Math.round((v / MB) * 100) / 100 : v);
     const visual = visualOf({
       id: `trend-${metric.key}`, question: metric.question, kind: 'columns', format: 'number', noun: unit ?? 'count',
-      level: metric.level, drill: false, axis: 'Day', buckets: counted.map((f) => ({ key: f.day, label: dayLabel(f.day), values: [drawn(f.value)] })),
+      level: metric.level, apart: metric.apart, drill: false, axis: 'Day', buckets: counted.map((f) => ({ key: f.day, label: dayLabel(f.day), values: [drawn(f.value)] })),
     });
     const missing = figures.length - counted.length;
     body = (

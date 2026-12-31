@@ -29,11 +29,15 @@ export interface ServiceDay {
 export interface Trend<D> { timezone: string; from: string; to: string; days: D[] }
 
 export type TrendFormat = 'number' | 'bytes';
-export interface TrendMetric<K extends string> { key: K; label: string; question: string; format: TrendFormat; level: boolean }
+export interface TrendMetric<K extends string> {
+  key: K; label: string; question: string; format: TrendFormat; level: boolean;
+  /** A day's count of people, each once: the days are never added up, as one person can sign in on many of them. */
+  apart?: boolean;
+}
 
 /** What a Unit Instance's graph can show. A level is the day's standing figure; the others are what happened that day. */
 export const INSTANCE_METRICS: ReadonlyArray<TrendMetric<Exclude<keyof InstanceDay, 'day'>>> = [
-  { key: 'signedIn', label: 'Members who signed in', question: 'How many members signed in each day?', format: 'number', level: false },
+  { key: 'signedIn', label: 'Members who signed in', question: 'How many members signed in each day?', format: 'number', level: false, apart: true },
   { key: 'auditEntries', label: 'Audit trail entries', question: 'How many entries did the audit trail gain each day?', format: 'number', level: false },
   { key: 'members', label: 'Members', question: 'How many members did it have each day?', format: 'number', level: true },
   { key: 'files', label: 'Files kept', question: 'How many files did it keep each day?', format: 'number', level: true },
@@ -41,7 +45,7 @@ export const INSTANCE_METRICS: ReadonlyArray<TrendMetric<Exclude<keyof InstanceD
 ];
 
 export const SERVICE_METRICS: ReadonlyArray<TrendMetric<Exclude<keyof ServiceDay, 'day'>>> = [
-  { key: 'signedIn', label: 'People who signed in', question: 'How many people signed in each day?', format: 'number', level: false },
+  { key: 'signedIn', label: 'People who signed in', question: 'How many people signed in each day?', format: 'number', level: false, apart: true },
   { key: 'auditEntries', label: 'Audit trail entries', question: 'How many audit trail entries were written each day?', format: 'number', level: false },
   { key: 'accounts', label: 'Active accounts', question: 'How many active accounts were there each day?', format: 'number', level: true },
   { key: 'instances', label: 'Active Unit Instances', question: 'How many Unit Instances were active each day?', format: 'number', level: true },

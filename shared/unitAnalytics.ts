@@ -52,6 +52,9 @@ export interface VisualSpec {
   lead?: string[];
   /** Each bar is a level on its day (errors open on a report), not an amount in it, so the bars are never added up. */
   level?: boolean;
+  /** Each bar counts its own people (who signed in that day) and one person can be in several, so the bars are never
+   * added up: thirty days of five people are not 150 people. */
+  apart?: boolean;
 }
 
 export const ONE_SERIES: VisualSeries = { key: 'all', label: 'All', tone: 'accent' };
@@ -225,6 +228,7 @@ export function summaryOf(v: Visual): string {
     const span = first && last && first !== last ? `from ${first} to ${last}` : first ? `in ${first}` : '';
     if (multi(v)) return `${v.series.map((s, i) => `${s.label} ${formatFigure(v.buckets.reduce((n, b) => n + b.values[i], 0), v.format)}`).join(', ')}, ${span}.`;
     const top = largest(v)!;
+    if (v.apart) return `The most was ${top.label}, at ${formatFigure(top.value, v.format)}${first !== last ? `, ${span}` : ''}.`;
     return `${formatFigure(v.value, v.format)} ${span}; the most was ${top.label}, at ${formatFigure(top.value, v.format)}.`;
   }
   const top = largest(v)!;

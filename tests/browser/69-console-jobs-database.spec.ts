@@ -155,6 +155,22 @@ test("each home's trend shows the figure its tiles count, and the feed is the Un
   expect(await axe(page)).toEqual([]);
 });
 
+test('the sign-in trend names its busiest day and never adds the days up, as one person signs in on many', async ({ page }) => {
+  await loginAs(page, OPERATOR.username);
+  await page.goto(`/console/${OPERATOR.unit_short_name}`);
+  await confirmSudoIfAsked(page);
+  const trends = page.locator('[data-tile="trends"]');
+  await expect(trends.getByRole('combobox', { name: 'Which figure' })).toHaveText('Members who signed in');
+  const signedIn = trends.getByRole('figure', { name: 'How many members signed in each day?' });
+  // It read "118 from 2 Dec to 31 Dec; the most was 2 Dec, at 5." of a unit with six members.
+  await expect(signedIn).toContainText(/The most was \d+ \w+, at \d+/);
+  await expect(signedIn).not.toContainText(/\d from \d+ \w+ to \d+ \w+;/);
+  // What happened on each day is still added up.
+  await trends.getByRole('combobox', { name: 'Which figure' }).click();
+  await page.getByRole('option', { name: 'Audit trail entries' }).click();
+  await expect(trends.getByRole('figure', { name: 'How many entries did the audit trail gain each day?' })).toContainText(/\d (from|in) \d+ \w+/);
+});
+
 test('the Jobs and Database pages fit tablet and phone widths without sideways scrolling', async ({ page }) => {
   test.setTimeout(120_000);
   await loginAs(page, OPERATOR.username);
