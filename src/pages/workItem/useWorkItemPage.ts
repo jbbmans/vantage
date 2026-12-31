@@ -2,22 +2,32 @@ import { useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
 import { useToast } from '@/components/ui/toast';
-import { discussionKey, useIdentity, useMyRequests, useWorkItem, invalidateWork } from '@/lib/queries';
+import { discussionKey, useDiscussion, useIdentity, useMyRequests, useWorkItem, invalidateWork } from '@/lib/queries';
 import * as api from '@/lib/api';
 import { readFailed } from '@/lib/loadState';
 import { useForgetVisit, useRememberVisit } from '@/lib/recent';
 import type { Stage } from '../../../shared/caseModel';
+import { RECENTLY_CLOSED_DAYS, REQUESTS_LISTED, isRequestKind } from '../../../shared/requestKinds';
 
 /**
  * Whether the document has a question or review request to the reader still open, or one of theirs that is open or was
  * answered in the two weeks Notifications lists it for. One that was withdrawn, or that closed with the document's move,
  * has nothing left to say. Once seen it counts for the rest of the visit, so an answer just sent stays on the page.
+ * The reader's lists hold the newest hundred each way: one that is full may leave this document's out, so then the
+ * document's own discussion is asked.
  */
-export function useAskedHere(id: string, wanted: boolean): boolean {
+export function useAskedHere(id: string, me: string | undefined, wanted: boolean): boolean {
   const { data } = useMyRequests(wanted);
   const [seenOn, setSeenOn] = useState<string | null>(null);
-  const here = wanted && [...(data?.asked_of_you ?? []), ...(data?.you_asked ?? [])]
-    .some((r) => r.record_table === 'work_items' && r.record_id === id && r.state !== 'withdrawn' && r.state !== 'closed');
+  const [asked, sent] = [data?.asked_of_you ?? [], data?.you_asked ?? []];
+  const listed = [...asked, ...sent].some((r) => r.record_table === 'work_items' && r.record_id === id && r.state !== 'withdrawn' && r.state !== 'closed');
+  const cut = asked.length >= REQUESTS_LISTED || sent.length >= REQUESTS_LISTED;
+  const own = useDiscussion({ kind: 'work', id }, wanted && !listed && cut);
+  const [since] = useState(() => new Date(Date.now() - RECENTLY_CLOSED_DAYS * 86_400_000).toISOString());
+  const leftOut = cut && (own.data?.comments ?? []).some((c) => isRequestKind(c.kind) && (c.state === 'open'
+    ? c.addressee_id === me || c.author_id === me
+    : c.state === 'answered' && c.author_id === me && (c.closed_at ?? '') > since));
+  const here = wanted && (listed || leftOut);
   if (here && seenOn !== id) setSeenOn(id);
   return here || seenOn === id;
 }

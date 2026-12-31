@@ -1,12 +1,10 @@
 import { useId } from 'react';
 import { Link } from 'react-router-dom';
 import { Badge } from '@/components/ui/primitives';
-import { REQUEST_KIND_LABELS } from '../../../shared/requestKinds';
+import { REQUESTS_LISTED, REQUEST_KIND_LABELS } from '../../../shared/requestKinds';
 import type { RequestSummary } from '../../../shared/workflowMessages';
 import { timeAgo } from '@/lib/utils';
 
-/** The server lists at most this many requests each way, so a list this long may have more than it shows. */
-export const REQUESTS_LISTED = 100;
 /** How many requests Today shows in a list; the rest are on the notifications page. */
 const REQUESTS_SHOWN = 5;
 const howMany = (n: number) => (n >= REQUESTS_LISTED ? `${REQUESTS_LISTED} or more` : String(n));

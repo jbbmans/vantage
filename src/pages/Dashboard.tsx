@@ -9,6 +9,7 @@ import {
 import { RECORD_PAGE_MAX, type GoalListFilters, type TaskListFilters } from '../../shared/recordLists';
 import { todayActions } from '../../shared/health';
 import { draftModule } from '../../shared/draftKinds';
+import { REQUESTS_LISTED } from '../../shared/requestKinds';
 import { todayList, needsLede, waitingCount, type NeedStep } from '../../shared/today';
 import { cn, todayIso } from '@/lib/utils';
 import { effectiveTodayLayout, panelsIn, type TodayPanelId, type TodayZone } from '../../shared/todayLayout';
@@ -21,7 +22,7 @@ import { JoinUnit } from '@/components/JoinUnit';
 import { StartHere } from './dashboard/StartHere';
 import { NeedsYou, type Cut } from './dashboard/NeedsYou';
 import { NeedItem } from './dashboard/NeedItem';
-import { REQUESTS_LISTED, RequestGroup, SubHead } from './dashboard/RequestGroup';
+import { RequestGroup, SubHead } from './dashboard/RequestGroup';
 import { AvailableWork } from './dashboard/AvailableWork';
 import { PickUp } from './dashboard/PickUp';
 import { Changes } from './dashboard/Changes';

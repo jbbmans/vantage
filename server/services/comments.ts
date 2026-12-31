@@ -15,6 +15,7 @@ import { getRecord, isRecordTable } from './records.ts';
 import { stillCounsels } from './counselings.ts';
 import { getItem, readable, type WorkItemRow } from './work.ts';
 import { REDACTED } from '../../shared/constants.ts';
+import { RECENTLY_CLOSED_DAYS, REQUESTS_LISTED } from '../../shared/requestKinds.ts';
 import type { RecordTable } from '../../shared/schemas.ts';
 import type { Ok } from '../../shared/api/common.ts';
 import {
@@ -629,10 +630,6 @@ const REQUEST_LIST = `SELECT c.*, u.first_name AS author_first_name, u.last_name
   FROM comments c JOIN users u ON u.id = c.author_id LEFT JOIN ranks r ON r.id = u.rank_id
   JOIN users a ON a.id = c.addressee_id LEFT JOIN ranks ar ON ar.id = a.rank_id`;
 
-/** How long a request someone sent stays in their "You asked" list once it is answered or closed. */
-const RECENTLY_CLOSED_DAYS = 14;
-
-const REQUESTS_LISTED = 100;
 /** Requests read at a time while a list looks for ones its reader may still see. */
 const REQUESTS_PAGE = 200;
 /** The most requests one list reads. A list stops sooner, as soon as it has as many as it shows. */

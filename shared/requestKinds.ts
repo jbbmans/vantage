@@ -11,3 +11,8 @@ export const REQUEST_KIND_LABELS: Record<RequestKind, string> = {
   review_request: 'Review request',
   clarification_request: 'Question',
 };
+
+/** The most requests a person's lists hold each way (GET /api/me/requests), so one this long may leave some out. */
+export const REQUESTS_LISTED = 100;
+/** How long a request someone sent stays in their "You asked" list once it is answered or closed. */
+export const RECENTLY_CLOSED_DAYS = 14;

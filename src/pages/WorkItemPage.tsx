@@ -36,7 +36,7 @@ export default function WorkItemPage() {
   const fromQueue = (useLocation().state as { fromQueue?: boolean } | null)?.fromQueue;
   const [extended, setExtended] = useCaseView();
   // A question's notice, and its answer's, open this page too: the short view keeps the discussion while there is one to read.
-  const asked = useAskedHere(id, !extended);
+  const asked = useAskedHere(id, identity?.user.id, !extended);
 
   if (detail.isPending) {
     return <div className="page space-y-3"><Skeleton className="h-6 w-40" /><Skeleton className="h-12 w-2/3" /><div className="grid gap-4 xl:grid-cols-[1fr_360px]"><Skeleton className="h-96" /><Skeleton className="h-96" /></div></div>;

@@ -776,6 +776,12 @@ test('the short view shows the note a document was handed over with, and a quest
   await open(holder);
   await expect(holder.getByText('Which mod is invoice B under?')).toBeVisible();
   await expect(history(holder)).toHaveCount(0);
+  // Somebody with a hundred newer ones open, the most their list holds, still finds this one here.
+  const newer = Array.from({ length: 100 }, (_, i) => ({ id: `synthetic-${i}`, kind: 'clarification_request', state: 'open', record_table: 'work_items', record_id: `synthetic-${i}` }));
+  await holder.route('**/api/me/requests', (route) => route.fulfill({ json: { asked_of_you: newer, you_asked: [] } }));
+  await open(holder);
+  await expect(holder.getByText('Which mod is invoice B under?')).toBeVisible();
+  await holder.unroute('**/api/me/requests');
   await expect(holder.getByRole('button', { name: 'Show the history, diagnosis and everything else' })).toBeVisible();
   await holder.getByLabel(/^Your answer/).fill('It is under mod P00002.');
   await holder.getByRole('button', { name: 'Answer', exact: true }).click();
