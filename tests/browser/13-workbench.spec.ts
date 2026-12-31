@@ -458,7 +458,7 @@ test('on a phone, a card that leaves “Open to claim” hands focus to the next
   await expect(cards.getByRole('button', { name: new RegExp(`^${references[1]}`) })).toBeFocused();
 });
 
-test('every row is as tall as the list counts on, whatever is on it, and the row the keys reach is outlined and wholly in sight', async ({ page }) => {
+test('every row is as tall as the list counts on, whatever is on it, and the row the keys reach is outlined and wholly in sight', async ({ page, browser, baseURL }) => {
   await registerAs(page, unique('rowheights'));
   const long = 'Unliquidated obligation on a purchase order that ran past the end of the year, with the vendor’s last invoice still in dispute';
   for (let n = 0; n < 40; n += 1) {
@@ -466,7 +466,7 @@ test('every row is as tall as the list counts on, whatever is on it, and the row
     expect(made.ok(), await made.text()).toBeTruthy();
   }
   // What an import, a procedure and a reading of the case put on a row, each on its own and together.
-  await page.route((url) => url.pathname === '/api/work/items', async (route) => {
+  const marks = (on: Page) => on.route((url) => url.pathname === '/api/work/items', async (route) => {
     const res = await route.fetch();
     const body = await res.json() as { items: Array<Record<string, unknown>> };
     body.items.forEach((row, i) => {
@@ -477,29 +477,34 @@ test('every row is as tall as the list counts on, whatever is on it, and the row
     });
     await route.fulfill({ response: res, json: body });
   });
-  await page.setViewportSize({ width: 1366, height: 768 });
-  const list = page.getByRole('region', { name: 'Work queue rows' });
-  // The row the keys act on, by what is painted: its place in the list, and how far it runs under the list's lower edge.
-  const marked = () => list.evaluate((el) => {
-    const edge = el.getBoundingClientRect().top + el.clientTop + el.clientHeight;
-    return [...el.querySelectorAll('tr[data-index]')].filter((row) => getComputedStyle(row).outlineStyle !== 'none')
-      .map((row) => ({ index: Number(row.getAttribute('data-index')), under: Math.max(0, Math.floor(row.getBoundingClientRect().bottom - edge)) }));
-  });
-  for (const textSize of ['standard', 'large']) {
-    expect((await page.request.put('/api/me/prefs', { headers: H, data: { textSize } })).ok()).toBeTruthy();
-    for (const [compact, tall] of [[false, 52], [true, 36]] as const) {
-      const where = `${textSize}, ${compact ? 'compact' : 'two lines'}`;
-      await page.goto('/work/queue');
-      await page.getByLabel(/^Compact rows/).setChecked(compact);
+  const check = async (on: Page, heights: ReadonlyArray<readonly [textSize: string, compact: boolean, tall: number]>) => {
+    await marks(on);
+    const list = on.getByRole('region', { name: 'Work queue rows' });
+    // The row the keys act on, by what is painted: its place in the list, and how far it runs under the list's lower edge.
+    const marked = () => list.evaluate((el) => {
+      const edge = el.getBoundingClientRect().top + el.clientTop + el.clientHeight;
+      return [...el.querySelectorAll('tr[data-index]')].filter((row) => getComputedStyle(row).outlineStyle !== 'none')
+        .map((row) => ({ index: Number(row.getAttribute('data-index')), under: Math.max(0, Math.floor(row.getBoundingClientRect().bottom - edge)) }));
+    });
+    for (const [textSize, compact, tall] of heights) {
+      expect((await on.request.put('/api/me/prefs', { headers: H, data: { textSize } })).ok()).toBeTruthy();
+      const where = `${on === page ? 'a mouse' : 'a finger'}, ${textSize}, ${compact ? 'compact' : 'two lines'}`;
+      await on.goto('/work/queue');
+      await on.getByLabel(/^Compact rows/).setChecked(compact);
       // Half a pixel for the border the first row shares with the heading over it.
       await expect.poll(() => list.locator('tr[data-index]').evaluateAll((rows, px) => rows.map((row) => row.getBoundingClientRect().height).filter((h) => Math.abs(h - px) > 0.5), tall), { message: where }).toEqual([]);
       expect(await marked(), `${where}: no row is marked while the keys would do nothing`).toEqual([]);
       await list.focus();
       await expect.poll(marked, { message: where }).toEqual([{ index: 0, under: 0 }]);
-      for (let n = 0; n < 30; n += 1) await page.keyboard.press('j');
+      for (let n = 0; n < 30; n += 1) await on.keyboard.press('j');
       await expect.poll(marked, { message: where }).toEqual([{ index: 30, under: 0 }]);
     }
-  }
+  };
+  await page.setViewportSize({ width: 1366, height: 768 });
+  await check(page, [['standard', false, 52], ['standard', true, 36], ['large', false, 52], ['large', true, 36]]);
+  // A tablet with a keyboard: the buttons in a row are as tall as a finger needs, and the row with them.
+  const tablet = await browser.newContext({ baseURL, storageState: await page.context().storageState(), hasTouch: true, isMobile: true, viewport: { width: 1366, height: 1024 }, reducedMotion: 'reduce' });
+  try { await check(await tablet.newPage(), [['standard', true, 47], ['large', false, 53]]); } finally { await tablet.close(); }
 });
 
 test('a document whose sheet changed under its holder says so on its row, however long its title is, and on a compact row too', async ({ page }) => {

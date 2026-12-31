@@ -12,7 +12,8 @@ import { can, useBackgroundRefresh, useIdentity, usePrefs, invalidateWork } from
 import * as api from '@/lib/api';
 import { useMediaQuery } from '@/lib/utils';
 import { isTextEntry, onePress, shortcutsOn } from '@/lib/keyboard';
-import { COMPACT_ROW_HEIGHT, DEFAULT_QUERY, isClosedRow, PROCEDURE_FILTER, ROW_HEIGHT, STATE_LABEL, cursorIndex, readCompactRows, restoredText, saveCompactRows, yesterday, type Query } from './queue';
+import { DEFAULT_QUERY, isClosedRow, PROCEDURE_FILTER, STATE_LABEL, cursorIndex, readCompactRows, restoredText, saveCompactRows, yesterday, type Query } from './queue';
+import { useRowHeight } from './rowHeight';
 
 interface QueueReturn {
   query: Query; activeViewId: string | null; showFilters: boolean; selected: string[]; id: string; top: number; pageY: number;
@@ -111,7 +112,7 @@ export function useQueueQuery() {
   // Compact rows: one line each, for a laptop screen that shows six rows at the full height (audit U6).
   const [compact, setCompactState] = useState(() => readCompactRows());
   const setCompact = (on: boolean) => { saveCompactRows(on); setCompactState(on); };
-  const rowHeight = compact ? COMPACT_ROW_HEIGHT : ROW_HEIGHT;
+  const rowHeight = useRowHeight(compact);
   // Finishing or removing the last item on a page moves back to the last non-empty page.
   useEffect(() => {
     if (!list.isSuccess || list.isPlaceholderData || query.offset === 0 || query.offset < total) return;

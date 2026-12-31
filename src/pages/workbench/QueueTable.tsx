@@ -9,7 +9,7 @@ import type { WorkItemListEntry } from '../../../shared/api/work';
 import { formatDollarsExact, NO_VALUE } from '../../../shared/metrics';
 import { cn } from '@/lib/utils';
 import { PROCEDURES } from '../../../shared/procedures';
-import { COLUMNS, ROW_HEIGHT, isClosedRow, isOverdue, selectLabel } from './queue';
+import { COLUMNS, isClosedRow, isOverdue, selectLabel } from './queue';
 import { Holder, RowActions, type RowTools } from './RowActions';
 import type { Queue } from './useQueue';
 
@@ -31,13 +31,12 @@ function PageCheckbox({ rows, selected, toggleSelected }: { rows: WorkItemListEn
 
 export function QueueTable({
   scroller, head, list, onRowsKey, setScrollTop, total, query, sortBy, first, windowed, below, cursor, selected,
-  setCursorAt, openItem, toggleSelected, tools, keysOn, rowHeight = ROW_HEIGHT,
+  setCursorAt, openItem, toggleSelected, tools, keysOn, compact, rowHeight,
 }: Pick<Queue, 'scroller' | 'head' | 'list' | 'onRowsKey' | 'setScrollTop' | 'total' | 'query' | 'sortBy' | 'cursor'
-  | 'selected' | 'setCursorAt' | 'openItem' | 'toggleSelected' | 'keysOn'>
-  & { first: number; windowed: WorkItemListEntry[]; below: number; tools: RowTools; rowHeight?: number }) {
+  | 'selected' | 'setCursorAt' | 'openItem' | 'toggleSelected' | 'keysOn' | 'compact' | 'rowHeight'>
+  & { first: number; windowed: WorkItemListEntry[]; below: number; tools: RowTools }) {
   // A compact row is one line: the title is cut to one, the days-left line under the due date is left out, and the words
   // under a document's number that say its sheet changed are a mark in front of its title.
-  const compact = rowHeight < ROW_HEIGHT;
   return (
     <div className="overflow-hidden rounded-lg border border-line bg-surface">
       <div ref={scroller} role="region" aria-label="Work queue rows" tabIndex={0} aria-busy={list.isPlaceholderData || undefined}

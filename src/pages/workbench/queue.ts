@@ -32,7 +32,10 @@ export const COLUMNS = [
   { key: 'claimed', label: 'Held by', width: 'w-[9.5rem]' },
 ];
 
-/** A row, in pixels at either text size: two lines of a title take 36 of them at Standard and 41 at Large. */
+/**
+ * A row, in pixels at either text size: two lines of a title take 36 of them at Standard and 41 at Large. A finger's
+ * larger buttons can need more (useRowHeight).
+ */
 export const ROW_HEIGHT = 52;
 /** A compact row: one line of title, about half again as many rows on a laptop screen. */
 export const COMPACT_ROW_HEIGHT = 36;

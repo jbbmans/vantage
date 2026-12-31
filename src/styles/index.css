@@ -396,7 +396,9 @@ body:has([role='dialog'][data-state='open'], [role='alertdialog'][data-state='op
   [data-radix-popper-content-wrapper] { max-width: calc(100vw - 1rem) !important; }
 }
 @media (pointer: coarse) {
-  .tap, .field { min-height: 2.75rem; }
+  /* The queue counts the height of its rows by it too (src/pages/workbench/rowHeight.ts). */
+  :root { --tap: 2.75rem; }
+  .tap, .field { min-height: var(--tap); }
   .tab { padding-bottom: 0.75rem; padding-top: 0.5rem; }
 }
 @media (prefers-reduced-motion: reduce) {
