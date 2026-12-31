@@ -183,9 +183,12 @@ export async function addDemoPeople(ctx: AppContext, actor: SessionUser, orgId: 
       if (leads) {
         ctx.db.prepare('INSERT INTO member_roles (user_id, role_id, unit_id, granted_by, expires_at, created_at) VALUES (?, ?, ?, ?, ?, ?)').run(userId, ownerRoleId(root), root, actor.id, until, at);
       }
+      // Added again while their access still runs, they keep the day they were first added: the sign-ins they made with
+      // access since then still count on their days. Access that had ended starts anew from today.
+      const running = ctx.db.prepare("SELECT added_at FROM demo_people WHERE org_id = ? AND user_id = ? AND kind = 'added' AND ended_at IS NULL").get(orgId, userId) as { added_at: string } | undefined;
       ctx.db.prepare('DELETE FROM demo_people WHERE org_id = ? AND user_id = ?').run(orgId, userId);
       ctx.db.prepare("INSERT INTO demo_people (org_id, user_id, kind, role, leads, added_by, added_at, until) VALUES (?, ?, 'added', ?, ?, ?, ?, ?)")
-        .run(orgId, userId, role, leads ? 1 : 0, actor.id, at, until);
+        .run(orgId, userId, role, leads ? 1 : 0, actor.id, running?.added_at ?? at, until);
       audit(ctx, {
         actor_id: actor.id, action: 'demo_person_added', category: 'enterprise', entity: 'user', entity_id: userId, subject_id: userId, org_id: orgId,
         detail: `${had ? 'existing account' : 'new account'} ${username}; ${input.access} until ${lastDayOf(ctx, actor, until)}`, ip,

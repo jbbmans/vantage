@@ -373,4 +373,19 @@ test('activity counts a day as the deploymentâ€™s calendar has it, and a personâ
   const gained = [...after.values()].map((d) => [d.day, d.signIns - (before.get(d.day)?.signIns ?? 0)] as const).filter(([, n]) => n !== 0);
   assert.deepEqual(gained, [[yesterday, 1]], 'one sign-in, on the day it was made here');
   assert.equal(after.get(yesterday)!.actions - before.get(yesterday)!.actions, 1, 'and what was done late that day counts in it too');
+
+  // Added again while her access still runs, to give her more: the day she was first added stands. A new day there
+  // dropped the sign-ins she had made with access from their days, and the People list read "Not yet".
+  const signInsByDay = (days: Map<string, DemoActivity['days'][number]>) => [...days.values()].map((d) => [d.day, d.signIns]);
+  const again = await addPeople(admin.token, demo.orgId, { people: [person('Ava', 'Evening', 'ava.evening@example.mil')], access: 'manager' });
+  assert.equal(again.status, 201, JSON.stringify(again.body));
+  const listed = (again.body as DemoPeopleAdded).instance.people.find((p) => p.userId === ava.userId)!;
+  assert.deepEqual([listed.access, listed.lastSignIn], ['manager', lateYesterday]);
+  assert.deepEqual(signInsByDay(await activity()), signInsByDay(after), 'her sign-in yesterday still counts on its day');
+  // Someone whose access had ended is added anew from today: a sign-in between the two is his account's own business.
+  const back = await addPeople(admin.token, demo.orgId, { people: [person('Ben', 'Left', 'ben.left@example.mil')], access: 'member' });
+  assert.equal(back.status, 201, JSON.stringify(back.body));
+  const benNow = app.ctx.db.prepare('SELECT added_at, ended_at FROM demo_people WHERE user_id = ?').get(ben.userId) as { added_at: string; ended_at: string | null };
+  assert.ok(benNow.added_at > ago(1) && benNow.ended_at === null, JSON.stringify(benNow));
+  assert.deepEqual(signInsByDay(await activity()), signInsByDay(after));
 });
