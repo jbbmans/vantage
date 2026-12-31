@@ -34,6 +34,14 @@ export function onePress(event: Pick<KeyboardEvent, 'key' | 'repeat' | 'target' 
   return true;
 }
 
+/**
+ * For the items of a menu or a list of choices, which act as Enter or Space goes down. A key held to open the list comes
+ * again on the item it opens at, and would choose that one before the list has been read.
+ */
+export function notHeld(event: Pick<KeyboardEvent, 'key' | 'repeat' | 'preventDefault'>): void {
+  if (event.repeat && (event.key === 'Enter' || event.key === ' ')) event.preventDefault();
+}
+
 /** Whether this keyboard has a Command key (an Apple computer). Everywhere else the same shortcuts are on Ctrl. */
 const appleKeyboard = (): boolean => typeof navigator !== 'undefined' && /Mac|iPhone|iPad|iPod/i.test(navigator.platform || navigator.userAgent || '');
 /**

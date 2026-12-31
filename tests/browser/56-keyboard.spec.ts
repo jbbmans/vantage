@@ -649,6 +649,44 @@ test('a key held down presses once on the queue as cards and on Today, where wha
   expect(new URL(page.url()).pathname, 'still on Today').toBe('/');
 });
 
+test('a key held to open a menu or a list of choices opens it and chooses nothing in it', async ({ page, request }) => {
+  await ensureSetup(request);
+  await loginAs(page, OPERATOR.username);
+  const reference = unique('MENUHOLD-');
+  const { id } = await openDocument(page, reference);
+  await page.goto('/work/queue?view=open');
+  await page.getByLabel('Search the queue').fill(reference);
+  await expect(page.getByText('1 document in this view.')).toBeVisible();
+  const holder = page.getByRole('button', { name: `Held by Nobody. Assign ${reference}` });
+  await expect(holder).toBeEnabled();
+  // The names are read the first time. Opened again, the menu opens at the first of them.
+  await holder.click();
+  const first = page.getByRole('menuitem').first();
+  await expect(first).toBeVisible();
+  await page.keyboard.press('Escape');
+  for (const key of ['Enter', 'Space']) {
+    await expect(holder).toBeFocused();
+    await page.keyboard.down(key);
+    await expect(first).toBeFocused();
+    await page.keyboard.down(key);
+    await page.keyboard.up(key);
+    await expect(first, `${key}, held, leaves the menu open`).toBeFocused();
+    await page.keyboard.press('Escape');
+  }
+  expect((await (await page.request.get(`/api/work/items/${id}`)).json()).item.claimed_by, 'nobody was given the document').toBeNull();
+
+  await page.goto('/record/timeline');
+  const choices = page.getByRole('listbox');
+  await page.getByRole('combobox', { name: 'Period' }).focus();
+  await page.keyboard.down('Enter');
+  await expect(choices.locator('[role="option"]:focus')).toHaveCount(1);
+  await page.keyboard.down('Enter');
+  await page.keyboard.up('Enter');
+  await expect(choices, 'held, it leaves the list open').toBeVisible();
+  await page.keyboard.press('Enter');
+  await expect(choices, 'pressed anew, it chooses').toHaveCount(0);
+});
+
 test('a figure among joined tiles draws its focus ring inside its own edge, where nothing covers it', async ({ page, request }) => {
   await ensureSetup(request);
   await loginAs(page, OPERATOR.username);

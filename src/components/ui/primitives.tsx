@@ -3,6 +3,7 @@ import { Slot } from '@radix-ui/react-slot';
 import * as TooltipPrimitive from '@radix-ui/react-tooltip';
 import * as SelectPrimitive from '@radix-ui/react-select';
 import { Check, ChevronDown, Loader2 } from 'lucide-react';
+import { notHeld } from '@/lib/keyboard';
 import { cn } from '@/lib/utils';
 import TutorialPrompt from '@/components/TutorialPrompt';
 import { TopBarGroup } from '@/components/shell/topBarGroup';
@@ -142,7 +143,7 @@ export function Select({ value, onValueChange, options, placeholder = 'Select…
             {options.map((opt) => {
               const o = typeof opt === 'string' ? { value: opt, label: opt } : opt;
               return (
-                <SelectPrimitive.Item key={o.value} value={o.value} disabled={o.disabled} className="relative flex cursor-pointer select-none items-center rounded-sm px-2.5 py-[7px] pr-8 text-base text-ink-2 outline-none data-[highlighted]:bg-surface-2 data-[highlighted]:text-ink data-[state=checked]:text-ink data-[disabled]:opacity-40">
+                <SelectPrimitive.Item key={o.value} value={o.value} disabled={o.disabled} onKeyDown={notHeld} className="relative flex cursor-pointer select-none items-center rounded-sm px-2.5 py-[7px] pr-8 text-base text-ink-2 outline-none data-[highlighted]:bg-surface-2 data-[highlighted]:text-ink data-[state=checked]:text-ink data-[disabled]:opacity-40">
                   <SelectPrimitive.ItemText>{o.label}</SelectPrimitive.ItemText>
                   <SelectPrimitive.ItemIndicator className="absolute right-2"><Check className="h-3.5 w-3.5 text-accent" /></SelectPrimitive.ItemIndicator>
                 </SelectPrimitive.Item>

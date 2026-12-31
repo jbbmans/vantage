@@ -1,5 +1,6 @@
 import React from 'react';
 import * as DropdownMenu from '@radix-ui/react-dropdown-menu';
+import { notHeld } from '@/lib/keyboard';
 import { cn } from '@/lib/utils';
 
 export const Menu = DropdownMenu.Root;
@@ -13,7 +14,7 @@ export function MenuContent({ children, align = 'end', className }: { children: 
 }
 export function MenuItem({ children, onSelect, danger, icon: Icon, disabled }: { children: React.ReactNode; onSelect?: () => void; danger?: boolean; icon?: React.ComponentType<{ className?: string }>; disabled?: boolean }) {
   return (
-    <DropdownMenu.Item disabled={disabled} onSelect={onSelect} className={cn('flex cursor-pointer select-none items-center gap-2.5 rounded-lg px-2.5 py-[7px] text-sm outline-none transition-colors data-[highlighted]:bg-surface-2 data-[disabled]:opacity-40', danger ? 'text-bad' : 'text-ink-2 data-[highlighted]:text-ink')}>
+    <DropdownMenu.Item disabled={disabled} onSelect={onSelect} onKeyDown={notHeld} className={cn('flex cursor-pointer select-none items-center gap-2.5 rounded-lg px-2.5 py-[7px] text-sm outline-none transition-colors data-[highlighted]:bg-surface-2 data-[disabled]:opacity-40', danger ? 'text-bad' : 'text-ink-2 data-[highlighted]:text-ink')}>
       {Icon && <Icon className="h-4 w-4 opacity-80" />}{children}
     </DropdownMenu.Item>
   );
