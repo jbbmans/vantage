@@ -153,13 +153,17 @@ service, and stays only in the old file. Everyone signs in again.
 
 1. **Shell**, in `/app`: `ls /data/backups` for the copies the service took, then drill the one to restore:
    `node scripts/restore.ts DRILL --from /data/backups/<copy>.db`. Where the damaged database can still be read, the
-   drill says what a restore would undo. Check with `df -h /data` that the disk has room for one more copy.
+   drill says what a restore would undo. Check with `df -h /data` that the disk has room for one more copy,
+   and for two when the backup is from an earlier release: the start that upgrades it keeps a copy of it first.
 2. **Vantage Administrator console → Maintenance → Start maintenance**, so nobody saves work that will be left behind.
 3. **Shell** again, naming a file that is not there yet:
    ```sh
    VANTAGE_DB=/data/vantage-restored-$(date +%F).db VANTAGE_RESTORE=1 node scripts/restore.ts REPLACE-DATABASE \
      --from /data/backups/<copy>.db --by <your username> --reason "<why>"
    ```
+   `--by` names an active Lead Vantage Administrator as the backup has them: with no database at the new path yet, that
+   is where the command looks.
+
    It must say that it replaces nothing readable at the new path, and then "Restored". If `VANTAGE_LINEAGE_FILE` is set,
    which this guide does not do, give the restored database a new one in the same command, for example
    `VANTAGE_LINEAGE_FILE=/data/vantage-restored.lineage`: the running service goes on writing the one it has, and the next

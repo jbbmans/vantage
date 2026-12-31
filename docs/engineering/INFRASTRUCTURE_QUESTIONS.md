@@ -10,7 +10,7 @@ answered by G-6, NETACT-RES or the hosting organization.
 | I-03 | Is Node.js 22 available on the host, or must it ship with the build? | Runtime | Node ≥ 22.18 runs TypeScript directly |
 | I-04 | Which PostgreSQL version is available, who administers it, and does it require TLS? | Database target | SQLite today (ADR-0003) |
 | I-05 | Which identity path is approved: CAC client certificates at the reverse proxy, an OIDC/SAML provider, or an authenticating proxy that forwards identity headers? | Identity boundary | Local accounts; CAC direct and proxy modes and OIDC exist, off by default; either can be made the only way in (`CAC_EXCLUSIVE`, `VANTAGE_OIDC_EXCLUSIVE`), which closes every password path (ADR-0009) |
-| I-06 | Who terminates TLS, and with which certificates? | Transport; cookie security | App expects a reverse proxy; `TRUST_PROXY` must name it |
+| I-06 | Who terminates TLS, and with which certificates? | Transport; cookie security | App expects a reverse proxy; `TRUST_PROXY` must give its IP address or subnet; a host name is refused at the start |
 | I-07 | Is there an approved malware scanner (for example clamd) on the host? | Uploads | `VANTAGE_CLAMD` (a clamd address) or `VANTAGE_SCANNER_COMMAND`; without either, uploads are marked "not scanned" unless `VANTAGE_SCAN_REQUIRED=true` refuses them |
 | I-08 | Where must logs go (syslog, SIEM, files), and in what format? | Operations | Audit records to a syslog collector (`VANTAGE_AUDIT_SYSLOG`, udp/tcp/tls, RFC 5424) and/or stdout (`VANTAGE_AUDIT_STDOUT`) |
 | I-09 | Backup: who runs it, where it lands, what retention applies? | Recovery | Documented file-level backup of SQLite |

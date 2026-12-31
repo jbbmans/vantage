@@ -68,6 +68,8 @@ test('the steps for moving the service can be followed in the order they are wri
     'its own temporary address', 'Complete setup', '**Import and replace**', 'Set the final addresses', 'Point DNS', 'End maintenance'];
   const at = order.map((step) => move.indexOf(step));
   for (const [i, step] of order.entries()) assert.ok(at[i] > (i ? at[i - 1] : -1), `${step} comes after ${order[i - 1] ?? 'nothing'}`);
+  assert.match(move, /point DNS back and end maintenance on the old service/, 'or the service it goes back to stays closed');
+  assert.match(move, /In place of step 5, only set those settings: the first start waits for the backup/);
   assert.match(move, /Add no passkey while the temporary address is in use/);
   assert.ok(move.includes(`${SERVICE_ARCHIVE_MAX_MB} MB`), 'the largest archive the import takes');
   assert.match(move, /`VANTAGE_SELF_REGISTRATION` as it was/);
@@ -92,6 +94,9 @@ test('the Render page restores into a new file, since its Shell goes when the se
   for (const [i, step] of order.entries()) assert.ok(at[i] > (i ? at[i - 1] : -1), `${step} comes after ${order[i - 1] ?? 'nothing'}`);
   assert.match(restore, /Everything saved since the backup is lost/);
   assert.match(restore, /Rehearse this on a throwaway service first/);
+  // No database is at the new path yet, so the backup says who may authorize it.
+  assert.match(restore, /`--by` names an active Lead Vantage Administrator as the backup has them/);
+  assert.match(restore, /room for one more copy, and for two when the backup is from an earlier release/);
   // A lineage file named in the settings is still written by the running service, so the restored database needs its own.
   assert.match(restore, /If `VANTAGE_LINEAGE_FILE` is set, .* give the restored database a new one/);
   assert.ok(restore.indexOf('VANTAGE_LINEAGE_FILE') < at[4], 'said before the settings are changed over');

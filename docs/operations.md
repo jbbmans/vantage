@@ -271,14 +271,15 @@ as a backup instead (below).
    `VANTAGE_APP_URL`, `VANTAGE_CONSOLE_URL`, `VANTAGE_ADMIN_URL` and `VANTAGE_RP_ID`, as the old host had them.
 8. **Point DNS at the new host.**
 9. **Check it at the final address:** sign in, open a record and an attachment, and look at **Audit chain** on
-   the console's Overview and at **Operations**. If it is not right, point DNS back; the old service still holds
-   everything up to step 1.
+   the console's Overview and at **Operations**. If it is not right, point DNS back and end maintenance on
+   the old service, which still holds everything up to step 1.
 10. **End maintenance** on the new host, then stop the old one.
 
 **A service whose archive is over 512 MB** moves as a backup. In place of steps 2 to 4, take one on the old host with
-`node scripts/backup.ts` once maintenance is on, and carry it and its `.sha256` across. In place of step 6, before the
-new host's first start and with no file yet at its `VANTAGE_DB`, put the backup there with `node scripts/restore.ts
-REPLACE-DATABASE` ([Restoring from a backup](#restoring-from-a-backup), step 3). There is no setup to complete, and
+`node scripts/backup.ts` once maintenance is on, and carry it and its `.sha256` across. In place of step 5, only set
+those settings: the first start waits for the backup. In place of step 6, with no file yet at the new host's
+`VANTAGE_DB`, put the backup there with `node scripts/restore.ts REPLACE-DATABASE`
+([Restoring from a backup](#restoring-from-a-backup), step 3), then start Vantage. There is no setup to complete, and
 maintenance comes with it. Drill the backup on the old host first, and rehearse the move with a throwaway host.
 
 ## Changing the secret

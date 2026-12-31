@@ -79,6 +79,10 @@ No new permission. The record decides (`server/authz/records.ts`):
 | Remove | `canRead` and `canEdit` |
 
 - A file is reached only through the record it hangs on. Its id under another record or another record type is 404.
+- A counseling's files are the exception ([ADR-0027](0027-counseling-workflow-navmc-2795.md) §6a, decided later): listing,
+  opening, adding, describing and removing them also take the right to take the counseling out as a document
+  (`assertTakesOutCounseling`), which is narrower than reading it. A final one's counselor, while they still counsel the
+  Marine, manages its files though its words no longer change (`mayManageCounselingFiles`).
 - One export differs, as it did before this decision (ADR-0019): a person's own export carries every file they added,
   wherever it hangs, because they supplied it. For a file on somebody else's record it says what the file is (its type
   and description) only while that person can still open the record. Whoever keeps the record can rewrite those words,
