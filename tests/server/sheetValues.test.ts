@@ -207,3 +207,26 @@ test('Log activity reads "30 Nov 26" as a date with its year, and leaves a count
   const ahead = parseQuickLog('Filed the report on 30 Sep 27', NOW);
   assert.equal(ahead.date.getFullYear(), 2026);
 });
+
+test('a last row that begins with Total and holds the sum of the rows above it is left out as the sheet’s total', () => {
+  const lines = [['Document', 'Amount'], ['DOC-1', '1118.38'], ['DOC-2', '250.00'], ['DOC-3', '2236.76']];
+  const read = (...more: string[][]) => normalizeRows([...lines, ...more], plan({ Document: 'reference', Amount: 'amount' }));
+  const without = read();
+  for (const label of ['Total UMT', 'GRAND TOTAL UMT', 'Subtotal: UMT']) {
+    const left = read([label, '$3,605.14'], ['', '']);
+    assert.deepEqual(left.rows, without.rows, 'the lines above it read, and are recognized again, as they were');
+    assert.deepEqual(left.rejections, [{ source_row: 5, value: label, reason: 'This row is the sheet’s total, not one of its lines, so it is not imported.' }]);
+  }
+  // A line above it that is not brought in was still added up by the sheet.
+  assert.equal(read(['DOC-1', '10.00'], ['Total UMT', '3615.14']).rows.length, 3);
+  const kept = (...more: string[][]) => assert.equal(read(...more).rows.at(-1)?.natural_key, more.at(-1)![0], JSON.stringify(more));
+  kept(['Total UMT', '3605.15']);
+  kept(['Total UMT', '']);
+  kept(['Total Wine Co', '412.00']);
+  kept(['DOC-4', '3605.14']);
+  kept(['TOTAL-123', '3605.14']);
+  kept(['Total UMT', '3605.14'], ['DOC-4', '1.00']);
+  const few = (...more: string[][]) => normalizeRows([lines[0], ...more], plan({ Document: 'reference', Amount: 'amount' })).rows.length;
+  assert.equal(few(['DOC-1', '100.00'], ['Total Wine Co', '100.00']), 2, 'one amount above it is no sum');
+  assert.equal(few(['DOC-1', '100.00'], ['DOC-2', '-100.00'], ['Total UMT', '0.00']), 3, 'nor is nothing');
+});

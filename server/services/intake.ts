@@ -30,7 +30,7 @@ import type {
 } from '../../shared/api/work.ts';
 import { headingProblem, workHeaders } from '../../shared/workColumns.ts';
 import type { Rejection } from '../../shared/api/common.ts';
-import { isDayFirstDate, isTotalsLabel, readSheetAmount, readSheetDate, readSheetQuantity, showsNoFigure, type FigureProblem } from '../../shared/sheetValues.ts';
+import { beginsAsTotal, isDayFirstDate, isTotalsLabel, readSheetAmount, readSheetDate, readSheetQuantity, showsNoFigure, type FigureProblem } from '../../shared/sheetValues.ts';
 
 export type { ImportJobRow, NormalizedRow, PreviewReading, PreviewResult, Rejection, SheetSummary, SourceFileRow, SourceKind };
 
@@ -397,14 +397,26 @@ export function normalizeRows(rows: string[][], plan: ImportPlan): { rows: Norma
     mapped[field].unread += 1;
   };
 
-  for (let r = headerIndex + 1; r < rows.length; r += 1) {
+  const blank = (row: string[] | undefined) => (row ?? []).every((c) => !String(c || '').trim());
+  let last = rows.length - 1;
+  while (last > headerIndex && blank(rows[last])) last -= 1;
+  const amountIndex = headers.map((h) => plan.mapping[h]).lastIndexOf('amount');
+  /** The amounts of the rows so far, in cents, whether or not each row is brought in: the sheet's total adds them all. */
+  const above: number[] = [];
+
+  for (let r = headerIndex + 1; r <= last; r += 1) {
     const row = rows[r] || [];
     const sourceRow = r + 1;
-    if (row.every((c) => !String(c || '').trim())) continue;
+    if (blank(row)) continue;
 
     const keyParts = keyIndexes.map((i) => String(row[i] ?? '').trim());
+    const cell = readSheetAmount(String(row[amountIndex] ?? '').trim());
+    const cents = cell.ok ? toCents(cell.amount) : null;
+    // The last row, called "Total UMT", say, and holding to the cent what the rows above it add up to.
+    const addsUp = r === last && keyParts.some(beginsAsTotal) && above.length >= 2 && Boolean(cents) && cents === above.reduce((sum, c) => sum + c, 0);
     // A sheet's own total is not one of its lines: brought in, it would be a case nobody can work and a figure counted twice.
-    if (keyParts.some(isTotalsLabel)) { rejections.push({ source_row: sourceRow, value: keyParts.join(' / '), reason: 'This row is the sheet’s total, not one of its lines, so it is not imported.' }); continue; }
+    if (addsUp || keyParts.some(isTotalsLabel)) { rejections.push({ source_row: sourceRow, value: keyParts.join(' / '), reason: 'This row is the sheet’s total, not one of its lines, so it is not imported.' }); continue; }
+    if (cents != null) above.push(cents);
     if (keyParts.some((p) => !p)) { rejections.push({ source_row: sourceRow, reason: 'This row has no value in its key column, so nothing identifies it.' }); continue; }
     const damaged = keyParts.map(damagedIdentifier).find(Boolean);
     if (damaged) {

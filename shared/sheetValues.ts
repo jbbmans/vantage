@@ -146,3 +146,9 @@ export function readSheetQuantity(value: string): number | null {
 
 /** What the sheet says where a row is its total and not one of its lines. */
 export const isTotalsLabel = (value: string) => /^(?:grand\s+|sub-?\s*|report\s+|sheet\s+)?totals?\s*:?$/i.test(value.trim());
+
+/**
+ * What a sheet's total may be called when it says more than that: "Total UMT". A vendor's name can begin the same way
+ * ("Total Wine Co"), so this alone decides nothing: its amount has to be the sum of the rows above it as well.
+ */
+export const beginsAsTotal = (value: string) => /^(?:grand\s+|sub-?\s*)?totals?(?=[\s:])/i.test(value.trim());
