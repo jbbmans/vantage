@@ -539,10 +539,14 @@ test('a duty deleted late, or a summary drafted late, leaves alone the duty or t
   await page.getByRole('dialog', { name: 'MARADMIN 901/29' }).getByRole('button', { name: 'Plain-language summary' }).click();
   await page.keyboard.press('Escape');
   await page.getByRole('button', { name: /SYNTHETIC MESSAGE 2/ }).click();
+  // How much drafting is left is read again once the answer is in the page. The draft was asked for in a dialog that is
+  // gone, so it is dropped, and nobody is told to check the facts of something they cannot see.
+  const taken = page.waitForResponse(/\/api\/ai\/status$/);
   answer();
-  await expect(told(page, 'Drafted with test-model.')).toBeAttached();
+  await taken;
   await expect(page.getByRole('dialog', { name: 'MARADMIN 902/29' })).toBeVisible();
   await expect(page.getByText('About the first message.')).toHaveCount(0);
+  await expect(told(page, 'Drafted with test-model.')).toHaveCount(0);
 });
 
 /** What a message says, found also while a dialog stands over the page and hides it from its roles. */
