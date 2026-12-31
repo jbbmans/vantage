@@ -13,6 +13,7 @@ import { responsibilityName } from '../../../shared/fmra';
 import type { CaseView } from '../../../shared/caseView';
 import { newKey } from '@/lib/newKey';
 import { GateNotice, actionStepForm, calculationForm, researchForm, resolutionForm, type StepEntry } from './stepForms';
+import { useStepForm } from './useStepForm';
 
 function StepHelp({ step, pathsLeftOut }: { step: ProcedureStep; pathsLeftOut: boolean }) {
   return (
@@ -57,14 +58,7 @@ export function StepPanel({ itemId, procedure, step, status, caseData, events, c
     if ((takeFocus || pickAgain) && root.current) putCursorIn(root.current);
   }, [takeFocus, pickAgain]);
   const [busy, setBusy] = useState(false);
-  const [values, setValues] = useState<Record<string, string>>({});
-  const [notShown, setNotShown] = useState<Record<string, boolean>>({});
-  const [extra, setExtra] = useState<Array<{ amount: string; reference: string }>>([]);
-  const set = (k: string, v: string) => setValues((p) => ({ ...p, [k]: v }));
-  // The request key of each entry this form sends, by what the entry is. A try that failed goes again under its own key,
-  // so one the server did save, its answer lost on the way, is not recorded twice. An entry that was saved is finished
-  // with its key: the next one like it is a new entry, unless it is the same press again.
-  const [keys, setKeys] = useState<Record<string, { key: string; saved?: string } | undefined>>({});
+  const { values, set, notShown, setNotShown, extra, setExtra, keys, setKeys, setSent } = useStepForm(itemId, step.key);
   const recorded = (field: string) => caseData.events.filter((e) => e.kind === 'observation' && e.body.field === field && !e.superseded);
   const applies = stepApplies(step, events);
   const requiresMet = step.requires ? isVerified(events, step.requires.check) : true;
@@ -82,6 +76,8 @@ export function StepPanel({ itemId, procedure, step, status, caseData, events, c
         const text = JSON.stringify(body);
         const last = held[sending];
         const { key } = held[sending] = last && (!last.saved || last.saved === text) ? last : { key: newKey() };
+        // Held with the words before it goes: the step left and opened again while it is on its way sends the same entry.
+        setKeys({ ...held });
         await api.recordEntry(itemId, { step: step.key, ...body }, key);
         // Each value leaves the form as it is saved, so a refusal further down never sends it again.
         held[sending] = clear ? undefined : { key, saved: text };
@@ -89,6 +85,7 @@ export function StepPanel({ itemId, procedure, step, status, caseData, events, c
         // Whoever has moved on to another field while it was sent is left where they are.
         if (clear && !slot && document.activeElement === pressed) setPickAgain((n) => n + 1);
       }
+      setSent();
       toast.success(message);
       onDone();
     } catch (e) {

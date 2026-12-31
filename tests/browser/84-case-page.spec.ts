@@ -475,6 +475,52 @@ test('words typed on a document are still there after a look at another page, an
   await expect(happened).toHaveValue('');
 });
 
+test('what is typed on a step is still there after a look at another page, and what was recorded is not', async ({ page }) => {
+  const id = await procedureCase(page, unique('STEPLOOK-'), [
+    entry({ kind: 'observation', step: 'research_award', field: 'current_award', amount: '91,250.00' }),
+    entry({ kind: 'observation', step: 'research_award', field: 'invoice_amount', amount: '45,000.00', reference: 'INV-1' }),
+    entry({ kind: 'observation', step: 'research_award', field: 'invoice_amount', amount: '44,725.00', reference: 'INV-2' }),
+    entry({ kind: 'observation', step: 'record_funding', field: 'requisition_funding', amount: '1,500.00' }),
+    ['calculate', { step: 'calculate' }],
+    entry({ kind: 'decision', step: 'funding_decision', decision: 'funding_decision', choice: 'amend_requisition', rationale: 'The balance does not cover the increase.' }),
+  ]);
+  await page.goto(`/work/items/${id}`);
+  const amend = page.getByRole('region', { name: 'Step: Amend the requisition' });
+  const reference = amend.getByLabel('Reference');
+  const prepared = amend.getByRole('button', { name: 'Record as prepared' });
+  const lookAway = async () => {
+    await page.getByRole('navigation', { name: 'Primary' }).getByRole('link', { name: 'Today', exact: true }).click();
+    await expect(page.getByRole('heading', { name: 'Today', level: 1 })).toBeVisible();
+    await page.goBack();
+    await expect(amend).toBeVisible();
+  };
+  await reference.fill('SYN-REQ-AMD-7');
+  await amend.getByLabel('Note').fill('Sent to contracting.');
+  await lookAway();
+  await expect(reference).toHaveValue('SYN-REQ-AMD-7');
+  await expect(amend.getByLabel('Note')).toHaveValue('Sent to contracting.');
+
+  // Stored, with its answer lost: pressed again after a look at another page, it is the same entry and not a second one.
+  const keys: string[] = [];
+  await page.route(`**/api/work/items/${id}/entries`, async (route) => {
+    keys.push(route.request().headers()['idempotency-key']);
+    if (keys.length > 1) return route.continue();
+    await route.fetch();
+    await route.abort('connectionreset');
+  });
+  await prepared.click();
+  await expect(page.getByRole('alert').filter({ hasText: 'Cannot reach the Vantage server.' })).toBeVisible();
+  await lookAway();
+  const again = await pressed(page, id, prepared);
+  expect(again.status(), await again.text()).toBe(200);
+  expect(keys[1]).toBe(keys[0]);
+  // Recorded, the words stay on the form for the entry that follows. Once the step is left they are not kept to be sent again.
+  await expect(reference).toHaveValue('SYN-REQ-AMD-7');
+  await lookAway();
+  await expect(reference).toHaveValue('');
+  await expect(amend.getByLabel('Note')).toHaveValue('');
+});
+
 /** Opens the form that records a value, on a document's Extended view, with one kind of value chosen. */
 async function recordValue(page: Page, which: string) {
   await page.getByRole('button', { name: 'Record a value' }).click();

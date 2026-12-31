@@ -35,6 +35,50 @@ test('a task opens onto its own page and carries a conversation', async ({ page,
   await expect(page.getByText(remark)).toBeVisible();
 });
 
+test('a remark being edited keeps its changed words over a look at another page, and lets them go once cancelled or saved', async ({ page, request }) => {
+  await ensureSetup(request);
+  await loginAs(page, OPERATOR.username);
+  const made = await page.request.post('/api/records/tasks', { headers: H, data: { title: `Synthetic remark task ${Date.now()}` } });
+  expect(made.status()).toBe(201);
+  const { id } = await made.json();
+  expect((await page.request.post(`/api/records/tasks/${id}/comments`, { headers: H, data: { body: 'First count is 40.' } })).status()).toBe(201);
+  await page.goto(`/records/tasks/${id}`);
+  const edit = page.getByRole('button', { name: 'Edit your comment' });
+  const words = page.getByLabel('Edit your remark');
+  const remark = page.getByRole('listitem').filter({ has: words });
+  const lookAway = async () => {
+    await page.getByRole('navigation', { name: 'Primary' }).getByRole('link', { name: 'Today', exact: true }).click();
+    await expect(page.getByRole('heading', { name: 'Today', level: 1 })).toBeVisible();
+    await page.goBack();
+    await expect(page.getByRole('heading', { name: 'Discussion' })).toBeVisible();
+  };
+  // Opened and left as it stood, there is nothing to keep.
+  await edit.click();
+  await expect(words).toBeFocused();
+  await lookAway();
+  await expect(page.getByText('First count is 40.')).toBeVisible();
+  await expect(words).toHaveCount(0);
+
+  await edit.click();
+  await words.fill('First count is 42.');
+  await lookAway();
+  await expect(words).toHaveValue('First count is 42.');
+  // Coming back does not move the keyboard into it: the page opens as any other does.
+  await expect(words).not.toBeFocused();
+  await remark.getByRole('button', { name: 'Cancel' }).click();
+  await lookAway();
+  await expect(page.getByText('First count is 40.')).toBeVisible();
+  await expect(words).toHaveCount(0);
+
+  await edit.click();
+  await words.fill('First count is 42.');
+  await remark.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(page.getByText('First count is 42.')).toBeVisible();
+  await lookAway();
+  await expect(page.getByText('First count is 42.')).toBeVisible();
+  await expect(words).toHaveCount(0);
+});
+
 test('a conversation is refused to somebody who cannot read the record itself', async ({ page, browser, request }) => {
   await ensureSetup(request);
   await loginAs(page, OPERATOR.username);

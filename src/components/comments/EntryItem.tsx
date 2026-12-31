@@ -2,6 +2,7 @@ import { useId, useRef, useState } from 'react';
 import { CircleHelp, ClipboardCheck, CornerDownRight, Lock, Pencil, StickyNote, Trash2, Undo2 } from 'lucide-react';
 import { Badge, Button, Textarea, type Tone } from '@/components/ui/primitives';
 import * as api from '@/lib/api';
+import { useKept } from '@/lib/useKept';
 import { cn, formatStamp, timeAgo } from '@/lib/utils';
 import {
   COMMENT_MAX, REQUEST_KIND_LABELS, REQUEST_STATE_LABELS, type DiscussionEntry, type RequestKind, type RequestState,
@@ -15,6 +16,10 @@ const STATE_TONE: Record<RequestState, Tone> = {
 
 const authorName = (e: DiscussionEntry) =>
   [e.author_rank, `${e.author_first_name} ${e.author_last_name}`.trim() || e.author_username || 'Someone'].filter(Boolean).join(' ');
+
+/** A remark being edited. Changed from how the remark stands, the words are there again when its page is left and come back to. */
+const unedited = () => ({ editing: false, draft: '', from: '' });
+const edited = (f: ReturnType<typeof unedited>) => f.editing && f.draft.trim() !== f.from.trim();
 
 function When({ at }: { at: string }) {
   return <time dateTime={at} title={formatStamp(at)} className="fig text-2xs text-ink-3">{timeAgo(at)}</time>;
@@ -40,8 +45,9 @@ export function EntryItem({ entry: e, answers, host, me, canModerate, between, s
   const self = useRef<HTMLLIElement | null>(null);
   const editButton = useRef<HTMLButtonElement | null>(null);
   const uid = useId();
-  const [editing, setEditing] = useState(false);
-  const [editDraft, setEditDraft] = useState('');
+  const [{ editing, draft: editDraft }, setEdit] = useKept('remark-edit', e.id, unedited, edited);
+  // The cursor goes into a remark opened here, and not into one found open on coming back to the page.
+  const [opened, setOpened] = useState(false);
   const [editError, setEditError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const mine = e.author_id === me;
@@ -58,7 +64,7 @@ export function EntryItem({ entry: e, answers, host, me, canModerate, between, s
     const canEdit = plain && mine;
     const canRemove = plain && (mine || canModerate);
     const editLength = editDraft.trim().length;
-    const closeEdit = () => { setEditing(false); setEditError(null); requestAnimationFrame(() => editButton.current?.focus()); };
+    const closeEdit = () => { setEdit(unedited()); setEditError(null); requestAnimationFrame(() => editButton.current?.focus()); };
     const saveEdit = async () => {
       const body = editDraft.trim();
       if (!body || host.kind !== 'record') return;
@@ -84,7 +90,7 @@ export function EntryItem({ entry: e, answers, host, me, canModerate, between, s
             <span className="ml-auto flex gap-1">
               {canEdit && (
                 <Button ref={editButton} size="xs" variant="ghost" className="[@media(pointer:coarse)]:min-w-11" aria-label="Edit your comment"
-                  onClick={() => { setEditing(true); setEditDraft(e.body); setEditError(null); }}>
+                  onClick={() => { setEdit({ editing: true, draft: e.body, from: e.body }); setOpened(true); setEditError(null); }}>
                   <Pencil className="h-3.5 w-3.5" aria-hidden />Edit
                 </Button>
               )}
@@ -99,8 +105,8 @@ export function EntryItem({ entry: e, answers, host, me, canModerate, between, s
         </div>
         {editing ? (
           <div className="space-y-2">
-            <Textarea rows={3} value={editDraft} onChange={(ev) => setEditDraft(ev.target.value)} aria-label="Edit your remark" aria-describedby={`${uid}-count`}
-              aria-invalid={editLength > COMMENT_MAX || undefined} onKeyDown={(ev) => sendKey(ev, () => void saveEdit())} autoFocus />
+            <Textarea rows={3} value={editDraft} onChange={(ev) => setEdit({ draft: ev.target.value })} aria-label="Edit your remark" aria-describedby={`${uid}-count`}
+              aria-invalid={editLength > COMMENT_MAX || undefined} onKeyDown={(ev) => sendKey(ev, () => void saveEdit())} autoFocus={opened} />
             <div className="flex flex-wrap items-center gap-2">
               <Button size="sm" variant="primary" loading={busy} disabled={!editLength || editLength > COMMENT_MAX} onClick={() => void saveEdit()}>Save</Button>
               <Button size="sm" variant="ghost" disabled={busy} onClick={closeEdit}>Cancel</Button>
