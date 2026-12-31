@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { test, expect, type Page, type Route } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
-import { ensureSetup, confirmSudoIfAsked, registerAs, unique } from './fixtures';
+import { ensureSetup, confirmSudoIfAsked, holdAnswer, registerAs, unique } from './fixtures';
 import { writeWorkbook } from '../../server/lib/workbook.ts';
 
 /**
@@ -160,21 +160,64 @@ test('a choice on the review whose answer is lost leaves nothing written over an
   // The page asks for the review again by itself, and shows it.
   expect((await asked).ok()).toBeTruthy();
   await expect(send).toBeEnabled();
-  // A choice whose request never got there is in no review either, so Import does not take it unseen.
+  // A choice whose request never got there is in no review either: the page goes back to the one it shows.
   await page.route(/\/api\/me\/imports\/[^/]+$/, (route: Route) => route.abort('connectionreset'), { times: 1 });
   const unsent = page.waitForEvent('requestfailed');
-  await dialog.getByRole('tab', { name: 'As the file says' }).click();
+  await dialog.getByRole('tab', { name: 'Only me' }).click();
   await unsent;
-  const next = page.waitForResponse((r) => r.request().method() === 'PUT' && /\/api\/me\/imports\/[^/]+$/.test(r.url()));
-  await send.click();
-  await expect(page.getByRole('alert').filter({ hasText: 'Nothing was imported: your last choice was not in the review you were shown. Review it again.' })).toBeVisible();
-  expect(await title()).toBe('Close out the IDIQ and file it');
-  expect((await next).ok()).toBeTruthy();
+  await expect(dialog.getByRole('tab', { name: 'As the file says' })).toHaveAttribute('aria-selected', 'true');
   await expect(send).toBeEnabled();
   // Import then goes by what the page shows.
   await send.click();
   await expect(dialog.getByRole('heading', { name: 'Imported.' })).toBeVisible();
   expect(await title()).toBe('Close out the BPA');
+});
+
+test('a choice that does not get through is put back, so it can be made again, and a typed correction is kept', async ({ page }) => {
+  await registerAs(page, unique('lostchoice'));
+  expect((await page.request.put('/api/me/profile', { headers: H, data: { mos: '0111' } })).ok()).toBeTruthy();
+  const file = await (await page.request.get('/api/me/export?format=json')).json();
+  file.profile.mos = '3451';
+  const review = /\/api\/me\/imports\/[^/]+$/;
+  const gone = (route: Route) => route.abort('connectionreset');
+  const lost = page.getByRole('alert').filter({ hasText: 'Cannot reach the Vantage server. Check your connection.' });
+  await page.goto('/settings?tab=data&import=1');
+  const dialog = page.getByRole('dialog', { name: 'Import records' });
+  await dialog.getByLabel('Choose a file to import').setInputFiles({ name: 'my-record.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(file)) });
+  const send = dialog.getByRole('button', { name: 'Import', exact: true });
+  const profile = dialog.getByRole('combobox', { name: 'Your profile' });
+  const choose = async (name: string) => { await profile.click(); await page.getByRole('option', { name }).click(); };
+  await expect(send).toBeDisabled();
+  // Asked for while the line is down: the control says what the rows say, and the same choice can be made again.
+  await page.route(review, gone, { times: 1 });
+  await choose('Replace with the file’s');
+  await expect(lost).toBeVisible();
+  await expect(profile).toHaveText('Fill in what is empty');
+  // An earlier choice that fails once a later one is in changes nothing.
+  const fail = await holdAnswer(page, review, { method: 'PUT', answered: gone });
+  await dialog.getByRole('tab', { name: 'Only me' }).click();
+  await choose('Replace with the file’s');
+  await expect(send).toBeEnabled();
+  const late = page.waitForEvent('requestfailed');
+  fail();
+  await late;
+  await expect(profile).toHaveText('Replace with the file’s');
+  await expect(dialog.getByRole('tab', { name: 'Only me' })).toHaveAttribute('aria-selected', 'true');
+  await expect(dialog.getByText('Replaces it')).toBeVisible();
+
+  // What was typed to correct a row is still in its form, to apply again.
+  await dialog.getByRole('button', { name: 'Choose another file' }).click();
+  await dialog.getByLabel('Choose a file to import').setInputFiles({ name: 'awards.csv', mimeType: 'text/csv', buffer: Buffer.from('Name,Type,Status,Date\nLetter of Appreciation,certificate,presented,03/32/2026\n') });
+  await dialog.getByRole('button', { name: 'Fix' }).click();
+  await dialog.getByLabel('Date', { exact: true }).fill('2026-03-31');
+  await page.route(review, gone, { times: 1 });
+  const unsent = page.waitForEvent('requestfailed');
+  await dialog.getByRole('button', { name: 'Apply' }).click();
+  await unsent;
+  await expect(dialog.getByLabel('Date', { exact: true })).toHaveValue('2026-03-31');
+  await dialog.getByRole('button', { name: 'Apply' }).click();
+  await expect(dialog.getByRole('button', { name: 'Import 1 record' })).toBeEnabled();
+  await expect(dialog.getByRole('button', { name: 'Apply' })).toBeHidden();
 });
 
 test('a record deleted here is restored from the import that holds it, and a refused restore says why', async ({ page }) => {

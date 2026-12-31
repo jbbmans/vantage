@@ -37,7 +37,7 @@ const counted = (n: number, t: ImportTable) => `${n} ${n === 1 ? one(t) : TABLE_
  */
 export default function RecordImportDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (o: boolean) => void }) {
   const {
-    review, plan, busy, error, filter, setFilter, openRow, setOpenRow, mappingOpen, setMappingOpen, resultHeading, another, stage, replan, choose, restore, unrestored, commit, undo,
+    review, plan, busy, error, filter, setFilter, openRow, setOpenRow, mappingOpen, setMappingOpen, resultHeading, another, stage, replan, choose, applyRow, restore, unrestored, commit, undo,
     close, groups, writes, profileWrites, fileWrites, suggested,
   } = useRecordImportDialog(open, onOpenChange);
   // An account made from a card is named by its person: its username is the card's number.
@@ -112,7 +112,7 @@ export default function RecordImportDialog({ open, onOpenChange }: { open: boole
               <Segmented size="sm" label="Show" value={filter} onChange={setFilter} options={[{ value: 'all', label: 'All' }, { value: 'attention', label: 'Needs a look' }]} />
             </div>
           )}
-          {groups.map(([table, rows]) => <RowGroup key={table} table={table} rows={rows} openRow={openRow} setOpenRow={setOpenRow} choose={choose} restore={restore} unrestored={unrestored} disabled={Boolean(busy)} />)}
+          {groups.map(([table, rows]) => <RowGroup key={table} table={table} rows={rows} openRow={openRow} setOpenRow={setOpenRow} choose={choose} applyRow={applyRow} restore={restore} unrestored={unrestored} disabled={Boolean(busy)} />)}
           {filter === 'attention' && review.rows.length > 0 && !groups.length && <p className="text-sm text-ink-3">Nothing needs a look. Everything reads as it should.</p>}
 
           {review.profile && review.profile.changes.length > 0 && (
@@ -149,7 +149,7 @@ export default function RecordImportDialog({ open, onOpenChange }: { open: boole
   );
 }
 
-function RowGroup({ table, rows, openRow, setOpenRow, choose, restore, unrestored, disabled }: { table: ImportTable; rows: ImportReviewRow[]; openRow: string | null; setOpenRow: (r: string | null) => void; choose: (ref: string, c: { include?: boolean; as?: ImportTable; fix?: Record<string, unknown> }) => void; restore: (row: ImportReviewRow) => void; unrestored: Record<string, string>; disabled: boolean }) {
+function RowGroup({ table, rows, openRow, setOpenRow, choose, applyRow, restore, unrestored, disabled }: { table: ImportTable; rows: ImportReviewRow[]; openRow: string | null; setOpenRow: (r: string | null) => void; choose: (ref: string, c: { include?: boolean; as?: ImportTable; fix?: Record<string, unknown> }) => void; applyRow: (ref: string, c: { as?: ImportTable; fix?: Record<string, unknown> }) => void; restore: (row: ImportReviewRow) => void; unrestored: Record<string, string>; disabled: boolean }) {
   const [all, setAll] = useState(false);
   const shown = all ? rows : rows.slice(0, SHOWN);
   const id = `ri-group-${table}`;
@@ -178,7 +178,7 @@ function RowGroup({ table, rows, openRow, setOpenRow, choose, restore, unrestore
                 </div>
                 <span className="flex shrink-0 items-center gap-2"><Badge tone={OUTCOME[r.outcome].tone}>{OUTCOME[r.outcome].label}</Badge>{r.deleted && r.duplicateOf?.table !== 'career_steps' && <Button size="xs" variant="soft" disabled={disabled} aria-label={`Restore ${r.title || 'this record'}`} onClick={() => restore(r)}>Restore</Button>}{canChoose && <Button size="xs" variant="ghost" aria-expanded={expanded} onClick={() => setOpenRow(expanded ? null : r.ref)}>{r.outcome === 'problem' ? 'Fix' : 'Change'}</Button>}</span>
               </div>
-              {expanded && canChoose && <RowEditor row={r} disabled={disabled} onApply={(c) => { choose(r.ref, c); setOpenRow(null); }} />}
+              {expanded && canChoose && <RowEditor row={r} disabled={disabled} onApply={(c) => applyRow(r.ref, c)} />}
             </li>
           );
         })}

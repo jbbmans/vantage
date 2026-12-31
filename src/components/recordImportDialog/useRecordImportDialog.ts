@@ -26,7 +26,12 @@ export function useRecordImportDialog(open: boolean, onOpenChange: (o: boolean) 
   const showing = useRef(0);
   // Only the review of the latest choice is shown, and Import waits for it: an earlier answer arriving late is dropped.
   const latest = useRef(0);
-  const reset = () => { showing.current += 1; latest.current += 1; setBusy(null); setReview(null); setPlan({}); setUnrestored({}); setError(''); setFilter('all'); setOpenRow(null); setMappingOpen(null); };
+  // The choices the review on screen was made with: what the page goes back to when a later choice does not get through.
+  const reviewed = useRef<ImportPlanBody>({});
+  const show = (r: ImportReview, chosen: ImportPlanBody) => { reviewed.current = chosen; setReview(r); setPlan(chosen); };
+  // The row whose own form was applied last: it closes once the review has it, and keeps what was typed until then.
+  const applied = useRef<string | null>(null);
+  const reset = () => { showing.current += 1; latest.current += 1; setBusy(null); setReview(null); setPlan({}); reviewed.current = {}; applied.current = null; setUnrestored({}); setError(''); setFilter('all'); setOpenRow(null); setMappingOpen(null); };
   useEffect(() => { if (!open) reset(); }, [open]);
   const onScreen = () => { const mine = showing.current; return () => showing.current === mine; };
   // The import button that held focus is gone once it ran: focus goes to what it did.
@@ -41,7 +46,7 @@ export function useRecordImportDialog(open: boolean, onOpenChange: (o: boolean) 
     showing.current += 1; latest.current += 1;
     const here = onScreen();
     setError(''); setBusy('stage');
-    try { const r = await api.stageRecordImport(file); if (!here()) { letGo(r.id); return; } setReview(r); setPlan({}); setFilter(r.rows.length > 30 && r.rows.some((x) => ATTENTION.includes(x.outcome)) ? 'attention' : 'all'); }
+    try { const r = await api.stageRecordImport(file); if (!here()) { letGo(r.id); return; } show(r, {}); setFilter(r.rows.length > 30 && r.rows.some((x) => ATTENTION.includes(x.outcome)) ? 'attention' : 'all'); }
     catch (e) { if (here()) setError(api.errorText(e)); else toast.error(api.errorText(e)); }
     finally { if (here()) setBusy(null); }
   };
@@ -49,9 +54,14 @@ export function useRecordImportDialog(open: boolean, onOpenChange: (o: boolean) 
     if (!review) return;
     const asked = ++latest.current;
     setPlan(next); setBusy('plan');
-    try { const r = await api.planRecordImport(review.id, next); if (asked === latest.current) setReview(r); }
-    catch (e) { if (asked === latest.current) toast.error(api.errorText(e)); }
-    finally { if (asked === latest.current) setBusy(null); }
+    try {
+      const r = await api.planRecordImport(review.id, next);
+      if (asked !== latest.current) return;
+      show(r, next);
+      const row = applied.current;
+      if (row) setOpenRow((o) => (o === row ? null : o));
+    } catch (e) { if (asked === latest.current) { setPlan(reviewed.current); toast.error(api.errorText(e)); } }
+    finally { if (asked === latest.current) { applied.current = null; setBusy(null); } }
   };
   const choose = (ref: string, choice: NonNullable<ImportPlanBody['rows']>[string]) => {
     const was = plan.rows?.[ref];
@@ -59,6 +69,7 @@ export function useRecordImportDialog(open: boolean, onOpenChange: (o: boolean) 
     const fix = choice.fix ? { ...was?.fix, ...choice.fix } : was?.fix;
     return replan({ ...plan, rows: { ...plan.rows, [ref]: { ...was, ...choice, ...(fix ? { fix } : {}) } } });
   };
+  const applyRow = (ref: string, choice: NonNullable<ImportPlanBody['rows']>[string]) => { applied.current = ref; return choose(ref, choice); };
   // Brings back the deleted record a row matches, then runs the review again, so the row says what is here now either way.
   const restore = async (row: ImportReviewRow) => {
     const store = api.STORES.find((s) => s === row.duplicateOf?.table);
@@ -87,7 +98,7 @@ export function useRecordImportDialog(open: boolean, onOpenChange: (o: boolean) 
       if (await settle(e, review.id, review.status, here)) return;
       toast.error(api.errorText(e));
       // The account changed since the review, or a later review never got here: show the review as it is now.
-      if (e instanceof api.ApiError && e.code === 'import_changed' && here()) { try { const r = await api.planRecordImport(review.id, plan); if (here()) setReview(r); } catch { /* the toast said it */ } }
+      if (e instanceof api.ApiError && e.code === 'import_changed' && here()) { try { const r = await api.planRecordImport(review.id, plan); if (here()) show(r, plan); } catch { /* the toast said it */ } }
     }
     finally { if (here()) setBusy(null); }
   };
@@ -116,7 +127,7 @@ export function useRecordImportDialog(open: boolean, onOpenChange: (o: boolean) 
   const suggested = review?.rows.filter((r) => r.suggestion && r.as === 'activities' && (r.outcome === 'new' || r.outcome === 'update')).length ?? 0;
 
   return {
-    review, plan, busy, error, filter, setFilter, openRow, setOpenRow, mappingOpen, setMappingOpen, resultHeading, another, stage, replan, choose, restore, unrestored, commit, undo,
+    review, plan, busy, error, filter, setFilter, openRow, setOpenRow, mappingOpen, setMappingOpen, resultHeading, another, stage, replan, choose, applyRow, restore, unrestored, commit, undo,
     close, groups, writes, profileWrites, fileWrites, suggested,
   };
 }
