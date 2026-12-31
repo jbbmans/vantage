@@ -26,6 +26,7 @@ import { VERSION } from '../version.ts';
 import { newId, now } from '../lib/ids.ts';
 import { holdsName, namesOf } from '../lib/people.ts';
 import { zonedDay } from '../lib/clock.ts';
+import { checkRange, rangeFields } from '../lib/dateRange.ts';
 import { todayOf } from '../lib/zone.ts';
 import { testMessage } from '../services/mailMessages.ts';
 import { checkRecords, dnsHostOf, domainOf, heloName, lastPath, probePath, requiredRecords } from '../services/directMail.ts';
@@ -991,12 +992,12 @@ platformRouter.post('/integrity/verify', requirePlatform('platform.audit'), wrap
   res.json({ ...result, seq: body.seq, entry_hash: body.entry_hash.toLowerCase(), head: auditHead(req.ctx) } satisfies AnchorCheck);
 }));
 
-const usageQuery = z.object({ from: z.string().max(10).optional(), to: z.string().max(10).optional(), days: z.coerce.number().int().min(1).max(400).optional() });
+const usageQuery = z.object({ ...rangeFields, days: z.coerce.number().int().min(1).max(400).optional() });
 platformRouter.get('/usage', requirePlatform('platform.usage'), wrap((req, res) => {
   const q = parse(usageQuery, req.query);
-  const days = q.days ?? 30;
-  const to = q.to || zonedDay(req.ctx.config.timezone);
-  const from = q.from || new Date(Date.parse(`${to}T00:00:00Z`) - (days - 1) * 86_400_000).toISOString().slice(0, 10);
+  const range = checkRange(q);
+  const to = range?.to ?? zonedDay(req.ctx.config.timezone);
+  const from = range?.from ?? new Date(Date.parse(`${to}T00:00:00Z`) - ((q.days ?? 30) - 1) * 86_400_000).toISOString().slice(0, 10);
   res.json({ report: usageReport(req.ctx, { from, to }), minimumCohort: MIN_COHORT, catalogSize: Object.keys(EVENTS).length } satisfies PlatformUsage);
 }));
 

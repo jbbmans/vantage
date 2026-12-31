@@ -156,7 +156,8 @@ export function listItems(ctx: AppContext, user: SessionUser, scope: Scope, opts
     if (money?.ok) params.push(money.cents / 100);
   }
 
-  const column = SORTABLE[String(opts.sort || 'due_date')] || SORTABLE.due_date;
+  const sort = String(opts.sort);
+  const column = Object.hasOwn(SORTABLE, sort) ? SORTABLE[sort] : SORTABLE.due_date;
   const direction = opts.direction === 'desc' ? 'DESC' : 'ASC';
   const limit = Math.min(Math.max(Number(opts.limit) || 100, 1), 500);
   const offset = Math.max(Number(opts.offset) || 0, 0);

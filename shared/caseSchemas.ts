@@ -7,7 +7,7 @@ import { isoDate, optionalText, requiredText } from './schemas.ts';
 const key = z.string().trim().regex(/^[a-z][a-z0-9_]{0,59}$/, 'Use a short lowercase key.');
 
 const base = {
-  supersedes: z.string().max(64).nullish(),
+  supersedes: z.string().max(64).nullish().transform((v) => v || null),
   /** Which procedure step this entry belongs to, when the work follows one. */
   step: key.nullish(),
 };

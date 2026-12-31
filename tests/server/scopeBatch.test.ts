@@ -83,7 +83,7 @@ test('the fixture holds the cases that matter', () => {
   assert.deepEqual(s.get('u-absent')!.ownedUnitIds, [], 'a leader who is not a member leads nothing');
   assert.deepEqual(s.get('u-ldr')!.ownedUnitIds, ['A']);
   assert.deepEqual(Object.keys(s.get('u-mgr')!.orgs), ['ORGA'], 'a suspended Unit Instance confers nothing');
-  assert.deepEqual(s.get('u-unseated')!.orgs, {}, 'a Unit Instance role with no seat confers nothing');
+  assert.deepEqual(Object.keys(s.get('u-unseated')!.orgs), [], 'a Unit Instance role with no seat confers nothing');
   assert.deepEqual(s.get('u-staff')!.vantageAccess.map((g) => g.grantId), ['g1'], 'only live Vantage access');
   assert.deepEqual(s.get('u-gone')!.unitIds, [], 'a suspended Unit Instance’s units confer nothing');
   assert.deepEqual(s.get('u-archived')!.unitIds, [], 'an archived unit confers nothing');

@@ -175,8 +175,9 @@ export function listRecords(ctx: AppContext, user: SessionUser, table: RecordTab
   const period = recordPeriodClause(table, 't', opts.from, opts.to);
   if (period.params.length) { where.push(period.sql); params.push(...period.params); }
   const cap = ctx.config.limits.maxRecordsPerUser;
-  const limit = Math.min(Math.max(Number(opts.limit) || cap, 1), cap);
-  const offset = Math.max(Number(opts.offset) || 0, 0);
+  // Whole and in bounds whatever was asked for: the database takes no fraction of a row.
+  const limit = Math.trunc(Math.min(Math.max(Number(opts.limit) || cap, 1), cap));
+  const offset = Math.trunc(Math.min(Math.max(Number(opts.offset) || 0, 0), Number.MAX_SAFE_INTEGER));
   const paged = Boolean(Number(opts.limit) || Number(opts.offset));
   // A page is a page of the table's order. A whole list longer than its cap keeps the reader's own first, and is still
   // given in the table's order; how many there were is told (X-Vantage-Rows), so nothing is cut without a word.
@@ -490,7 +491,7 @@ export function createRecord<T extends RecordTable>(ctx: AppContext, user: Sessi
 
   // Duty is stood for a unit: it is shared with it, never a private note (ADR-0023).
   const visibility = table === 'duties' ? 'unit' : (data.visibility as string) || 'private';
-  const unitId = (data.unit_id as string | null | undefined) ?? scope.homeUnitId ?? null;
+  const unitId = (data.unit_id as string | null | undefined) || scope.homeUnitId || null;
   if (unitId && !ctx.db.prepare('SELECT 1 FROM units WHERE id = ? AND active = 1').get(unitId)) throw badRequest('No such unit.', { fieldErrors: { unit_id: 'No such unit.' } });
   if (table === 'duties' && !unitId) throw badRequest('Choose the unit this duty was stood for.', { fieldErrors: { unit_id: 'Required.' } });
   if (visibility === 'unit' && !unitId) throw badRequest('Choose a unit before sharing this record.', { fieldErrors: { unit_id: 'Required to share.' } });

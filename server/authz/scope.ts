@@ -177,13 +177,16 @@ function orgUnitsOnce(ctx: AppContext) {
 const unitOrgOf = (ctx: AppContext) => (ids: string[]) =>
   ctx.db.prepare('SELECT id, org_id FROM units WHERE id IN (SELECT value FROM json_each(?))').all(JSON.stringify(ids)) as Array<{ id: string; org_id: string | null }>;
 
+/** A list by id that is read with whatever id a request names, so it answers to nothing of its own, like "constructor". */
+const byId = <T>() => Object.create(null) as Record<string, T>;
+
 /** What a person may do where, worked out from their rows alone. scopeFor and scopesFor both build every scope here. */
 function buildScope(ctx: AppContext, { memberships, roles, owned, orgRows, access }: ScopeRows, tree: ReturnType<typeof unitTree>, lookups: ScopeLookups): Scope {
   const { orgUnits } = lookups;
-  const permissions: Record<string, number> = {};
-  const positions: Record<string, number> = {};
-  const authority: Record<string, number> = {};
-  const sources: Record<string, Source[]> = {};
+  const permissions = byId<number>();
+  const positions = byId<number>();
+  const authority = byId<number>();
+  const sources = byId<Source[]>();
   const source = (unitId: string, s: Source) => { (sources[unitId] ||= []).push(s); };
   for (const g of roles) {
     // What a role must name (approving one's own duty) counts only from a role someone else granted this person: see
@@ -216,7 +219,7 @@ function buildScope(ctx: AppContext, { memberships, roles, owned, orgRows, acces
 
   // Unit Managers run the structure of every unit in their Unit Instance: members, roles and units, never records. What
   // each Unit Instance permission confers is mapped one to one (ORG_STRUCTURE_GRANTS), whatever the role is called.
-  const orgs: Record<string, OrgAuthority> = {};
+  const orgs = byId<OrgAuthority>();
   for (const r of orgRows) {
     if (!ORG_ROLE_KEYS.includes(r.role as OrgRole)) continue;
     const o = (orgs[r.org_id] ||= { orgId: r.org_id, roles: [], permissions: [], expiresAt: null });
@@ -250,7 +253,7 @@ function buildScope(ctx: AppContext, { memberships, roles, owned, orgRows, acces
   for (const m of memberships) { viewable.add(m.unit_id); for (const a of ancestorsOf(tree, m.unit_id)) viewable.add(a); }
 
   const inScope = [...new Set([...viewable, ...memberships.map((m) => m.unit_id)])];
-  const unitOrg: Record<string, string> = {};
+  const unitOrg = byId<string>();
   if (inScope.length) {
     for (const r of lookups.unitOrg(inScope)) {
       if (r.org_id) unitOrg[r.id] = r.org_id;
@@ -345,7 +348,7 @@ export const restsOnInstanceAuthority = (scope: Scope, unitId: string) =>
  */
 export function ownScope(scope: Scope): Scope {
   if (!scope.vantageAccess.length) return scope;
-  const permissions: Record<string, number> = {};
+  const permissions = byId<number>();
   for (const [unitId, list] of Object.entries(scope.sources)) {
     const bits = list.filter((s) => s.kind !== 'vantage').reduce((b, s) => b | s.bits, 0);
     if (bits) permissions[unitId] = bits;

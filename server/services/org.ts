@@ -1,7 +1,9 @@
+import { z } from 'zod';
 import type { AppContext, SessionUser } from '../context.ts';
 import { ROLE_TEMPLATE, PERMISSIONS, has, ALL_PERMISSIONS, NAMED_ONLY_BITS, RECORD_READING_BITS, ORG_ROLES, type OrgRole } from '../../shared/permissions.ts';
 import { assertSameInstance, can, chainBits, isUnitOwner, orgCan, orgOfUnit, positionIn, scopeFor, type Scope } from '../authz/scope.ts';
 import { badRequest, conflict, forbidden, notFound } from '../lib/errors.ts';
+import { parse } from '../lib/http.ts';
 import { now, slug } from '../lib/ids.ts';
 import { lastDayOf } from '../lib/zone.ts';
 import { audit } from './audit.ts';
@@ -202,7 +204,14 @@ export function parentIdIn(body: { parent_id?: unknown }): string | null | undef
   throw badRequest('Choose the parent unit from the list.', { fieldErrors: { parent_id: 'Not a unit.' } });
 }
 
+/** What a unit is called and where it is: text, no longer than its form takes, or nothing. */
+const unitWords = z.object({
+  name: z.string().nullish(), short_name: z.string().max(40).nullish(), code: z.string().max(120).nullish(),
+  echelon: z.string().max(40).nullish(), location: z.string().max(120).nullish(),
+});
+
 export function createUnit(ctx: AppContext, actor: SessionUser, scope: Scope, body: { name?: string; short_name?: string | null; code?: string | null; echelon?: string | null; location?: string | null; parent_id?: string | null }, ip?: string) {
+  parse(unitWords, body);
   const name = String(body.name || '').trim();
   if (!name || name.length > 120) throw badRequest('A unit needs a name under 120 characters.', { fieldErrors: { name: 'Required (limit 120 characters).' } });
   const parentId = parentIdIn(body) ?? null;
@@ -247,6 +256,7 @@ export function updateUnit(ctx: AppContext, actor: SessionUser, scope: Scope, un
   const unit = getUnit(ctx, unitId);
   if (!unit) throw notFound('No such unit.');
   if (!can(scope, PERMISSIONS.MANAGE_UNITS, unitId)) throw forbidden('You cannot edit that unit.');
+  parse(unitWords, body);
   const name = body.name === undefined ? unit.name : String(body.name || '').trim();
   if (!name || name.length > 120) throw badRequest('A unit needs a name under 120 characters.', { fieldErrors: { name: 'Required.' } });
   let parentId = unit.parent_id;

@@ -40,6 +40,7 @@ export function createDraft(
     if (!unitId) throw badRequest('Choose the unit to share this report with.');
     if (!can(scope, PERMISSIONS.VIEW_RECORDS, unitId)) throw forbidden('You cannot share a report with that unit.');
   }
+  if (unitId && !ctx.db.prepare('SELECT 1 FROM units WHERE id = ?').get(unitId)) throw badRequest('No such unit.', { fieldErrors: { unit_id: 'No such unit.' } });
   // A package's period follows the one range rule (ADR-0039), named at the field the request sent.
   checkNamedRange(input.period_start, input.period_end, PERIOD_FIELDS);
   const title = String(input.title || '').trim().slice(0, 200);

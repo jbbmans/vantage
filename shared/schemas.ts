@@ -61,6 +61,11 @@ const optFlag = z.union([z.boolean(), z.literal(0), z.literal(1), z.null()]).opt
 const timeframeFields = { end_date: optDate, start_time: optTime, end_time: optTime, ongoing: optFlag };
 const optEnum = <T extends readonly [string, ...string[]]>(values: T) =>
   z.enum(values).nullish().or(z.literal('')).transform((v) => (v === undefined ? undefined : v ? v : null));
+/**
+ * A choice its record always has. Sent empty it was not made: a new record starts with the usual one, and one that is
+ * here keeps its own.
+ */
+const choice = <T extends readonly [string, ...string[]]>(values: T) => z.enum(values).nullish().or(z.literal('')).transform((v) => v || undefined);
 
 /** A browser ignores control characters and whitespace when it reads a scheme, so the check does too. */
 const printable = (s: string) => Array.from(s).filter((c) => c.charCodeAt(0) > 0x20 && c.charCodeAt(0) !== 0x7f).join('');
@@ -93,7 +98,7 @@ export const activitySchema = z.object({
   organization: optText(200),
   system: optText(120),
   project_id: optText(64),
-  status: optEnum(ACTIVITY_STATUS),
+  status: choice(ACTIVITY_STATUS),
   notes: optText(8000),
   evidence_links: evidenceLinks,
   visibility: visibilityField,
@@ -106,8 +111,8 @@ export const activitySchema = z.object({
 export const projectSchema = z.object({
   name: text(200).trim().min(1, 'Required.'),
   description: optText(4000),
-  status: optEnum(WORK_STATUS),
-  priority: optEnum(PRIORITIES),
+  status: choice(WORK_STATUS),
+  priority: choice(PRIORITIES),
   progress: numberOr0(0, 100),
   start_date: optDate,
   target_date: optDate,
@@ -120,8 +125,8 @@ export const projectSchema = z.object({
 export const taskSchema = z.object({
   title: text(300).trim().min(1, 'Required.'),
   notes: optText(4000),
-  status: optEnum(WORK_STATUS),
-  priority: optEnum(PRIORITIES),
+  status: choice(WORK_STATUS),
+  priority: choice(PRIORITIES),
   due_date: optDate,
   project_id: optText(64),
   assignee_id: optText(64),
@@ -133,13 +138,13 @@ export const taskSchema = z.object({
 export const goalSchema = z.object({
   title: text(300).trim().min(1, 'Required.'),
   description: optText(4000),
-  type: optEnum(GOAL_TYPES),
+  type: choice(GOAL_TYPES),
   category: optText(80),
-  metric: optEnum(GOAL_METRICS),
+  metric: choice(GOAL_METRICS),
   current_value: numberOr0(-1_000_000_000, 1_000_000_000_000),
   target_value: optNumber(-1_000_000_000, 1_000_000_000_000),
   unit_label: optText(60),
-  status: optEnum(GOAL_STATUS),
+  status: choice(GOAL_STATUS),
   period_start: optDate,
   period_end: optDate,
   assignee_id: optText(64),
@@ -175,7 +180,7 @@ export const trainingSchema = z.object({
   type: optEnum(TRAINING_TYPES),
   hours: optNumber(0, 10_000),
   provider: optText(200),
-  status: optEnum(TRAINING_STATUS),
+  status: choice(TRAINING_STATUS),
   notes: optText(4000),
   course_code: courseCode,
   ceus: optNumber(0, CEUS_MAX),
@@ -210,8 +215,8 @@ export const awardSchema = z.object({
   /** The first day of the period the award recognizes; `date` is its last, or the award date (ADR-0018). */
   period_start: optDate,
   date: optDate,
-  type: optEnum(AWARD_TYPES),
-  status: optEnum(AWARD_STATUS),
+  type: choice(AWARD_TYPES),
+  status: choice(AWARD_STATUS),
   recommending_official: optText(200),
   approving_authority: optText(200),
   citation: optText(6000),
@@ -227,7 +232,7 @@ export const awardSchema = z.object({
 export const counselingSchema = z.object({
   summary: text(6000).trim().min(1, 'Required.'),
   date: optDate,
-  type: optEnum(COUNSELING_TYPES),
+  type: choice(COUNSELING_TYPES),
   user_id: optText(64),
   counselor_name: optText(160),
   strengths: optText(4000),

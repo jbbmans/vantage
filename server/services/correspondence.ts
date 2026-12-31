@@ -18,8 +18,12 @@ import type {
 
 export const THREAD_STATES = ['draft', 'sent', 'awaiting_reply', 'response_received', 'ksd_received', 'resolved'] as const satisfies readonly ThreadState[];
 
-export function assertPlacement(scope: Scope, unitId: string | null, visibility: string) {
-  if (visibility === 'private') return;
+export function assertPlacement(ctx: AppContext, scope: Scope, unitId: string | null, visibility: string) {
+  if (visibility === 'private') {
+    // Its owner alone sees it, so it may be filed under any unit, but only under one there is.
+    if (unitId && !ctx.db.prepare('SELECT 1 FROM units WHERE id = ?').get(unitId)) throw badRequest('No such unit.', { fieldErrors: { unit_id: 'No such unit.' } });
+    return;
+  }
   if (!unitId) throw badRequest('Choose the unit this correspondence belongs to.');
   if (!isMember(scope, unitId)) throw forbidden('You are not a member of that unit.');
 }
@@ -74,7 +78,7 @@ export function saveContact(ctx: AppContext, user: SessionUser, scope: Scope, in
   if (!name) throw badRequest('Give the contact a name.');
   const visibility = input.visibility === 'private' ? 'private' : 'unit';
   const unitId = (input.unit_id as string | null) || null;
-  assertPlacement(scope, unitId, visibility);
+  assertPlacement(ctx, scope, unitId, visibility);
   const email = String(input.email || '').trim().toLowerCase().slice(0, CONTACT_LIMITS.email) || null;
   if (email && !email.includes('@')) throw badRequest('That does not look like an email address.');
   const at = now();
@@ -266,7 +270,7 @@ export function createThread(ctx: AppContext, user: SessionUser, scope: Scope, i
   if (!subject) throw badRequest('Give the thread a subject.');
   const visibility = input.visibility === 'private' ? 'private' : 'unit';
   const unitId = (input.unit_id as string | null) || null;
-  assertPlacement(scope, unitId, visibility);
+  assertPlacement(ctx, scope, unitId, visibility);
   const contactId = (input.contact_id as string | null) || null;
   if (contactId) {
     const contact = ctx.db.prepare('SELECT * FROM contacts WHERE id = ? AND deleted_at IS NULL').get(contactId) as (ContactAccessRow & Record<string, unknown>) | undefined;
@@ -455,7 +459,7 @@ export function assertEmlTarget(ctx: AppContext, user: SessionUser, scope: Scope
     if (!writable(scope, user, readableThread(ctx, user, scope, opts.threadId))) throw forbidden('That correspondence is not yours to add to.');
     return;
   }
-  assertPlacement(scope, opts.unitId || null, opts.visibility === 'private' ? 'private' : 'unit');
+  assertPlacement(ctx, scope, opts.unitId || null, opts.visibility === 'private' ? 'private' : 'unit');
 }
 
 export function importEml(
@@ -503,7 +507,7 @@ export function importEml(
     }
     if (!thread) {
       const visibility = opts.visibility === 'private' ? 'private' : 'unit';
-      assertPlacement(scope, opts.unitId || null, visibility);
+      assertPlacement(ctx, scope, opts.unitId || null, visibility);
       thread = createThread(ctx, user, scope, {
         subject: parsed.subject, unit_id: opts.unitId || null, visibility, contact_id: opts.contactId || null,
       });

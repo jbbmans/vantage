@@ -272,7 +272,7 @@ correspondenceRouter.post('/connectors/:id/sync', wrap(async (req, res) => {
   const visibility = req.body?.visibility === 'unit' ? 'unit' : 'private';
   const unitId = typeof req.body?.unit_id === 'string' && req.body.unit_id ? req.body.unit_id : null;
   // Synced threads land where any other thread would, so they are held to the same rule: only a unit you are in.
-  assertPlacement(scopeFor(req.ctx, req.user, req), unitId, visibility);
+  assertPlacement(req.ctx, scopeFor(req.ctx, req.user, req), unitId, visibility);
   const token = await accessTokenFor(req.ctx, connector);
   try {
     const result = await syncMailbox(req.ctx, req.user, connector.id, graphFetcher(connector, token, 20_000, graphHostFor(req.ctx, connector)), {
@@ -280,7 +280,7 @@ correspondenceRouter.post('/connectors/:id/sync', wrap(async (req, res) => {
       visibility,
       graphHost: graphHostFor(req.ctx, connector),
       // After each page from Microsoft, on the session and scope as they are then (ADR-0035).
-      stillAllowed: () => assertPlacement(freshAuthority(req.ctx, req.sessionId, req.user.id).scope, unitId, visibility),
+      stillAllowed: () => assertPlacement(req.ctx, freshAuthority(req.ctx, req.sessionId, req.user.id).scope, unitId, visibility),
       recorded: (r, finished) => {
         audit(req.ctx, { actor_id: req.user.id, action: 'sync_mailbox', entity: 'connectors', entity_id: connector.id, detail: `${r.stored} stored, ${r.skipped} already held${finished ? '' : '; stopped before the end'}`, ip: clientIp(req) });
       },

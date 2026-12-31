@@ -150,13 +150,17 @@ export function placeHold(ctx: AppContext, orgId: string | null, input: { scope:
   if (input.scope === 'record_type' && !input.record_type) throw badRequest('A record-type hold needs the record type it covers.');
   if (input.scope === 'record_type' && !(HOLDABLE_TYPES as readonly string[]).includes(String(input.record_type))) throw badRequest(`A hold cannot name ${input.record_type}: nothing by that name is kept here.`);
   const id = newId(); const at = now();
-  if (orgId && input.scope === 'user' && !ctx.db.prepare(`SELECT 1 FROM users u WHERE u.id = ? AND u.id ${HOLDABLE_IN}`).get(input.subject_id, orgId)) {
+  // Only a hold on a person names one, and only one on a record type names a type: the form may still hold the other.
+  const subject = input.scope === 'user' ? input.subject_id! : null;
+  const recordType = input.scope === 'record_type' ? input.record_type! : null;
+  if (subject && orgId && !ctx.db.prepare(`SELECT 1 FROM users u WHERE u.id = ? AND u.id ${HOLDABLE_IN}`).get(subject, orgId)) {
     throw badRequest('A hold can name only a person in this Unit Instance.');
   }
+  if (subject && !orgId && !ctx.db.prepare('SELECT 1 FROM users WHERE id = ?').get(subject)) throw badRequest('A hold can name only a person who has an account.');
   ctx.db.prepare(`INSERT INTO legal_holds (id, scope, subject_id, record_type, reason, placed_by, placed_at, org_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`)
-    .run(id, input.scope, input.subject_id ?? null, input.record_type ?? null, input.reason.trim().slice(0, 1000), actorId, at, orgId);
+    .run(id, input.scope, subject, recordType, input.reason.trim().slice(0, 1000), actorId, at, orgId);
   // A platform-wide hold (no organization) is enterprise administration; a Unit Instance's own, unit administration.
-  audit(ctx, { actor_id: actorId, action: 'legal_hold_placed', category: orgId ? undefined : 'enterprise', entity: 'legal_holds', entity_id: id, subject_id: input.subject_id ?? null, org_id: orgId, detail: `${input.scope}: ${input.reason.slice(0, 200)}` });
+  audit(ctx, { actor_id: actorId, action: 'legal_hold_placed', category: orgId ? undefined : 'enterprise', entity: 'legal_holds', entity_id: id, subject_id: subject, org_id: orgId, detail: `${input.scope}: ${input.reason.slice(0, 200)}` });
   return ctx.db.prepare('SELECT * FROM legal_holds WHERE id = ?').get(id) as LegalHold;
 }
 
