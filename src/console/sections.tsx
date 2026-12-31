@@ -156,7 +156,7 @@ export function People({ org }: { org: OrgSummary }) {
               <Table label="Unit Instance roles" minWidth={620} head={<><th scope="col">Person</th><th scope="col" className="w-36">Role</th><th scope="col" className="w-40">Until</th><th scope="col" className="w-40">Granted by</th><th scope="col" className="relative w-24"><span className="sr-only">Actions</span></th></>}>
                 {roles.data.holders.map((h) => (
                   <tr key={`${h.user_id}:${h.role}`}>
-                    <td><span className="block font-medium text-ink">{personName(h)}</span><span className="block text-xs text-ink-3">@{h.username}{h.member ? '' : ' · no longer a member, so it confers nothing'}</span></td>
+                    <td><span className="block font-medium text-ink">{personName(h)}</span>{(h.username || !h.member) && <span className="block text-xs text-ink-3">{[h.username && `@${h.username}`, !h.member && `${h.username ? 'n' : 'N'}o longer a member, so it confers nothing`].filter(Boolean).join(' · ')}</span>}</td>
                     <td><Badge tone={h.role === 'owner' ? 'accent' : 'neutral'}>{roles.data!.catalog.roles[h.role].label}</Badge></td>
                     <td className="text-xs text-ink-2">{h.expires_at ? <span className="inline-flex items-center gap-1"><CalendarClock className="h-3 w-3" />{new Date(h.expires_at).toLocaleDateString()}</span> : 'No end date'}</td>
                     <td className="text-xs text-ink-3">{h.granted_by_name || 'Vantage'} · {timeAgo(h.created_at)}</td>
