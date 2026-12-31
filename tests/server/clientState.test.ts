@@ -1,14 +1,19 @@
 import { test, mock } from 'node:test';
 import assert from 'node:assert/strict';
+import { z } from 'zod';
+import { parse } from '../../server/lib/http.ts';
+import { badRequest, type HttpError } from '../../server/lib/errors.ts';
 // Load the browser's plain transport module without pulling its DOM-only types into the server tsconfig.
 interface ClientModule {
   api: { post: (path: string, body: unknown) => Promise<unknown>; get: (path: string) => Promise<unknown> };
   listWorkItems: (params: Record<string, string>, options: { signal: AbortSignal }) => Promise<unknown>;
-  ApiError: new (...args: never[]) => Error & { status: number; code: string | null };
+  ApiError: new (message: string, status: number, extra?: Record<string, unknown>) => Error & { status: number; code: string | null };
+  errorText: (error: unknown) => string;
+  fieldText: (error: unknown, field?: string) => string;
   sessionExpiresAt: () => number | null;
   downloadFile: (url: string, fallbackName: string) => Promise<string>;
 }
-const { api, ApiError, downloadFile, listWorkItems, sessionExpiresAt } = await import(new URL('../../src/lib/api.ts', import.meta.url).href) as ClientModule;
+const { api, ApiError, downloadFile, errorText, fieldText, listWorkItems, sessionExpiresAt } = await import(new URL('../../src/lib/api.ts', import.meta.url).href) as ClientModule;
 const { markSignedOut } = await import(new URL('../../src/lib/api/client.ts', import.meta.url).href) as { markSignedOut: () => void };
 const { storedTheme } = await import(new URL('../../src/lib/theme.ts', import.meta.url).href) as { storedTheme: () => string };
 
@@ -56,6 +61,23 @@ test('what is sent again after no answer goes under the same name, and after an 
     await api.get('/records/tasks');
     assert.equal(names.at(-1), null);
   } finally { fetch.mock.restore(); }
+});
+
+test('a refusal said away from its field says what it is about, and beside it only what is wrong', () => {
+  const sent = (refuse: () => unknown) => {
+    try { refuse(); } catch (e) { const r = e as HttpError; return new ApiError(r.message, r.status, { code: r.code, ...r.extra }); }
+    throw new Error('nothing was refused');
+  };
+  // Worded by the server: its own sentence, unless the field's words say it and more.
+  const worded = sent(() => { throw badRequest('Say what the problem is.', { fieldErrors: { subject: 'Required.' } }); });
+  assert.deepEqual([errorText(worded), fieldText(worded, 'subject'), fieldText(worded), fieldText(worded, 'body')], ['Say what the problem is.', 'Required.', 'Required.', 'Say what the problem is.']);
+  assert.equal(errorText(sent(() => { throw badRequest('It could not be read.', { fieldErrors: { description: 'It could not be read. Type it as plain text.' } }); })), 'It could not be read. Type it as plain text.');
+  // Read from the form's own rules: each field by name, once, with no number and no code for it.
+  const rules = z.object({ follow_up_date: z.string(), unit_id: z.string(), homeUnit: z.string(), edipi: z.string(), rows: z.array(z.object({ due_date: z.string() })), duty_type_id: z.string().min(1, 'Choose the duty type.') });
+  const read = sent(() => parse(rules, { rows: [{}], duty_type_id: '' }));
+  assert.equal(errorText(read), 'Follow up date: Required. Unit: Required. Home unit: Required. EDIPI: Required. Rows due date: Required. Choose the duty type.');
+  assert.equal(errorText(sent(() => parse(z.object({}).refine(() => false, 'Say who or what the hold covers.'), {}))), 'Say who or what the hold covers.');
+  assert.equal(errorText(new ApiError('Not signed in.', 401)), 'Not signed in.');
 });
 
 test('a cancelled read is not reported as an offline failure eligible for retry or queuing', async () => {

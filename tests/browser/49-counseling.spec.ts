@@ -319,7 +319,7 @@ test('an amendment refused for a field takes the counselor to that field, and sa
   await expect(amend.getByRole('alert')).toHaveText('Too long.');
   await refuse({ stage: 'Not now.' });
   await amend.getByRole('button', { name: 'Amend' }).click();
-  await expect(amend.getByRole('alert')).toHaveText('Not now.');
+  await expect(amend.getByRole('alert')).toHaveText('That amendment was refused.');
   await lead.context.close();
 });
 

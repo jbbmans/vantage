@@ -375,7 +375,7 @@ export function Maintenance() {
     setEndError(null);
     await duringMove(async (here) => {
       try { await withSudo(() => api.platformRescheduleMaintenance(id, { endsAt: fromLocalInput(newEnd) ?? '' })); toast.success('Moved. Vantage opens again at the new end.'); if (here()) setMoving(false); refresh(); refreshHistory(); void qc.invalidateQueries({ queryKey: [NOTICES_KEY] }); }
-      catch (e) { if (here()) setEndError(api.errorText(e)); else toast.error(api.errorText(e)); }
+      catch (e) { if (here()) setEndError(api.fieldText(e, 'endsAt')); else toast.error(api.errorText(e)); }
     });
   };
   const w = data.window;

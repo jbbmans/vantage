@@ -90,7 +90,7 @@ function LimitItem({ row, approvals, editable, me, approvers, approvalHours, cha
       if (here()) setDraft((now) => (row.security || now === draft ? null : now));
       await changed();
       requestAnimationFrame(refocus);
-    } catch (e) { if (here()) setError(api.errorText(e)); else toast.error(api.errorText(e)); }
+    } catch (e) { if (here()) setError(api.fieldText(e, 'value')); else toast.error(api.errorText(e)); }
   });
   const submit = async (follow: boolean) => {
     const value = follow ? null : next;
@@ -106,7 +106,7 @@ function LimitItem({ row, approvals, editable, me, approvers, approvalHours, cha
     setDenyError(null);
     await during(async (here) => {
       try { await withSudo(() => api.platformAnswerLimit(denying.id, false, note.trim())); toast.success('Denied.'); if (here()) setDenying(null); await changed(); requestAnimationFrame(refocus); }
-      catch (e) { if (here()) setDenyError(api.errorText(e)); else toast.error(api.errorText(e)); }
+      catch (e) { if (here()) setDenyError(api.fieldText(e, 'note')); else toast.error(api.errorText(e)); }
     });
   };
   const apply = (a: Approval) => duringMine(() => answer(async () => {

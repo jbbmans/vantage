@@ -86,7 +86,7 @@ export function ScheduledWindows({ report, allowed, refresh }: { report: Mainten
         if (here()) setCancelling(null);
         // Its row is gone with its buttons: focus goes to the list it was in.
         window.setTimeout(() => { if (!document.activeElement || document.activeElement === document.body) list.current?.focus(); }, 300);
-      } catch (e) { if (here()) setCancelError(api.errorText(e)); else toast.error(api.errorText(e)); }
+      } catch (e) { if (here()) setCancelError(api.fieldText(e, 'note')); else toast.error(api.errorText(e)); }
     });
   };
   const reschedule = async (body: WindowBody) => {

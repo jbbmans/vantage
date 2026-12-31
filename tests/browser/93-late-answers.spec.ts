@@ -734,7 +734,7 @@ test('a Marine’s profile refused, or saved, late leaves alone the form opened 
   await mos.fill('3451');
   await expect(save, 'the first one’s wait is not this one’s').not.toHaveAttribute('aria-busy', 'true');
   answer();
-  await said(page, 'alert', 'Refused in the first.');
+  await said(page, 'alert', 'Check the first name.');
   await expect(form.getByRole('alert'), 'nor its refusal').toHaveCount(0);
   await expect(form.getByLabel('First name')).not.toHaveAttribute('aria-invalid', 'true');
   await expect(mos).toHaveValue('3451');

@@ -275,7 +275,7 @@ function SaveDialog({ open, onOpenChange, type, params, units, defaultUnit, onSa
       if (here()) onOpenChange(false);
       // Closed meanwhile and opened again, the box keeps what was entered since.
       setAsked((now) => (now === asked ? UNNAMED : now));
-    } catch (e) { if (here()) setError(api.errorText(e)); else toast.error(api.errorText(e)); }
+    } catch (e) { if (here()) setError(api.fieldText(e, 'name')); else toast.error(api.errorText(e)); }
   });
   return (
     <Dialog open={open} onOpenChange={onOpenChange} size="sm" title="Save these choices" description="The report, whom it is about and its filters, under a name. The records are read fresh each time it runs."

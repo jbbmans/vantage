@@ -260,7 +260,7 @@ export function InlineSetting({ label, hint, value, editable, onSave, onDraft, n
     // Typed in since, or cancelled and opened again, the field holds other words: they stay, and once it has been left a
     // refusal is said in a message.
     try { await (as === 'draft' && onDraft ? onDraft : onSave)(draft.trim()); if (here()) setDraft((now) => (now === draft ? null : now)); }
-    catch (e) { if (here()) setError(api.errorText(e)); else toast.error(api.errorText(e)); }
+    catch (e) { if (here()) setError(api.fieldText(e)); else toast.error(api.errorText(e)); }
   });
   return (
     <div className="py-3 first:pt-0 last:pb-0" data-setting={label}>

@@ -28,7 +28,7 @@ export function WithdrawDialog({ report, code, onClose, onDone }: { report: Snap
       onDone(report.id);
       await qc.invalidateQueries({ queryKey: errorKeys.all });
       onClose(report.id);
-    } catch (e) { if (here()) setError(api.errorText(e)); else toast.error(api.errorText(e)); }
+    } catch (e) { if (here()) setError(api.fieldText(e, 'reason')); else toast.error(api.errorText(e)); }
   });
   return (
     <Dialog open onOpenChange={(o) => { if (!o) onClose(report.id); }} size="sm" title={`Withdraw the report of ${day(report.as_of)}?`}

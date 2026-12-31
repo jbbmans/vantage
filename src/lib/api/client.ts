@@ -27,12 +27,36 @@ export class ApiError extends Error {
   }
 }
 
+/** A field's name in plain words: "follow_up_date" is "Follow up date", "unit_id" is "Unit". A row's number is left out. */
+function fieldName(key: string) {
+  const words = key.replace(/([a-z])([A-Z])/g, '$1 $2').toLowerCase().split(/[\s._]+/).filter((w) => w && !/^\d+$/.test(w));
+  if (words.length > 1 && /^ids?$/.test(words[words.length - 1])) words.pop();
+  const name = words.join(' ').replace(/\b(edipi|mos)\b/g, (w) => w.toUpperCase());
+  return name.charAt(0).toUpperCase() + name.slice(1);
+}
+
+/**
+ * Why something was refused, for a notice or a line of its own, where no field stands beside it to say what "Required."
+ * is about. That is the server's sentence, or the field's words where they are that sentence and more. Where the server
+ * only ran the fields together (inOneLine, server/lib/http.ts), each is named here unless its words name it already.
+ */
 export const errorText = (err: unknown): string => {
-  if (err instanceof ApiError) {
-    const fields = err.fieldErrors ? Object.values(err.fieldErrors).join(' ') : '';
-    return err.fieldErrors && Object.keys(err.fieldErrors).length ? fields : err.message;
+  if (!(err instanceof ApiError)) return err instanceof Error ? err.message : 'Request failed.';
+  const fields = Object.entries(err.fieldErrors ?? {});
+  if (fields.length && err.message === fields.map(([key, words]) => (key === '_' ? words : `${key}: ${words}`)).join(' ')) {
+    return fields.map(([key, words]) => {
+      const name = fieldName(key);
+      return !name || words.toLowerCase().includes(name.toLowerCase()) ? words : `${name}: ${words}`;
+    }).join(' ');
   }
-  return err instanceof Error ? err.message : 'Request failed.';
+  const said = fields.map(([, words]) => words).join(' ');
+  return said.startsWith(err.message) ? said : err.message;
+};
+
+/** The same, beside a field: only what is wrong with it. With `field`, a refusal about another one is said in full. */
+export const fieldText = (err: unknown, field?: string): string => {
+  const fields = (err instanceof ApiError && err.fieldErrors) || {};
+  return (field ? fields[field] : Object.values(fields).join(' ')) || errorText(err);
 };
 
 export const isOffline = (err: unknown) => err instanceof ApiError && err.status === 0;
