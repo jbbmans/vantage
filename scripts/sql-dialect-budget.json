@@ -6,7 +6,7 @@
     "julianday()": 0,
     "unixepoch()": 0,
     "json_extract()": 11,
-    "json_each()": 158,
+    "json_each()": 157,
     "json_group_array() / json_group_object()": 0,
     "json_object() / json_array() / json_valid() / json()": 8,
     "group_concat()": 3,

@@ -218,9 +218,10 @@ export function PersonPicker({ host, kind, search, label, hideLabel = false, hin
             onMouseDown={(e) => e.preventDefault()}
             onMouseMove={() => { if (active !== i) setActive(i); }}
             onClick={() => choose(p)}
-            className={cn('tap flex cursor-pointer items-baseline justify-between gap-3 rounded-lg px-3 py-2 text-sm', i === active ? 'bg-surface-2 text-ink' : 'text-ink-2')}>
-            <span className="min-w-0 truncate font-medium text-ink">{p.name}</span>
-            {p.detail ? <span className="shrink-0 text-xs text-ink-3">{p.detail}</span> : p.username && <span className="shrink-0 text-xs text-ink-3">@{p.username}</span>}
+            className={cn('tap flex cursor-pointer flex-wrap items-baseline justify-between gap-x-3 rounded-lg px-3 py-2 text-sm', i === active ? 'bg-surface-2 text-ink' : 'text-ink-2')}>
+            {/* What stands beside the name goes under it when both do not fit, and is cut short before the name is. */}
+            <span className="min-w-0 max-w-full truncate font-medium text-ink">{p.name}</span>
+            {p.detail ? <span className="min-w-0 max-w-full truncate text-xs text-ink-3">{p.detail}</span> : p.username && <span className="min-w-0 max-w-full truncate text-xs text-ink-3">@{p.username}</span>}
           </li>
         ))}
       </ul>

@@ -734,8 +734,31 @@ test('two Marines of one name and rank are told apart in the supervisor search b
   // Both read "Sgt Alex Twinning" and nothing more, so whichever was chosen was a guess.
   const rows = found.body.results.map((p: any) => [p.id, p.rank_abbr, p.first_name, p.last_name, p.unit]);
   assert.deepEqual(rows.sort(), [[one.id, 'Sgt', 'Alex', 'Twinning', 'BUD'], [two.id, 'Sgt', 'Alex', 'Twinning', 'DSB']].sort());
-  // Someone in two of the units the reader manages is named by their own (primary) unit.
+  // Someone in two sections side by side is named by their own (primary) one, whichever comes first by name: twin two's
+  // own section is Disbursing, and Budget, which they are added to, sorts before it.
   await enroll(app, op.token, dsb, one.id);
+  await enroll(app, op.token, bud, two.id);
   const again = await get(op.token, '/api/org/units/G8/supervisor-candidates?q=twinn');
-  assert.equal(again.body.results.find((p: any) => p.id === one.id).unit, 'BUD');
+  const unitOf = (body: any, id: string) => body.results.find((p: any) => p.id === id).unit;
+  assert.deepEqual([unitOf(again.body, one.id), unitOf(again.body, two.id)], ['BUD', 'DSB']);
+});
+
+test('two Marines of one name who joined the command first and a section later are told apart by their section, as the roster names them', async () => {
+  const [bud, dsb] = ['BUD', 'DSB'].map((s) => db().prepare('SELECT id FROM units WHERE short_name = ?').pluck().get(s) as string);
+  const one = await app.register('pairone', { first_name: 'Jo', last_name: 'Pairing', rank_id: 'Sgt' });
+  const two = await app.register('pairtwo', { first_name: 'Jo', last_name: 'Pairing', rank_id: 'Sgt' });
+  // G8 is each one's first and so primary unit; the sections came later.
+  for (const p of [one, two]) await enroll(app, op.token, 'G8', p.id);
+  await enroll(app, op.token, bud, one.id);
+  await enroll(app, op.token, dsb, two.id);
+  assert.deepEqual([member(one.id, 'G8')!.is_primary, member(one.id, bud)!.is_primary, member(two.id, 'G8')!.is_primary, member(two.id, dsb)!.is_primary], [1, 0, 1, 0]);
+  const found = await get(op.token, '/api/org/units/G8/supervisor-candidates?q=pairi');
+  assert.equal(found.status, 200, JSON.stringify(found.body));
+  const rows = found.body.results.map((p: any) => [p.id, p.unit]);
+  assert.deepEqual(rows.sort(), [[one.id, 'BUD'], [two.id, 'DSB']].sort(), 'each by the deepest unit they are in, not the command both joined first');
+  // The roster names them the same way.
+  const roster = await get(op.token, '/api/org/units/G8/personnel');
+  assert.equal(roster.status, 200, JSON.stringify(roster.body));
+  const team = (id: string) => roster.body.rows.find((r: any) => r.id === id).team_label;
+  assert.deepEqual([team(one.id), team(two.id)], ['BUD', 'DSB']);
 });

@@ -453,17 +453,22 @@ export function supervisorCandidates(ctx: AppContext, scope: Scope, unitId: stri
   if (!orgId || typed.length < 2) return { results: [], more: false };
   const named = holdsName(`${namesOf('u')} || ' ' || coalesce(${chosenUsername('u')}, '')`, typed, { begins: true });
   const units = scope.viewableUnitIds.filter((u) => scope.unitOrg[u] === orgId);
-  // Each with the unit the reader sees them in, their own (primary) one first: two of one name and rank are told apart by it.
-  const seen = JSON.stringify(units);
-  const rows = ctx.db.prepare(`SELECT DISTINCT u.id, u.first_name, u.last_name, r.abbr AS rank_abbr, r.sort,
-        (SELECT COALESCE(NULLIF(un.short_name, ''), un.name) FROM unit_members m JOIN units un ON un.id = m.unit_id
-          WHERE m.user_id = u.id AND m.unit_id IN (SELECT value FROM json_each(?)) ORDER BY m.is_primary DESC, un.name LIMIT 1) AS unit
+  const found = ctx.db.prepare(`SELECT DISTINCT u.id, u.first_name, u.last_name, r.abbr AS rank_abbr, r.sort
        FROM users u LEFT JOIN ranks r ON r.id = u.rank_id
       JOIN unit_members um ON um.user_id = u.id
      WHERE u.active = 1 AND um.unit_id IN (SELECT value FROM json_each(?)) AND u.id IS NOT ?
        AND ${named.sql}
-     ORDER BY r.sort DESC, u.last_name, u.first_name, u.id LIMIT ?`).all(seen, seen, exceptId, ...named.params, SUPERVISOR_CHOICES + 1)
-    .map((row) => { const { sort: _sort, ...ref } = row as SupervisorCandidates['results'][number] & { sort: number | null }; return ref; });
+     ORDER BY r.sort DESC, u.last_name, u.first_name, u.id LIMIT ?`).all(JSON.stringify(units), exceptId, ...named.params, SUPERVISOR_CHOICES + 1) as Array<PersonnelPersonRef & { sort: number | null }>;
+  // Each with the unit the roster names them by: the deepest one the reader sees them in, and of two side by side their
+  // own (primary) one, then the first by name. Two of one name and rank are told apart by it, whichever unit they joined first.
+  const inView = new Set(units);
+  const tree = unitTree(ctx);
+  const seenIn = groupBy(membershipsOf(ctx, found.map((p) => p.id)).filter((m) => inView.has(m.unit_id)), (m) => m.user_id);
+  const rows = found.map(({ sort: _sort, ...ref }) => {
+    const mine = [...(seenIn.get(ref.id) ?? [])].sort((a, b) => b.is_primary - a.is_primary || a.unit_name.localeCompare(b.unit_name));
+    const own = deepest(mine, tree);
+    return { ...ref, unit: own ? own.unit_short || own.unit_name : null };
+  });
   return { results: rows.slice(0, SUPERVISOR_CHOICES), more: rows.length > SUPERVISOR_CHOICES };
 }
 

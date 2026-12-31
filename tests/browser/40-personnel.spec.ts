@@ -544,6 +544,36 @@ test('a name typed for a supervisor is not saved as a draft either, and is not r
   await expect.poll(supervisorNow).toBeNull();
 });
 
+test('on a narrow phone the supervisor search shows a Marine’s name whole beside a long unit name', async ({ page, browser }) => {
+  test.setTimeout(90_000);
+  await loginAs(page, OPERATOR.username);
+  // A section with a long name and no short name: the search names a Marine by the deepest unit they are in.
+  const unitName = `Financial Management Resource Office Disbursing Detachment ${unique('')}`;
+  const made = await page.request.post('/api/org/units', { headers: H, data: { name: unitName, echelon: 'section', parent_id: 'G8' } });
+  expect(made.ok(), await made.text()).toBeTruthy();
+  const section = await made.json() as { id: string };
+  const last = `Nye${unique('')}`;
+  const offered = await marineInG8(page, browser, last);
+  const added = await page.request.post(`/api/org/units/${section.id}/members`, { headers: H, data: { user_id: offered.id, role_id: null } });
+  expect(added.ok(), await added.text()).toBeTruthy();
+  const marine = await marineInG8(page, browser, `Orr${unique('')}`);
+
+  await page.setViewportSize({ width: 320, height: 720 });
+  await page.goto(`/team/${marine.id}`);
+  await page.getByRole('button', { name: /’s assignment in G8$/ }).click();
+  const dialog = page.getByRole('dialog', { name: /billet and assignment/ });
+  await dialog.getByRole('combobox', { name: 'Supervisor' }).fill(last);
+  const option = dialog.getByRole('option', { name: new RegExp(last) });
+  await expect(option).toBeVisible();
+  await expect(option).toContainText('Financial Management Resource Office');
+  const name = option.locator('span').first();
+  await expect(name).toHaveText(`LCpl Sam ${last}`);
+  const [shown, whole] = await name.evaluate((el) => [el.clientWidth, el.scrollWidth]);
+  expect(shown, 'the name is not cut short by the unit beside it').toBeGreaterThanOrEqual(whole);
+  expect(whole).toBeGreaterThan(60);
+  await noSidewaysScroll(page, 'the supervisor search with a long unit name');
+});
+
 test('a name the enroll search offers again from what it already found, after the roster was left and opened, is the one enrolled', async ({ page, browser }) => {
   test.setTimeout(90_000);
   await loginAs(page, OPERATOR.username);
