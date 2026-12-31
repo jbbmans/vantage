@@ -5,7 +5,7 @@ import { spawn } from 'node:child_process';
 import { mkdtempSync, readdirSync, writeFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { metaGet } from '../../server/db/index.ts';
+import { auditAppendOnlyTriggers, dropAuditAppendOnlyTriggers, metaGet } from '../../server/db/index.ts';
 import { LEASE_KEY } from '../../server/db/writerLease.ts';
 import { verifyAuditChain } from '../../server/services/audit.ts';
 import { startApp, runningImport, steadyLease, PASSWORD } from './helpers.ts';
@@ -112,4 +112,27 @@ test('starting over beside a running server keeps a copy of the work as it was, 
     await app.close();
     rmSync(dir, { recursive: true, force: true });
   }
+});
+
+test('starting over from a database whose audit trail was altered says how to look into the copy, not at the new one', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'vantage-start-over-'));
+  const db = join(dir, 'vantage.db');
+  try {
+    const app = await startApp({ VANTAGE_DB: db });
+    try {
+      await app.setupOperator();
+      app.ctx.db.transaction(() => {
+        dropAuditAppendOnlyTriggers(app.ctx.db);
+        app.ctx.db.prepare("UPDATE audit_log SET detail = 'rewritten' WHERE seq = 1").run();
+        auditAppendOnlyTriggers(app.ctx.db);
+      })();
+    } finally { await app.close(); }
+    const done = await run(dir, db, ['ERASE-EVERYTHING', '--unit', 'Test Command', '--short', 'TESTCMD'], { VANTAGE_START_OVER: '1', VANTAGE_ADMIN_PASSWORD: ADMIN_PASSWORD });
+    assert.equal(done.status, 0, done.stderr);
+    const kept = readdirSync(dir).find((f) => /^vantage-before-start-over-.*\.db$/.test(f))!;
+    assert.match(done.stderr, /does not verify/);
+    // The console shows the trail of the database in service, which is the new one from here on.
+    assert.ok(done.stderr.includes(`node scripts/backup.ts --verify ${join(dir, kept)}`), done.stderr);
+    assert.doesNotMatch(done.stderr, /Audit chain/);
+  } finally { rmSync(dir, { recursive: true, force: true }); }
 });
