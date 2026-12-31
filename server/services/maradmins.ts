@@ -146,7 +146,7 @@ function markCancelled(ctx: AppContext, cancels: Array<{ target: string; by: str
  * The edition of the reading rules (shared/maradminText.ts) that what is kept of a message was read with. Raise it when a
  * rule changes what a text reads as: the next read of the feed then reads every kept message again, once.
  */
-export const READING_EDITION = '2';
+export const READING_EDITION = '3';
 
 /**
  * Reads every kept message again, from the text Vantage holds (its title where it holds no text), when what is kept was

@@ -83,12 +83,18 @@ const BREAK = /(?<=[.;])\s+(?=[A-Z0-9(])|\s(?=\d{1,2}\.[a-z]?\.?\s)/g;
 const DAY_AND_MONTH_BEFORE = new RegExp(`\\b\\d{1,2}\\s+${MONTH}\\.?,?$`, 'i');
 const SHORT_MONTH_BEFORE = new RegExp(`\\b(?:${SHORT_MONTH}|SEPT)\\.$`, 'i');
 const INITIALS_BEFORE = /(?:\b[A-Za-z]\.){2,}$/;
+// A time of day ("8 a.m.") often ends a sentence. It does not where its zone, its day, or a word that ties one on follows; a
+// tying word counts in capitals only, since "On" or "To" with one capital begins a sentence of its own.
+const TIME_BEFORE = /\b[ap]\.m\.$/i;
+const ZONE_AFTER = /^(?:[ECMP][SD]T\b|E\.S\.T\.|HST\b|AK[SD]T\b|UTC\b|GMT\b|Z(?:ULU)?\b|LOCAL\b|EASTERN\b|CENTRAL\b|MOUNTAIN\b|PACIFIC\b|U\.S\.|\(|\d)/i;
+const TIE_AFTER = /^(?:ON|AT|OF|TO|UNTIL|THROUGH|AND|OR)\b/;
 
 /**
  * The message split into sentences, so a day is read with the words around it and no others. A full stop inside a day is
  * no sentence end: the year that ends a sentence ("NLT 15 Feb 27. Late requests ..."), a shortened month ("6 Jun. 2027",
- * "Dec. 1, 2026"), nor are letters written with full stops ("11:59 p.m. EST on", "U.S. Eastern Time"). A number after a
- * day and month is that day's year unless it is the next paragraph's own number.
+ * "Dec. 1, 2026"), nor are letters written with full stops ("11:59 p.m. EST on", "U.S. Eastern Time"), except a time
+ * of day that nothing ties to what follows ("at 8 a.m. Submit packages ..."). A number after a day and month is that
+ * day's year unless it is the next paragraph's own number.
  */
 function sentences(text: string): string[] {
   const paragraphs = new Set<number>();
@@ -107,7 +113,8 @@ function sentences(text: string): string[] {
     const rest = text.slice(after, after + 40);
     const year = DAY_AND_MONTH_BEFORE.test(before) && /^(?:\d{4}|\d{2})\b/.test(rest) && !paragraphs.has(after);
     const monthDay = SHORT_MONTH_BEFORE.test(before) && /^\d{1,2},?\s+\d{4}\b/.test(rest);
-    const initials = INITIALS_BEFORE.test(before) && !paragraphs.has(after);
+    const timeEnds = TIME_BEFORE.test(before) && !ZONE_AFTER.test(rest) && !TIE_AFTER.test(rest);
+    const initials = INITIALS_BEFORE.test(before) && !paragraphs.has(after) && !timeEnds;
     if (year || monthDay || initials) continue;
     out.push(text.slice(from, at));
     from = after;
@@ -123,7 +130,7 @@ const every = (cue: RegExp) => new RegExp(cue.source, 'gi');
  * The kind the words before a day set, and where the first word of that kind stands. The word nearest the day governs,
  * except that an end outranks an effective date ("is cancelled effective 1 October 2026").
  */
-function cueBefore(words: string): { kind: MaradminDateKind; at: number } | null {
+function cueBefore(words: string): { kind: MaradminDateKind; at: number; end: number } | null {
   const all: Array<{ kind: MaradminDateKind; at: number; end: number }> = [];
   for (const [kind, cue] of CUES) for (const m of words.matchAll(every(cue))) all.push({ kind, at: m.index ?? 0, end: (m.index ?? 0) + m[0].length });
   const by = BY_THE_DAY.exec(words);
@@ -131,8 +138,20 @@ function cueBefore(words: string): { kind: MaradminDateKind; at: number } | null
   if (!all.length) return null;
   const nearest = all.reduce((a, b) => (b.end > a.end ? b : a));
   const kind = nearest.kind === 'effective' && all.some((c) => c.kind === 'ends') ? 'ends' : nearest.kind;
-  return { kind, at: Math.min(...all.filter((c) => c.kind === kind).map((c) => c.at)) };
+  return { kind, at: Math.min(...all.filter((c) => c.kind === kind).map((c) => c.at)), end: nearest.end };
 }
+
+// What may stand between a word and the day it governs without parting them: a time and its zone ("NLT 2359 EST on"),
+// and small words. What the word is said of may stand there too ("the deadline for submission is"), within one part of
+// the sentence.
+const TIME_WORDS = /\b\d{4}Z?\b|\b\d{1,2}:\d{2}\b|\b[ap]\.?m\.?(?=[\s,]|$)|\b(?:[ECMP][SD]T|E\.S\.T\.|HST|AK[SD]T|UTC|GMT|ZULU|LOCAL|EASTERN|CENTRAL|MOUNTAIN|PACIFIC|STANDARD|DAYLIGHT|TIME|HOURS?|HRS|U\.S\.)(?=[\s,.]|$)/gi;
+const TIES = /^[\s,.:(-]*(?:(?:on|of|is|are|the|at|by|a|this|until)\b[\s,:-]*){0,3}$/i;
+const SAID_OF = /\b(?:is|are|was|will be|shall be|of)\s*:?\s*$/i;
+const NEW_PART = /[,;:]|\b(?:and|but|or)\b/i;
+const bound = (between: string) => {
+  const rest = between.replace(TIME_WORDS, ' ');
+  return TIES.test(rest) || (SAID_OF.test(rest) && !NEW_PART.test(rest));
+};
 
 /** The first such word after a day, within its own clause. */
 function cueAfter(words: string): MaradminDateKind | null {
@@ -159,7 +178,9 @@ const kindNamed = (words: string): MaradminDateKind => (/effective/i.test(words)
  * ("is the deadline"); failing those, the words between the day before it and itself; failing those, the day before it
  * where a comma or a joining word joins the two; failing that, the first such word after it that the next day does not
  * take. So "the board convenes on 12 January; packages are due NLT 1 December" sets one deadline, and the days that
- * say who is eligible set nothing.
+ * say who is eligible set nothing. A word the next day takes is this day's as well where it does not stand with that
+ * day and no new part of the sentence begins before it: "received after 15 January will not meet the deadline for the
+ * board convening 1 February" cannot be told apart from its mirror image, so both days are read and the sooner is listed first.
  */
 function kindsOf(sentence: string, found: DayAt[]): Array<MaradminDateKind | null> {
   const named = found.map((f, i) => NAMED_AFTER.exec(sentence.slice(f.end, found[i + 1]?.at ?? sentence.length)));
@@ -181,7 +202,8 @@ function kindsOf(sentence: string, found: DayAt[]): Array<MaradminDateKind | nul
       return;
     }
     const next = before[i + 1];
-    const upTo = next ? found[i].end + next.at : found[i + 1]?.at ?? sentence.length;
+    const shared = next && !bound(lead[i + 1].slice(next.end)) && !NEW_PART.test(lead[i + 1].slice(0, next.at));
+    const upTo = next && !shared ? found[i].end + next.at : found[i + 1]?.at ?? sentence.length;
     governed.push(cueAfter(sentence.slice(f.end, upTo)));
   });
   // A window ("submitted between 1 Nov and 15 Nov") closes on its last day: the day it opens is no deadline.
@@ -308,6 +330,10 @@ const JOIN = String.raw`\s*(?:,\s*(?:(?:AND\b|&)\s*)?|(?:\bAND\b|&)\s*)`;
 const ONE_NUMBER = String.raw`(?:NO\.?\s*)?\d{3}[/-]\d{2}(?![/-]?\d|[A-Z])`;
 const NUMBER_LIST = `(${ONE_NUMBER}(?:${JOIN}(?:MARADMINS?\\s+)?${ONE_NUMBER})*)`;
 const numbersOf = (list: string) => [...list.matchAll(/(\d{3})[/-](\d{2})/g)].map((m) => `${m[1]}/${m[2]}`);
+// Each message of a list: whether "and" joins it to the one before, and whether it carries its own "MARADMIN".
+interface Member { number: string; and: boolean; own: boolean }
+const MEMBER = new RegExp(`(?:^|(${JOIN}))(MARADMINS?\\s+)?${ONE_NUMBER}`, 'gi');
+const membersOf = (list: string): Member[] => [...list.matchAll(MEMBER)].map((m, i) => ({ number: numbersOf(m[0])[0], and: /AND\b|&/i.test(m[1] ?? ''), own: !i || Boolean(m[2]) }));
 
 /** MARADMIN numbers a passage names, as 123/25: the one after the word, and those listed with it. */
 export const maradminsIn = (text: string) => [...new Set([...text.matchAll(new RegExp(`\\bMARADMINS?\\s+${NUMBER_LIST}`, 'gi'))].flatMap((m) => numbersOf(m[1])))];
@@ -363,24 +389,41 @@ const NEW_CLAUSE = /^\s+(?:REMAINS?|IS|ARE|WILL|SHALL|STAYS?|CONTINUES?|WAS|WERE
 // Before a list, a word that cites: "Per MARADMIN 200/26, MARADMIN 128/25 is hereby cancelled".
 const CITED = /\b(?:PER|IAW|WITH|SEE|TO|BY|IN|UNDER|FROM)\s+$/i;
 const NEXT_NAMED = /,\s*MARADMINS?\s+/i;
+// Where a list is seen to end: at a stop or a comma, or at words that say when or how the cancelling is done.
+const LIST_ENDS = /^\s*(?:$|[.;:)\]]|\/\/|,|\(|(?:EFFECTIVE|AS OF|DATED|IN (?:ITS|THEIR) ENTIRETY|IN (?:WHOLE|FULL)|IMMEDIATELY|UPON|ON|AND|OR|WHICH|BOTH|WITH|FOR|PER|DUE)\b)/i;
+
+/**
+ * The messages "is cancelled" or "are cancelled" is said of. A message that carries its own word begins a subject of
+ * its own, and "is" has one subject: "amplifies MARADMIN 200/26, and MARADMIN 128/25 is hereby cancelled" cancels the
+ * second only. A list has "and" before its last member only, so with "are" a second "and" earlier is where the subject
+ * begins: "amplifies MARADMIN 200/26, and MARADMINs 128/25 and 129/25 are hereby cancelled".
+ */
+function subjectOf(members: Member[], singular: boolean): Member[] {
+  if (singular) return members.slice(members.map((x) => x.own).lastIndexOf(true));
+  const ands = members.flatMap((x, i) => (x.and ? [i] : []));
+  return ands.length > 1 ? members.slice(ands[ands.length - 2]) : members;
+}
 
 /**
  * The MARADMINs a message's text says it cancels. Only a plain statement counts, since a message marked cancelled may
  * be set aside by its reader: "cancels (supersedes, rescinds) MARADMIN 128/25", every message of a list ("MARADMINs
  * 128/25, 129/25, and 130/25"), "MARADMIN 128/25 is hereby cancelled", or "cancels reference (a)" where that reference
  * is one MARADMIN. A MARADMIN merely mentioned in the same sentence is not one it cancels: not the one a new clause
- * begins with, and not the one a sentence cites before it names what is cancelled.
+ * begins with, and not the one a sentence cites or acts on before it names what is cancelled. Where the text does not
+ * show which is meant, the message is left unmarked.
  */
 function cancelledIn(remarks: string, refs: MaradminReading['refs']): string[] {
   const found: string[] = [];
   for (const m of remarks.matchAll(new RegExp(`\\b(?:CANCELS|SUPERSEDES|RESCINDS)\\s+(?:AND\\s+(?:CANCELS|SUPERSEDES|REPLACES)\\s+)?MARADMINS?\\s+${NUMBER_LIST}`, 'gi'))) {
-    const numbers = numbersOf(m[1]);
-    const subjectOfNext = numbers.length > 1 && NEW_CLAUSE.test(remarks.slice((m.index ?? 0) + m[0].length));
-    found.push(...(subjectOfNext ? numbers.slice(0, -1) : numbers));
+    const members = membersOf(m[1]);
+    const after = remarks.slice((m.index ?? 0) + m[0].length);
+    // The last message begins what follows where a verb follows it, or, carrying its own word, where the list is not seen to end.
+    const subjectOfNext = members.length > 1 && (NEW_CLAUSE.test(after) || (members[members.length - 1].own && !LIST_ENDS.test(after)));
+    found.push(...(subjectOfNext ? members.slice(0, -1) : members).map((x) => x.number));
   }
-  for (const m of remarks.matchAll(new RegExp(`\\bMARADMINS?\\s+${NUMBER_LIST}\\s*(?:IS|ARE)\\s+(?:HEREBY\\s+)?(?:CANCELL?ED|SUPERSEDED|RESCINDED)\\b`, 'gi'))) {
+  for (const m of remarks.matchAll(new RegExp(`\\bMARADMINS?\\s+${NUMBER_LIST}\\s*(IS|ARE)\\s+(?:HEREBY\\s+)?(?:CANCELL?ED|SUPERSEDED|RESCINDED)\\b`, 'gi'))) {
     const cited = CITED.test(remarks.slice(Math.max(0, (m.index ?? 0) - 12), m.index)) ? NEXT_NAMED.exec(m[1]) : null;
-    found.push(...numbersOf(cited ? m[1].slice(cited.index) : m[1]));
+    found.push(...subjectOf(membersOf(cited ? m[1].slice(cited.index) : m[1]), /^is$/i.test(m[2])).map((x) => x.number));
   }
   // "cancels reference (a)", "references (a) and (b)", "REFS A AND B": each letter written as the first is, so a word after "and" is none.
   const letters = new RegExp(String.raw`\b(?:CANCELS|SUPERSEDES|RESCINDS)\s+REF(?:ERENCE)?S?\s+(?:(\([A-Z]\)(?:${JOIN}\([A-Z]\))*)|([A-Z](?![A-Z])(?:${JOIN}[A-Z](?=\s*(?:[.,;]|AND\b|&|$)))*))`, 'gi');

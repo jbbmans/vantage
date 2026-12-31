@@ -245,3 +245,40 @@ test('a long message is read in one pass, whatever it repeats', () => {
   assert.deepEqual(read[3].dates.map((d) => d.date), ['2027-02-15']);
   assert.ok(took < 5000, `six messages of 60,000 characters took ${Math.round(took)} ms`);
 });
+
+test('a message named in the same sentence as the cancelled one is not cancelled with it, whichever comes first', () => {
+  const read = (remarks: string) => readMaradmin('X', `MSGID/GENADMIN/CMC// SUBJ/X// GENTEXT/REMARKS/${remarks}`).cancels;
+  // "is" has one subject: the message that carries its own word last.
+  assert.deepEqual(read('1. This MARADMIN amplifies MARADMIN 200/26, and MARADMIN 128/25 is hereby cancelled.'), ['128/25']);
+  assert.deepEqual(read('1. This MARADMIN amplifies MARADMIN 200/26 and MARADMIN 128/25 is hereby cancelled.'), ['128/25']);
+  // A list has "and" before its last member only: a second "and" earlier is where the subject begins.
+  assert.deepEqual(read('1. This MARADMIN amplifies MARADMIN 200/26, and MARADMINs 128/25 and 129/25 are hereby cancelled.'), ['128/25', '129/25']);
+  assert.deepEqual(read('1. This MARADMIN amplifies MARADMIN 200/26, and MARADMIN 128/25 and MARADMIN 129/25 are hereby cancelled.'), ['128/25', '129/25']);
+  // After "cancels", a message that carries its own word begins what follows unless the list is seen to end there.
+  assert.deepEqual(read('1. This MARADMIN cancels MARADMIN 128/25, and MARADMIN 200/26 now governs lateral moves.'), ['128/25']);
+  assert.deepEqual(read('1. This MARADMIN cancels MARADMIN 128/25 and MARADMIN 200/26 still applies.'), ['128/25']);
+  assert.deepEqual(read('1. This MARADMIN cancels MARADMIN 128/25, and MARADMIN 200/26 is hereby superseded.'), ['128/25', '200/26'], 'each statement is read');
+  // What a list plainly holds is still read whole.
+  assert.deepEqual(read('1. This MARADMIN cancels MARADMIN 128/25 and MARADMIN 129/25.'), ['128/25', '129/25']);
+  assert.deepEqual(read('1. This MARADMIN cancels MARADMIN 128/25 and MARADMIN 129/25 effective 1 October 2026.'), ['128/25', '129/25']);
+  assert.deepEqual(read('1. This MARADMIN cancels MARADMIN 128/25 and MARADMIN 129/25, which it replaces.'), ['128/25', '129/25']);
+  assert.deepEqual(read('1. MARADMIN 128/25 and MARADMIN 129/25 are hereby cancelled.'), ['128/25', '129/25']);
+});
+
+test('a word between two days governs the earlier day too, unless it stands with the later one or in another part of the sentence', () => {
+  assert.deepEqual(days('Packages received after 15 January 2027 will not meet the deadline for the board convening 1 February 2027.'),
+    [['deadline', '2027-01-15'], ['deadline', '2027-02-01']], 'the day the packages are held to is read, and read first');
+  assert.deepEqual(days('The board convenes 12 January 2027 and the deadline for submission is 1 December 2026.'), [['deadline', '2026-12-01']], 'what the word is said of may stand between it and its day');
+  assert.deepEqual(days('The board convenes 12 January 2027, and packages must be submitted through the chain of command for arrival 1 December 2026.'),
+    [['deadline', '2026-12-01']], 'a new part of the sentence keeps its words');
+  assert.deepEqual(days('The board convenes 14 February 2027 and packages are due NLT 2359 U.S. Eastern Time, 31 January 2027.'), [['deadline', '2027-01-31']], 'a time and its zone tie a word to its day');
+});
+
+test('a time written with full stops ends its sentence, unless its zone, its day or a word that ties one on follows', () => {
+  assert.deepEqual(days('The board convenes 12 January 2027 at 8 a.m. Submit packages by close of business.'), []);
+  assert.deepEqual(days('THE BOARD CONVENES 12 JANUARY 2027 AT 8 A.M. SUBMIT PACKAGES BY CLOSE OF BUSINESS.'), []);
+  assert.deepEqual(days('The board convenes 12 January 2027 at 8 a.m. Late packages are due NLT 1 March 2027.'), [['deadline', '2027-03-01']]);
+  assert.deepEqual(days('APPLICATIONS MUST BE RECEIVED NO LATER THAN 11:59 P.M. EST ON 31 JANUARY 2027.'), [['deadline', '2027-01-31']]);
+  assert.deepEqual(days('APPLICATIONS ARE TAKEN FROM 8 A.M. TO 5 P.M. AND ARE DUE NLT 31 JANUARY 2027.'), [['deadline', '2027-01-31']]);
+  assert.deepEqual(days('Applications must be received no later than 5 p.m. Eastern Time, 31 January 2027.'), [['deadline', '2027-01-31']]);
+});

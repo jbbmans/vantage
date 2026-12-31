@@ -80,6 +80,30 @@ that ends in a single capital letter is read on to the next full stop; "W-2" bes
 is read as a grade; a range of MOSs ("0311 through 0372") names its two ends only; a cancellation whose sentence takes
 another form than those above marks nothing.
 
+## Reading rules, third edition
+
+The second edition was read against further sentences before it reached a deployment. It marked a message as cancelled
+that a sentence only named beside the cancelled one, gave a word between two days to the later day alone, and joined a
+sentence that ended in a time of day to the next. A message marked cancelled may be set aside by its reader, so where
+the text does not show which message is meant, the third edition marks none of those in doubt:
+
+- **What it cancels.** "Is cancelled" has one subject: the last message written with its own word and the numbers
+  listed after it ("... amplifies MARADMIN 200/26, and MARADMIN 128/25 is hereby cancelled" cancels 128/25 alone).
+  Before "are cancelled", a list has "and" before its last member only, so an earlier "and" is where the subject
+  begins. After "cancels", a last message written with its own word begins what follows ("cancels MARADMIN 128/25 and
+  MARADMIN 200/26 still applies") unless the list is seen to end there: at a stop, a comma, or a word such as
+  "effective" or "in its entirety".
+- **What a day is.** A word between two days is the earlier day's as well as the later one's, unless it stands with
+  the later day or a new part of the sentence begins before it. Both days are then read, the sooner first ("received
+  after 15 January 2027 will not meet the deadline for the board convening 1 February 2027"), as the first edition
+  read them.
+- **Days.** A time of day written with stops ends its sentence ("... at 8 a.m. Submit packages by close of
+  business.") unless its zone, its day or a word in capitals that ties one on ("ON", "UNTIL") follows.
+
+Limits that remain beside those above: "cancels MARADMIN 128/25, and MARADMIN 200/26, which amplified it, remains in
+effect" still reads both as cancelled; "MARADMIN 128/25, MARADMIN 129/25 and MARADMIN 130/25 is cancelled" reads the
+last alone.
+
 ## Consequences
 
 - With the feed on and page reading off, a message has its text only if the feed's description carries it; the page
