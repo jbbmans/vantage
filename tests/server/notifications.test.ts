@@ -738,6 +738,78 @@ test('someone taken out of a unit, or out of every unit of a Unit Instance, by s
   assert.deepEqual(theirs.rows.filter((n) => n.title.startsWith('Removed from')).map((n) => n.group), ['unit', 'unit'], 'and they read both, in the group that always arrives');
 });
 
+test('a removal from a unit whose notice cannot be written is undone as a whole: no removal, and no entry of one', async () => {
+  const unit = await post(g1lead.token, '/api/org/units', { name: 'G-1 Annex', short_name: 'ANNEX', parent_id: 'G1' });
+  assert.equal(unit.status, 201, JSON.stringify(unit.body));
+  const annexed = await app.register('g1annexed', { rank_id: 'LCpl', last_name: 'Annexed' });
+  await enroll(app, g1lead.token, unit.body.id, annexed.id);
+  const seated = () => Boolean(app.ctx.db.prepare('SELECT 1 FROM unit_members WHERE user_id = ? AND unit_id = ?').get(annexed.id, unit.body.id));
+  const entries = () => (app.ctx.db.prepare("SELECT COUNT(*) AS n FROM audit_log WHERE action = 'remove_member' AND subject_id = ? AND unit_id = ?").get(annexed.id, unit.body.id) as { n: number }).n;
+  const remove = () => del(g1lead.token, `/api/org/units/${unit.body.id}/members/${annexed.id}`);
+  // The route writes the notice before the audit entry. That leaves nothing half done: the request is kept or undone as
+  // one (ADR-0031), so a removal that happened is never without its entry, and an entry never names one that did not.
+  app.ctx.db.exec("CREATE TRIGGER test_no_removal_notice BEFORE INSERT ON notifications WHEN NEW.title LIKE 'Removed from G-1 Annex%' BEGIN SELECT RAISE(ABORT, 'the notice cannot be written'); END");
+  try {
+    assert.equal((await remove()).status, 500);
+    assert.deepEqual([seated(), entries()], [true, 0]);
+  } finally {
+    app.ctx.db.exec('DROP TRIGGER test_no_removal_notice');
+  }
+  assert.equal((await remove()).status, 200);
+  assert.deepEqual([seated(), entries()], [false, 1]);
+});
+
+test('a Marine a roster extract takes out of a Unit Instance while their account stays theirs is told which extract did it, and told again when one brings them back', async () => {
+  const unit = await post(g1lead.token, '/api/org/units', { name: 'G-1 Records', short_name: 'RECS', parent_id: 'G1' });
+  assert.equal(unit.status, 201, JSON.stringify(unit.body));
+  // LCpl Quill serves in G-1 Records and in G-8, so a separation in G-1 leaves her account active and signed in.
+  const quill = await app.register('g1quill', { rank_id: 'LCpl', first_name: 'Avery', last_name: 'Quill' });
+  await enroll(app, g1lead.token, unit.body.id, quill.id);
+  await enroll(app, op.token, 'G8', quill.id);
+  // Cpl Lone serves only in G-1: the same extract turns his account off, and nobody who cannot sign in is told.
+  const lone = await app.register('g1lone', { rank_id: 'Cpl', first_name: 'Sam', last_name: 'Lone' });
+  await enroll(app, g1lead.token, unit.body.id, lone.id);
+  app.ctx.db.prepare("UPDATE users SET edipi = '5550002222' WHERE id = ?").run(quill.id);
+  app.ctx.db.prepare("UPDATE users SET edipi = '5550004444' WHERE id = ?").run(lone.id);
+  const extract = (...rows: string[]) => app.call('POST', '/api/orgs/G1/personnel/sync?source=MCTFS&apply=1&confirm_separations=1', {
+    token: g1lead.token, raw: Buffer.from(['DoD ID,Last,First,MI,Grade,PMOS,EAS,RUC,Status', ...rows].join('\n')), headers: { 'content-type': 'text/plain' },
+  });
+  const row = (edipi: string, last: string, first: string, status = 'Active') => `${edipi},${last},${first},,LCpl,0111,2028-01-31,G1,${status}`;
+  const others = [row('5550003333', 'Other', 'Pat'), row('5550005555', 'Else', 'Lee'), row('5550006666', 'More', 'Kit')];
+  const first = await extract(row('5550002222', 'Quill', 'Avery'), row('5550004444', 'Lone', 'Sam'), ...others);
+  assert.equal(first.status, 200, JSON.stringify(first.body));
+  const told = (id: string) => storedFor(id).filter((n) => /^(Removed from|Back in) /.test(n.title));
+  const inG1 = (id: string) => (app.ctx.db.prepare("SELECT COUNT(*) AS n FROM unit_members um JOIN units un ON un.id = um.unit_id WHERE um.user_id = ? AND un.org_id = 'G1'").get(id) as { n: number }).n;
+  assert.deepEqual([told(quill.id).length, inG1(quill.id)], [0, 1]);
+
+  // The next extract lists neither of them. She loses her unit and what she saw there, and stays signed in through G-8:
+  // nothing told her, though leaving a unit is among the notices that always arrive.
+  const second = await extract(...others);
+  assert.equal(second.status, 200, JSON.stringify(second.body));
+  assert.equal(second.body.plan.counts.separations, 2, JSON.stringify(second.body.plan.counts));
+  assert.equal(inG1(quill.id), 0);
+  assert.deepEqual(told(quill.id).map((n) => [n.kind, n.title, n.actor_id, n.org_id]), [['unit', 'Removed from Example Command G-1', g1lead.id, 'G1']]);
+  assert.equal(told(quill.id)[0].message, 'G1lead Lead applied a roster extract that does not list you, so you left your unit in Example Command G-1. Your account stays yours. If you did not expect this, ask G1lead Lead why.');
+  assert.deepEqual(app.ctx.db.prepare('SELECT active FROM users WHERE id = ?').get(lone.id), { active: 0 });
+  assert.equal(told(lone.id).length, 0, 'an account the extract turned off is told nothing it cannot read');
+  const hers = await inbox({ id: quill.id, token: await login('g1quill') });
+  assert.deepEqual(hers.rows.filter((n) => n.title.startsWith('Removed from')).map((n) => n.group), ['unit'], 'she reads it, in the group that always arrives');
+
+  // An extract that lists her again gives the unit back, and says so.
+  const third = await extract(row('5550002222', 'Quill', 'Avery'), ...others);
+  assert.equal(third.status, 200, JSON.stringify(third.body));
+  assert.equal(inG1(quill.id), 1);
+  assert.deepEqual(told(quill.id).map((n) => n.title), ['Removed from Example Command G-1', 'Back in Example Command G-1']);
+  assert.equal(told(quill.id)[1].message, 'G1lead Lead applied a roster extract that lists you again, so you are back in your unit in Example Command G-1.');
+  assert.deepEqual([told(quill.id)[1].kind, told(quill.id)[1].actor_id, told(quill.id)[1].org_id], ['unit', g1lead.id, 'G1']);
+
+  // One that marks her as separated says that.
+  const fourth = await extract(row('5550002222', 'Quill', 'Avery', 'Separated'), ...others);
+  assert.equal(fourth.status, 200, JSON.stringify(fourth.body));
+  assert.equal(told(quill.id).at(-1)?.message, 'G1lead Lead applied a roster extract that marks you as separated, so you left your unit in Example Command G-1. Your account stays yours. If you did not expect this, ask G1lead Lead why.');
+  assert.equal(told(quill.id).length, 3);
+});
+
 test('a Unit Instance that signs someone out or changes their CAC link names itself on the notice, so its hold keeps it', async () => {
   const titled = (title: string) => storedFor(g1member.id).filter((n) => n.title === title).at(-1);
   const out = await post(g1lead.token, `/api/orgs/G1/members/${g1member.id}/logout`);

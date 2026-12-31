@@ -1,6 +1,7 @@
 import type { AppContext } from '../context.ts';
 import { newId, now } from '../lib/ids.ts';
 import { audit } from './audit.ts';
+import { notify } from './notifications.ts';
 import { badRequest } from '../lib/errors.ts';
 import { createHash } from 'node:crypto';
 import { addMember, claimUnit, primaryOrgOf, removeMember, setPrimaryUnit } from './org.ts';
@@ -405,6 +406,8 @@ export function applySync(ctx: AppContext, plan: SyncPlan, actorId: string | nul
   const { db } = ctx;
   const at = now();
   const runId = newId();
+  // Whose units this extract ended or gave back, for the notices written once all of it is kept.
+  const moved: Array<{ userId: string; units: number; how: 'unlisted' | 'separated' | 'back' }> = [];
 
   db.transaction(() => {
     const upsert = db.prepare(`
@@ -518,6 +521,7 @@ export function applySync(ctx: AppContext, plan: SyncPlan, actorId: string | nul
       }
       db.prepare('UPDATE personnel_roster SET removed_units = NULL WHERE org_id = ? AND edipi = ?').run(plan.orgId, edipi);
       audit(ctx, { actor_id: actorId, action: 'personnel_restored', entity: 'personnel_roster', entity_id: edipi, subject_id: userId, org_id: plan.orgId, detail: `${plan.source}: back on the roster; ${restored} membership${restored === 1 ? '' : 's'} restored${left ? `; ${left} held again and left as set` : ''}` });
+      if (restored) moved.push({ userId, units: restored, how: 'back' });
     };
 
     const write = (row: RosterRow) => upsert.run({ ...row, org_id: plan.orgId, source: plan.source, row_hash: rowHash(row), at });
@@ -595,6 +599,7 @@ export function applySync(ctx: AppContext, plan: SyncPlan, actorId: string | nul
         actor_id: actorId, action: 'personnel_separated', entity: 'personnel_roster', entity_id: sep.edipi, org_id: plan.orgId,
         subject_id: account?.id ?? null, detail: `${plan.source}: ${sep.listed ? 'marked separated in the extract' : 'no longer on the roster'}${left ? `; left ${left} unit${left === 1 ? '' : 's'}` : ''}${deactivated ? '; account deactivated' : ''}`,
       });
+      if (account && left) moved.push({ userId: account.id, units: left, how: sep.listed ? 'separated' : 'unlisted' });
     }
 
     db.prepare(`INSERT INTO personnel_sync_runs (id, org_id, source, actor_id, dry_run, rows_seen, created, updated, separated, conflicts, detail, at)
@@ -605,7 +610,33 @@ export function applySync(ctx: AppContext, plan: SyncPlan, actorId: string | nul
   })();
 
   audit(ctx, { actor_id: actorId, action: 'personnel_sync', org_id: plan.orgId, detail: `${plan.source}: +${plan.creates.length} ~${plan.updates.length} -${plan.separations.length}` });
+  tellOfMemberships(ctx, plan.orgId, actorId, moved);
   return { runId };
+}
+
+/**
+ * Tells each person whose units an extract ended or gave back, as leaving and joining a unit are told (shared/
+ * notifications.ts): which extract, and whom to ask. Someone the extract left with no unit anywhere has an account that is
+ * turned off and is told nothing they cannot read (notify), and nobody is told of an extract they applied themselves.
+ */
+function tellOfMemberships(ctx: AppContext, orgId: string, actorId: string | null, moved: Array<{ userId: string; units: number; how: 'unlisted' | 'separated' | 'back' }>): void {
+  if (!moved.length) return;
+  const orgName = (ctx.db.prepare('SELECT name FROM organizations WHERE id = ?').get(orgId) as { name: string } | undefined)?.name ?? 'a Unit Instance';
+  const actor = actorId ? ctx.db.prepare('SELECT first_name, last_name FROM users WHERE id = ?').get(actorId) as { first_name: string; last_name: string } | undefined : undefined;
+  const by = actor ? `${actor.first_name} ${actor.last_name}` : null;
+  const extract = (does: string) => (by ? `${by} applied a roster extract that ${does}` : `A roster extract applied to ${orgName} ${does}`);
+  for (const m of moved) {
+    const units = m.units === 1 ? 'your unit' : `your ${m.units} units`;
+    if (m.how === 'back') {
+      notify(ctx, m.userId, { kind: 'unit', title: `Back in ${orgName}`, message: `${extract('lists you again')}, so you are back in ${units} in ${orgName}.`, actionUrl: '/', actorId, orgId });
+      continue;
+    }
+    notify(ctx, m.userId, {
+      kind: 'unit', title: `Removed from ${orgName}`,
+      message: `${extract(m.how === 'separated' ? 'marks you as separated' : 'does not list you')}, so you left ${units} in ${orgName}. Your account stays yours. If you did not expect this, ask ${by ?? `a Unit Manager of ${orgName}`} why.`,
+      actionUrl: '/team', actorId, orgId,
+    });
+  }
 }
 
 /** Accounts and roster entries that do not line up, for one organization: none of it is resolved automatically. */

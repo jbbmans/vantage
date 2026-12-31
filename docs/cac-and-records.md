@@ -185,6 +185,9 @@ required; other columns are matched by the names personnel systems usually expor
 - **A sync never destroys.** Somebody who leaves the roster is marked separated and their account is
   deactivated. The record survives, because it still has to be answerable to them and to a records
   request.
+- **A separation is told to whoever can still read it.** Somebody who serves in another Unit Instance keeps their
+  account and loses only this one's units, so they get a notice saying who applied the extract, that it no longer lists
+  them or marks them separated, and whom to ask. A later extract that lists them again gives the units back and says so.
 - **A mass separation stops and asks.** An extract that would separate more than 20% of the roster is
   held back, because a truncated or wrongly-filtered file looks exactly like a command emptying.
 - **A row that cannot be read separates nobody.** The plan gives the row's line and holds the person it is about, found
