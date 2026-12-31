@@ -154,6 +154,16 @@ const NUMERAL = /^[IVX]+(?:-[A-Z])?$/;
 /** The capital a second sentence opened with, once it is joined to the first. A name with its number, "Phase II", keeps its own. */
 const OPENS_AFTER_JOIN = new RegExp(String.raw`;\s+(?!(?:${NUMBERED.join('|')})\s+[IVX]+\b)([A-Z][a-z])`, 'g');
 
+
+// A number in words under one hundred is written as a numeral ("twelve analysts" is "12 analysts"). From one hundred up
+// it stays as written: "two hundred accounts" is not "2 hundred accounts", nor "two hundred and five" "2 hundred and 5".
+// After a figure in digits the scale word ends that figure, and the words after it are read ("$3 million and twelve").
+const SCALE_WORD = '(?:hundred|thousand|million|billion)';
+const NOT_BEFORE_SCALE = String.raw`(?!\s+${SCALE_WORD}\b)`;
+const NOT_AFTER_SCALE = String.raw`(?<!(?<![\d.]\s?)\b${SCALE_WORD}(?:\s+and)?\s+)`;
+// "twenty-five" is one number, 25; its "five" is not a number of its own.
+const TENS_AND_ONES = new RegExp(String.raw`${NOT_AFTER_SCALE}\b(twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety)-(one|two|three|four|five|six|seven|eight|nine)\b${NOT_BEFORE_SCALE}(?=\s+[A-Za-z])`, 'gi');
+const NUMBER_WORD = new RegExp(String.raw`(?<![-\w])${NOT_AFTER_SCALE}(two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety)\b(?![-])${NOT_BEFORE_SCALE}(?=\s+[A-Za-z])`, 'gi');
 /**
  * Text as a Marine typed it, made fit to read: shouting capitals set in sentence case (acronyms kept), a second
  * sentence joined to the first, exclamation marks and symbols gone, small number words as numerals. Nothing it says
@@ -184,9 +194,8 @@ export function tidy(text: string, opts: { numerals?: boolean } = {}): { text: s
   // is "Zero returned. CO was pleased." A title's abbreviation ("Lt. Col.") is not the end of a sentence.
   out = out.replace(/(?<!\b(?:Lt|Col|Capt|Maj|Gen|Sgt|Cpl|Pvt|Mr|Mrs|Ms|Dr|St|No|Vol|Jr|Sr|Co|Bn|vs|etc))([a-z0-9)])\.\s+(?=[A-Z])/g, (_m, c: string) => `${c}; `).replace(OPENS_AFTER_JOIN, (_m, w: string) => `; ${w.toLowerCase()}`);
   if (opts.numerals) {
-    // "twenty-five" is one number, 25; its "five" is not a number of its own.
-    out = out.replace(/\b(twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety)-(one|two|three|four|five|six|seven|eight|nine)\b(?=\s+[A-Za-z])/gi, (_m, tens: string, ones: string) => String(NUMBER_WORDS[tens.toLowerCase()] + (ones.toLowerCase() === 'one' ? 1 : NUMBER_WORDS[ones.toLowerCase()])));
-    out = out.replace(/(?<![-\w])(two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety)\b(?![-])(?=\s+[A-Za-z])/gi, (w) => String(NUMBER_WORDS[w.toLowerCase()]));
+    out = out.replace(TENS_AND_ONES, (_m, tens: string, ones: string) => String(NUMBER_WORDS[tens.toLowerCase()] + (ones.toLowerCase() === 'one' ? 1 : NUMBER_WORDS[ones.toLowerCase()])));
+    out = out.replace(NUMBER_WORD, (w) => String(NUMBER_WORDS[w.toLowerCase()]));
   }
   return { text: out, changed: out !== text.replace(/\s+/g, ' ').trim() };
 }

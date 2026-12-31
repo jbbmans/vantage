@@ -104,6 +104,23 @@ test('a sentence comes out finished: plain characters, one space, punctuation wh
 
 const corpus = WRITER_CORPUS;
 
+test('a number written out from one hundred up stays in words: "two hundred accounts" is never "2 hundred accounts"', () => {
+  const text = (title: string) => composeNarrative([{ id: 'a', title, eval_area: M, date: '2026-11-21' }] as never, { limit: 1000, spellOut: false }).text;
+  assert.equal(text('Corrected 9 ULOs across two hundred accounts'), 'MISSION: Corrected 9 ULOs across two hundred accounts.');
+  assert.equal(text('Audited two hundred and five accounts'), 'MISSION: Audited two hundred and five accounts.');
+  assert.equal(text('Issued twenty-five hundred rounds'), 'MISSION: Issued twenty-five hundred rounds.');
+  assert.equal(text('Trained one thousand twenty Marines'), 'MISSION: Trained one thousand twenty Marines.');
+  assert.equal(text('Counted forty thousand rounds'), 'MISSION: Counted forty thousand rounds.');
+  assert.equal(text('Wrote two hundred-page guides'), 'MISSION: Wrote two hundred-page guides.');
+  // Under one hundred a number in words is still a numeral, also after a figure in digits that ends in such a word.
+  assert.equal(text('Briefed twelve analysts'), 'MISSION: Briefed 12 analysts.');
+  assert.equal(text('Closed ninety-nine tickets'), 'MISSION: Closed 99 tickets.');
+  assert.equal(text('Managed $3 million and twelve Marines'), 'MISSION: Managed $3 million and 12 Marines.');
+  // The figures list traces no "2" the entry never said.
+  const w = composeNarrative([{ id: 'a', title: 'Corrected 9 ULOs across two hundred accounts', eval_area: M, date: '2026-11-21' }] as never, { limit: 1000, spellOut: false });
+  assert.deepEqual(ledgerOf(w.text, w.facts, [...w.sentences, ...w.left]).lines.map((l) => `${l.text}: ${l.how}`), ['9: entry']);
+});
+
 test('a sign before a figure keeps its meaning in the evaluation text: an amount in euros or pounds, a tolerance', () => {
   // "\u20ac1,200" read "1,200", a bare count, and "\u00b1$500" read "$500", an amount.
   assert.equal(plain('saved \u20ac1,200 and \u00a340 within \u00b1$500, \u00b15%'), 'saved EUR 1,200 and GBP 40 within +/-$500, +/-5%');
