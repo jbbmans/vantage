@@ -1,4 +1,4 @@
-import { useRef } from 'react';
+import { useId, useRef } from 'react';
 import { Bookmark, ChevronDown, ClipboardCopy, Filter, Search, Trash2, UserRoundPlus, X } from 'lucide-react';
 import { Button, Input, Select } from '@/components/ui/primitives';
 import { BULK_WORK_LIMIT } from '../../../shared/bulkWork';
@@ -81,15 +81,17 @@ export function SelectionCount({ count }: { count: number }) {
 /**
  * What can be done with the ticked rows. Beside the queue as cards (below 1024 pixels), which is as long as the page, it is
  * one row that stays under the page's header, the buttons in a strip that scrolls sideways with Clear in sight after it.
- * Above the table, which scrolls in a box of its own, it stands still (src/styles/index.css).
+ * Above the table, which scrolls in a box of its own, it stands still (src/styles/index.css). That more is ticked than one
+ * change takes is said under it, so the row that stays in view stays one row.
  */
 export function SelectionBar({ selected, rows, setBulkItems, setBulkOpen, copySelection, setSelected, onDelete, canAssign, assign }:
   Pick<Queue, 'selected' | 'rows' | 'setBulkItems' | 'setBulkOpen' | 'copySelection' | 'setSelected' | 'canAssign' | 'assign'> & { onDelete?: () => void }) {
   const chosen = rows.filter((row) => selected.has(row.id));
   const bar = useRef<HTMLDivElement>(null);
+  const [over, why] = [selected.size > BULK_WORK_LIMIT, useId()];
   // Assigning the selection in two clicks: offered when every chosen case is one the reader may assign.
   const assignable = chosen.length > 0 && chosen.length <= BULK_WORK_LIMIT && chosen.every((row) => canAssign(row));
-  return (
+  return (<>
     <div ref={bar} tabIndex={-1} role="region" aria-label="Selected rows"
       className="selection-bar card mb-3 flex flex-wrap items-center gap-2 p-3">
       <span className="shrink-0 text-sm font-medium text-ink">{selected.size} selected</span>
@@ -101,17 +103,19 @@ export function SelectionBar({ selected, rows, setBulkItems, setBulkOpen, copySe
             <Button variant="primary"><UserRoundPlus className="h-4 w-4 max-[359px]:hidden" aria-hidden />Assign to<ChevronDown className="h-3.5 w-3.5 opacity-70" aria-hidden /></Button>
           </AssignMenu>
         )}
-        <Button variant={assignable ? 'default' : 'primary'} onClick={() => { setBulkItems(chosen.map(({ id, version, reference, title }) => ({ id, version, reference, title }))); setBulkOpen(true); }} disabled={selected.size > BULK_WORK_LIMIT}>Update selected</Button>
+        <Button variant={assignable ? 'default' : 'primary'} onClick={() => { setBulkItems(chosen.map(({ id, version, reference, title }) => ({ id, version, reference, title }))); setBulkOpen(true); }} disabled={over} aria-describedby={over ? why : undefined}>Update selected</Button>
         <Button onClick={copySelection}><ClipboardCopy className="h-4 w-4" />Copy</Button>
         {onDelete && <Button variant="danger" onClick={onDelete}><Trash2 className="h-4 w-4" />Delete selected</Button>}
       </div>
       <Button variant="ghost" aria-label="Clear" className="max-lg:px-2.5" onClick={() => setSelected(new Set())}><X className="h-4 w-4" /><span className="hidden lg:inline">Clear</span></Button>
-      {selected.size > BULK_WORK_LIMIT && (<>
-        <p className="text-xs text-ink-2">Select up to {BULK_WORK_LIMIT} documents to update together.</p>
+    </div>
+    {over && (
+      <div className="mb-3 flex flex-wrap items-center gap-2 px-1">
+        <p id={why} className="text-xs text-ink-2">Select up to {BULK_WORK_LIMIT} documents to update together.</p>
         {/* The heading's box ticks a page of up to 200, which Copy takes whole. This brings it to what one change takes, in the
             list's order, and then goes away, so focus moves to the bar rather than falling to the page. */}
         <Button size="sm" onClick={() => { setSelected(new Set(chosen.slice(0, BULK_WORK_LIMIT).map((row) => row.id))); bar.current?.focus(); }}>Keep the first {BULK_WORK_LIMIT}</Button>
-      </>)}
-    </div>
-  );
+      </div>
+    )}
+  </>);
 }

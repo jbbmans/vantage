@@ -1,7 +1,7 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Users, UserPlus, UserMinus, Search, ArrowRightLeft, PenLine, ListChecks } from 'lucide-react';
+import { Users, UserPlus, UserMinus, Search, ArrowRightLeft, PenLine, ListChecks, X } from 'lucide-react';
 import { Button, Input, EmptyState, Badge, RoleBadge, Skeleton, Segmented } from '@/components/ui/primitives';
 import { AssignmentDialog, ACCOUNT_STATUS, type AssignmentTarget } from '@/components/PersonnelRecord';
 import PersonnelBulkDialog from '@/components/PersonnelBulk';
@@ -31,6 +31,33 @@ const ROSTER_FILTERS: Array<{ value: RosterFilter; label: string; test: (r: Pers
 ];
 
 /**
+ * What can be done with the ticked Marines. The roster is as long as its page at every width, so the bar is one row that
+ * stays under the page's header, as the queue's is beside its cards (src/styles/index.css). That more are ticked than
+ * one change takes is said under it.
+ */
+function Selection({ chosen, onChange, setSelected }: { chosen: PersonnelRosterRow[]; onChange: () => void; setSelected: (ids: Set<string>) => void }) {
+  const bar = useRef<HTMLDivElement>(null);
+  const [over, why] = [chosen.length > BULK_PERSONNEL_LIMIT, useId()];
+  return (<>
+    <div ref={bar} tabIndex={-1} role="region" aria-label="Selected Marines" data-always="" className="selection-bar mb-3 flex flex-wrap items-center gap-2 rounded-md border border-accent/30 bg-accent-soft px-3 py-2 text-sm">
+      <span className="shrink-0 font-medium text-ink">{chosen.length} selected</span>
+      {/* Its padding is the room a focus ring takes, which a box that scrolls cuts off. */}
+      <span className="scroll-x-quiet flex min-w-0 flex-1 items-center overflow-x-auto p-1 lg:contents">
+        <Button size="sm" variant="primary" onClick={onChange} disabled={over} aria-describedby={over ? why : undefined}><ListChecks className="h-4 w-4" />Change {chosen.length === 1 ? 'one' : `all ${chosen.length}`}</Button>
+      </span>
+      <Button size="sm" variant="ghost" aria-label="Clear selection" onClick={() => setSelected(new Set())}><X className="h-4 w-4 lg:hidden" aria-hidden /><span className="hidden lg:inline">Clear selection</span></Button>
+    </div>
+    {over && (
+      <div className="mb-3 flex flex-wrap items-center gap-2 px-1">
+        <p id={why} className="text-xs text-ink-2">Select up to {BULK_PERSONNEL_LIMIT} Marines to change together.</p>
+        {/* It goes away once it has done its work, so focus moves to the bar rather than falling to the page. */}
+        <Button size="sm" onClick={() => { setSelected(new Set(chosen.slice(0, BULK_PERSONNEL_LIMIT).map((r) => r.id))); bar.current?.focus(); }}>Keep the first {BULK_PERSONNEL_LIMIT}</Button>
+      </div>
+    )}
+  </>);
+}
+
+/**
  * Personnel → Roster (ADR-0017): each Marine in the unit and the teams beneath it once, on their own team, with billet,
  * supervisor, dates, responsibilities and roles; account status for those the reader manages. Those who manage members
  * change one Marine from the row, or several at once from a selection, previewed before it applies.
@@ -44,7 +71,6 @@ export function Roster({ unit, unitLabel, canManage, subtree, moveTargets }: { u
   // One layout at a time: a phone gets the list, anything wider the table, never both in the page.
   const wide = useMediaQuery('(min-width: 640px)');
   const [selected, setSelected] = useState<Set<string>>(new Set());
-  const bar = useRef<HTMLDivElement>(null);
   const [bulk, setBulk] = useState(false);
   const [enroll, setEnroll] = useState(false);
   const [editing, setEditing] = useState<AssignmentTarget | null>(null);
@@ -121,18 +147,7 @@ export function Roster({ unit, unitLabel, canManage, subtree, moveTargets }: { u
         {canManage && <Button variant="primary" onClick={() => setEnroll(true)}><UserPlus className="h-4 w-4" />Enroll an existing account</Button>}
       </div>
       {data && data.rows.length > 0 && <Segmented className="mb-3" size="sm" label="Show" value={filter} onChange={setFilter} options={ROSTER_FILTERS.map((f) => ({ value: f.value, label: f.value === 'all' ? f.label : `${f.label} (${counts(f)})` }))} />}
-      {manage && chosen.length > 0 && (
-        <div ref={bar} tabIndex={-1} role="region" aria-label="Selected Marines" className="mb-3 flex flex-wrap items-center gap-2 rounded-md border border-accent/30 bg-accent-soft px-3 py-2 text-sm">
-          <span className="font-medium text-ink">{chosen.length} selected</span>
-          <Button size="sm" variant="primary" onClick={() => setBulk(true)} disabled={chosen.length > BULK_PERSONNEL_LIMIT}><ListChecks className="h-4 w-4" />Change {chosen.length === 1 ? 'one' : `all ${chosen.length}`}</Button>
-          <Button size="sm" variant="ghost" onClick={() => setSelected(new Set())}>Clear selection</Button>
-          {chosen.length > BULK_PERSONNEL_LIMIT && <>
-            <p className="text-xs text-ink-2">Select up to {BULK_PERSONNEL_LIMIT} Marines to change together.</p>
-            {/* It goes away once it has done its work, so focus moves to the bar rather than falling to the page. */}
-            <Button size="sm" onClick={() => { setSelected(new Set(chosen.slice(0, BULK_PERSONNEL_LIMIT).map((r) => r.id))); bar.current?.focus(); }}>Keep the first {BULK_PERSONNEL_LIMIT}</Button>
-          </>}
-        </div>
-      )}
+      {manage && chosen.length > 0 && <Selection chosen={chosen} onChange={() => setBulk(true)} setSelected={setSelected} />}
       <p role="status" aria-live="polite" className={cn('mb-2 text-xs text-ink-3', !showing && 'sr-only')}>{showing}</p>
       {isPending ? <Skeleton className="h-64" /> : error && !data ? <QueryFailure error={error} onRetry={() => refetch()} what="The roster" />
         : !shown.length ? <div className="card"><EmptyState icon={Users} title={data?.rows.length ? 'Nobody matches' : 'No members here yet'} description={data?.rows.length ? 'Try another search or show everyone.' : canManage ? 'Invite Marines from the Invitations page, or enroll an account that already exists.' : 'Nobody has joined this unit yet.'} /></div> : (

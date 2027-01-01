@@ -393,12 +393,18 @@ body:has([role='dialog'][data-state='open'], [role='alertdialog'][data-state='op
 body:has([role='dialog'][data-state='open'], [role='alertdialog'][data-state='open']) [data-toasts] kbd { display: none; }
 .tick-area { display: flex; min-height: 2.75rem; min-width: 2.75rem; align-items: center; justify-content: center; cursor: pointer; }
 
-/* The bar for the queue's selection: beside the cards one row under the header, from edge to edge of the page, and what
-   the page scrolls to comes to rest below it. A margin wider than the page's own is cut off with the column. */
+/* The bar for a selection in a list as long as its page: one row under the header, from edge to edge of the page, and
+   what the page scrolls to comes to rest below it. A margin wider than the page's own is cut off with the column. The
+   queue's is that beside its cards; the roster's, whose table scrolls with the page too, stays under the header there as
+   well (data-always). */
 @media not all and (min-width: 1024px) {
   .selection-bar { position: sticky; top: 60px; z-index: 20; margin-inline: -1.5rem; padding: .25rem 1.5rem; border-radius: 0; }
   .selection-bar:focus-visible { outline-offset: -2px; }
   html:has(.selection-bar) { scroll-padding-top: calc(72px + 3.75rem); }
+}
+@media (min-width: 1024px) {
+  [data-always] { position: sticky; top: 68px; z-index: 20; }
+  html:has([data-always]) { scroll-padding-top: calc(72px + 3.75rem); }
 }
 /* A queue row's buttons stay at the right edge of a list that is narrower than its rows (from 1024 to about 1350 pixels
    beside the menu), and the other columns pass under them. The cell has the row's colour on a ground of its own. The line at

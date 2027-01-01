@@ -190,10 +190,10 @@ test('a card ticked far down the queue has the bar for the selection in reach, i
   await page.keyboard.press('Escape');
   await expect(page.getByRole('menu')).toHaveCount(0);
 
-  // The smallest phone, with large text: still one row, at most a fifth of the screen.
+  // The smallest phone, with large text: still one row, which two rows of buttons would be well over.
   await page.setViewportSize({ width: 320, height: 640 });
   await page.evaluate(() => { document.documentElement.dataset.textSize = 'large'; });
-  expect((await bar.boundingBox())!.height).toBeLessThanOrEqual(128);
+  expect((await bar.boundingBox())!.height).toBeLessThanOrEqual(76);
   await noSidewaysScroll(page, 'the queue with a selection');
   // Backwards through the cards above, each control comes out from under the bar.
   await ticks.nth(14).focus();
@@ -210,6 +210,52 @@ test('a card ticked far down the queue has the bar for the selection in reach, i
   await bar.getByRole('button', { name: 'Clear' }).tap();
   await expect(bar).toHaveCount(0);
   await expect(ticks.nth(14)).not.toBeChecked();
+});
+
+test('a Marine ticked far down the roster has the bar for the selection in reach, in one row, and what has focus is never under it', async ({ page, request }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await ensureSetup(request);
+  await loginAs(page, OPERATOR.username);
+  // The roster as the server gives it, made long: forty invented Marines the reader manages.
+  await page.route('**/api/org/units/G8/personnel', async (route) => {
+    const res = await route.fetch();
+    const body = await res.json();
+    body.rows = Array.from({ length: 40 }, (_, i) => ({ ...body.rows[0], id: `${body.rows[0].id}-${i}`, first_name: 'Long', last_name: `Roster${String(i).padStart(3, '0')}`, self: false, canManage: true }));
+    await route.fulfill({ response: res, json: { ...body, canManage: true } });
+  });
+  await page.goto('/team/roster?unit=G8');
+  const ticks = page.getByRole('list', { name: 'Roster' }).getByRole('checkbox');
+  await expect(ticks).toHaveCount(40);
+  await ticks.nth(29).check();
+  const bar = page.getByRole('region', { name: 'Selected Marines' });
+  await expect(bar.getByText('1 selected')).toBeInViewport({ ratio: 1 });
+  await bar.getByRole('button', { name: 'Change one' }).tap();
+  await expect(page.getByRole('dialog')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+
+  // The smallest phone, with large text and three more ticked: still one row.
+  await page.setViewportSize({ width: 320, height: 640 });
+  await page.evaluate(() => { document.documentElement.dataset.textSize = 'large'; });
+  for (const n of [26, 27, 28]) await ticks.nth(n).check();
+  await expect(bar.getByText('4 selected')).toBeInViewport({ ratio: 1 });
+  expect((await bar.boundingBox())!.height).toBeLessThanOrEqual(76);
+  await noSidewaysScroll(page, 'the roster with a selection');
+  // Backwards through the Marines above, each control comes out from under the bar.
+  await ticks.nth(29).focus();
+  for (let n = 0; n < 12; n += 1) {
+    await page.keyboard.press('Shift+Tab');
+    await expect.poll(() => page.evaluate(() => {
+      const el = document.activeElement!;
+      const { left, top } = el.getBoundingClientRect();
+      const hit = document.elementFromPoint(left + 8, top + 2);
+      return Boolean(el.closest('[data-person]')) && Boolean(hit && (el.contains(hit) || hit.contains(el)));
+    }), { message: `Shift+Tab ${n + 1}` }).toBe(true);
+  }
+  // Clear is in sight too, and the bar goes with the selection.
+  await bar.getByRole('button', { name: 'Clear selection' }).tap();
+  await expect(bar).toHaveCount(0);
+  await expect(ticks.nth(29)).not.toBeChecked();
 });
 
 test('on a phone, Correct is drawn beside a value in a case’s history before the row is touched', async ({ page, request }) => {

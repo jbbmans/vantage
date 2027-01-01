@@ -826,13 +826,25 @@ test('choosing more Marines than one change takes says so in the selection bar b
   await page.getByRole('button', { name: 'Show 50 more' }).click();
   await page.getByRole('checkbox', { name: 'Select everyone shown' }).check();
   const bar = page.getByRole('region', { name: 'Selected Marines' });
-  const limit = bar.getByText('Select up to 200 Marines to change together.');
+  // Said under the bar, which stays one row, and to whoever cannot see it as what the button that is off is about.
+  const limit = page.getByText('Select up to 200 Marines to change together.');
   await expect(bar).toContainText('250 selected');
   await expect(limit).toBeVisible();
   await expect(bar.getByRole('button', { name: 'Change all 250' })).toBeDisabled();
+  await expect(bar.getByRole('button', { name: 'Change all 250' })).toHaveAccessibleDescription('Select up to 200 Marines to change together.');
   expect(serious((await new AxeBuilder({ page }).include('[aria-label="Selected Marines"]').analyze()).violations), 'the selection bar').toEqual([]);
+  // The roster is as long as its page: at its last Marine the bar is still in view, beside the table and on a narrow screen.
+  const size = page.viewportSize()!;
+  await page.getByRole('checkbox', { name: 'Select LCpl Roster249' }).scrollIntoViewIfNeeded();
+  await expect(bar.getByText('250 selected')).toBeInViewport({ ratio: 1 });
+  await page.setViewportSize({ width: 500, height: 800 });
+  await page.getByRole('checkbox', { name: 'Select LCpl Roster249' }).scrollIntoViewIfNeeded();
+  await expect(bar.getByText('250 selected')).toBeInViewport({ ratio: 1 });
+  expect((await bar.boundingBox())!.height, 'one row, the sentence under it').toBeLessThanOrEqual(76);
+  await page.setViewportSize(size);
+  await page.evaluate(() => window.scrollTo(0, 0));
   // Nobody is left out unless the reader says so, and the keyboard stays with the bar when that button goes.
-  await bar.getByRole('button', { name: 'Keep the first 200' }).click();
+  await page.getByRole('button', { name: 'Keep the first 200' }).click();
   await expect(bar).toBeFocused();
   await expect(bar).toContainText('200 selected');
   await expect(limit).toHaveCount(0);

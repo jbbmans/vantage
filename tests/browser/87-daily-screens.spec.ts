@@ -186,8 +186,16 @@ test('a page of more than one change can take copies whole, and one button bring
 
     // The first 100 as the list shows them stay ticked, the keyboard stays on the bar, and Assign to is there.
     await expect(bar.getByRole('button', { name: 'Assign to' })).toHaveCount(0);
-    const keep = bar.getByRole('button', { name: 'Keep the first 100' });
+    // Under the bar, with the sentence that says why Update selected is off: beside the cards the bar stays one row.
+    const keep = page.getByRole('button', { name: 'Keep the first 100' });
     await expect(keep).toBeVisible();
+    await expect(bar.getByRole('button', { name: 'Update selected' })).toHaveAccessibleDescription('Select up to 100 documents to update together.');
+    const size = page.viewportSize()!;
+    await page.setViewportSize({ width: 500, height: 800 });
+    await expect(bar).toContainText('101 selected');
+    expect((await bar.boundingBox())!.height, 'one row, the sentence under it').toBeLessThanOrEqual(76);
+    await page.setViewportSize(size);
+    await expect(page.getByRole('checkbox', { name: 'Every row on this page' })).toBeChecked();
     await keep.click();
     await expect(bar).toContainText('100 selected');
     await expect(bar).toBeFocused();
