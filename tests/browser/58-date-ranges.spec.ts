@@ -1,6 +1,6 @@
 import { test, expect, type Locator, type Page } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
-import { ensureSetup, loginAs, OPERATOR, pressAndHold, unique } from './fixtures';
+import { ensureSetup, loginAs, network, OPERATOR, pressAndHold, unique } from './fixtures';
 
 /**
  * Custom dates on every Period choice (ADR-0038): Records, Analysis, the Report library, Duty and Today's outcomes each
@@ -346,10 +346,12 @@ test('a pause halfway through the year keeps the digits typed, and the fields st
   await expect(from).toHaveValue('2026-03-11');
   // The month and the day make a whole day with the year already there, so the page asks for it while the year is typed.
   const read = page.waitForResponse((r) => r.url().includes(`from=${FROM}`));
+  const quiet = network(page);
   await from.focus();
   await page.keyboard.type('010520');
   await read;
-  await page.waitForLoadState('networkidle');
+  // The pause: the answer is in and the page has done with it before the year is finished.
+  await quiet();
   await expect(from).toHaveValue('0020-01-05');
   await page.keyboard.type('26');
   await expect(from).toHaveValue(FROM);

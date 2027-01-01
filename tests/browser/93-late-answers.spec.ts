@@ -1,5 +1,5 @@
 import { test, expect, type Page, type Route, type Browser } from '@playwright/test';
-import { confirmSudoIfAsked, ensureSetup, holdAnswer, instanceDay, joinUnit, loginAs, OPERATOR, PASSWORD, quickLog, registerAs, unique } from './fixtures';
+import { confirmSudoIfAsked, ensureSetup, holdAnswer, instanceDay, joinUnit, loginAs, network, OPERATOR, PASSWORD, quickLog, registerAs, unique } from './fixtures';
 import { totpCode } from '../../server/auth/totp.ts';
 
 /**
@@ -216,10 +216,11 @@ test('a file for an import of records that arrives late does not take the place 
   await page.getByRole('button', { name: 'Import records' }).click();
   await choose('Meritorious Mast');
   await expect(records.getByRole('checkbox', { name: 'Import Meritorious Mast' })).toBeVisible();
+  const quiet = network(page);
   arrives();
   // Before it was stopped, the first was read and let go of; both have happened once the page is quiet.
   await first.response().catch(() => null);
-  await page.waitForLoadState('networkidle');
+  await quiet();
   await records.getByRole('button', { name: 'Import 1 record' }).click();
   await expect(page.getByRole('status').filter({ hasText: 'Imported.' }).first()).toBeAttached();
   await expect(page.getByRole('alert')).toHaveCount(0);

@@ -1,6 +1,6 @@
 import { test, expect, type Browser, type Page } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
-import { ensureSetup, instanceDay, joinUnit, loginAs, registerAs, unique, OPERATOR } from './fixtures';
+import { ensureSetup, instanceDay, joinUnit, loginAs, network, registerAs, unique, OPERATOR } from './fixtures';
 
 /**
  * Drafts (ADR-0030). A draft lives with its own kind. A new goal, award, training entry, task or billet change
@@ -142,6 +142,24 @@ test('discarding a draft saved again in another window says so and offers that v
   expect((await page.request.get(`/api/drafts/forms/${id}`)).status()).toBe(404);
 });
 
+test('the wait for a quiet page takes in a request sent after the page was quiet once', async ({ page }) => {
+  await loginAs(page, OPERATOR.username);
+  await page.goto('/goals');
+  await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+  await page.waitForLoadState('networkidle');
+  const quiet = network(page);
+  const late: string[] = [];
+  page.on('response', (r) => { const { pathname, search } = new URL(r.url()); if (pathname === '/api/health' && search) late.push(`${search} ${r.status()}`); });
+  // What a form that looked for its draft again would do: a read a while after the last thing on the page, and another a
+  // while after the first was answered. Neither answer is read, and the wait ends all the same.
+  await page.evaluate(() => {
+    const later = (ms: number) => new Promise((done) => { window.setTimeout(done, ms); });
+    void (async () => { await later(250); await fetch('/api/health?late=1'); await later(300); void fetch('/api/health?late=2'); })();
+  });
+  await quiet();
+  expect(late, 'the tests below would miss these if the wait returned at once').toEqual(['?late=1 200', '?late=2 200']);
+});
+
 test('a form’s draft, once discarded or sent, is not looked for again, and the notice says what was done with it', async ({ page, browser }) => {
   test.setTimeout(120_000);
   const lead = await leader(browser);
@@ -159,6 +177,8 @@ test('a form’s draft, once discarded or sent, is not looked for again, and the
     const reads: number[] = [];
     // A page with two forms that take a draft reads it twice as it opens: only what is read once it has settled counts.
     await who.waitForLoadState('networkidle');
+    // A read that comes late is waited for by this, and not by asking for the state above again (fixtures.ts).
+    const quiet = network(who);
     who.on('response', (r) => { if (r.request().method() === 'GET' && r.url().endsWith(`/api/drafts/forms/${id}`)) reads.push(r.status()); });
     await who.evaluate(() => {
       const said: string[] = [];
@@ -167,7 +187,7 @@ test('a form’s draft, once discarded or sent, is not looked for again, and the
         for (const c of changes) for (const n of c.addedNodes) if (n instanceof HTMLElement && n.matches('[role]')) said.push(n.innerText.trim());
       }).observe(document.querySelector('[data-toasts]')!, { childList: true });
     });
-    return async () => ({ reads, said: await who.evaluate(() => (window as unknown as { said: string[] }).said) });
+    return async () => { await quiet(); return { reads, said: await who.evaluate(() => (window as unknown as { said: string[] }).said) }; };
   };
 
   for (const [press, said] of [['Discard draft', 'Draft discarded.'], ['Add goal', 'Goal added.']] as const) {
@@ -180,7 +200,6 @@ test('a form’s draft, once discarded or sent, is not looked for again, and the
     if (press === 'Discard draft') await page.getByRole('dialog', { name: 'Discard this draft?' }).getByRole('button', { name: 'Discard', exact: true }).click();
     await expect(form).toHaveCount(0);
     await expect(page).not.toHaveURL(/draft=/);
-    await page.waitForLoadState('networkidle');
     expect(await told(), press).toEqual({ reads: [], said: [said] });
   }
 
@@ -192,7 +211,6 @@ test('a form’s draft, once discarded or sent, is not looked for again, and the
   await form.getByRole('button', { name: 'Discard draft' }).click();
   await lead.page.getByRole('dialog', { name: 'Discard this draft?' }).getByRole('button', { name: 'Discard', exact: true }).click();
   await expect(form).toHaveCount(0);
-  await lead.page.waitForLoadState('networkidle');
   expect(await told(), 'a drafted billet change').toEqual({ reads: [], said: ['Draft discarded.'] });
   await lead.context.close();
 });

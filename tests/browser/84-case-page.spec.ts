@@ -1,5 +1,5 @@
 import { test, expect, type Browser, type Locator, type Page, type Route } from '@playwright/test';
-import { ensureSetup, holdAnswer, joinUnit, loginAs, OPERATOR, PASSWORD, registerAs, unique } from './fixtures';
+import { ensureSetup, holdAnswer, joinUnit, loginAs, network, OPERATOR, PASSWORD, registerAs, unique } from './fixtures';
 
 // The case page, short by default: what to do next, the whole sheet row, and the work. Extended view adds the history,
 // the diagnosis, the discussion and the rest, and stays on. The queue previews a case without leaving the list.
@@ -18,9 +18,10 @@ const startShort = (page: Page) => page.addInitScript(() => {
  */
 async function openAnswered(page: Page, open: () => Promise<unknown>) {
   const asked = page.waitForResponse((r) => new URL(r.url()).pathname === '/api/me/requests' && r.ok());
+  const quiet = network(page);
   await open();
   await (await asked).finished();
-  await page.waitForLoadState('networkidle');
+  await quiet();
 }
 test.beforeEach(async ({ page, request }) => {
   await ensureSetup(request);

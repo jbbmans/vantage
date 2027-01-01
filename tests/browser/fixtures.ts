@@ -1,4 +1,4 @@
-import { expect, type APIRequestContext, type Locator, type Page, type Route } from '@playwright/test';
+import { expect, type APIRequestContext, type Locator, type Page, type Request, type Route } from '@playwright/test';
 
 export const PASSWORD = 'cobalt-orbit-velvet-anchor-927';
 export const OPERATOR = { username: 'bolger', first_name: 'Evan', last_name: 'Bolger', unit_name: 'G-8 Comptroller', unit_short_name: 'G8' };
@@ -124,6 +124,38 @@ export async function joinUnit(leader: APIRequestContext, member: APIRequestCont
   const joined = await member.post(`/api/org/join-codes/${encodeURIComponent(code)}/join`, { headers: H });
   expect(joined.ok(), await joined.text()).toBeTruthy();
 }
+
+/**
+ * Tells when a page has gone quiet: nothing on its way, and nothing sent or answered for `ms`, counted from no earlier
+ * than the asking. Start it before what is under test, and wait for what it gives back afterwards.
+ * `waitForLoadState('networkidle')` cannot stand in for it once something was done in the page: that state holds from the
+ * first time the document went quiet, so the wait returns at once from then on, whatever is sent later. A request counts
+ * as answered when its answer arrives: one whose answer the page never reads is not reported as finished at all.
+ */
+export function network(page: Page) {
+  const known = listening.get(page);
+  if (known) return known;
+  const onTheWay = new Set<Request>();
+  let last = Date.now();
+  const gone = (request: Request) => { onTheWay.delete(request); last = Date.now(); };
+  page.on('request', (request) => {
+    // A new document leaves behind whatever the one before it was still waiting for.
+    if (request.isNavigationRequest() && request.frame() === page.mainFrame()) onTheWay.clear();
+    onTheWay.add(request);
+    last = Date.now();
+  });
+  page.on('response', (response) => gone(response.request()));
+  page.on('requestfinished', gone);
+  page.on('requestfailed', gone);
+  const quiet = async (ms = 500) => {
+    const asked = Date.now();
+    while (onTheWay.size || Date.now() - Math.max(last, asked) < ms) await page.waitForTimeout(25);
+  };
+  listening.set(page, quiet);
+  return quiet;
+}
+/** One listener for a page, however often a test asks for it. */
+const listening = new WeakMap<Page, (ms?: number) => Promise<void>>();
 
 /**
  * Holds the next answer to a `method` request at `path` until the function this gives back is called: a slow line, in which

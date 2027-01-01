@@ -1,6 +1,6 @@
 import { test, expect, type Browser, type Page } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
-import { ensureSetup, confirmSudoIfAsked, instanceDay, joinUnit, loginAs, pressAndHold, registerAs, unique, OPERATOR, PASSWORD } from './fixtures';
+import { ensureSetup, confirmSudoIfAsked, instanceDay, joinUnit, loginAs, network, pressAndHold, registerAs, unique, OPERATOR, PASSWORD } from './fixtures';
 
 /**
  * Personnel management (ADR-0017): a leader sets a Marine's billet, supervisor and check-in from the roster,
@@ -691,8 +691,9 @@ test('one change on a Marine’s page reads their record once, so the access log
     if (pathname === `/api/org/team/${marine.id}`) reads.record += 1;
   });
   // What the last step read, once the page has gone quiet, so that a second request sent after the first is counted.
+  const quiet = network(page);
   const since = async () => {
-    await page.waitForLoadState('networkidle');
+    await quiet();
     const seen = { ...reads };
     reads.personnel = 0; reads.record = 0;
     return seen;
